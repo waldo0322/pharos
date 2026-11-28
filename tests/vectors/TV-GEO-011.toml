@@ -1,0 +1,268 @@
+[meta]
+id = "TV-GEO-011"
+format_version = "1.0"
+title = "Line of sight over the Gauss sphere"
+models = ["MDL-GEO-LOS-v1"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch04/tv_geo_checks.py"
+script_sha256 = "96ec89708e560eb0e3fc35c1150736cdd7f2128625953adf131a85656327f7ca"
+env = { python = "3.12.7", mpmath = "1.3.0" }
+
+[[case]]
+name = "h_s 0 h_G 100 s 35555.768"
+
+[case.input]
+site_h_m = 0.0
+p_enu_m = [17778.07096826781, 30792.522177605082, 0.56013139802962542]
+dndh_perm = -3.8999999999999998e-08
+
+[case.expected]
+visible_spherical = true
+visible_effective = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "h_s 0 h_G 100 s 35755.768"
+
+[case.input]
+site_h_m = 0.0
+p_enu_m = [17878.070968263692, 30965.727258354837, -0.56170378345996141]
+dndh_perm = -3.8999999999999998e-08
+
+[case.expected]
+visible_spherical = false
+visible_effective = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "h_s 0 h_G 100 s 41014.646"
+
+[case.input]
+site_h_m = 0.0
+p_enu_m = [20507.503318027957, 35520.037683211762, -32.317709628492594]
+dndh_perm = -3.8999999999999998e-08
+
+[case.expected]
+visible_spherical = false
+visible_effective = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "h_s 0 h_G 100 s 41214.646"
+
+[case.input]
+site_h_m = 0.0
+p_enu_m = [20607.502799461618, 35693.2418657854, -33.611294908449054]
+dndh_perm = -3.8999999999999998e-08
+
+[case.expected]
+visible_spherical = false
+visible_effective = false
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "h_s 0 h_G 1000 s 112646.788"
+
+[case.input]
+site_h_m = 0.0
+p_enu_m = [56329.306141829533, 97565.220192750377, 1.7730519101023674]
+dndh_perm = -3.8999999999999998e-08
+
+[case.expected]
+visible_spherical = true
+visible_effective = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "h_s 0 h_G 1000 s 112846.788"
+
+[case.input]
+site_h_m = 0.0
+p_enu_m = [56429.306141825378, 97738.425273500077, -1.7746279966086149]
+dndh_perm = -3.8999999999999998e-08
+
+[case.expected]
+visible_spherical = false
+visible_effective = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "h_s 0 h_G 1000 s 129910.160"
+
+[case.input]
+site_h_m = 0.0
+p_enu_m = [64960.776216069324, 112515.36490534402, -327.62110961508006]
+dndh_perm = -3.8999999999999998e-08
+
+[case.expected]
+visible_spherical = false
+visible_effective = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "h_s 0 h_G 1000 s 130110.160"
+
+[case.input]
+site_h_m = 0.0
+p_enu_m = [65060.771029993521, 112688.56100355412, -331.71192646119744]
+dndh_perm = -3.8999999999999998e-08
+
+[case.expected]
+visible_spherical = false
+visible_effective = false
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "h_s 10 h_G 100 s 46831.178"
+
+[case.input]
+site_h_m = 10.0
+p_enu_m = [23415.745541585275, 40557.260975130121, -82.508201207965612]
+dndh_perm = -3.8999999999999998e-08
+
+[case.expected]
+visible_spherical = true
+visible_effective = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "h_s 10 h_G 100 s 47031.178"
+
+[case.input]
+site_h_m = 10.0
+p_enu_m = [23515.744389330681, 40730.464060123508, -83.98478823248297]
+dndh_perm = -3.8999999999999998e-08
+
+[case.expected]
+visible_spherical = false
+visible_effective = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "h_s 10 h_G 100 s 54016.297"
+
+[case.input]
+site_h_m = 10.0
+p_enu_m = [27008.248340076323, 46779.658348449993, -139.50309689622372]
+dndh_perm = -3.8999999999999998e-08
+
+[case.expected]
+visible_spherical = false
+visible_effective = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "h_s 10 h_G 100 s 54216.297"
+
+[case.input]
+site_h_m = 10.0
+p_enu_m = [27108.24628943963, 46952.85987739994, -141.20574290025979]
+dndh_perm = -3.8999999999999998e-08
+
+[case.expected]
+visible_spherical = false
+visible_effective = false
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "h_s 10 h_G 1000 s 123922.198"
+
+[case.input]
+site_h_m = 10.0
+p_enu_m = [61966.921144848355, 107329.85581149155, -218.05718024075031]
+dndh_perm = -3.8999999999999998e-08
+
+[case.expected]
+visible_spherical = true
+visible_effective = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "h_s 10 h_G 1000 s 124122.198"
+
+[case.input]
+site_h_m = 10.0
+p_enu_m = [62066.917841150804, 107503.05517007643, -221.95960817486048]
+dndh_perm = -3.8999999999999998e-08
+
+[case.expected]
+visible_spherical = false
+visible_effective = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "h_s 10 h_G 1000 s 142911.810"
+
+[case.input]
+site_h_m = 10.0
+p_enu_m = [71461.125759801391, 123774.30058204514, -616.64888236485422]
+dndh_perm = -3.8999999999999998e-08
+
+[case.expected]
+visible_spherical = false
+visible_effective = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "h_s 10 h_G 1000 s 143111.810"
+
+[case.input]
+site_h_m = 10.0
+p_enu_m = [71561.116181037665, 123947.48907189658, -621.14873495791107]
+dndh_perm = -3.8999999999999998e-08
+
+[case.expected]
+visible_spherical = false
+visible_effective = false
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

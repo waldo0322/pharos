@@ -1,0 +1,145 @@
+[meta]
+id = "TV-SCN-009"
+format_version = "1.0"
+title = "Aircraft group sampling, redraw and nesting (EQ-10-014, EQ-10-015)"
+models = ["MDL-SCN-MIXGEN-v1:BLAIR-SPEC"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch10/tv_mixgen.py"
+script_sha256 = "cbb43defb43309972d07d83458490ce3b960abc0c670ab69c5dd5d967bdc01fe"
+env = { python = "3.12.7" }
+
+[[case]]
+name = "CURVED-SPHERE, three members"
+
+[case.input]
+op = "members"
+scenario = "# SPDX-License-Identifier: MIT\n# scenarios/scn_arc_single.toml -- SCN-ARC-SINGLE\n# One aircraft on a constant-slant-range arc at 90 km: a 3 g turn toward the radar,\n# then a 5 g turn away from it. Look combining and RCS fluctuation keep their registry defaults.\n[meta]\nkind = \"SCENARIO\"\nformat_version = \"1.0\"\nid = \"SCN-ARC-SINGLE\"\ntitle = \"Single aircraft on a constant-range arc (R = 90 km, k = 2, T = 1 s)\"\npurpose = \"EXPERIMENT\"\n\n[run]\nmaster_seed = 20261023\nend_us = 180_000_000\n\n[models]\nMDL-RRM-SEARCH-v1 = \"NONE\"\n\n[track_class.aircraft]\ndwells = 2                  # declared k; equal to the EDF band k below (rule 11 of CFG_COMBINATION)\n\n[alg.edf.aircraft]\nband_edges_m = [0.0]\nperiod_us = [1_000_000]\nk = [2]\n\n[scenario]\nmin_elev_deg = 0.5\n\n[[target_group]]\nname = \"ac\"\nkind = \"AIRCRAFT\"\ncount = 3\nspawn_us = [0, 60000000]\nslant_range_m = [20000.0, 100000.0]\nbearing_max_deg = 60.0\nalt_m = [790.0, 4570.0]\nspeed_mps = [251.0, 457.0]\ncourse_spread_deg = 45.0\nrcs_set_m2 = [4.0, 2.0, 1.5, 1.7, 1.2, 1.9]\nmaneuver = \"NONE\"\ncue_range_rule = \"PD-LEVEL\"\ncue_pd = 0.9\n"
+
+[case.expected]
+target_id = [65536, 65537, 65538]
+spawn_us = [55471319, 45171356, 16654305]
+r0_m = [30775.338693864171, 60704.594359239665, 40165.594474508733]
+b0_deg = [9.5422757244937912, 38.518778351202812, -45.405822775538304]
+alt_m = [2288.7163593763557, 3274.3504476539706, 2018.333181687583]
+speed_mps = [435.03904091436334, 402.674289745164, 426.86379110643975]
+course_deg = [198.33112896876273, 177.70841759200394, 95.788094069481375]
+rcs_mean_m2 = [1.5, 1.8999999999999999, 2.0]
+attempts = [1, 1, 1]
+x0_m = [5086.7523205261868, 37740.455526448321, -28561.194952647049]
+y0_m = [30260.05667505004, 47414.349855211927, 28159.43918093844]
+spawn_elev_deg = [4.1266413571381229, 2.8188384623871934, 2.6995721692936003]
+
+[case.tolerance]
+target_id = { mode = "EXACT", basis = "EXACT" }
+spawn_us = { mode = "EXACT", basis = "EXACT" }
+r0_m = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+b0_deg = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+alt_m = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+speed_mps = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+course_deg = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+rcs_mean_m2 = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+attempts = { mode = "EXACT", basis = "EXACT" }
+x0_m = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+y0_m = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+spawn_elev_deg = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+
+[[case]]
+name = "FLAT, three members"
+
+[case.input]
+op = "members"
+scenario = "# SPDX-License-Identifier: MIT\n# scenarios/scn_arc_single.toml -- SCN-ARC-SINGLE\n# One aircraft on a constant-slant-range arc at 90 km: a 3 g turn toward the radar,\n# then a 5 g turn away from it. Look combining and RCS fluctuation keep their registry defaults.\n[meta]\nkind = \"SCENARIO\"\nformat_version = \"1.0\"\nid = \"SCN-ARC-SINGLE\"\ntitle = \"Single aircraft on a constant-range arc (R = 90 km, k = 2, T = 1 s)\"\npurpose = \"EXPERIMENT\"\npresets = [\"blair96_geometry\"]\n\n[run]\nmaster_seed = 20261023\nend_us = 180_000_000\n\n[models]\nMDL-RRM-SEARCH-v1 = \"NONE\"\n\n[track_class.aircraft]\ndwells = 2                  # declared k; equal to the EDF band k below (rule 11 of CFG_COMBINATION)\n\n[alg.edf.aircraft]\nband_edges_m = [0.0]\nperiod_us = [1_000_000]\nk = [2]\n\n[scenario]\nmin_elev_deg = 0.5\n\n[[target_group]]\nname = \"ac\"\nkind = \"AIRCRAFT\"\ncount = 3\nspawn_us = [0, 60000000]\nslant_range_m = [20000.0, 100000.0]\nbearing_max_deg = 60.0\nalt_m = [790.0, 4570.0]\nspeed_mps = [251.0, 457.0]\ncourse_spread_deg = 45.0\nrcs_set_m2 = [4.0, 2.0, 1.5, 1.7, 1.2, 1.9]\nmaneuver = \"NONE\"\ncue_range_rule = \"PD-LEVEL\"\ncue_pd = 0.9\n"
+
+[case.expected]
+target_id = [65536, 65537, 65538]
+spawn_us = [55471319, 45171356, 16654305]
+r0_m = [30775.338693864171, 60704.594359239665, 40165.594474508733]
+b0_deg = [9.5422757244937912, 38.518778351202812, -45.405822775538304]
+alt_m = [2288.7163593763557, 3274.3504476539706, 2018.333181687583]
+speed_mps = [435.03904091436334, 402.674289745164, 426.86379110643975]
+course_deg = [198.33112896876273, 177.70841759200394, 95.788094069481375]
+rcs_mean_m2 = [1.5, 1.8999999999999999, 2.0]
+attempts = [1, 1, 1]
+x0_m = [5087.6630283522863, 37750.031338523069, -28565.681442445606]
+y0_m = [30265.474290985654, 47426.38020560189, 28163.862561571772]
+spawn_elev_deg = [4.264939777312323, 3.0919826373833796, 2.8803431803435862]
+
+[case.tolerance]
+target_id = { mode = "EXACT", basis = "EXACT" }
+spawn_us = { mode = "EXACT", basis = "EXACT" }
+r0_m = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+b0_deg = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+alt_m = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+speed_mps = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+course_deg = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+rcs_mean_m2 = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+attempts = { mode = "EXACT", basis = "EXACT" }
+x0_m = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+y0_m = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+spawn_elev_deg = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+
+[[case]]
+name = "redraw example, TargetId 131072"
+
+[case.input]
+op = "attempts"
+scenario = "# SPDX-License-Identifier: MIT\n# scenarios/scn_arc_single.toml -- SCN-ARC-SINGLE\n# One aircraft on a constant-slant-range arc at 90 km: a 3 g turn toward the radar,\n# then a 5 g turn away from it. Look combining and RCS fluctuation keep their registry defaults.\n[meta]\nkind = \"SCENARIO\"\nformat_version = \"1.0\"\nid = \"SCN-ARC-SINGLE\"\ntitle = \"Single aircraft on a constant-range arc (R = 90 km, k = 2, T = 1 s)\"\npurpose = \"EXPERIMENT\"\n\n[run]\nmaster_seed = 20261023\nend_us = 180_000_000\n\n[models]\nMDL-RRM-SEARCH-v1 = \"NONE\"\n\n[track_class.aircraft]\ndwells = 2                  # declared k; equal to the EDF band k below (rule 11 of CFG_COMBINATION)\n\n[alg.edf.aircraft]\nband_edges_m = [0.0]\nperiod_us = [1_000_000]\nk = [2]\n\n[scenario]\nmin_elev_deg = 0.5\n\n[[target_group]]\nname = \"g0\"\nkind = \"AIRCRAFT\"\ncount = 0\nspawn_us = [0, 60000000]\nslant_range_m = [20000.0, 100000.0]\nbearing_max_deg = 60.0\nalt_m = [790.0, 4570.0]\nspeed_mps = [251.0, 457.0]\ncourse_spread_deg = 45.0\nrcs_set_m2 = [4.0, 2.0, 1.5, 1.7, 1.2, 1.9]\nmaneuver = \"NONE\"\ncue_range_rule = \"PD-LEVEL\"\ncue_pd = 0.9\n\n[[target_group]]\nname = \"ac\"\nkind = \"AIRCRAFT\"\ncount = 1\nspawn_us = [0, 60000000]\nslant_range_m = [20000.0, 150000.0]\nbearing_max_deg = 60.0\nalt_m = [790.0, 4570.0]\nspeed_mps = [251.0, 457.0]\ncourse_spread_deg = 45.0\nrcs_set_m2 = [4.0, 2.0, 1.5, 1.7, 1.2, 1.9]\nmaneuver = \"NONE\"\ncue_range_rule = \"PD-LEVEL\"\ncue_pd = 0.9\n"
+member = 0
+
+[case.expected]
+target_id = 131072
+outcomes = ["SPAWN", "ACCEPTED"]
+r0_m = [120076.16593855328, 21802.233193037657]
+b0_deg = [-46.251785238310696, -10.472260771591763]
+alt_m = [918.95248370288891, 3384.2940344021736]
+course_deg = 196.11539929089361
+spawn_elev_deg = 8.8329065172770314
+
+[case.tolerance]
+target_id = { mode = "EXACT", basis = "EXACT" }
+outcomes = { mode = "EXACT", basis = "EXACT" }
+r0_m = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+b0_deg = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+alt_m = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+course_deg = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+spawn_elev_deg = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+
+[[case]]
+name = "count 8 and count 20, CURVED-SPHERE"
+
+[case.input]
+op = "nesting"
+scenario = "# SPDX-License-Identifier: MIT\n# scenarios/scn_arc_single.toml -- SCN-ARC-SINGLE\n# One aircraft on a constant-slant-range arc at 90 km: a 3 g turn toward the radar,\n# then a 5 g turn away from it. Look combining and RCS fluctuation keep their registry defaults.\n[meta]\nkind = \"SCENARIO\"\nformat_version = \"1.0\"\nid = \"SCN-ARC-SINGLE\"\ntitle = \"Single aircraft on a constant-range arc (R = 90 km, k = 2, T = 1 s)\"\npurpose = \"EXPERIMENT\"\n\n[run]\nmaster_seed = 20261023\nend_us = 180_000_000\n\n[models]\nMDL-RRM-SEARCH-v1 = \"NONE\"\n\n[track_class.aircraft]\ndwells = 2                  # declared k; equal to the EDF band k below (rule 11 of CFG_COMBINATION)\n\n[alg.edf.aircraft]\nband_edges_m = [0.0]\nperiod_us = [1_000_000]\nk = [2]\n\n[scenario]\nmin_elev_deg = 0.5\n\n[[target_group]]\nname = \"ac\"\nkind = \"AIRCRAFT\"\ncount = 8\nspawn_us = [0, 60000000]\nslant_range_m = [20000.0, 100000.0]\nbearing_max_deg = 60.0\nalt_m = [790.0, 4570.0]\nspeed_mps = [251.0, 457.0]\ncourse_spread_deg = 45.0\nrcs_set_m2 = [4.0, 2.0, 1.5, 1.7, 1.2, 1.9]\nmaneuver = \"NONE\"\ncue_range_rule = \"PD-LEVEL\"\ncue_pd = 0.9\n"
+scenario_larger = "# SPDX-License-Identifier: MIT\n# scenarios/scn_arc_single.toml -- SCN-ARC-SINGLE\n# One aircraft on a constant-slant-range arc at 90 km: a 3 g turn toward the radar,\n# then a 5 g turn away from it. Look combining and RCS fluctuation keep their registry defaults.\n[meta]\nkind = \"SCENARIO\"\nformat_version = \"1.0\"\nid = \"SCN-ARC-SINGLE\"\ntitle = \"Single aircraft on a constant-range arc (R = 90 km, k = 2, T = 1 s)\"\npurpose = \"EXPERIMENT\"\n\n[run]\nmaster_seed = 20261023\nend_us = 180_000_000\n\n[models]\nMDL-RRM-SEARCH-v1 = \"NONE\"\n\n[track_class.aircraft]\ndwells = 2                  # declared k; equal to the EDF band k below (rule 11 of CFG_COMBINATION)\n\n[alg.edf.aircraft]\nband_edges_m = [0.0]\nperiod_us = [1_000_000]\nk = [2]\n\n[scenario]\nmin_elev_deg = 0.5\n\n[[target_group]]\nname = \"ac\"\nkind = \"AIRCRAFT\"\ncount = 20\nspawn_us = [0, 60000000]\nslant_range_m = [20000.0, 100000.0]\nbearing_max_deg = 60.0\nalt_m = [790.0, 4570.0]\nspeed_mps = [251.0, 457.0]\ncourse_spread_deg = 45.0\nrcs_set_m2 = [4.0, 2.0, 1.5, 1.7, 1.2, 1.9]\nmaneuver = \"NONE\"\ncue_range_rule = \"PD-LEVEL\"\ncue_pd = 0.9\n"
+
+[case.expected]
+attempts = [1, 1, 1, 1, 1, 1, 1, 1]
+attempts_larger = [
+  1, 1, 1, 1, 1, 1, 1, 1,
+  1, 1, 1, 1, 1, 1, 1, 1,
+  1, 1, 1, 1,
+]
+same_members = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "one member, slant_range_m = [140000,150000]"
+
+[case.input]
+op = "limit"
+scenario = "# SPDX-License-Identifier: MIT\n# scenarios/scn_arc_single.toml -- SCN-ARC-SINGLE\n# One aircraft on a constant-slant-range arc at 90 km: a 3 g turn toward the radar,\n# then a 5 g turn away from it. Look combining and RCS fluctuation keep their registry defaults.\n[meta]\nkind = \"SCENARIO\"\nformat_version = \"1.0\"\nid = \"SCN-ARC-SINGLE\"\ntitle = \"Single aircraft on a constant-range arc (R = 90 km, k = 2, T = 1 s)\"\npurpose = \"EXPERIMENT\"\n\n[run]\nmaster_seed = 20261023\nend_us = 180_000_000\n\n[models]\nMDL-RRM-SEARCH-v1 = \"NONE\"\n\n[track_class.aircraft]\ndwells = 2                  # declared k; equal to the EDF band k below (rule 11 of CFG_COMBINATION)\n\n[alg.edf.aircraft]\nband_edges_m = [0.0]\nperiod_us = [1_000_000]\nk = [2]\n\n[scenario]\nmin_elev_deg = 0.5\n\n[[target_group]]\nname = \"ac\"\nkind = \"AIRCRAFT\"\ncount = 1\nspawn_us = [0, 60000000]\nslant_range_m = [140000.0, 150000.0]\nbearing_max_deg = 60.0\nalt_m = [790.0, 4570.0]\nspeed_mps = [251.0, 457.0]\ncourse_spread_deg = 45.0\nrcs_set_m2 = [4.0, 2.0, 1.5, 1.7, 1.2, 1.9]\nmaneuver = \"NONE\"\ncue_range_rule = \"PD-LEVEL\"\ncue_pd = 0.9\n"
+
+[case.expected]
+error = "SCN_REDRAW_LIMIT"
+target_id = 65536
+attempts = 100
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

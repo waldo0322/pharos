@@ -1,0 +1,912 @@
+[meta]
+id = "TV-LOG-004"
+format_version = "1.0"
+title = "Sample CSV rows of the same sample"
+models = ["INF-SERIAL-v1:STANDARD"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch12/tv_log.py"
+script_sha256 = "076d6da928ef4dc8945e4a353afa4d1e3ce7147961182f00c5fe6c5ac16fa015"
+env = { python = "3.12.7" }
+
+[[case]]
+name = "events.csv"
+
+[case.input]
+file = "events.csv"
+columns = [
+  "run", "t_us", "event", "qclass", "source", "target_id", "track_id", "job_id",
+  "det_id", "reason", "code", "i1", "i2", "f1", "f2", "f3",
+  "tag",
+]
+rows = [
+  [
+    7,
+    0,
+    "RUN_START",
+    {},
+    "ENGINE",
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    "SCN-BLAIR-T1",
+  ],
+  [
+    7,
+    0,
+    "TRUTH_SPAWN",
+    1,
+    "TARGET_SIM",
+    0,
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    1.0,
+    {},
+    {},
+    "AIRCRAFT",
+  ],
+  [
+    7,
+    1000000,
+    "TRACK_INIT",
+    5,
+    "TRACK_MGMT",
+    {},
+    1,
+    {},
+    {},
+    "CUE",
+    {},
+    0,
+    {},
+    {},
+    {},
+    {},
+    {},
+  ],
+  [
+    7,
+    4000000,
+    "SCENARIO_END",
+    9,
+    "ENGINE",
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    1,
+    1,
+    {},
+    {},
+    {},
+    {},
+  ],
+  [
+    7,
+    4000000,
+    "TRACK_DELETE",
+    {},
+    "TRACK_MGMT",
+    {},
+    1,
+    {},
+    {},
+    "SCENARIO_END",
+    {},
+    1,
+    {},
+    0.90000000000000002,
+    18.25,
+    0.0011999999999999999,
+    {},
+  ],
+  [
+    7,
+    4000000,
+    "RUN_END",
+    {},
+    "ENGINE",
+    {},
+    {},
+    {},
+    {},
+    "OK",
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+  ],
+]
+
+[case.expected]
+content = "run,t_us,event,qclass,source,target_id,track_id,job_id,det_id,reason,code,i1,i2,f1,f2,f3,tag\n7,0,RUN_START,,ENGINE,,,,,,,,,,,,SCN-BLAIR-T1\n7,0,TRUTH_SPAWN,1,TARGET_SIM,0,,,,,,,,1,,,AIRCRAFT\n7,1000000,TRACK_INIT,5,TRACK_MGMT,,1,,,CUE,,0,,,,,\n7,4000000,SCENARIO_END,9,ENGINE,,,,,,,1,1,,,,\n7,4000000,TRACK_DELETE,,TRACK_MGMT,,1,,,SCENARIO_END,,1,,0.9,18.25,0.0012,\n7,4000000,RUN_END,,ENGINE,,,,,OK,,,,,,,\n"
+sha256 = "2b5f8929990c9929313b0fc1e5ad099828cd8ba892c2718eb42b44e42955df2f"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "dwells.csv"
+
+[case.input]
+file = "dwells.csv"
+columns = [
+  "run", "start_us", "end_us", "idx", "k", "look_start_us", "task_kind", "track_id",
+  "job_id", "waveform", "combine", "b_hat_rad", "e_hat_rad", "r_hat_m", "gate_half_m", "threshold_lin",
+  "energy_j", "n_bins_gate", "n_bins_computed", "n_det", "n_rows", "row", "truth_target_id", "truth_bound",
+  "truth_in_gate", "truth_gate_reason", "truth_t_us", "truth_range_m", "truth_b_rad", "truth_e_rad", "truth_vr_mps", "truth_bin",
+  "truth_rcs_m2", "truth_snr_mean_lin", "truth_snr_inst_lin", "truth_sigma_lin", "truth_pointing_loss_db", "truth_scan_gain_db", "truth_doppler_loss_db", "truth_illum",
+  "truth_obs_snr_lin", "truth_bin_det", "truth_det_id", "truth_n_contrib", "truth_merged",
+]
+rows = [
+  [
+    7,
+    2000000,
+    2001000,
+    0,
+    2,
+    2000000,
+    "TRACK",
+    1,
+    2,
+    8,
+    "BLAIR-OR",
+    0.16250000000000001,
+    0.049500000000000002,
+    61010.0,
+    775.0,
+    13.815510557964274,
+    93.599999999999994,
+    19,
+    1,
+    1,
+    1,
+    0,
+    0,
+    true,
+    true,
+    {},
+    2000000,
+    61003.5,
+    0.16241,
+    0.049489999999999999,
+    -24.5,
+    9,
+    0.8125,
+    58.5,
+    46.25,
+    0.9921875,
+    0.0625,
+    -0.125,
+    0.0,
+    1,
+    52.75,
+    true,
+    2,
+    1,
+    false,
+  ],
+]
+
+[case.expected]
+content = "run,start_us,end_us,idx,k,look_start_us,task_kind,track_id,job_id,waveform,combine,b_hat_rad,e_hat_rad,r_hat_m,gate_half_m,threshold_lin,energy_j,n_bins_gate,n_bins_computed,n_det,n_rows,row,truth_target_id,truth_bound,truth_in_gate,truth_gate_reason,truth_t_us,truth_range_m,truth_b_rad,truth_e_rad,truth_vr_mps,truth_bin,truth_rcs_m2,truth_snr_mean_lin,truth_snr_inst_lin,truth_sigma_lin,truth_pointing_loss_db,truth_scan_gain_db,truth_doppler_loss_db,truth_illum,truth_obs_snr_lin,truth_bin_det,truth_det_id,truth_n_contrib,truth_merged\n7,2000000,2001000,0,2,2000000,TRACK,1,2,8,BLAIR-OR,0.1625,0.0495,61010,775,13.815510557964274,93.6,19,1,1,1,0,0,1,1,,2000000,61003.5,0.16241,0.04949,-24.5,9,0.8125,58.5,46.25,0.9921875,0.0625,-0.125,0,1,52.75,1,2,1,0\n"
+sha256 = "15c1b6471b4dd70e8a2e495bf2368849f4974eea2544d6a30707089c45d51570"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "detections.csv"
+
+[case.input]
+file = "detections.csv"
+columns = [
+  "run", "det_id", "start_us", "idx", "look_start_us", "job_id", "task_kind", "track_id",
+  "k_int", "bin", "range_m", "snr_lin", "r_e_lin", "r_b_lin", "e_rad", "b_rad",
+  "sigma_e_rad", "sigma_b_rad", "rho_be", "sigma_r_m", "t_meas_us", "angle_src", "domain_warn", "assoc",
+  "assoc_track_id", "truth_provenance", "truth_merged", "truth_false_alarm", "truth_n_contrib",
+]
+rows = [
+  [
+    7, 2, 2000000, 0, 2000000, 2, "TRACK", 1,
+    1, 9, 61005.0, 52.75, -0.0040000000000000001, 0.012500000000000001, 0.049520000000000002, 0.16245000000000001,
+    0.00080000000000000004, 0.00075000000000000002, 0.0, 25.98076211353316, 2000000, "MONOPULSE", false, "OWN",
+    1, 0, false, false, 1,
+  ],
+]
+
+[case.expected]
+content = "run,det_id,start_us,idx,look_start_us,job_id,task_kind,track_id,k_int,bin,range_m,snr_lin,r_e_lin,r_b_lin,e_rad,b_rad,sigma_e_rad,sigma_b_rad,rho_be,sigma_r_m,t_meas_us,angle_src,domain_warn,assoc,assoc_track_id,truth_provenance,truth_merged,truth_false_alarm,truth_n_contrib\n7,2,2000000,0,2000000,2,TRACK,1,1,9,61005,52.75,-0.004,0.0125,0.04952,0.16245,8e-04,0.00075,0,25.98076211353316,2000000,MONOPULSE,0,OWN,1,0,0,0,1\n"
+sha256 = "01042dfb154021177581a2fbaecabe0f8ba502135499f1f89a52eed04ee0e35d"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "looks.csv"
+
+[case.input]
+file = "looks.csv"
+columns = [
+  "run", "job_id", "task_kind", "track_id", "look_no", "job_state", "end_cause", "t_req_us",
+  "release_req_us", "release_us", "deadline_us", "start_us", "end_us", "t_term_us", "lateness_us", "start_delay_us",
+  "interval_us", "rel_deadline_us", "k", "clamped", "next_release_us", "next_deadline_us", "next_k", "next_waveform",
+  "n_decisions", "wf0", "wf1", "wf2", "wf3", "wf4", "wf5", "combine",
+  "aim_t_us", "aim_r_m", "aim_b_rad", "aim_e_rad", "threshold_lin", "detected", "n_det_assigned", "det_id",
+  "y0_lin", "y1_lin", "y2_lin", "y3_lin", "y4_lin", "y5_lin", "snr_lin", "nis",
+  "nis_dim", "meas_t_us", "meas_r_m", "meas_b_rad", "meas_e_rad", "sigma_r_m", "sigma_b_rad", "sigma_e_rad",
+  "rho_be", "innov_r_m", "innov_b_rad", "innov_e_rad", "t_post_us", "x_e_m", "x_n_m", "x_u_m",
+  "v_e_mps", "v_n_mps", "v_u_mps", "cov_00", "cov_01", "cov_02", "cov_03", "cov_04",
+  "cov_05", "cov_11", "cov_12", "cov_13", "cov_14", "cov_15", "cov_22", "cov_23",
+  "cov_24", "cov_25", "cov_33", "cov_34", "cov_35", "cov_44", "cov_45", "cov_55",
+  "mu_0", "mu_1", "mu_2", "p_exist", "pd_hat_used", "cons_miss", "n_opp_updates", "deleted",
+  "delete_reason", "truth_target_id", "truth_aim_r_m", "truth_aim_b_rad", "truth_aim_e_rad", "aim_err_r_m", "aim_err_b_rad", "aim_err_e_rad",
+  "aim_err_cross_m", "aim_err_b_bw", "aim_err_e_bw", "truth_t_us", "truth_p_e_m", "truth_p_n_m", "truth_p_u_m", "truth_v_e_mps",
+  "truth_v_n_mps", "truth_v_u_mps", "truth_a_mps2", "est_err_pos_m", "est_err_vel_mps", "nees3", "nees6", "f1_pre_ok",
+  "f1_lost", "man0", "man1", "man2", "man3",
+]
+rows = [
+  [
+    7,
+    2,
+    "TRACK",
+    1,
+    2,
+    "DONE",
+    {},
+    1001000,
+    2000000,
+    2000000,
+    3000000,
+    2000000,
+    2002000,
+    2002000,
+    -998000,
+    0,
+    1000000,
+    1000000,
+    2,
+    false,
+    3000000,
+    4000000,
+    2,
+    8,
+    0,
+    8,
+    8,
+    {},
+    {},
+    {},
+    {},
+    "BLAIR-OR",
+    2000000,
+    61010.0,
+    0.16250000000000001,
+    0.049500000000000002,
+    13.815510557964274,
+    true,
+    1,
+    2,
+    52.75,
+    {},
+    {},
+    {},
+    {},
+    {},
+    52.75,
+    1.25,
+    3,
+    2000000,
+    61005.0,
+    0.16245000000000001,
+    0.049520000000000002,
+    25.98076211353316,
+    0.00075000000000000002,
+    0.00080000000000000004,
+    0.0,
+    -5.0,
+    -5.0000000000000002e-05,
+    2.0000000000000002e-05,
+    2000000,
+    9850.25,
+    60010.5,
+    2995.0,
+    -149.5,
+    0.25,
+    -0.125,
+    100.0,
+    0.0,
+    0.0,
+    10.0,
+    0.0,
+    0.0,
+    100.0,
+    0.0,
+    0.0,
+    10.0,
+    0.0,
+    400.0,
+    0.0,
+    0.0,
+    20.0,
+    25.0,
+    0.0,
+    0.0,
+    25.0,
+    0.0,
+    25.0,
+    0.90000000000000002,
+    0.10000000000000001,
+    {},
+    0.995,
+    0.84999999999999998,
+    0,
+    0,
+    false,
+    {},
+    0,
+    61003.5,
+    0.16241,
+    0.049489999999999999,
+    6.5,
+    9.0000000000000006e-05,
+    1.0000000000000001e-05,
+    5.5,
+    0.0032000000000000002,
+    0.00036000000000000002,
+    2000000,
+    9850.0,
+    60010.0,
+    2995.5,
+    -150.0,
+    0.0,
+    0.0,
+    0.0,
+    0.75,
+    0.5,
+    0.012500000000000001,
+    0.02,
+    true,
+    false,
+    false,
+    false,
+    {},
+    {},
+  ],
+]
+
+[case.expected]
+content = "run,job_id,task_kind,track_id,look_no,job_state,end_cause,t_req_us,release_req_us,release_us,deadline_us,start_us,end_us,t_term_us,lateness_us,start_delay_us,interval_us,rel_deadline_us,k,clamped,next_release_us,next_deadline_us,next_k,next_waveform,n_decisions,wf0,wf1,wf2,wf3,wf4,wf5,combine,aim_t_us,aim_r_m,aim_b_rad,aim_e_rad,threshold_lin,detected,n_det_assigned,det_id,y0_lin,y1_lin,y2_lin,y3_lin,y4_lin,y5_lin,snr_lin,nis,nis_dim,meas_t_us,meas_r_m,meas_b_rad,meas_e_rad,sigma_r_m,sigma_b_rad,sigma_e_rad,rho_be,innov_r_m,innov_b_rad,innov_e_rad,t_post_us,x_e_m,x_n_m,x_u_m,v_e_mps,v_n_mps,v_u_mps,cov_00,cov_01,cov_02,cov_03,cov_04,cov_05,cov_11,cov_12,cov_13,cov_14,cov_15,cov_22,cov_23,cov_24,cov_25,cov_33,cov_34,cov_35,cov_44,cov_45,cov_55,mu_0,mu_1,mu_2,p_exist,pd_hat_used,cons_miss,n_opp_updates,deleted,delete_reason,truth_target_id,truth_aim_r_m,truth_aim_b_rad,truth_aim_e_rad,aim_err_r_m,aim_err_b_rad,aim_err_e_rad,aim_err_cross_m,aim_err_b_bw,aim_err_e_bw,truth_t_us,truth_p_e_m,truth_p_n_m,truth_p_u_m,truth_v_e_mps,truth_v_n_mps,truth_v_u_mps,truth_a_mps2,est_err_pos_m,est_err_vel_mps,nees3,nees6,f1_pre_ok,f1_lost,man0,man1,man2,man3\n7,2,TRACK,1,2,DONE,,1001000,2000000,2000000,3000000,2000000,2002000,2002000,-998000,0,1000000,1000000,2,0,3000000,4000000,2,8,0,8,8,,,,,BLAIR-OR,2000000,61010,0.1625,0.0495,13.815510557964274,1,1,2,52.75,,,,,,52.75,1.25,3,2000000,61005,0.16245,0.04952,25.98076211353316,0.00075,8e-04,0,-5,-5e-05,2e-05,2000000,9850.25,60010.5,2995,-149.5,0.25,-0.125,100,0,0,10,0,0,100,0,0,10,0,400,0,0,20,25,0,0,25,0,25,0.9,0.1,,0.995,0.85,0,0,0,,0,61003.5,0.16241,0.04949,6.5,9e-05,1e-05,5.5,0.0032,0.00036,2000000,9850,60010,2995.5,-150,0,0,0,0.75,0.5,0.0125,0.02,1,0,0,0,,\n"
+sha256 = "aa7979af36c11a03f72b011a1ae4186690cb723649fed9ef0d934a7d1a58d40e"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "updates.csv"
+
+[case.input]
+file = "updates.csv"
+columns = [
+  "run", "t_us", "track_id", "job_id", "det_id", "n_det", "opportunistic", "t_post_us",
+  "nis", "nis_dim", "innov_r_m", "innov_b_rad", "innov_e_rad", "innov_cov_00", "innov_cov_01", "innov_cov_02",
+  "innov_cov_11", "innov_cov_12", "innov_cov_22", "x_e_m", "x_n_m", "x_u_m", "v_e_mps", "v_n_mps",
+  "v_u_mps", "cov_00", "cov_01", "cov_02", "cov_03", "cov_04", "cov_05", "cov_11",
+  "cov_12", "cov_13", "cov_14", "cov_15", "cov_22", "cov_23", "cov_24", "cov_25",
+  "cov_33", "cov_34", "cov_35", "cov_44", "cov_45", "cov_55", "mu_0", "mu_1",
+  "mu_2", "p_exist", "truth_target_id", "truth_p_e_m", "truth_p_n_m", "truth_p_u_m", "truth_v_e_mps", "truth_v_n_mps",
+  "truth_v_u_mps", "est_err_pos_m", "est_err_vel_mps", "nees3", "nees6",
+]
+rows = [
+  [
+    7,
+    2002000,
+    1,
+    2,
+    2,
+    1,
+    false,
+    2000000,
+    1.25,
+    3,
+    -5.0,
+    -5.0000000000000002e-05,
+    2.0000000000000002e-05,
+    142.1875,
+    0.0,
+    0.0,
+    6.2500000000000005e-07,
+    0.0,
+    7.5000000000000002e-07,
+    9850.25,
+    60010.5,
+    2995.0,
+    -149.5,
+    0.25,
+    -0.125,
+    100.0,
+    0.0,
+    0.0,
+    10.0,
+    0.0,
+    0.0,
+    100.0,
+    0.0,
+    0.0,
+    10.0,
+    0.0,
+    400.0,
+    0.0,
+    0.0,
+    20.0,
+    25.0,
+    0.0,
+    0.0,
+    25.0,
+    0.0,
+    25.0,
+    0.90000000000000002,
+    0.10000000000000001,
+    {},
+    0.995,
+    0,
+    9850.0,
+    60010.0,
+    2995.5,
+    -150.0,
+    0.0,
+    0.0,
+    0.75,
+    0.5,
+    0.012500000000000001,
+    0.02,
+  ],
+]
+
+[case.expected]
+content = "run,t_us,track_id,job_id,det_id,n_det,opportunistic,t_post_us,nis,nis_dim,innov_r_m,innov_b_rad,innov_e_rad,innov_cov_00,innov_cov_01,innov_cov_02,innov_cov_11,innov_cov_12,innov_cov_22,x_e_m,x_n_m,x_u_m,v_e_mps,v_n_mps,v_u_mps,cov_00,cov_01,cov_02,cov_03,cov_04,cov_05,cov_11,cov_12,cov_13,cov_14,cov_15,cov_22,cov_23,cov_24,cov_25,cov_33,cov_34,cov_35,cov_44,cov_45,cov_55,mu_0,mu_1,mu_2,p_exist,truth_target_id,truth_p_e_m,truth_p_n_m,truth_p_u_m,truth_v_e_mps,truth_v_n_mps,truth_v_u_mps,est_err_pos_m,est_err_vel_mps,nees3,nees6\n7,2002000,1,2,2,1,0,2000000,1.25,3,-5,-5e-05,2e-05,142.1875,0,0,6.25e-07,0,7.5e-07,9850.25,60010.5,2995,-149.5,0.25,-0.125,100,0,0,10,0,0,100,0,0,10,0,400,0,0,20,25,0,0,25,0,25,0.9,0.1,,0.995,0,9850,60010,2995.5,-150,0,0,0.75,0.5,0.0125,0.02\n"
+sha256 = "6d3c6f34ac24bfa124040a37e8ac2529d9f24b0a4527e5e5025e7aaa0c0db0ef"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "tracks.csv"
+
+[case.input]
+file = "tracks.csv"
+columns = [
+  "run", "track_id", "init_cause", "t_create_us", "t_confirm_us", "t_end_us", "end_reason", "end_status",
+  "n_looks", "n_hits", "n_misses", "n_opp", "n_cancelled", "n_discarded", "max_cons_miss", "max_interval_us",
+  "mean_interval_us", "beam_us", "energy_j", "p_exist_end", "bind_target_id", "track_role", "t_mis_us", "n_swap",
+  "target_state", "target_cause", "target_sub", "target_t_evt_us", "rmse_pos_m", "rmse_vel_mps", "n_err", "class_id",
+]
+rows = [
+  [
+    7,
+    1,
+    "CUE",
+    1000000,
+    1001000,
+    4000000,
+    "SCENARIO_END",
+    "CONFIRMED",
+    3,
+    2,
+    1,
+    0,
+    1,
+    0,
+    1,
+    1000000,
+    1000000.0,
+    5000,
+    468.0,
+    0.90000000000000002,
+    0,
+    "PRIMARY",
+    {},
+    0,
+    "CENSORED",
+    "NONE",
+    "SCENARIO_END",
+    4000000,
+    0.75,
+    0.5,
+    2,
+    "aircraft",
+  ],
+]
+
+[case.expected]
+content = "run,track_id,init_cause,t_create_us,t_confirm_us,t_end_us,end_reason,end_status,n_looks,n_hits,n_misses,n_opp,n_cancelled,n_discarded,max_cons_miss,max_interval_us,mean_interval_us,beam_us,energy_j,p_exist_end,bind_target_id,track_role,t_mis_us,n_swap,target_state,target_cause,target_sub,target_t_evt_us,rmse_pos_m,rmse_vel_mps,n_err,class_id\n7,1,CUE,1000000,1001000,4000000,SCENARIO_END,CONFIRMED,3,2,1,0,1,0,1,1000000,1e+06,5000,468,0.9,0,PRIMARY,,0,CENSORED,NONE,SCENARIO_END,4000000,0.75,0.5,2,aircraft\n"
+sha256 = "b50fc77ce6d41ffc17099b626ba3a7f1b88f8617865a6c9b442cb0e427ce4b6c"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "targets.csv"
+
+[case.input]
+file = "targets.csv"
+columns = [
+  "run", "target_id", "class", "class_id", "weight", "decl_waveform", "rcs_mean_m2", "t_spawn_us",
+  "t_end_us", "end_reason", "t_cue_us", "t_in_us", "t_out_g_us", "out_reason", "state", "cause",
+  "sub", "sub_cov", "t_evt_us", "primary_track_id", "t_conf_us", "t_mis_us", "n_swap", "t_f1_us",
+  "t_del_us", "del_reason", "lambda_del_us", "lambda_vis_us", "waste_time_us", "waste_energy_j", "tc", "n_acc",
+  "sse_pos_m2", "sse_vel_m2ps2", "sse_pos_man0_m2", "sse_pos_man1_m2", "sse_pos_man2_m2", "sse_pos_man3_m2", "n_acc_man0", "n_acc_man1",
+  "n_acc_man2", "n_acc_man3", "n_pt", "sse_ptr_m2", "sse_ptx_m2", "sum_nu", "sum_ploss_db", "sum_nees3",
+  "sum_nees6", "n_nees", "sum_nis", "n_nis", "n_looks", "energy_j", "radar_time_s", "e_bar_jps",
+  "t_bar", "c1", "c2", "t_samp_s", "n_dl_miss", "n_pl", "sse_vel_man0_m2ps2", "sse_vel_man1_m2ps2",
+  "sse_vel_man2_m2ps2", "sse_vel_man3_m2ps2", "t_ref_us", "covexit_residual_us", "tc_any", "n_grid_cov", "n_lowelev", "sse_acc_m2ps4",
+  "n_grid", "sse_pos_grid_m2", "sse_vel_grid_m2ps2", "sse_acc_grid_m2ps4", "n_man_on", "n_man_undet", "sum_lambda_man_us", "n_norow",
+]
+rows = [
+  [
+    7,
+    0,
+    "AIRCRAFT",
+    "aircraft",
+    1.0,
+    8,
+    1.0,
+    0,
+    4000000,
+    "SCENARIO_END",
+    1000000,
+    0,
+    4000000,
+    "SCENARIO_END",
+    "CENSORED",
+    "NONE",
+    "SCENARIO_END",
+    {},
+    4000000,
+    1,
+    1001000,
+    {},
+    0,
+    {},
+    4000000,
+    "SCENARIO_END",
+    {},
+    {},
+    0,
+    0.0,
+    0.74975000000000003,
+    2,
+    1.125,
+    0.5,
+    0.0,
+    0.0,
+    {},
+    {},
+    0,
+    0,
+    {},
+    {},
+    2,
+    84.5,
+    60.5,
+    0.0064000000000000003,
+    0.125,
+    0.025000000000000001,
+    0.040000000000000001,
+    2,
+    0.83333333333333337,
+    2,
+    3,
+    468.0,
+    0.0050000000000000001,
+    117.0,
+    0.00125,
+    118.25,
+    242.0,
+    1.3333333333333333,
+    0,
+    2,
+    0.0,
+    0.0,
+    {},
+    {},
+    1000000,
+    {},
+    0.74975000000000003,
+    80,
+    0,
+    0.03125,
+    59,
+    88.5,
+    14.75,
+    0.921875,
+    0,
+    0,
+    0,
+    0,
+  ],
+]
+
+[case.expected]
+content = "run,target_id,class,class_id,weight,decl_waveform,rcs_mean_m2,t_spawn_us,t_end_us,end_reason,t_cue_us,t_in_us,t_out_g_us,out_reason,state,cause,sub,sub_cov,t_evt_us,primary_track_id,t_conf_us,t_mis_us,n_swap,t_f1_us,t_del_us,del_reason,lambda_del_us,lambda_vis_us,waste_time_us,waste_energy_j,tc,n_acc,sse_pos_m2,sse_vel_m2ps2,sse_pos_man0_m2,sse_pos_man1_m2,sse_pos_man2_m2,sse_pos_man3_m2,n_acc_man0,n_acc_man1,n_acc_man2,n_acc_man3,n_pt,sse_ptr_m2,sse_ptx_m2,sum_nu,sum_ploss_db,sum_nees3,sum_nees6,n_nees,sum_nis,n_nis,n_looks,energy_j,radar_time_s,e_bar_jps,t_bar,c1,c2,t_samp_s,n_dl_miss,n_pl,sse_vel_man0_m2ps2,sse_vel_man1_m2ps2,sse_vel_man2_m2ps2,sse_vel_man3_m2ps2,t_ref_us,covexit_residual_us,tc_any,n_grid_cov,n_lowelev,sse_acc_m2ps4,n_grid,sse_pos_grid_m2,sse_vel_grid_m2ps2,sse_acc_grid_m2ps4,n_man_on,n_man_undet,sum_lambda_man_us,n_norow\n7,0,AIRCRAFT,aircraft,1,8,1,0,4000000,SCENARIO_END,1000000,0,4000000,SCENARIO_END,CENSORED,NONE,SCENARIO_END,,4000000,1,1001000,,0,,4000000,SCENARIO_END,,,0,0,0.74975,2,1.125,0.5,0,0,,,0,0,,,2,84.5,60.5,0.0064,0.125,0.025,0.04,2,0.8333333333333334,2,3,468,0.005,117,0.00125,118.25,242,1.3333333333333333,0,2,0,0,,,1000000,,0.74975,80,0,0.03125,59,88.5,14.75,0.921875,0,0,0,0\n"
+sha256 = "3f222d71e642323c01030135274cceba848bcc018bd323a50b52b10e24c3e386"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "truth.csv"
+
+[case.input]
+file = "truth.csv"
+columns = [
+  "run", "t_us", "target_id", "p_e_m", "p_n_m", "p_u_m", "v_e_mps", "v_n_mps",
+  "v_u_mps", "a_e_mps2", "a_n_mps2", "a_u_mps2", "range_m", "b_rad", "e_rad", "in_cov",
+  "rcs_mean_m2",
+]
+rows = [
+  [
+    7, 0, 0, 10000.0, 60000.0, 3000.0, -150.0, 0.0,
+    0.0, 0.0, 0.0, 0.0, 60901.559914340454, 0.16514867741462683, 0.049279765509779937, true,
+    1.0,
+  ],
+  [
+    7, 50000, 0, 9992.5, 60000.0, 3000.0, -150.0, 0.0,
+    0.0, 0.0, 0.0, 0.0, 60900.328868159653, 0.16502705332825179, 0.049280762463757948, true,
+    1.0,
+  ],
+]
+
+[case.expected]
+content = "run,t_us,target_id,p_e_m,p_n_m,p_u_m,v_e_mps,v_n_mps,v_u_mps,a_e_mps2,a_n_mps2,a_u_mps2,range_m,b_rad,e_rad,in_cov,rcs_mean_m2\n7,0,0,10000,60000,3000,-150,0,0,0,0,0,60901.559914340454,0.16514867741462683,0.04927976550977994,1,1\n7,50000,0,9992.5,60000,3000,-150,0,0,0,0,0,60900.32886815965,0.1650270533282518,0.04928076246375795,1,1\n"
+sha256 = "25299e10fb18decc2e5c3b828225c4cf9747a770f6729551c415ae233f723791"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "grid_err.csv"
+
+[case.input]
+file = "grid_err.csv"
+columns = ["run", "target_id", "t_us", "t_rel_us", "track_id", "e2_pos_m2", "e2_vel_m2ps2", "e2_acc_m2ps4"]
+rows = [
+  [7, 0, 1050000, 1050000, 1, 1.5, 0.25, 0.015625],
+  [7, 0, 1100000, 1100000, 1, 1.5, 0.25, 0.015625],
+]
+
+[case.expected]
+content = "run,target_id,t_us,t_rel_us,track_id,e2_pos_m2,e2_vel_m2ps2,e2_acc_m2ps4\n7,0,1050000,1050000,1,1.5,0.25,0.015625\n7,0,1100000,1100000,1,1.5,0.25,0.015625\n"
+sha256 = "cacb106468bd6fdfe56ccd36be20429594586f05136a7889031cdd0b67f2edd5"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "gospa.csv"
+
+[case.input]
+file = "gospa.csv"
+columns = [
+  "run", "t_us", "gospa_m", "loc_m", "miss_m", "false_m", "n_tracks", "n_truth",
+  "n_assigned",
+]
+rows = [
+  [
+    7, 0, 1414.2135623730951, 0.0, 1414.2135623730951, 0.0, 0, 1,
+    0,
+  ],
+  [
+    7, 1050000, 1.2247448713915889, 1.2247448713915889, 0.0, 0.0, 1, 1,
+    1,
+  ],
+]
+
+[case.expected]
+content = "run,t_us,gospa_m,loc_m,miss_m,false_m,n_tracks,n_truth,n_assigned\n7,0,1414.213562373095,0,1414.213562373095,0,0,1,0\n7,1050000,1.224744871391589,1.224744871391589,0,0,1,1,1\n"
+sha256 = "0dc1d71c4e235eb84495b76eecea2b2dab2cdc810582af5a932ba46430ff1eca"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "summary.csv"
+
+[case.input]
+file = "summary.csv"
+columns = [
+  "run", "status", "result_hash16", "e", "metric", "group", "form", "a",
+  "b", "y", "value", "n",
+]
+rows = [
+  [
+    7,
+    "OK",
+    "19137c4d93322608",
+    1,
+    "FAIL_FRAC",
+    "ALL",
+    "RATIO",
+    0.0,
+    1.0,
+    {},
+    0.0,
+    1,
+  ],
+  [
+    7,
+    "OK",
+    "19137c4d93322608",
+    10,
+    "RMSE_POS_M",
+    "ALL",
+    "RMS",
+    1.125,
+    2.0,
+    {},
+    0.75,
+    2,
+  ],
+  [
+    7,
+    "OK",
+    "19137c4d93322608",
+    28,
+    "LATENESS_Q0_US",
+    "ALL",
+    "QUANT",
+    {},
+    {},
+    {},
+    -998000.0,
+    2,
+  ],
+  [
+    7,
+    "OK",
+    "19137c4d93322608",
+    {},
+    "N_TARGETS",
+    "ALL",
+    "COUNT",
+    {},
+    {},
+    {},
+    1.0,
+    1,
+  ],
+]
+
+[case.expected]
+content = "run,status,result_hash16,e,metric,group,form,a,b,y,value,n\n7,OK,19137c4d93322608,1,FAIL_FRAC,ALL,RATIO,0,1,,0,1\n7,OK,19137c4d93322608,10,RMSE_POS_M,ALL,RMS,1.125,2,,0.75,2\n7,OK,19137c4d93322608,28,LATENESS_Q0_US,ALL,QUANT,,,,-998000,2\n7,OK,19137c4d93322608,,N_TARGETS,ALL,COUNT,,,,1,1\n"
+sha256 = "ce887c6e9e9069e2c943f1d4f1a86c9ca8219c0ac953565f3186c02e5449be6a"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "eval_events.csv"
+
+[case.input]
+file = "eval_events.csv"
+columns = [
+  "run", "t_us", "t_evt_us", "kind", "target_id", "track_id", "cause", "sub",
+  "sub_cov", "axes", "dr_m", "db_rad", "de_rad", "thb_rad", "the_rad", "dn",
+  "swap_to",
+]
+rows = [
+  [
+    7,
+    0,
+    0,
+    "EVAL_COV_ENTER",
+    0,
+    {},
+    "NONE",
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+  ],
+  [
+    7,
+    1001000,
+    1001000,
+    "EVAL_PRIMARY",
+    0,
+    1,
+    "NONE",
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+  ],
+  [
+    7,
+    4000000,
+    4000000,
+    "EVAL_CENSOR",
+    0,
+    1,
+    "NONE",
+    "SCENARIO_END",
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+  ],
+]
+
+[case.expected]
+content = "run,t_us,t_evt_us,kind,target_id,track_id,cause,sub,sub_cov,axes,dr_m,db_rad,de_rad,thb_rad,the_rad,dn,swap_to\n7,0,0,EVAL_COV_ENTER,0,,NONE,,,,,,,,,,\n7,1001000,1001000,EVAL_PRIMARY,0,1,NONE,,,,,,,,,,\n7,4000000,4000000,EVAL_CENSOR,0,1,NONE,SCENARIO_END,,,,,,,,,\n"
+sha256 = "ad89003671abe2754566bf37e3b45d577fcf782a7f226921096659b0a768dcb7"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "quant.csv"
+
+[case.input]
+file = "quant.csv"
+columns = ["run", "e", "value", "count"]
+rows = [
+  [7, 28, -998000.0, 2],
+]
+
+[case.expected]
+content = "run,e,value,count\n7,28,-998000,2\n"
+sha256 = "dad379114cb82af55da49512a7a6a68aaa27b5f5f7e035b10127b4e92f56481d"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

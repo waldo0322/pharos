@@ -1,0 +1,68 @@
+[meta]
+id = "TV-SCN-001"
+format_version = "1.0"
+title = "Configuration hash H_cfg (EQ-10-002, EQ-10-003)"
+models = ["INF-CONFIG-v1"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch10/tv_cfg.py"
+script_sha256 = "e4f48d4ead7a1286194139e7f71a0f4983f030853515e90e985b633d4fa8426d"
+env = { python = "3.12.7" }
+
+[[case]]
+name = "TV1"
+
+[case.input]
+toml = "[meta]\nkind = \"SCENARIO\"\nformat_version = \"1.0\"\nid = \"SCN-TV-001\"\ntitle = \"test vector one\"\n\n[run]\nmaster_seed = 9223372036854775807\nindex = 7\nend_us = 180_000_000\n\n[models]\nMDL-RAD-LOOKCOMB-v1 = \"NCI\"\nMDL-RRM-SEARCH-v1 = \"NONE\"\n\n[radar_control]\npfa_lin = 1e-6\n\n[track_class.aircraft]\ndwells = 2\nweight = 1.0\n\n[alg.edf.aircraft]\nband_edges_m = [0.0]\nperiod_us = [1000000]\nk = [2]\n\n[[target]]\nid = 0\nname = \"t1\"\nkind = \"AIRCRAFT-SEGMENTS\"\nlabel = \"display only\"\nspawn_us = 0\nrcs_mean_m2 = 1.0\ncue_range_m = 2.0e5\nsegments.x0_m = -29460.0\nsegments.y0_m = 72940.0\nsegments.alt_m = 1260.0\nsegments.speed_mps = 290.0\nsegments.course_deg = 153.35\nsegments.a_h = [[59570000, 0.0], [61470000, -19.6133]]\n\n[logging]\nlevel = \"L3\"\n"
+
+[case.expected]
+jcs = "{\"alg\":{\"edf\":{\"aircraft\":{\"band_edges_m\":[0],\"k\":[\"2\"],\"period_us\":[\"1000000\"]}}},\"meta\":{\"format_version\":\"1.0\",\"kind\":\"SCENARIO\"},\"models\":{\"MDL-RAD-LOOKCOMB-v1\":\"NCI\",\"MDL-RRM-SEARCH-v1\":\"NONE\"},\"radar_control\":{\"pfa_lin\":0.000001},\"run\":{\"end_us\":\"180000000\"},\"target\":[{\"cue_range_m\":200000,\"id\":\"0\",\"kind\":\"AIRCRAFT-SEGMENTS\",\"name\":\"t1\",\"rcs_mean_m2\":1,\"segments\":{\"a_h\":[[\"59570000\",0],[\"61470000\",-19.6133]],\"alt_m\":1260,\"course_deg\":153.35,\"speed_mps\":290,\"x0_m\":-29460,\"y0_m\":72940},\"spawn_us\":\"0\"}],\"track_class\":{\"aircraft\":{\"dwells\":\"2\",\"weight\":1}}}"
+h_cfg = "d7b8592f5c02e474d98880beb348a048c1bf896facc082dd6f78368ab73e993e"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "TV1B"
+
+[case.input]
+toml = "# TV1B: same meaning as TV1, different spelling\n[[target]]\nsegments = { a_h = [[59_570_000, 0e0], [61_470_000, -1.96133e1]], course_deg = 153.35, speed_mps = 2.9e2, alt_m = 1.26e3, y0_m = 7.294e4, x0_m = -2.946e4 }\ncue_range_m = 200000.0\nrcs_mean_m2 = 1e0\nspawn_us = 0x0\nkind = \"AIRCRAFT-SEGMENTS\"\nname = \"t1\"\nid = 0\nlabel = \"other label\"\n\n[logging]\nlevel = \"L1\"\n\n[track_class]\naircraft = { weight = 1e0, dwells = 0x2 }\n\n[alg]\nedf = { aircraft = { k = [0b10], period_us = [1_000_000], band_edges_m = [-0.0] } }\n\n[radar_control]\npfa_lin = 0.000001\n\n[models]\n\"MDL-RRM-SEARCH-v1\" = \"NONE\"\nMDL-RAD-LOOKCOMB-v1 = \"NCI\"\n\n[run]\nend_us = 0xABA9500\nindex = 3\nmaster_seed = 1\n\n[meta]\ndescription = \"different text\"\nid = \"SCN-OTHER\"\nformat_version = \"1.0\"\nkind = \"SCENARIO\"\n"
+
+[case.expected]
+jcs = "{\"alg\":{\"edf\":{\"aircraft\":{\"band_edges_m\":[0],\"k\":[\"2\"],\"period_us\":[\"1000000\"]}}},\"meta\":{\"format_version\":\"1.0\",\"kind\":\"SCENARIO\"},\"models\":{\"MDL-RAD-LOOKCOMB-v1\":\"NCI\",\"MDL-RRM-SEARCH-v1\":\"NONE\"},\"radar_control\":{\"pfa_lin\":0.000001},\"run\":{\"end_us\":\"180000000\"},\"target\":[{\"cue_range_m\":200000,\"id\":\"0\",\"kind\":\"AIRCRAFT-SEGMENTS\",\"name\":\"t1\",\"rcs_mean_m2\":1,\"segments\":{\"a_h\":[[\"59570000\",0],[\"61470000\",-19.6133]],\"alt_m\":1260,\"course_deg\":153.35,\"speed_mps\":290,\"x0_m\":-29460,\"y0_m\":72940},\"spawn_us\":\"0\"}],\"track_class\":{\"aircraft\":{\"dwells\":\"2\",\"weight\":1}}}"
+h_cfg = "d7b8592f5c02e474d98880beb348a048c1bf896facc082dd6f78368ab73e993e"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "TV1C"
+
+[case.input]
+toml = "[meta]\nkind = \"SCENARIO\"\nformat_version = \"1.0\"\nid = \"SCN-TV-001\"\ntitle = \"test vector one\"\n\n[run]\nmaster_seed = 9223372036854775807\nindex = 7\nend_us = 180_000_000\n\n[models]\nMDL-RAD-LOOKCOMB-v1 = \"NCI\"\nMDL-RRM-SEARCH-v1 = \"NONE\"\n\n[radar_control]\npfa_lin = 1.0000000000000002e-6\n\n[track_class.aircraft]\ndwells = 2\nweight = 1.0\n\n[alg.edf.aircraft]\nband_edges_m = [0.0]\nperiod_us = [1000000]\nk = [2]\n\n[[target]]\nid = 0\nname = \"t1\"\nkind = \"AIRCRAFT-SEGMENTS\"\nlabel = \"display only\"\nspawn_us = 0\nrcs_mean_m2 = 1.0\ncue_range_m = 2.0e5\nsegments.x0_m = -29460.0\nsegments.y0_m = 72940.0\nsegments.alt_m = 1260.0\nsegments.speed_mps = 290.0\nsegments.course_deg = 153.35\nsegments.a_h = [[59570000, 0.0], [61470000, -19.6133]]\n\n[logging]\nlevel = \"L3\"\n"
+
+[case.expected]
+jcs = "{\"alg\":{\"edf\":{\"aircraft\":{\"band_edges_m\":[0],\"k\":[\"2\"],\"period_us\":[\"1000000\"]}}},\"meta\":{\"format_version\":\"1.0\",\"kind\":\"SCENARIO\"},\"models\":{\"MDL-RAD-LOOKCOMB-v1\":\"NCI\",\"MDL-RRM-SEARCH-v1\":\"NONE\"},\"radar_control\":{\"pfa_lin\":0.0000010000000000000002},\"run\":{\"end_us\":\"180000000\"},\"target\":[{\"cue_range_m\":200000,\"id\":\"0\",\"kind\":\"AIRCRAFT-SEGMENTS\",\"name\":\"t1\",\"rcs_mean_m2\":1,\"segments\":{\"a_h\":[[\"59570000\",0],[\"61470000\",-19.6133]],\"alt_m\":1260,\"course_deg\":153.35,\"speed_mps\":290,\"x0_m\":-29460,\"y0_m\":72940},\"spawn_us\":\"0\"}],\"track_class\":{\"aircraft\":{\"dwells\":\"2\",\"weight\":1}}}"
+h_cfg = "ac82479c37b0d3acc300ac7a252ca25c597b3108cbebdfaf48f1c4c97560ab67"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "TV1D"
+
+[case.input]
+toml = "[meta]\nkind = \"SCENARIO\"\nformat_version = \"1.0\"\nid = \"SCN-TV-001\"\ntitle = \"test vector one\"\n\n[run]\nmaster_seed = 9223372036854775807\nindex = 7\nend_us = 180_000_000\n\n[models]\nMDL-RAD-LOOKCOMB-v1 = \"NCI\"\nMDL-RRM-SEARCH-v1 = \"NONE\"\n\n[radar_control]\npfa_lin = 1e-6\n\n[track_class.aircraft]\ndwells = 2.0\nweight = 1.0\n\n[alg.edf.aircraft]\nband_edges_m = [0.0]\nperiod_us = [1000000]\nk = [2]\n\n[[target]]\nid = 0\nname = \"t1\"\nkind = \"AIRCRAFT-SEGMENTS\"\nlabel = \"display only\"\nspawn_us = 0\nrcs_mean_m2 = 1.0\ncue_range_m = 2.0e5\nsegments.x0_m = -29460.0\nsegments.y0_m = 72940.0\nsegments.alt_m = 1260.0\nsegments.speed_mps = 290.0\nsegments.course_deg = 153.35\nsegments.a_h = [[59570000, 0.0], [61470000, -19.6133]]\n\n[logging]\nlevel = \"L3\"\n"
+
+[case.expected]
+jcs = "{\"alg\":{\"edf\":{\"aircraft\":{\"band_edges_m\":[0],\"k\":[\"2\"],\"period_us\":[\"1000000\"]}}},\"meta\":{\"format_version\":\"1.0\",\"kind\":\"SCENARIO\"},\"models\":{\"MDL-RAD-LOOKCOMB-v1\":\"NCI\",\"MDL-RRM-SEARCH-v1\":\"NONE\"},\"radar_control\":{\"pfa_lin\":0.000001},\"run\":{\"end_us\":\"180000000\"},\"target\":[{\"cue_range_m\":200000,\"id\":\"0\",\"kind\":\"AIRCRAFT-SEGMENTS\",\"name\":\"t1\",\"rcs_mean_m2\":1,\"segments\":{\"a_h\":[[\"59570000\",0],[\"61470000\",-19.6133]],\"alt_m\":1260,\"course_deg\":153.35,\"speed_mps\":290,\"x0_m\":-29460,\"y0_m\":72940},\"spawn_us\":\"0\"}],\"track_class\":{\"aircraft\":{\"dwells\":2,\"weight\":1}}}"
+h_cfg = "58777fcefc9d91cb2359f96b5a8a131d0f85ee0a6e2e4642a05e2b2da70ee79e"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

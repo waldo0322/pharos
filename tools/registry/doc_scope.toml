@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MIT
+# Owner content that docs does not show. Temporary: the file must list nothing at release
+# (verify.py --release). A listed name must exist in an owner file and must not occur in docs.
+
+items = []
+
+keys = []
+
+classes = []

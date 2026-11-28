@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: MIT
+# campaigns/exp_load_ladder.toml -- example load ladder on the CH15 EXP-ALG workload
+# policies x search occupancy x number of targets; failure-fraction decision cells.
+# The standard ladder campaigns are CH15 EXP-ALG-LADDER and EXP-ALG-SCHED (CH15 15.3.7).
+# Static-period arms take their periods from the shared static period table of the base file (std_edf_cal_ladder).
+[meta]
+kind = "CAMPAIGN"
+format_version = "1.0"
+title = "Load ladder: n x rho_s x policy"
+
+[campaign]
+id = "LOAD-LADDER"
+arm_role = "POLICY"          # arms differ only in policy keys (CFG_FAIRNESS, CH01 REQ-SYS-012)
+base = "../scenarios/scn_load_base.toml"
+master_seed = 20270601
+cell_kind = "DECISION"      # F decision cells: 200 runs, undecided cells extended to 1000 (CH11 EQ-11-045)
+set = [ { key = "evaluation.cap.axis", value = "target_group[ac].count" },   # capacity along n (CH11)
+        { key = "models.MDL-RRM-DECOVH-v1", value = "ZERO" } ]                # decision overhead of every standard arm (CH15 15.3.6)
+
+[[arm]]
+name = "Static-EDF"
+set = [ { key = "policy.plugins", value = ["ALG-EDF-v1"] } ]
+[[arm]]
+name = "Static-WMDD"
+set = [ { key = "policy.plugins", value = ["ALG-EDF-v1", "ALG-WMDD-v1"] } ]
+[[arm]]
+name = "VKB-EDF"
+set = [ { key = "policy.plugins", value = ["ALG-VKB-v1"] } ]
+
+[[axis]]
+name = "rho_s"              # nominal rho_s = 0, 0.3, 0.6; exactly 0, 0.30012, 0.60024 (EQ-08-025 with
+                            # T_f = 999 600 us from the base file, t_d = 1 ms, t_sw = 0; T_s = 3332, 1666 us)
+keys = ["models.MDL-RRM-SEARCH-v1", "search.dwells_per_frame"]
+values = [ ["NONE", 300], ["SCHEDULED", 300], ["SCHEDULED", 600] ]
+# With NONE the search keys are inactive: they are dropped from the resolved configuration
+# (W-CFGINACTIVE), so the value 300 of the first row does not reach the run.
+
+[[axis]]
+name = "n"                  # SCN-LOAD-<n>
+key = "target_group[ac].count"
+values = [50, 100, 150, 200, 250, 300, 350, 400, 450, 500]

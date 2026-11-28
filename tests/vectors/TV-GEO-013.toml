@@ -1,0 +1,192 @@
+[meta]
+id = "TV-GEO-013"
+format_version = "1.0"
+title = "Angular field of view at its limits"
+models = ["MDL-GEO-FOV-v1"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch04/tv_geo_earth.py"
+script_sha256 = "efd7f37e41b4454c194f67a7312f0f1e7f3e80bb5200b2d52c952b8015422a11"
+env = { python = "3.12.7", mpmath = "1.3.0" }
+
+[[case]]
+name = "B 60° − Δ E 15°"
+
+[case.input]
+b_rad = 1.0471965511965977
+e_rad = 0.26179938779914941
+tilt_deg = 15.0
+
+[case.expected]
+inside = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "B 60° E 15°"
+
+[case.input]
+b_rad = 1.0471975511965976
+e_rad = 0.26179938779914941
+tilt_deg = 15.0
+
+[case.expected]
+inside = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "B 60° + Δ E 15°"
+
+[case.input]
+b_rad = 1.0471985511965975
+e_rad = 0.26179938779914941
+tilt_deg = 15.0
+
+[case.expected]
+inside = false
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "B −60° + Δ E 15°"
+
+[case.input]
+b_rad = -1.0471965511965977
+e_rad = 0.26179938779914941
+tilt_deg = 15.0
+
+[case.expected]
+inside = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "B −60° E 15°"
+
+[case.input]
+b_rad = -1.0471975511965976
+e_rad = 0.26179938779914941
+tilt_deg = 15.0
+
+[case.expected]
+inside = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "B −60° − Δ E 15°"
+
+[case.input]
+b_rad = -1.0471985511965975
+e_rad = 0.26179938779914941
+tilt_deg = 15.0
+
+[case.expected]
+inside = false
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "B 0° E 75° − Δ"
+
+[case.input]
+b_rad = 0.0
+e_rad = 1.3089959389957473
+tilt_deg = 15.0
+
+[case.expected]
+inside = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "B 0° E 75°"
+
+[case.input]
+b_rad = 0.0
+e_rad = 1.3089969389957472
+tilt_deg = 15.0
+
+[case.expected]
+inside = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "B 0° E 75° + Δ"
+
+[case.input]
+b_rad = 0.0
+e_rad = 1.3089979389957471
+tilt_deg = 15.0
+
+[case.expected]
+inside = false
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "B 0° E −45° + Δ"
+
+[case.input]
+b_rad = 0.0
+e_rad = -0.78539716339744825
+tilt_deg = 15.0
+
+[case.expected]
+inside = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "B 0° E −45°"
+
+[case.input]
+b_rad = 0.0
+e_rad = -0.78539816339744828
+tilt_deg = 15.0
+
+[case.expected]
+inside = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "B 0° E −45° − Δ"
+
+[case.input]
+b_rad = 0.0
+e_rad = -0.78539916339744831
+tilt_deg = 15.0
+
+[case.expected]
+inside = false
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

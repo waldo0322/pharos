@@ -1,0 +1,48 @@
+# CH14 14.5.12, crossing geometry at the first axis settings.
+[meta]
+kind = "SCENARIO"
+format_version = "1.0"
+id = "SCN-GATE-PAIR-CROSS"
+purpose = "TEST"
+
+[run]
+master_seed = 20261111
+end_us = 120_000_000
+
+[models]
+MDL-RRM-SEARCH-v1 = "NONE"
+
+[track_class.aircraft]
+dwells = 1
+
+[alg.edf.aircraft]
+band_edges_m = [0.0]
+period_us = [1_000_000]
+k = [1]
+
+[[target]]
+name = "a"
+kind = "AIRCRAFT-SEGMENTS"
+spawn_us = 0
+rcs_mean_m2 = 2.0
+cue_range_rule = "DECLARED"
+cue_range_m = 200_000.0
+segments.x0_m = -20_000.0
+segments.y0_m = 70_000.0
+segments.alt_m = 3000.0
+segments.course_deg = 90.0
+segments.speed_mps = 250.0
+segments.macros = [{ type = "TURN", dir = "RIGHT", t_on_us = 78_000_000, t_off_us = 88_000_000, n_g = 4.0 }]
+
+[[target]]
+name = "b"
+kind = "AIRCRAFT-SEGMENTS"
+spawn_us = 1_000_000
+rcs_mean_m2 = 2.0
+cue_range_rule = "DECLARED"
+cue_range_m = 200_000.0
+segments.x0_m = 20_000.0
+segments.y0_m = 70_200.0
+segments.alt_m = 3000.0
+segments.course_deg = 270.0
+segments.speed_mps = 250.0

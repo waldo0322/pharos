@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT
+# presets/blair96_geometry.toml
+# Geometry used only to reproduce the six benchmark trajectories (CH04 4.2.4, CH05 5.3.2).
+[meta]
+kind = "PRESET"
+format_version = "1.0"
+title = "Benchmark reproduction geometry: flat earth, no earth blockage"
+
+[site]
+lat_deg = 0.0        # site coordinates that do not point to any region (ADR-0048)
+lon_deg = 0.0
+height_m = 0.0       # radar height 0 m (CH05 5.3.2)
+
+[models]
+MDL-GEO-EARTH-v1 = "FLAT"
+MDL-GEO-LOS-v1 = "NONE"

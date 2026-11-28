@@ -1,0 +1,988 @@
+[meta]
+id = "TV-SCN-018"
+format_version = "1.0"
+title = "Exploratory flags of the standard ladder files"
+models = ["INF-CONFIG-v1"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch10/tv_emit.py"
+script_sha256 = "71de28a78cb7b3e4f9c2cc7b31002067a7c6cc0bc1c750728608fed94acaa831"
+env = { python = "3.12.7" }
+
+[[case]]
+name = "#1 SCN-LOAD-50 NONE 300"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"NONE\"", "search.dwells_per_frame=300", "target_group[ac].count=50"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-50 NONE 300"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"NONE\"", "search.dwells_per_frame=300", "target_group[ac1].count=25", "target_group[ac10].count=25"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#1 SCN-LOAD-100 NONE 300"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"NONE\"", "search.dwells_per_frame=300", "target_group[ac].count=100"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-100 NONE 300"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"NONE\"", "search.dwells_per_frame=300", "target_group[ac1].count=50", "target_group[ac10].count=50"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#1 SCN-LOAD-150 NONE 300"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"NONE\"", "search.dwells_per_frame=300", "target_group[ac].count=150"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-150 NONE 300"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"NONE\"", "search.dwells_per_frame=300", "target_group[ac1].count=75", "target_group[ac10].count=75"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#1 SCN-LOAD-200 NONE 300"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"NONE\"", "search.dwells_per_frame=300", "target_group[ac].count=200"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-200 NONE 300"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"NONE\"", "search.dwells_per_frame=300", "target_group[ac1].count=100", "target_group[ac10].count=100"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#1 SCN-LOAD-250 NONE 300"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"NONE\"", "search.dwells_per_frame=300", "target_group[ac].count=250"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-250 NONE 300"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"NONE\"", "search.dwells_per_frame=300", "target_group[ac1].count=125", "target_group[ac10].count=125"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#1 SCN-LOAD-300 NONE 300"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"NONE\"", "search.dwells_per_frame=300", "target_group[ac].count=300"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-300 NONE 300"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"NONE\"", "search.dwells_per_frame=300", "target_group[ac1].count=150", "target_group[ac10].count=150"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#1 SCN-LOAD-350 NONE 300"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"NONE\"", "search.dwells_per_frame=300", "target_group[ac].count=350"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-350 NONE 300"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"NONE\"", "search.dwells_per_frame=300", "target_group[ac1].count=175", "target_group[ac10].count=175"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#1 SCN-LOAD-400 NONE 300"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"NONE\"", "search.dwells_per_frame=300", "target_group[ac].count=400"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-400 NONE 300"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"NONE\"", "search.dwells_per_frame=300", "target_group[ac1].count=200", "target_group[ac10].count=200"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#1 SCN-LOAD-450 NONE 300"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"NONE\"", "search.dwells_per_frame=300", "target_group[ac].count=450"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-450 NONE 300"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"NONE\"", "search.dwells_per_frame=300", "target_group[ac1].count=225", "target_group[ac10].count=225"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#1 SCN-LOAD-500 NONE 300"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"NONE\"", "search.dwells_per_frame=300", "target_group[ac].count=500"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-500 NONE 300"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"NONE\"", "search.dwells_per_frame=300", "target_group[ac1].count=250", "target_group[ac10].count=250"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#1 SCN-LOAD-50 SCHEDULED 300"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=300", "target_group[ac].count=50"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-50 SCHEDULED 300"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=300", "target_group[ac1].count=25", "target_group[ac10].count=25"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#1 SCN-LOAD-100 SCHEDULED 300"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=300", "target_group[ac].count=100"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-100 SCHEDULED 300"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=300", "target_group[ac1].count=50", "target_group[ac10].count=50"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#1 SCN-LOAD-150 SCHEDULED 300"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=300", "target_group[ac].count=150"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-150 SCHEDULED 300"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=300", "target_group[ac1].count=75", "target_group[ac10].count=75"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#1 SCN-LOAD-200 SCHEDULED 300"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=300", "target_group[ac].count=200"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-200 SCHEDULED 300"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=300", "target_group[ac1].count=100", "target_group[ac10].count=100"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#1 SCN-LOAD-250 SCHEDULED 300"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=300", "target_group[ac].count=250"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-250 SCHEDULED 300"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=300", "target_group[ac1].count=125", "target_group[ac10].count=125"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#1 SCN-LOAD-300 SCHEDULED 300"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=300", "target_group[ac].count=300"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-300 SCHEDULED 300"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=300", "target_group[ac1].count=150", "target_group[ac10].count=150"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#1 SCN-LOAD-350 SCHEDULED 300"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=300", "target_group[ac].count=350"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-350 SCHEDULED 300"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=300", "target_group[ac1].count=175", "target_group[ac10].count=175"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#1 SCN-LOAD-400 SCHEDULED 300"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=300", "target_group[ac].count=400"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-400 SCHEDULED 300"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=300", "target_group[ac1].count=200", "target_group[ac10].count=200"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#1 SCN-LOAD-450 SCHEDULED 300"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=300", "target_group[ac].count=450"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-450 SCHEDULED 300"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=300", "target_group[ac1].count=225", "target_group[ac10].count=225"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#1 SCN-LOAD-500 SCHEDULED 300"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=300", "target_group[ac].count=500"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-500 SCHEDULED 300"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=300", "target_group[ac1].count=250", "target_group[ac10].count=250"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#1 SCN-LOAD-50 SCHEDULED 600"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=600", "target_group[ac].count=50"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-50 SCHEDULED 600"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=600", "target_group[ac1].count=25", "target_group[ac10].count=25"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#1 SCN-LOAD-100 SCHEDULED 600"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=600", "target_group[ac].count=100"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-100 SCHEDULED 600"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=600", "target_group[ac1].count=50", "target_group[ac10].count=50"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#1 SCN-LOAD-150 SCHEDULED 600"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=600", "target_group[ac].count=150"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-150 SCHEDULED 600"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=600", "target_group[ac1].count=75", "target_group[ac10].count=75"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#1 SCN-LOAD-200 SCHEDULED 600"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=600", "target_group[ac].count=200"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-200 SCHEDULED 600"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=600", "target_group[ac1].count=100", "target_group[ac10].count=100"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#1 SCN-LOAD-250 SCHEDULED 600"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=600", "target_group[ac].count=250"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-250 SCHEDULED 600"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=600", "target_group[ac1].count=125", "target_group[ac10].count=125"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#1 SCN-LOAD-300 SCHEDULED 600"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=600", "target_group[ac].count=300"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-300 SCHEDULED 600"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=600", "target_group[ac1].count=150", "target_group[ac10].count=150"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#1 SCN-LOAD-350 SCHEDULED 600"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=600", "target_group[ac].count=350"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-350 SCHEDULED 600"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=600", "target_group[ac1].count=175", "target_group[ac10].count=175"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#1 SCN-LOAD-400 SCHEDULED 600"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=600", "target_group[ac].count=400"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-400 SCHEDULED 600"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=600", "target_group[ac1].count=200", "target_group[ac10].count=200"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#1 SCN-LOAD-450 SCHEDULED 600"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=600", "target_group[ac].count=450"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-450 SCHEDULED 600"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=600", "target_group[ac1].count=225", "target_group[ac10].count=225"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#1 SCN-LOAD-500 SCHEDULED 600"
+
+[case.input]
+scenario_file = "scn_load_base"
+cell = ["evaluation.cap.axis=\"target_group[ac].count\"", "models.MDL-RRM-DECOVH-v1=\"ZERO\"", "policy.plugins=[\"ALG-EDF-v1\"]", "models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=600", "target_group[ac].count=500"]
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#2 SCN-LOAD-W2-500 SCHEDULED 600"
+
+[case.input]
+scenario_file = "scn_load_w2"
+cell = []
+set = ["models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"", "search.dwells_per_frame=600", "target_group[ac1].count=250", "target_group[ac10].count=250"]
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "#3 SCN-OVERLOAD-DEMO"
+
+[case.input]
+scenario_file = "scn_overload_demo"
+cell = []
+set = []
+
+[case.expected]
+exploratory = false
+reasons = []
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

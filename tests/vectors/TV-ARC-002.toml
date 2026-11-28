@@ -1,0 +1,76 @@
+[meta]
+id = "TV-ARC-002"
+format_version = "1.0"
+title = "Registry hash H_reg (EQ-02-001)"
+models = ["INF-REGISTRY-v1"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch02/tv_arc_registry.py"
+script_sha256 = "0d417ed5e028520529b55d9722b14ff73a47ed1b2d61ba2e4f7e3154b332376c"
+env = { python = "3.12.7" }
+
+[[case]]
+name = "A: the two files"
+
+[case.input]
+paths = ["registry/rad.toml", "registry/data/tv_table.toml"]
+texts = ["[meta]\nkind = \"REGISTRY\"\nformat_version = \"1.0\"\narea = \"RAD\"\n\n[[entry]]\nid = \"MDL-RAD-DWELL-v1\"\nversion = 1\ntitle = \"Dwell length, dwell-set size and set interval\"\nrole = \"WORLD\"\nresult_impact = \"RESULT\"\nstatus = \"ACTIVE\"\nbasis = \"SOURCE\"\ndefault_variant = \"BLAIR\"\n\n[[entry.variant]]\nname = \"BLAIR\"\nsource = \"blair1996tr, p. 2-1\"\ntag = \"P\"\n\n[[entry.param]]\nkey = \"radar.dwell_time_us\"\ntype = \"int64\"\nunit = \"us\"\ndefault = 1000\nrange = \"1000\"\ntag = \"P\"\n", "[meta]\nkind = \"MODEL-DATA\"\nformat_version = \"1.0\"\n[table]\nx_m = [0.0, 1500.5]\n"]
+
+[case.expected]
+jcs = "{\"registry/data/tv_table.toml\":{\"meta\":{\"format_version\":\"1.0\",\"kind\":\"MODEL-DATA\"},\"table\":{\"x_m\":[0,1500.5]}},\"registry/rad.toml\":{\"entry\":[{\"basis\":\"SOURCE\",\"default_variant\":\"BLAIR\",\"id\":\"MDL-RAD-DWELL-v1\",\"param\":[{\"default\":\"1000\",\"key\":\"radar.dwell_time_us\",\"range\":\"1000\",\"tag\":\"P\",\"type\":\"int64\",\"unit\":\"us\"}],\"result_impact\":\"RESULT\",\"role\":\"WORLD\",\"status\":\"ACTIVE\",\"title\":\"Dwell length, dwell-set size and set interval\",\"variant\":[{\"name\":\"BLAIR\",\"source\":\"blair1996tr, p. 2-1\",\"tag\":\"P\"}],\"version\":\"1\"}],\"meta\":{\"area\":\"RAD\",\"format_version\":\"1.0\",\"kind\":\"REGISTRY\"}}}"
+jcs_bytes = 583
+h_reg = "4d0d560d25f93337e90545b10ee5af937191eef33b9fcd1ef7d73a3cd498fb4b"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "B: respelled"
+
+[case.input]
+paths = ["registry/data/tv_table.toml", "registry/rad.toml"]
+texts = ["[meta]\nkind = \"MODEL-DATA\"\nformat_version = \"1.0\"\n[table]\nx_m = [0.0, 1500.5]\n", "# Registry file of area RAD (comments are not hashed)\u000D\n[meta]\u000D\nformat_version = \"1.0\"\u000D\narea = \"RAD\"\u000D\nkind = \"REGISTRY\"\u000D\n\u000D\n[[entry]]\u000D\nstatus = \"ACTIVE\"\u000D\nid = \"MDL-RAD-DWELL-v1\"\u000D\nversion = 0x1\u000D\ntitle = \"Dwell length, dwell-set size and set interval\"\u000D\nbasis = \"SOURCE\"\u000D\nrole = \"WORLD\"\u000D\nresult_impact = \"RESULT\"\u000D\ndefault_variant = \"BLAIR\"\u000D\n  [[entry.variant]]\u000D\n  tag = \"P\"\u000D\n  name = \"BLAIR\"\u000D\n  source = \"blair1996tr, p. 2-1\"\u000D\n  [[entry.param]]\u000D\n  key = \"radar.dwell_time_us\"\u000D\n  default = 1_000\u000D\n  type = \"int64\"\u000D\n  unit = \"us\"\u000D\n  range = \"1000\"\u000D\n  tag = \"P\"\u000D\n"]
+
+[case.expected]
+jcs = "{\"registry/data/tv_table.toml\":{\"meta\":{\"format_version\":\"1.0\",\"kind\":\"MODEL-DATA\"},\"table\":{\"x_m\":[0,1500.5]}},\"registry/rad.toml\":{\"entry\":[{\"basis\":\"SOURCE\",\"default_variant\":\"BLAIR\",\"id\":\"MDL-RAD-DWELL-v1\",\"param\":[{\"default\":\"1000\",\"key\":\"radar.dwell_time_us\",\"range\":\"1000\",\"tag\":\"P\",\"type\":\"int64\",\"unit\":\"us\"}],\"result_impact\":\"RESULT\",\"role\":\"WORLD\",\"status\":\"ACTIVE\",\"title\":\"Dwell length, dwell-set size and set interval\",\"variant\":[{\"name\":\"BLAIR\",\"source\":\"blair1996tr, p. 2-1\",\"tag\":\"P\"}],\"version\":\"1\"}],\"meta\":{\"area\":\"RAD\",\"format_version\":\"1.0\",\"kind\":\"REGISTRY\"}}}"
+jcs_bytes = 583
+h_reg = "4d0d560d25f93337e90545b10ee5af937191eef33b9fcd1ef7d73a3cd498fb4b"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "C: default = 1001"
+
+[case.input]
+paths = ["registry/rad.toml", "registry/data/tv_table.toml"]
+texts = ["[meta]\nkind = \"REGISTRY\"\nformat_version = \"1.0\"\narea = \"RAD\"\n\n[[entry]]\nid = \"MDL-RAD-DWELL-v1\"\nversion = 1\ntitle = \"Dwell length, dwell-set size and set interval\"\nrole = \"WORLD\"\nresult_impact = \"RESULT\"\nstatus = \"ACTIVE\"\nbasis = \"SOURCE\"\ndefault_variant = \"BLAIR\"\n\n[[entry.variant]]\nname = \"BLAIR\"\nsource = \"blair1996tr, p. 2-1\"\ntag = \"P\"\n\n[[entry.param]]\nkey = \"radar.dwell_time_us\"\ntype = \"int64\"\nunit = \"us\"\ndefault = 1001\nrange = \"1000\"\ntag = \"P\"\n", "[meta]\nkind = \"MODEL-DATA\"\nformat_version = \"1.0\"\n[table]\nx_m = [0.0, 1500.5]\n"]
+
+[case.expected]
+jcs = "{\"registry/data/tv_table.toml\":{\"meta\":{\"format_version\":\"1.0\",\"kind\":\"MODEL-DATA\"},\"table\":{\"x_m\":[0,1500.5]}},\"registry/rad.toml\":{\"entry\":[{\"basis\":\"SOURCE\",\"default_variant\":\"BLAIR\",\"id\":\"MDL-RAD-DWELL-v1\",\"param\":[{\"default\":\"1001\",\"key\":\"radar.dwell_time_us\",\"range\":\"1000\",\"tag\":\"P\",\"type\":\"int64\",\"unit\":\"us\"}],\"result_impact\":\"RESULT\",\"role\":\"WORLD\",\"status\":\"ACTIVE\",\"title\":\"Dwell length, dwell-set size and set interval\",\"variant\":[{\"name\":\"BLAIR\",\"source\":\"blair1996tr, p. 2-1\",\"tag\":\"P\"}],\"version\":\"1\"}],\"meta\":{\"area\":\"RAD\",\"format_version\":\"1.0\",\"kind\":\"REGISTRY\"}}}"
+jcs_bytes = 583
+h_reg = "76720f7438771fa7de5e5cd38a3038d5f4761acdbc88ae616a7992ea6c8565e6"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "D: without the data file"
+
+[case.input]
+paths = ["registry/rad.toml"]
+texts = ["[meta]\nkind = \"REGISTRY\"\nformat_version = \"1.0\"\narea = \"RAD\"\n\n[[entry]]\nid = \"MDL-RAD-DWELL-v1\"\nversion = 1\ntitle = \"Dwell length, dwell-set size and set interval\"\nrole = \"WORLD\"\nresult_impact = \"RESULT\"\nstatus = \"ACTIVE\"\nbasis = \"SOURCE\"\ndefault_variant = \"BLAIR\"\n\n[[entry.variant]]\nname = \"BLAIR\"\nsource = \"blair1996tr, p. 2-1\"\ntag = \"P\"\n\n[[entry.param]]\nkey = \"radar.dwell_time_us\"\ntype = \"int64\"\nunit = \"us\"\ndefault = 1000\nrange = \"1000\"\ntag = \"P\"\n"]
+
+[case.expected]
+jcs = "{\"registry/rad.toml\":{\"entry\":[{\"basis\":\"SOURCE\",\"default_variant\":\"BLAIR\",\"id\":\"MDL-RAD-DWELL-v1\",\"param\":[{\"default\":\"1000\",\"key\":\"radar.dwell_time_us\",\"range\":\"1000\",\"tag\":\"P\",\"type\":\"int64\",\"unit\":\"us\"}],\"result_impact\":\"RESULT\",\"role\":\"WORLD\",\"status\":\"ACTIVE\",\"title\":\"Dwell length, dwell-set size and set interval\",\"variant\":[{\"name\":\"BLAIR\",\"source\":\"blair1996tr, p. 2-1\",\"tag\":\"P\"}],\"version\":\"1\"}],\"meta\":{\"area\":\"RAD\",\"format_version\":\"1.0\",\"kind\":\"REGISTRY\"}}}"
+jcs_bytes = 472
+h_reg = "612776150c8d71c05282909cc9d02ad503875c2628df1dd964b0e1ab063c5bf8"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

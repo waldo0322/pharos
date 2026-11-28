@@ -1,0 +1,155 @@
+{
+  "$schema": "urn:x-pharos:campaign-manifest:1.0",
+  "tool": {
+    "name": "PHAROS",
+    "spec_version": "1.0.0",
+    "code": {
+      "tag": "v1.0.0",
+      "commit": "0123456789abcdef0123456789abcdef01234567",
+      "dirty": false
+    }
+  },
+  "build": {
+    "config": "Release",
+    "msc_full_ver": "194435228",
+    "windows_sdk": "10.0.26100.0",
+    "crt_link": "STATIC",
+    "compile_options": "/std:c++20 /permissive- /utf-8 /W4 /EHsc /fp:precise /Zc:__cplusplus /O2 /Ob2 /MT",
+    "cmake_version": "3.31.6-msvc6",
+    "generator": "Ninja",
+    "exe_sha256": "85ae151651f2a57f6e1584d3d5ea587a5dcde42245194623527729794bfeda80"
+  },
+  "campaign": {
+    "id": "SAMPLE-CAMP-1",
+    "file_sha256": "610208a97f6e39c4bd2c38ba87888175614b1423b865c259d63e2bfc73f5709a",
+    "def_hash": "378cc907d64f3df1dde21e7d0c7d79bd34f7f9eedbe8a51681a6699bf81bb677",
+    "base_files": [
+      {
+        "path": "scenarios/scn_arc_single.toml",
+        "sha256": "623aad6d3af0a4dc358ce8351dcd2eb7a45ed6278f67bc042eaf1de0d6d0b978"
+      }
+    ],
+    "master_seed": "20261023",
+    "cell_kind": "LOOK",
+    "run_index_base": 0,
+    "runs_per_cell": 3,
+    "runs_total": 3,
+    "log_level": "L1",
+    "detail_runs_per_cell": 2,
+    "axes": [],
+    "arms": [
+      {
+        "name": "EDF",
+        "set": [
+          {
+            "key": "policy.plugins",
+            "value": [
+              "ALG-EDF-v1"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "EDF-WMDD",
+        "set": [
+          {
+            "key": "policy.plugins",
+            "value": [
+              "ALG-EDF-v1",
+              "ALG-WMDD-v1"
+            ]
+          }
+        ]
+      }
+    ],
+    "t1_double": "OFF"
+  },
+  "cells": [
+    {
+      "cell": 0,
+      "arm": "EDF",
+      "values": {},
+      "config_hash": "92a2c109186e52377af995eca4faa2175e58381b5ab7a629b4a7d672c452507e",
+      "excluded": false,
+      "n_stage1": 3,
+      "n_stage2": 0,
+      "decision": null,
+      "n_rejected": 0
+    },
+    {
+      "cell": 1,
+      "arm": "EDF-WMDD",
+      "values": {},
+      "config_hash": "7c9d6c4eddea2ab21263d6b26c984407ddbf2ed2d1987de79477a5be3b9c8a06",
+      "excluded": false,
+      "n_stage1": 3,
+      "n_stage2": 0,
+      "decision": null,
+      "n_rejected": 0
+    }
+  ],
+  "stage2": null,
+  "counts": {
+    "OK": 5,
+    "REJECTED": 0,
+    "ABORT_PLUGIN": 0,
+    "ABORT_NUMERIC": 1,
+    "ABORT_RESOURCE": 0,
+    "ABORT_IO": 0,
+    "ABORT_USER": 0
+  },
+  "excluded": [
+    {
+      "cell": 1,
+      "run": 1,
+      "status": "ABORT_NUMERIC"
+    }
+  ],
+  "exploratory": false,
+  "exploratory_reasons": [],
+  "warnings": [
+    {
+      "code": "W-ABORTED",
+      "cell": 1,
+      "message": "W-ABORTED campaign:c1 n_abort = 1: stopped runs are excluded from aggregation"
+    }
+  ],
+  "campaign_hash": "05061721f1a0d6486409d440aa872a7d06d547cb08106e169464abee6ef59e8b",
+  "batch_files": [
+    {
+      "path": "batch_capacity.csv",
+      "rows": 0,
+      "sha256": "1086ee87e6fec0bc1f5d1801d1ebc40f9dcaea722113986aa84fe7f2a34e8b24"
+    },
+    {
+      "path": "batch_cells.csv",
+      "rows": 2,
+      "sha256": "2bd3c8ddd6beb608c2b83d861190e4d5c9bb9a5c13ef70525f32024e23eb7dd4"
+    },
+    {
+      "path": "batch_pairs.csv",
+      "rows": 0,
+      "sha256": "05a923f675a7b93a9b9814529672fd837ee7ddee2407ea16f05f447cf0ff5f0d"
+    },
+    {
+      "path": "batch_runs.csv",
+      "rows": 6,
+      "sha256": "94278bd2d844ab45a306170efebfd0fb8c232fbf571669158e7730e3323e7437"
+    },
+    {
+      "path": "batch_timeseries.csv",
+      "rows": 0,
+      "sha256": "3ed21569bf229aeba0a2583f0f02f746ba1511dd50cb82663449e7d7d9779e15"
+    }
+  ],
+  "env": {
+    "threads": 1,
+    "cpu_model": "example CPU string",
+    "os": "Windows 10.0.26100",
+    "wall_start_utc": "2026-10-23T00:00:00Z",
+    "wall_end_utc": "2026-10-23T00:00:30Z",
+    "wall_s": 30.5,
+    "finalize_failures": []
+  },
+  "manifest_digest": "c304f77682314cff09ad8aa484337c0c032fedbec59b0ef4d97926b945602936"
+}

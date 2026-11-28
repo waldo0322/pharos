@@ -1,0 +1,33 @@
+# CH14 14.5.12, paired conversion comparison.
+[meta]
+kind = "CAMPAIGN"
+format_version = "1.0"
+
+[campaign]
+id = "MONO-CMP-E3"
+base = "../../scenarios/scn_blair_t1.toml"
+master_seed = 20261111
+run_index_base = 0
+cell_kind = "LOOK"
+set = [
+  { key = "alg.edf.aircraft.band_edges_m", value = [0.0] },
+  { key = "alg.edf.aircraft.k", value = [1] },
+  { key = "logging.detail_runs_per_cell", value = 0 },
+  { key = "run.end_us", value = 2000000 },
+  { key = "alg.edf.aircraft.period_us", value = [1000000] },
+  { key = "evaluation.stat.runs_look_metric", value = 200 },
+]
+
+[[arm]]
+name = "BLAIR-SIGNAL"
+set = [{ key = "models.MDL-RAD-MONOPULSE-v1", value = "BLAIR-SIGNAL" }]
+
+[[arm]]
+name = "BLAIR-CAL"
+set = [{ key = "models.MDL-RAD-MONOPULSE-v1", value = "BLAIR-CAL" }]
+
+[[axis]]
+# Declared mean RCS times the matched-SNR factors in CH14 14.5.12.
+name = "case"
+keys = ["target[t].preset", "target[t].rcs_mean_m2"]
+values = [["T1", 629.36], ["T2", 251.06], ["T3", 911.67], ["T4", 17.0], ["T5", 714.6], ["T6", 448.438]]

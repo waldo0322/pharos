@@ -1,0 +1,119 @@
+[meta]
+id = "TV-LOG-009"
+format_version = "1.0"
+title = "Campaign hash records and aggregation rows (EQ-12-012, Algorithm 12.5)"
+models = ["INF-CAMPAIGN-v1:STANDARD"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch12/tv_log.py"
+script_sha256 = "076d6da928ef4dc8945e4a353afa4d1e3ce7147961182f00c5fe6c5ac16fa015"
+env = { python = "3.12.7" }
+
+[[case]]
+name = "two cells, three runs, (1, 1) ABORT_NUMERIC"
+
+[case.input]
+arms = ["EDF", "EDF-WMDD"]
+cell_kind = "LOOK"
+runs_per_cell = 3
+intervals = false
+runs = [
+  [0, 0, 1, "OK", false, "2486a04f6fbea13d89850cb04f2fb4536eb1927b466ad74a097ee9dd2c5c5b48"],
+  [0, 1, 1, "OK", false, "a68d78fd9962d1533d4d1da21301d59294d7d525b181cbaa03d80c5f1ee26b53"],
+  [0, 2, 1, "OK", false, "575485de3ce1689f0c7ca142f363129c5878c7e835fd8ef65c7de31beaf38b6a"],
+  [1, 0, 1, "OK", false, "652aaa27e2fa1a8db3d8fcad75298d3bbd8b71a4fe6d67a2398f3636128b20ca"],
+  [1, 1, 1, "ABORT_NUMERIC", false, "f6913ab78ad9fa626b3b6f5d8248e018f3f996c0d50d872d0f18d772fd92db85"],
+  [1, 2, 1, "OK", false, "d76ed90b0970ff794f7dee3a40e7c2b1c353373fe62eca448366815940d0d6d9"],
+]
+summaries = [
+  [
+    [
+      1,
+      "FAIL_FRAC",
+      "ALL",
+      "RATIO",
+      2.0,
+      50.0,
+      {},
+      0.040000000000000001,
+      50,
+    ],
+  ],
+  [
+    [
+      1,
+      "FAIL_FRAC",
+      "ALL",
+      "RATIO",
+      1.0,
+      50.0,
+      {},
+      0.02,
+      50,
+    ],
+  ],
+  [
+    [
+      1,
+      "FAIL_FRAC",
+      "ALL",
+      "RATIO",
+      3.0,
+      50.0,
+      {},
+      0.059999999999999998,
+      50,
+    ],
+  ],
+  [
+    [
+      1,
+      "FAIL_FRAC",
+      "ALL",
+      "RATIO",
+      5.0,
+      50.0,
+      {},
+      0.10000000000000001,
+      50,
+    ],
+  ],
+  [
+    [
+      1,
+      "FAIL_FRAC",
+      "ALL",
+      "RATIO",
+      {},
+      {},
+      {},
+      {},
+      0,
+    ],
+  ],
+  [
+    [
+      1,
+      "FAIL_FRAC",
+      "ALL",
+      "RATIO",
+      4.0,
+      50.0,
+      {},
+      0.080000000000000002,
+      50,
+    ],
+  ],
+]
+
+[case.expected]
+rho_0_0 = "00000000000000000101002486a04f6fbea13d89850cb04f2fb4536eb1927b466ad74a097ee9dd2c5c5b48"
+campaign_hash = "05061721f1a0d6486409d440aa872a7d06d547cb08106e169464abee6ef59e8b"
+batch_runs_csv = "cell,run,stage,status,exploratory,result_hash16,e,metric,group,form,a,b,y,value,n\n0,0,1,OK,0,2486a04f6fbea13d,1,FAIL_FRAC,ALL,RATIO,2,50,,0.04,50\n0,1,1,OK,0,a68d78fd9962d153,1,FAIL_FRAC,ALL,RATIO,1,50,,0.02,50\n0,2,1,OK,0,575485de3ce1689f,1,FAIL_FRAC,ALL,RATIO,3,50,,0.06,50\n1,0,1,OK,0,652aaa27e2fa1a8d,1,FAIL_FRAC,ALL,RATIO,5,50,,0.1,50\n1,1,1,ABORT_NUMERIC,0,f6913ab78ad9fa62,1,FAIL_FRAC,ALL,RATIO,,,,,0\n1,2,1,OK,0,d76ed90b0970ff79,1,FAIL_FRAC,ALL,RATIO,4,50,,0.08,50\n"
+batch_cells_csv = "cell,arm,row_kind,e,metric,group,form,estimate,ci_lo,ci_hi,ci_method,ci_level,n_runs,n_targets,n_samples,n_ok,n_abort,n_rejected,stage_max,decision,exploratory,search_share_low\n0,EDF,DESC,1,FAIL_FRAC,ALL,RATIO,0.04,,,NONE,,3,150,150,3,0,0,1,,0,0\n1,EDF-WMDD,DESC,1,FAIL_FRAC,ALL,RATIO,0.09,,,NONE,,2,100,100,2,1,0,1,,0,0\n"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

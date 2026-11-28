@@ -1,0 +1,193 @@
+# SPDX-License-Identifier: MIT
+# Reader notes that have no column of their own in the run CSV schemas.
+[files]
+"README.txt" = "This guide to the files and columns in this folder."
+"DONE" = "Completion marker for one run, with its status, result hash and manifest checksum."
+"manifest.json" = "One run's inputs, model settings, provenance, warnings and CSV checksums."
+"model_card.md" = "A readable account of the models and settings used for this run. Optional export (model_card.tex): The same account in LaTeX, ready for a paper appendix."
+"config.resolved.toml" = "The complete configuration used for this run after defaults and overrides."
+"scenario.resolved.toml" = "The scenario used for this run after random choices were resolved."
+"campaign_manifest.json" = "One campaign's design, cells, run outcomes and batch-table checksums."
+
+# A dash in the interchange schema can also mean that the unit varies by row.
+[variable_units]
+events = { i1 = "event-specific", i2 = "event-specific", f1 = "event-specific", f2 = "event-specific", f3 = "event-specific" }
+summary = { a = "metric-specific", b = "metric-specific", y = "metric-specific", value = "metric-specific" }
+quant = { value = "metric-specific" }
+
+[notes]
+summary = """
+Read metric and group first, then use form to interpret value. On an aborted run, a, b, y and value are empty and n is zero.
+Metric names ending in _US, _S, _M, _MPS, _MPS2, _DB or _JPS report microseconds, seconds, meters, meters per second, meters per second squared, decibels or joules per second. _FRAC is a fraction, with 1 meaning the whole population or interval.
+For RMS, a is in squared metric units and b counts samples. For a fraction, a and b use the same unit, such as targets or microseconds.
+Example from SCN-BLAIR-T1
+  0,OK,9acb09f497ca5bad,1,FAIL_FRAC,ALL,RATIO,0,1,,0,1
+Run 0 evaluated one target (b). Zero failed (a), so its failure fraction (value) is 0. One target contributed (n). The empty field between 1 and 0 is y, unused for ratios."""
+quant = "Match e to the same metric number in summary.csv to find the metric name and its unit. A count of three means this value appears three times in the sample."
+events = """
+Look up event first. For WARNING, also read code. A numeric slot or code omitted from an event's entry is empty. IDs, counts, flags, probabilities and normalized scores have no physical unit."""
+dwells = """
+All truth_ fields are empty when n_rows is zero. A bound target outside the gate has only its ID, binding, gate result, evaluation time and available geometry. Geometry is empty if the target is no longer alive or its range is below one meter. Detection details require a detection in its bin."""
+looks = """
+Search has no track. An unexecuted job has no dwell, measurement or track-update data. next_ fields require a follow-up request for the same track. Command fields aim_t_us through threshold_lin require an executed tracking command.
+A measurement requires an assigned detection. Innovations also require a prediction. Posterior state, covariance and model probabilities require an own-track update or filter initialization. An absent model has no probability. Track bookkeeping requires a track outcome.
+Truth and pointing comparisons require a bound target and the corresponding sample. Estimate errors require an estimate. The uncertainty-scaled errors require a valid covariance for an updated look."""
+updates = """
+Truth and error fields require a bound target. The uncertainty-scaled errors also need a usable covariance. Coordinates are local east, north and up."""
+tracks = """
+The target_ outcome fields require a bound target. They are empty when the track has no such target or the evaluator has no corresponding decision detail."""
+eval_events = """
+Range and normalized distance require an error test. Angle errors and beamwidths also require an estimate at least one meter from the radar."""
+
+[event_payload]
+TRACK_ADMISSION = "reason is DEFER, ADMIT, AUTO_ADMIT or REJECT for track_id. i1 is the L3 owner index. On DEFER, i2 is the absolute admission limit in microseconds."
+RUN_START = "tag is the scenario ID."
+CFG_WARNING = "code is the warning class, reason is the validation rule, tag is the configuration key if representable, and target_id is filled for a target-specific warning."
+TRUTH_SPAWN = "target_id appeared. tag is the target class and f1 is its mean radar cross section (square meters)."
+TRUTH_END = "target_id reached the end of its lifetime. reason gives the cause."
+CUE = "i1 is the cue sequence number. f1 is measured range (meters), f2 bearing (radians) and f3 elevation (radians)."
+TRACK_INIT = "i1 is the cue sequence number that started track_id. reason is CUE."
+TRACK_CONFIRM = "f1 is the probability of track existence at confirmation. tag names the confirmation method."
+TRACK_DELETE = "reason is the termination cause, i1 consecutive misses, f1 existence probability if maintained, f2 range uncertainty (standard deviation in meters), and f3 angular uncertainty (beamwidths). f2 and f3 are empty outside the prediction geometry. tag identifies the policy for shedding or rejection."
+COVERAGE_EXIT = "reason identifies the coverage boundary. f1 is predicted range (meters), f2 bearing (radians) and f3 elevation (radians). All three are empty when the predicted geometry is undefined."
+TRACK_REJECT = "i1 is the index of the policy that refused track_id, when available."
+TRACK_SHED = "i1 is the index of the policy that dropped track_id, when available."
+PLUGIN_ERROR = "code is E-PLG. i1 is the policy index, reason is the API status and tag identifies the callback and action."
+PLUGIN_COUNT = "i1 is the policy index. tag names its counter and f1 is that counter's accumulated total in its declared scale."
+WARNING = """code selects the warning class. IDs and tag identify the subject when available.
+    W-SAMEBIN   i1 is the dwell start time (microseconds) and i2 is the range-bin index.
+    W-POINTRMIN i1 is the prediction time (microseconds).
+    W-POINTFOV  f1 is predicted bearing and f2 is predicted elevation (radians).
+    W-PLG       i1 is the policy index and i2 is the numeric API status.
+    Other warning classes have no numeric payload."""
+ERROR = "code is the error class and reason is the stopping rule from the manifest."
+SCENARIO_END = "i1 counts live targets and i2 counts live tracks at the start of end processing."
+RUN_END = "reason is the final run status."
+CLAMP_MIN_REVISIT = "i1 is requested release time and i2 is adjusted release time (microseconds)."
+DEADLINE_MISS = "i1 is time past the deadline at completion and i2 is the deadline (microseconds)."
+JOB_DISCARD = "i1 is the deadline (microseconds). reason is EXPIRY."
+JOB_CANCEL = "reason identifies a policy cancellation or the end of the track."
+JOB_UNSERVED = "reason is the job state when the run ended."
+STOP_START = "reason is the kind of scheduling suspension. i1 is the time it ends (microseconds)."
+STOP_END = "reason identifies the suspension that ended."
+DECISION_REPORT = "i1 is the policy index, i2 its declared worst-case decision time (microseconds), tag the decision name and reason the timing model."
+BLOCK_START = "i1 is the search block index and i2 its end time (microseconds)."
+BLOCK_END = "i1 is the index of the search block that ended."
+PLAN_REJECT = "i1 is the policy index, job_id the first failing job and reason the failed plan check."
+RELOOK_ADVANCE = "i1 is the old release time and i2 the new one (microseconds)."
+RELOOK_CREATE = "job_id is the newly requested look for track_id."
+JOB_REQUEST = "i1 is the release time after adjustment and i2 the deadline (microseconds). tag is the task kind and reason the release mode."
+JOB_UPDATE = "i1 is the revised release time and i2 the revised deadline (microseconds)."
+PLAN_SUBMIT = "i1 is the policy index and i2 the number of plan entries."
+PLAN_UNFIX = "job_id identifies the job freed from its planned slot."
+LOOK_START = "i1 is the number of dwells, i2 the first dwell start (microseconds) and tag the task kind."
+LOOK_END = "i1 is the look start time and i2 its completion time minus deadline (microseconds)."
+JOB_RELEASE = "i1 is the deadline (microseconds), i2 the number of dwells and tag the task kind."
+HOOK_LOOK_COMPLETE = "The policy was notified that job_id completed for the associated track, if any."
+HOOK_TRACK_DELETED = "reason records why track_id ended."
+HOOK_TRACK_CONFIRMED = "The policy was notified that track_id was confirmed."
+HOOK_JOB_DISCARDED = "The policy was notified that job_id was discarded."
+FRAME_BOUNDARY = "i1 is the search frame index."
+PLUGIN_TIMER = "i1 is the policy index and i2 its timer tag, displayed as a signed 64-bit integer."
+TRACK_UPDATE = "i1 is 1 for another job's detection and 0 for an own-look update. i2 is the new estimate time (microseconds), empty for an acquisition-only fix. f1 is the squared discrepancy from the combined prediction. f2 is the deciding mode's gate score and tag its name only for multi-mode, mode-specific gating."
+UNASSOCIATED_DETECTION = "det_id was left unassigned by the tracker for job_id."
+PDEST_UPDATE = "i1 counts samples in the estimation window, i2 counts fit iterations, f1 is estimated reference signal-to-noise ratio and f2 its lower bound (both decibels)."
+
+# Batch CSVs have no separate schema files. A string reuses the named summary
+# column (including its unit). Other entries give the unit and meaning.
+[batch.batch_runs]
+row = "One run-level metric or count in one campaign cell (one configuration)."
+note = "For a rejected run the metric slots have empty a, b, y and value and zero n."
+[batch.batch_runs.columns]
+cell = ["none", "Campaign cell number."]
+run = "summary.run"
+stage = ["none", "Sampling stage that produced the run (1 or 2)."]
+status = ["none", "Final run status."]
+exploratory = ["none", "1 if this run is marked exploratory in its manifest, otherwise 0."]
+result_hash16 = ["none", "First 16 hexadecimal digits of the run result hash. Empty for a rejected run."]
+e = "summary.e"
+metric = "summary.metric"
+group = "summary.group"
+form = "summary.form"
+a = "summary.a"
+b = "summary.b"
+y = "summary.y"
+value = "summary.value"
+n = "summary.n"
+
+[batch.batch_cells]
+row = "One estimate or decision for a metric and group in one campaign cell."
+[batch.batch_cells.columns]
+cell = ["none", "Campaign cell number."]
+arm = ["none", "Name of the comparison arm. Empty if the campaign has no named arms."]
+row_kind = ["none", "DESC reports an estimate. DECISION tests it against the campaign criterion."]
+e = ["none", "Metric number, empty for counts and rows without a metric index."]
+metric = "summary.metric"
+group = ["none", "Population included, such as all targets, one class or the worst class."]
+form = ["none", "Method used to combine observations, including survival (KM) and cumulative incidence (AJ)."]
+estimate = ["metric unit", "Estimated value in this cell. Empty if undefined."]
+ci_lo = ["metric unit", "Lower uncertainty bound. Empty when no lower bound is available."]
+ci_hi = ["metric unit", "Upper uncertainty bound. Empty when no upper bound is available."]
+ci_method = ["none", "Method used for the confidence interval. NONE means no interval."]
+ci_level = ["fraction", "Confidence level for the interval. Empty without a reported level."]
+n_runs = ["runs", "Runs used in the estimate or decision, including imputed runs for a decision."]
+n_targets = ["targets", "Evaluated targets for a descriptive row. A decision row counts the targets used for its upper bound."]
+n_samples = ["samples", "Sum of contributing run sample counts."]
+n_ok = ["runs", "Runs in this cell that completed successfully."]
+n_abort = ["runs", "Runs in this cell that stopped after starting."]
+n_rejected = ["runs", "Runs in this cell rejected before simulation."]
+stage_max = ["none", "Last sampling stage this cell reached."]
+decision = ["none", "PASS, FAIL, UNDECIDED or INVALID. Empty for descriptive rows."]
+exploratory = ["none", "1 if any run in this cell was marked exploratory, otherwise 0."]
+search_share_low = ["none", "1 if the cell was flagged for insufficient time devoted to search, otherwise 0."]
+
+[batch.batch_pairs]
+row = "One metric comparison between a campaign cell and its paired baseline."
+[batch.batch_pairs.columns]
+hypothesis = ["none", "Name of the paired comparison."]
+cell_a = ["none", "Cell being compared."]
+cell_b = ["none", "Baseline cell."]
+e = ["none", "Metric number."]
+metric = "summary.metric"
+form = ["none", "Method used to combine observations for this comparison."]
+n_common = ["run pairs", "Stage-one run indices that completed successfully in both cells."]
+n_surv = ["targets", "Common surviving targets used for accuracy metrics. Empty for other metrics."]
+diff = ["metric unit", "Paired estimate for A minus B. Empty if the comparison is undefined or suppressed."]
+ci_lo = ["metric unit", "Lower bound on the paired difference. Empty when no interval is available."]
+ci_hi = ["metric unit", "Upper bound on the paired difference. Empty when no interval is available."]
+ci_method = ["none", "Paired comparison method. NONE means no interval."]
+ci_level = ["fraction", "Two-sided confidence level. Empty when no interval is available."]
+p = ["fraction", "Two-sided p-value for a t or McNemar test. Empty for other methods or an undefined test."]
+exploratory = ["none", "1 if either cell is exploratory, otherwise 0."]
+r_ab = ["none", "Correlation of paired run values. Empty for quantiles, fewer than three usable runs, zero variance or a suppressed comparison."]
+n_abort = ["run pairs", "Pairs with a stopped run. With any such pair, only metric 1 can report an imputed difference."]
+comparable = ["none", "1 if this comparison satisfies the campaign's ranking criteria, otherwise 0."]
+
+[batch.batch_capacity]
+row = "One tested target count for one capacity criterion. Header only without a decision campaign and a capacity axis."
+[batch.batch_capacity.columns]
+cap = ["none", "Capacity series number, starting at zero."]
+arm = ["none", "Comparison arm name. Empty if no arm was named."]
+e = ["none", "Metric number used to assess capacity."]
+criterion = ["none", "Whether all classes are pooled or the worst class determines the result."]
+n = ["targets", "Number of targets tested at this point."]
+cell = ["none", "Campaign cell for this target count."]
+estimate = ["fraction", "Estimated failure fraction for this criterion. Empty if undefined."]
+decision = ["none", "Decision for this cell at this target count."]
+stage = ["none", "Last sampling stage reached by the cell."]
+n_star_pt = ["targets", "Capacity from the point estimates. Zero if below the tested grid."]
+n_star_cons = ["targets", "Capacity supported by the conservative decision rule. Zero if below the tested grid."]
+below_grid_pt = ["none", "1 if point-estimate capacity falls below the tested range."]
+below_grid_cons = ["none", "1 if conservative capacity falls below the tested range."]
+above_grid_pt = ["none", "1 if the point estimate reaches the highest tested count. The reported capacity is then a lower bound."]
+above_grid_cons = ["none", "1 if the conservative estimate reaches the highest tested count. The reported capacity is then a lower bound."]
+
+[batch.batch_timeseries]
+row = "One relative sample time in one single-target cell. Header only when no runs qualify."
+[batch.batch_timeseries.columns]
+cell = ["none", "Campaign cell number."]
+t_rel_us = ["microseconds", "Time elapsed since the start of the target's evaluation interval."]
+n_runs = ["runs", "Runs that supplied an accuracy sample at this relative time."]
+rmse_pos_m = ["meters", "Root mean square position error over those runs."]
+rmse_vel_mps = ["meters per second", "Root mean square velocity error over those runs."]
+rmse_acc_mps2 = ["meters per second squared", "Root mean square acceleration error over those runs."]

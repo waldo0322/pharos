@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: MIT
+[meta]
+kind = "SCENARIO"
+format_version = "1.0"
+id = "SCN-API-PATTERN"
+title = "Four beam-end callbacks"
+presets = ["std_edf_cal_ladder"]
+purpose = "EXPERIMENT"
+
+[run]
+master_seed = 4242
+end_us = 6_000_000
+
+[models]
+MDL-TGT-AIRRAND-v1 = "MARKOV-CT"
+MDL-RRM-SEARCH-v1 = "SCHEDULED"
+MDL-TRK-CONFIRM-v1 = "M-OF-N"
+
+[track_mgmt.confirm]
+m = 1
+n = 2
+
+[scenario]
+min_elev_deg = 0.5
+minsep.mode = "WARN"
+
+[search]
+frame_us = 1_000_000
+dwells_per_frame = 50
+
+[track_class.aircraft]
+dwells = 2
+
+[radar_control]
+policy_may_change = ["SHED", "REJECT"]
+
+[[target_group]]
+name = "ac"
+kind = "AIRCRAFT"
+count = 28
+track_class = "aircraft"
+spawn_us = [0, 3_000_000]
+slant_range_m = [25_000.0, 45_000.0]
+bearing_max_deg = 60.0
+course_spread_deg = 45.0
+maneuver = "RANDOM"
+cue_range_rule = "PD-LEVEL"
+cue_pd = 0.9

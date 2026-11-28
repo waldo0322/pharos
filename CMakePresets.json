@@ -1,0 +1,23 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "win-base", "hidden": true, "generator": "Ninja",
+      "binaryDir": "${sourceDir}/out/build/${presetName}",
+      "architecture": { "value": "x64", "strategy": "external" },
+      "toolset": { "value": "v143,host=x64,version=14.44", "strategy": "external" },
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "cl.exe", "CMAKE_CXX_COMPILER": "cl.exe",
+        "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+      },
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+    },
+    { "name": "win-release", "inherits": "win-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "SIM_REQUIRE_PINNED_TOOLSET": "ON" } },
+    { "name": "win-debug", "inherits": "win-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" } },
+    { "name": "win-ci", "inherits": "win-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "SIM_WERROR": "ON" } }
+  ]
+}

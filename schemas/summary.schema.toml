@@ -1,0 +1,133 @@
+# SPDX-License-Identifier: MIT
+# Column table of summary.csv (CH12 12.6.4). Normative source of the column table once code exists (CH12 12.2.5);
+# src/core/records/log_schema_table.cpp and log_columns.hpp are generated from this file by
+# tools/schema/log_schema_tool.py.
+
+[meta]
+format_version = "1.0"
+file = "summary.csv"
+schema = "summary"
+version = "1.0"
+row = "One row per metric or count for a run and group."
+order = "metric rows in ascending e, then the count rows in table order (12.6.4)"
+min_level = "L0"
+
+[[column]]
+name = "run"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Run number, starting at 0."
+
+[[column]]
+name = "status"
+type = "enum{OK, REJECTED, ABORT_PLUGIN, ABORT_NUMERIC, ABORT_RESOURCE, ABORT_IO, ABORT_USER}"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Final run status. A rejected run has only the header."
+
+[[column]]
+name = "result_hash16"
+type = "string"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "First 16 hexadecimal digits of the result hash in DONE, repeated on each data row."
+
+[[column]]
+name = "e"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Metric number. Empty for a COUNT row."
+
+[[column]]
+name = "metric"
+type = "string"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Name of the quantity measured or counted."
+
+[[column]]
+name = "group"
+type = "string"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Population covered by this row. ALL means the whole run."
+
+[[column]]
+name = "form"
+type = "enum{RATIO, RMS, MEAN, QUANT, COUNT}"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Calculation used for this row. RMS means root mean square and QUANT means quantile."
+
+[[column]]
+name = "a"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Numerator total for RATIO, or sum of squared observations for RMS. Empty for other forms."
+
+[[column]]
+name = "b"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Denominator total for RATIO, or number of observations for RMS. Empty for other forms."
+
+[[column]]
+name = "y"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Run-level observation on a defined MEAN row. Empty for other forms or an undefined mean."
+
+[[column]]
+name = "value"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Reported result. RATIO divides a by b. RMS takes the square root of that ratio. MEAN uses y, QUANT reports the selected quantile, and COUNT uses n. Empty if undefined."
+
+[[column]]
+name = "n"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "RATIO counts numerator terms, including zeros. RMS and QUANT count samples. MEAN uses 1 if defined and 0 otherwise. COUNT gives the count itself."

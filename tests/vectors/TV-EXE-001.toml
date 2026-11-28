@@ -1,0 +1,117 @@
+[meta]
+id = "TV-EXE-001"
+format_version = "1.0"
+title = "Key derivation and raw SplitMix64 outputs"
+models = ["INF-RNG-v1"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch03/tv_rng.py"
+script_sha256 = "ae726507a9b36606f13d8be881c82fb2c857af4cee5a0728eb41a143ed6d161b"
+env = { python = "3.12.7", numpy = "1.26.4", scipy = "1.13.1" }
+
+[[case]]
+name = "(1, 0, 1, 0, 0)"
+
+[case.input]
+op = "derive"
+master = "0x0000000000000001"
+run = "0x0000000000000000"
+purpose = 1
+entity = "0x0000000000000000"
+index = "0x0000000000000000"
+
+[case.expected]
+key = "0x4191251fb5850703"
+x = ["0x51f55415ea1ee1cf", "0x568cc13dd26b9556", "0x4a1a9d23fe7dc78c"]
+u01_first = 0.3201496652128486
+u01_first_hex = "0x1.47d55057a87b8p-2"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "(1, 1, 1, 0, 0)"
+
+[case.input]
+op = "derive"
+master = "0x0000000000000001"
+run = "0x0000000000000001"
+purpose = 1
+entity = "0x0000000000000000"
+index = "0x0000000000000000"
+
+[case.expected]
+key = "0xbdcb3497c9fcc545"
+x = ["0x328eb014ef0aff34", "0xf2a8f4709516ceed", "0x38d59d028a08b173"]
+u01_first = 0.19748974333837654
+u01_first_hex = "0x1.947580a77857cp-3"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "(20261023, 0, 3, 5, 7)"
+
+[case.input]
+op = "derive"
+master = "0x000000000135289f"
+run = "0x0000000000000000"
+purpose = 3
+entity = "0x0000000000000005"
+index = "0x0000000000000007"
+
+[case.expected]
+key = "0x77f099f33dd1355d"
+x = ["0x95a3ed218469d82b", "0x1d0ad3db22b26083", "0x10bdf440dcd0d5c8"]
+u01_first = 0.58453256672183984
+u01_first_hex = "0x1.2b47da4308d3bp-1"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "mix64(0x0000000000000000)"
+
+[case.input]
+op = "mix64"
+z = "0x0000000000000000"
+
+[case.expected]
+y = "0x0000000000000000"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "mix64(0x0000000000000001)"
+
+[case.input]
+op = "mix64"
+z = "0x0000000000000001"
+
+[case.expected]
+y = "0x5692161d100b05e5"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "mix64(0x9e3779b97f4a7c15)"
+
+[case.input]
+op = "mix64"
+z = "0x9e3779b97f4a7c15"
+
+[case.expected]
+y = "0xe220a8397b1dcdaf"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

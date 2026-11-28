@@ -1,0 +1,4 @@
+run,t_us,t_evt_us,kind,target_id,track_id,cause,sub,sub_cov,axes,dr_m,db_rad,de_rad,thb_rad,the_rad,dn,swap_to
+7,0,0,EVAL_COV_ENTER,0,,NONE,,,,,,,,,,
+7,1001000,1001000,EVAL_PRIMARY,0,1,NONE,,,,,,,,,,
+7,4000000,4000000,EVAL_CENSOR,0,1,NONE,SCENARIO_END,,,,,,,,,

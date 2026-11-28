@@ -1,0 +1,813 @@
+# SPDX-License-Identifier: MIT
+# Column table of targets.csv (CH12 12.6.2). Normative source of the column table once code exists (CH12 12.2.5);
+# src/core/records/log_schema_table.cpp and log_columns.hpp are generated from this file by
+# tools/schema/log_schema_tool.py.
+
+[meta]
+format_version = "1.0"
+file = "targets.csv"
+schema = "targets"
+version = "1.0"
+row = "One row per simulated target, with its evaluation outcome and accumulated measurements."
+order = "TargetId ascending, written at the end of the run (12.6.2)"
+min_level = "L0"
+
+[[column]]
+name = "run"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Run number, starting at 0."
+
+[[column]]
+name = "target_id"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "ID of the simulated target."
+
+[[column]]
+name = "class"
+type = "enum{AIRCRAFT}"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Physical target class; written as AIRCRAFT in this file."
+
+[[column]]
+name = "class_id"
+type = "string"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Scenario class assigned to this target."
+
+[[column]]
+name = "weight"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Relative importance assigned to that class."
+
+[[column]]
+name = "decl_waveform"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Radar waveform number used to judge coverage."
+
+[[column]]
+name = "rcs_mean_m2"
+type = "float64"
+unit = "m²"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Mean radar cross section when the target appeared."
+
+[[column]]
+name = "t_spawn_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Time the target appeared in the scenario."
+
+[[column]]
+name = "t_end_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Time its simulated lifetime ended, or the run end if still present."
+
+[[column]]
+name = "end_reason"
+type = "enum{DECLARED_END, SCENARIO_END}"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Why the simulated lifetime ended."
+
+[[column]]
+name = "t_cue_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Time the initial cue reported this target. Empty if it received no cue."
+
+[[column]]
+name = "t_in_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "First time the evaluator found this target in coverage, at a grid sample or at the cue. Empty if it never entered coverage."
+
+[[column]]
+name = "t_out_g_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "First later grid sample outside coverage, or the end of the target lifetime or run if earlier. Empty if no end was recorded."
+
+[[column]]
+name = "out_reason"
+type = "enum{FOV_ANGLE, RANGE_WINDOW, EARTH_BLOCK, TRUTH_END, SCENARIO_END}"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Why coverage evaluation ended. Empty if no end was recorded."
+
+[[column]]
+name = "state"
+type = "enum{FAILED, CENSORED, EXCLUDED}"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Final outcome. FAILED = Failed, CENSORED = Ended without scored failure, EXCLUDED = Excluded."
+
+[[column]]
+name = "cause"
+type = "enum{F0, F1, F2A, F2B, F3, NONE}"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Failure category. NONE means no failure was assigned."
+
+[[column]]
+name = "sub"
+type = "string"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "More specific reason for failure, censoring or exclusion. Empty when no detail applies."
+
+[[column]]
+name = "sub_cov"
+type = "enum{FOV_ANGLE, RANGE_WINDOW, EARTH_BLOCK}"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Coverage condition that failed. Filled only when sub is COVERAGE."
+
+[[column]]
+name = "t_evt_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Simulated time assigned to the final evaluation decision. Empty if no decision was recorded."
+
+[[column]]
+name = "primary_track_id"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "ID of the track used to judge this target. Empty if none."
+
+[[column]]
+name = "t_conf_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Time the primary track was confirmed. Empty if there is no retained confirmation."
+
+[[column]]
+name = "t_mis_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Time the evaluator identified a wrong association. Empty if none was recorded."
+
+[[column]]
+name = "n_swap"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Number of target-assignment swaps recorded for the primary track."
+
+[[column]]
+name = "t_f1_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Time the evaluator judged the primary track lost because its estimate no longer met the tracking accuracy test (F1). Empty if this never occurred."
+
+[[column]]
+name = "t_del_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Time the primary track ended before the target lifetime or run ended. Empty otherwise."
+
+[[column]]
+name = "del_reason"
+type = "enum{EXISTENCE, COUNT_K, SCORE, NO_UPDATE, COVARIANCE, COVERAGE_EXIT, SHED, REJECT, INIT_FAIL, SCENARIO_END}"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Why the primary track ended. Empty without an early track end."
+
+[[column]]
+name = "lambda_del_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Elapsed time from an F1 loss to primary-track deletion. Empty unless both occurred."
+
+[[column]]
+name = "lambda_vis_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Elapsed time from the start of the last continuous physical loss to track deletion. Empty without a qualifying loss and deletion."
+
+[[column]]
+name = "waste_time_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Beam time spent on the primary track after an F1 loss."
+
+[[column]]
+name = "waste_energy_j"
+type = "float64"
+unit = "J"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Energy spent on those post-loss looks."
+
+[[column]]
+name = "tc"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Fraction of the coverage interval maintained by the confirmed primary track."
+
+[[column]]
+name = "n_acc"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Number of post-update tracking error samples."
+
+[[column]]
+name = "sse_pos_m2"
+type = "float64"
+unit = "m²"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Sum of squared position errors after updates."
+
+[[column]]
+name = "sse_vel_m2ps2"
+type = "float64"
+unit = "m²/s²"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Sum of squared velocity errors after updates."
+
+[[column]]
+name = "sse_pos_man0_m2"
+type = "float64"
+unit = "m²"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Sum of squared post-update position errors during maneuvers at threshold 0. Empty if that threshold is absent."
+
+[[column]]
+name = "sse_pos_man1_m2"
+type = "float64"
+unit = "m²"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Sum of squared post-update position errors during maneuvers at threshold 1. Empty if that threshold is absent."
+
+[[column]]
+name = "sse_pos_man2_m2"
+type = "float64"
+unit = "m²"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Sum of squared post-update position errors during maneuvers at threshold 2. Empty if that threshold is absent."
+
+[[column]]
+name = "sse_pos_man3_m2"
+type = "float64"
+unit = "m²"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Sum of squared post-update position errors during maneuvers at threshold 3. Empty if that threshold is absent."
+
+[[column]]
+name = "n_acc_man0"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Number of post-update maneuver samples at threshold 0. Empty if that threshold is absent."
+
+[[column]]
+name = "n_acc_man1"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Number of post-update maneuver samples at threshold 1. Empty if that threshold is absent."
+
+[[column]]
+name = "n_acc_man2"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Number of post-update maneuver samples at threshold 2. Empty if that threshold is absent."
+
+[[column]]
+name = "n_acc_man3"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Number of post-update maneuver samples at threshold 3. Empty if that threshold is absent."
+
+[[column]]
+name = "n_pt"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Number of looks sampled for pointing error."
+
+[[column]]
+name = "sse_ptr_m2"
+type = "float64"
+unit = "m²"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Sum of squared range-pointing errors."
+
+[[column]]
+name = "sse_ptx_m2"
+type = "float64"
+unit = "m²"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Sum of squared cross-range pointing errors."
+
+[[column]]
+name = "sum_nu"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Sum of the larger absolute angular pointing error on each look, measured in beamwidths."
+
+[[column]]
+name = "sum_ploss_db"
+type = "float64"
+unit = "dB"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Sum of the sampled pointing losses."
+
+[[column]]
+name = "sum_nees3"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Sum of squared position estimation errors scaled by predicted uncertainty and divided by three dimensions."
+
+[[column]]
+name = "sum_nees6"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Sum of squared position and velocity estimation errors scaled by predicted uncertainty and divided by six dimensions."
+
+[[column]]
+name = "n_nees"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Number of samples contributing to the normalized estimation-error sums."
+
+[[column]]
+name = "sum_nis"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Sum of squared measurement discrepancies scaled by predicted uncertainty and divided by measurement dimension."
+
+[[column]]
+name = "n_nis"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Number of updates contributing to that measurement-discrepancy sum."
+
+[[column]]
+name = "n_looks"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Completed non-search looks on tracks bound to this target that started within its coverage interval."
+
+[[column]]
+name = "energy_j"
+type = "float64"
+unit = "J"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Total energy used by those looks."
+
+[[column]]
+name = "radar_time_s"
+type = "float64"
+unit = "s"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Total radar time charged to those looks."
+
+[[column]]
+name = "e_bar_jps"
+type = "float64"
+unit = "J/s"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Energy per second of coverage. Empty without a positive coverage duration."
+
+[[column]]
+name = "t_bar"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Fraction of the coverage interval charged as radar time. Empty without a positive coverage duration."
+
+[[column]]
+name = "c1"
+type = "float64"
+unit = "J/s"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Energy-sensitive Blair cost combining energy per second and radar time share. Empty without a positive coverage duration."
+
+[[column]]
+name = "c2"
+type = "float64"
+unit = "J/s"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Time-sensitive Blair cost combining energy per second and radar time share. Empty without a positive coverage duration."
+
+[[column]]
+name = "t_samp_s"
+type = "float64"
+unit = "s"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Coverage duration divided by the number of costed looks. Empty without positive duration and at least one look."
+
+[[column]]
+name = "n_dl_miss"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Number of primary-track jobs that missed their deadlines."
+
+[[column]]
+name = "n_pl"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Number of looks sampled for pointing loss."
+
+[[column]]
+name = "sse_vel_man0_m2ps2"
+type = "float64"
+unit = "m²/s²"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Sum of squared post-update velocity errors during maneuvers at threshold 0. Empty if that threshold is absent."
+
+[[column]]
+name = "sse_vel_man1_m2ps2"
+type = "float64"
+unit = "m²/s²"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Sum of squared post-update velocity errors during maneuvers at threshold 1. Empty if that threshold is absent."
+
+[[column]]
+name = "sse_vel_man2_m2ps2"
+type = "float64"
+unit = "m²/s²"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Sum of squared post-update velocity errors during maneuvers at threshold 2. Empty if that threshold is absent."
+
+[[column]]
+name = "sse_vel_man3_m2ps2"
+type = "float64"
+unit = "m²/s²"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Sum of squared post-update velocity errors during maneuvers at threshold 3. Empty if that threshold is absent."
+
+[[column]]
+name = "t_ref_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Start time used to measure exposure for confirmation. It equals the cue time and is empty without a cue."
+
+[[column]]
+name = "covexit_residual_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Coverage time remaining when a predicted exit ended evaluation. Empty for other outcomes."
+
+[[column]]
+name = "tc_any"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Fraction of the coverage interval with any confirmed track bound to this target, including reacquisitions."
+
+[[column]]
+name = "n_grid_cov"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Number of grid times in the coverage interval, excluding its end. Zero if the target never entered coverage."
+
+[[column]]
+name = "n_lowelev"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Number of those coverage samples at low elevation."
+
+[[column]]
+name = "sse_acc_m2ps4"
+type = "float64"
+unit = "m²/s⁴"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Sum of squared acceleration errors after updates."
+
+[[column]]
+name = "n_grid"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Number of samples on the accuracy grid."
+
+[[column]]
+name = "sse_pos_grid_m2"
+type = "float64"
+unit = "m²"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Sum of squared position errors on the accuracy grid."
+
+[[column]]
+name = "sse_vel_grid_m2ps2"
+type = "float64"
+unit = "m²/s²"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Sum of squared velocity errors on the accuracy grid."
+
+[[column]]
+name = "sse_acc_grid_m2ps4"
+type = "float64"
+unit = "m²/s⁴"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Sum of squared acceleration errors on the accuracy grid."
+
+[[column]]
+name = "n_man_on"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Number of maneuver onsets evaluated."
+
+[[column]]
+name = "n_man_undet"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Number of those onsets the estimator did not detect."
+
+[[column]]
+name = "sum_lambda_man_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Total detection delay across maneuver onsets the estimator detected."
+
+[[column]]
+name = "n_norow"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Number of sampled looks whose first dwell had no row for this target."

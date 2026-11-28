@@ -1,0 +1,40 @@
+[meta]
+id = "TV-SCN-006"
+format_version = "1.0"
+title = "Blair T1 lateral-acceleration channel (CH10 10.3.2, EQ-10-007)"
+models = ["MDL-TGT-BLAIR6-v1:RECON-FIG"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch10/tv_misc.py"
+script_sha256 = "18fa7173a1ddcf1d377f1c455c29aa597365d62e07a2a353ff5845af323e7ac4"
+env = { python = "3.12.7" }
+
+[[case]]
+name = "T1, RECON-FIG"
+
+[case.input]
+preset = "T1"
+variant = "RECON-FIG"
+rise_us = 1900000
+overshoot_us = 1500000
+fall_us = 3500000
+
+[case.expected]
+a_h_t_us = [
+  59570000, 61470000, 62970000, 77280000, 80780000, 109430000, 111330000, 112830000,
+  128600000, 132100000,
+]
+a_h_mps2 = [
+  0.0, -19.613299999999999, -16.98561605204533, -16.98561605204533, 0.0, 0.0, -29.41995, -27.737394862892227,
+  -27.737394862892227, 0.0,
+]
+a_h_mps2_hex = [
+  "0x0.0p+0", "-0x1.39d013a92a305p+4", "-0x1.0fc515565f284p+4", "-0x1.0fc515565f284p+4", "0x0.0p+0", "0x0.0p+0", "-0x1.d6b81d7dbf488p+4", "-0x1.bbcc5e8e45c4bp+4",
+  "-0x1.bbcc5e8e45c4bp+4", "0x0.0p+0",
+]
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

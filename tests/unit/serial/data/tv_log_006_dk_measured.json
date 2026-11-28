@@ -1,0 +1,14 @@
+[
+  {
+    "name": "QRAM-RECONFIG",
+    "wcet_us": "3000",
+    "source": "MEASURED",
+    "basis": "9a621002c78753890386ad27d4948a12b904d72c05e71eaad7f1511292332657 reference-machine"
+  },
+  {
+    "name": "QRAM-ADMIT",
+    "wcet_us": "200",
+    "source": "MEASURED",
+    "basis": "9a621002c78753890386ad27d4948a12b904d72c05e71eaad7f1511292332657 reference-machine"
+  }
+]

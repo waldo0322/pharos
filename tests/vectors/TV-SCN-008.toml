@@ -1,0 +1,322 @@
+[meta]
+id = "TV-SCN-008"
+format_version = "1.0"
+title = "PD-LEVEL cue range: S_req by bisection and R_cue (EQ-10-013)"
+models = ["INF-CONFIG-v1"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch10/tv_cue.py"
+script_sha256 = "52b5407affc98b8dd29addd85f090dfbbd6d5fd4c44f42cc6313d80dea3a3eaa"
+env = { python = "3.12.7" }
+
+[[case]]
+name = "S_req, p* = 0.9"
+
+[case.input]
+op = "s_req"
+p_star = 0.90000000000000002
+pfa_lin = 9.9999999999999995e-07
+fluct = "SW3"
+
+[case.expected]
+eta_lin = 13.815510557964274
+hi_db = 17.295957281967276
+halvings = 37
+s_req = 53.653212206171588
+pd = 0.90000000001546077
+
+[case.tolerance]
+eta_lin = { mode = "TOL", rel = 1.0000000000000001e-09, basis = "APPROX-FN" }
+hi_db = { mode = "TOL", rel = 1.0000000000000001e-09, basis = "APPROX-FN" }
+halvings = { mode = "EXACT", basis = "EXACT" }
+s_req = { mode = "TOL", rel = 1.0000000000000001e-09, basis = "APPROX-FN" }
+pd = { mode = "TOL", rel = 1.0000000000000001e-09, basis = "APPROX-FN" }
+
+[[case]]
+name = "S_req, p* = 0.5"
+
+[case.input]
+op = "s_req"
+p_star = 0.5
+pfa_lin = 9.9999999999999995e-07
+fluct = "SW3"
+
+[case.expected]
+eta_lin = 13.815510557964274
+hi_db = 11.953714100891375
+halvings = 37
+s_req = 15.680915339507253
+pd = 0.50000000005527434
+
+[case.tolerance]
+eta_lin = { mode = "TOL", rel = 1.0000000000000001e-09, basis = "APPROX-FN" }
+hi_db = { mode = "TOL", rel = 1.0000000000000001e-09, basis = "APPROX-FN" }
+halvings = { mode = "EXACT", basis = "EXACT" }
+s_req = { mode = "TOL", rel = 1.0000000000000001e-09, basis = "APPROX-FN" }
+pd = { mode = "TOL", rel = 1.0000000000000001e-09, basis = "APPROX-FN" }
+
+[[case]]
+name = "R_cue, p* = 0.9, waveform 8, 4.0 m2"
+
+[case.input]
+op = "r_cue"
+p_star = 0.90000000000000002
+pfa_lin = 9.9999999999999995e-07
+fluct = "SW3"
+link = "PUBLISHED"
+waveform = 8
+rcs_mean_m2 = 4.0
+stc_range_m = 30000.0
+stc_exponent = 3
+
+[case.expected]
+r_cue_m = 141558.19879056065
+
+[case.tolerance]
+mode = "TOL"
+rel = 1.0000000000000001e-09
+basis = "APPROX-FN"
+
+[[case]]
+name = "R_cue, p* = 0.9, waveform 8, 2.0 m2"
+
+[case.input]
+op = "r_cue"
+p_star = 0.90000000000000002
+pfa_lin = 9.9999999999999995e-07
+fluct = "SW3"
+link = "PUBLISHED"
+waveform = 8
+rcs_mean_m2 = 2.0
+stc_range_m = 30000.0
+stc_exponent = 3
+
+[case.expected]
+r_cue_m = 119035.78191275515
+
+[case.tolerance]
+mode = "TOL"
+rel = 1.0000000000000001e-09
+basis = "APPROX-FN"
+
+[[case]]
+name = "R_cue, p* = 0.9, waveform 8, 1.9 m2"
+
+[case.input]
+op = "r_cue"
+p_star = 0.90000000000000002
+pfa_lin = 9.9999999999999995e-07
+fluct = "SW3"
+link = "PUBLISHED"
+waveform = 8
+rcs_mean_m2 = 1.8999999999999999
+stc_range_m = 30000.0
+stc_exponent = 3
+
+[case.expected]
+r_cue_m = 117519.09284239105
+
+[case.tolerance]
+mode = "TOL"
+rel = 1.0000000000000001e-09
+basis = "APPROX-FN"
+
+[[case]]
+name = "R_cue, p* = 0.9, waveform 8, 1.7 m2"
+
+[case.input]
+op = "r_cue"
+p_star = 0.90000000000000002
+pfa_lin = 9.9999999999999995e-07
+fluct = "SW3"
+link = "PUBLISHED"
+waveform = 8
+rcs_mean_m2 = 1.7
+stc_range_m = 30000.0
+stc_exponent = 3
+
+[case.expected]
+r_cue_m = 114296.32338030524
+
+[case.tolerance]
+mode = "TOL"
+rel = 1.0000000000000001e-09
+basis = "APPROX-FN"
+
+[[case]]
+name = "R_cue, p* = 0.9, waveform 8, 1.5 m2"
+
+[case.input]
+op = "r_cue"
+p_star = 0.90000000000000002
+pfa_lin = 9.9999999999999995e-07
+fluct = "SW3"
+link = "PUBLISHED"
+waveform = 8
+rcs_mean_m2 = 1.5
+stc_range_m = 30000.0
+stc_exponent = 3
+
+[case.expected]
+r_cue_m = 110775.27705502776
+
+[case.tolerance]
+mode = "TOL"
+rel = 1.0000000000000001e-09
+basis = "APPROX-FN"
+
+[[case]]
+name = "R_cue, p* = 0.9, waveform 8, 1.2 m2"
+
+[case.input]
+op = "r_cue"
+p_star = 0.90000000000000002
+pfa_lin = 9.9999999999999995e-07
+fluct = "SW3"
+link = "PUBLISHED"
+waveform = 8
+rcs_mean_m2 = 1.2
+stc_range_m = 30000.0
+stc_exponent = 3
+
+[case.expected]
+r_cue_m = 104764.78875979454
+
+[case.tolerance]
+mode = "TOL"
+rel = 1.0000000000000001e-09
+basis = "APPROX-FN"
+
+[[case]]
+name = "R_cue, p* = 0.9, waveform 8, 1.0 m2"
+
+[case.input]
+op = "r_cue"
+p_star = 0.90000000000000002
+pfa_lin = 9.9999999999999995e-07
+fluct = "SW3"
+link = "PUBLISHED"
+waveform = 8
+rcs_mean_m2 = 1.0
+stc_range_m = 30000.0
+stc_exponent = 3
+
+[case.expected]
+r_cue_m = 100096.76229735876
+
+[case.tolerance]
+mode = "TOL"
+rel = 1.0000000000000001e-09
+basis = "APPROX-FN"
+
+[[case]]
+name = "R_cue, p* = 0.9, waveform 8, 0.1 m2"
+
+[case.input]
+op = "r_cue"
+p_star = 0.90000000000000002
+pfa_lin = 9.9999999999999995e-07
+fluct = "SW3"
+link = "PUBLISHED"
+waveform = 8
+rcs_mean_m2 = 0.10000000000000001
+stc_range_m = 30000.0
+stc_exponent = 3
+
+[case.expected]
+r_cue_m = 56288.545957560091
+
+[case.tolerance]
+mode = "TOL"
+rel = 1.0000000000000001e-09
+basis = "APPROX-FN"
+
+[[case]]
+name = "R_cue, p* = 0.9, waveform 8, 0.01 m2"
+
+[case.input]
+op = "r_cue"
+p_star = 0.90000000000000002
+pfa_lin = 9.9999999999999995e-07
+fluct = "SW3"
+link = "PUBLISHED"
+waveform = 8
+rcs_mean_m2 = 0.01
+stc_range_m = 30000.0
+stc_exponent = 3
+
+[case.expected]
+r_cue_m = 31653.375526812211
+
+[case.tolerance]
+mode = "TOL"
+rel = 1.0000000000000001e-09
+basis = "APPROX-FN"
+
+[[case]]
+name = "R_cue, p* = 0.9, waveform 8, 0.001 m2"
+
+[case.input]
+op = "r_cue"
+p_star = 0.90000000000000002
+pfa_lin = 9.9999999999999995e-07
+fluct = "SW3"
+link = "PUBLISHED"
+waveform = 8
+rcs_mean_m2 = 0.001
+stc_range_m = 30000.0
+stc_exponent = 3
+
+[case.expected]
+r_cue_m = 3718.0596788313337
+
+[case.tolerance]
+mode = "TOL"
+rel = 1.0000000000000001e-09
+basis = "APPROX-FN"
+
+[[case]]
+name = "R_cue, p* = 0.5, waveform 8, 1.0 m2"
+
+[case.input]
+op = "r_cue"
+p_star = 0.5
+pfa_lin = 9.9999999999999995e-07
+fluct = "SW3"
+link = "PUBLISHED"
+waveform = 8
+rcs_mean_m2 = 1.0
+stc_range_m = 30000.0
+stc_exponent = 3
+
+[case.expected]
+r_cue_m = 136136.97920860996
+
+[case.tolerance]
+mode = "TOL"
+rel = 1.0000000000000001e-09
+basis = "APPROX-FN"
+
+[[case]]
+name = "R_cue, p* = 0.9, waveform 6 (function level), 1.0 m2"
+
+[case.input]
+op = "r_cue"
+p_star = 0.90000000000000002
+pfa_lin = 9.9999999999999995e-07
+fluct = "SW3"
+link = "PUBLISHED"
+waveform = 6
+rcs_mean_m2 = 1.0
+stc_range_m = 30000.0
+stc_exponent = 3
+
+[case.expected]
+r_cue_m = 70779.099395280326
+
+[case.tolerance]
+mode = "TOL"
+rel = 1.0000000000000001e-09
+basis = "APPROX-FN"

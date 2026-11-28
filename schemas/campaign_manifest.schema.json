@@ -1,0 +1,284 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:x-pharos:campaign-manifest:1.0",
+  "title": "campaign manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "$schema",
+    "tool",
+    "build",
+    "campaign",
+    "cells",
+    "stage2",
+    "counts",
+    "excluded",
+    "exploratory",
+    "exploratory_reasons",
+    "warnings",
+    "campaign_hash",
+    "batch_files",
+    "env",
+    "manifest_digest"
+  ],
+  "properties": {
+    "$schema": {"const": "urn:x-pharos:campaign-manifest:1.0"},
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "spec_version", "code"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "spec_version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-draft)?$"},
+        "code": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["tag", "commit", "dirty"],
+          "properties": {
+            "tag": {"type": ["string", "null"]},
+            "commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+            "dirty": {"type": "boolean"}
+          }
+        }
+      }
+    },
+    "build": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "config",
+        "msc_full_ver",
+        "windows_sdk",
+        "crt_link",
+        "compile_options",
+        "cmake_version",
+        "generator",
+        "exe_sha256"
+      ],
+      "properties": {
+        "config": {"enum": ["Release", "Debug"]},
+        "msc_full_ver": {"type": "string", "pattern": "^(0|[1-9][0-9]*)$"},
+        "windows_sdk": {"type": "string"},
+        "crt_link": {"enum": ["STATIC", "DYNAMIC"]},
+        "compile_options": {"type": "string"},
+        "cmake_version": {"type": "string", "minLength": 1},
+        "generator": {"type": "string", "minLength": 1},
+        "exe_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "campaign": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "file_sha256",
+        "def_hash",
+        "base_files",
+        "master_seed",
+        "cell_kind",
+        "run_index_base",
+        "runs_per_cell",
+        "runs_total",
+        "log_level",
+        "detail_runs_per_cell",
+        "axes",
+        "arms",
+        "t1_double"
+      ],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,63}$"},
+        "file_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "def_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "base_files": {"type": "array", "items": {"$ref": "#/$defs/filedigest"}},
+        "master_seed": {"type": "string", "pattern": "^(0|[1-9][0-9]{0,18})$"},
+        "cell_kind": {"enum": ["DECISION", "LOOK"]},
+        "run_index_base": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+        "runs_per_cell": {"type": "integer", "minimum": 1},
+        "runs_total": {"type": "integer", "minimum": 1},
+        "log_level": {"enum": ["L0", "L1", "L2", "L3"]},
+        "detail_runs_per_cell": {"type": "integer", "minimum": 0},
+        "axes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["keys", "values"],
+            "properties": {
+              "keys": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+              "values": {"type": "array", "items": {"$ref": "#/$defs/cfgvalue"}, "minItems": 1}
+            }
+          }
+        },
+        "arms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "set"],
+            "properties": {
+              "name": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$"},
+              "set": {"type": "array", "items": {"$ref": "#/$defs/setitem"}}
+            }
+          }
+        },
+        "t1_double": {"enum": ["ON", "OFF"]}
+      }
+    },
+    "cells": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["cell", "arm", "values", "config_hash", "excluded", "n_stage1", "n_stage2", "decision", "n_rejected"],
+        "properties": {
+          "cell": {"type": "integer", "minimum": 0},
+          "arm": {"type": ["string", "null"]},
+          "values": {"type": "object", "additionalProperties": {"$ref": "#/$defs/cfgvalue"}},
+          "config_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "excluded": {"type": "boolean"},
+          "n_stage1": {"type": "integer", "minimum": 0},
+          "n_stage2": {"type": "integer", "minimum": 0},
+          "decision": {"enum": ["PASS", "FAIL", "UNDECIDED", "INVALID", null]},
+          "n_rejected": {"type": "integer", "minimum": 0}
+        }
+      }
+    },
+    "stage2": {
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["rule", "cells"],
+          "properties": {
+            "rule": {"const": "EXTEND-UNDECIDED"},
+            "cells": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["cell", "criterion", "decision1", "lower", "upper", "n_stopped", "add_runs"],
+                "properties": {
+                  "cell": {"type": "integer", "minimum": 0},
+                  "criterion": {"enum": ["POOLED", "PER-CLASS-MAX"]},
+                  "decision1": {"enum": ["PASS", "FAIL", "UNDECIDED", "INVALID"]},
+                  "lower": {"type": ["number", "null"]},
+                  "upper": {"type": ["number", "null"]},
+                  "n_stopped": {"type": "integer", "minimum": 0},
+                  "add_runs": {"type": "integer", "minimum": 0}
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["OK", "REJECTED", "ABORT_PLUGIN", "ABORT_NUMERIC", "ABORT_RESOURCE", "ABORT_IO", "ABORT_USER"],
+      "properties": {
+        "OK": {"type": "integer", "minimum": 0},
+        "REJECTED": {"type": "integer", "minimum": 0},
+        "ABORT_PLUGIN": {"type": "integer", "minimum": 0},
+        "ABORT_NUMERIC": {"type": "integer", "minimum": 0},
+        "ABORT_RESOURCE": {"type": "integer", "minimum": 0},
+        "ABORT_IO": {"type": "integer", "minimum": 0},
+        "ABORT_USER": {"type": "integer", "minimum": 0}
+      }
+    },
+    "excluded": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["cell", "run", "status"],
+        "properties": {
+          "cell": {"type": "integer", "minimum": 0},
+          "run": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+          "status": {"enum": ["REJECTED", "ABORT_PLUGIN", "ABORT_NUMERIC", "ABORT_RESOURCE", "ABORT_IO", "ABORT_USER"]}
+        }
+      }
+    },
+    "exploratory": {"type": "boolean"},
+    "exploratory_reasons": {
+      "type": "array",
+      "items": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"},
+      "uniqueItems": true
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "cell", "message"],
+        "properties": {
+          "code": {"type": "string", "pattern": "^W-[A-Z][A-Z0-9]*$"},
+          "cell": {"type": ["integer", "null"], "minimum": 0},
+          "message": {"type": "string"}
+        }
+      }
+    },
+    "campaign_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "batch_files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "rows", "sha256"],
+        "properties": {
+          "path": {"type": "string", "pattern": "^[A-Za-z0-9._/-]+$"},
+          "rows": {"type": "integer", "minimum": 0},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+        }
+      }
+    },
+    "env": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["threads", "cpu_model", "os", "wall_start_utc", "wall_end_utc", "wall_s", "finalize_failures"],
+      "properties": {
+        "threads": {"type": "integer", "minimum": 1, "maximum": 256},
+        "cpu_model": {"type": "string"},
+        "os": {"type": "string"},
+        "wall_start_utc": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
+        "wall_end_utc": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
+        "wall_s": {"type": "number", "minimum": 0},
+        "finalize_failures": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["cell", "run"],
+            "properties": {
+              "cell": {"type": "integer", "minimum": 0},
+              "run": {"type": "integer", "minimum": 0, "maximum": 4294967295}
+            }
+          }
+        }
+      }
+    },
+    "manifest_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  },
+  "$defs": {
+    "cfgvalue": {"type": ["string", "number", "boolean", "array", "object"]},
+    "setitem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "value"],
+      "properties": {
+        "key": {"type": "string"},
+        "value": {"$ref": "#/$defs/cfgvalue"}
+      }
+    },
+    "filedigest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256"],
+      "properties": {
+        "path": {"type": "string", "pattern": "^[A-Za-z0-9._/-]+$"},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    }
+  }
+}

@@ -1,0 +1,148 @@
+[meta]
+id = "TV-GEO-012"
+format_version = "1.0"
+title = "Horizon arc distance"
+models = ["MDL-GEO-LOS-v1"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch04/tv_geo_earth.py"
+script_sha256 = "efd7f37e41b4454c194f67a7312f0f1e7f3e80bb5200b2d52c952b8015422a11"
+env = { python = "3.12.7", mpmath = "1.3.0" }
+
+[[case]]
+name = "h_s 0 h_t 100"
+
+[case.input]
+site_h_m = 0.0
+h_t_m = 100.0
+dndh_perm = -3.8999999999999998e-08
+
+[case.expected]
+s_h_spherical_m = 35655.768066416684
+s_h_effective_m = 41114.646361109015
+
+[case.tolerance]
+mode = "TOL"
+abs = 0.001
+basis = "APPROX-FN"
+
+[[case]]
+name = "h_s 0 h_t 1000"
+
+[case.input]
+site_h_m = 0.0
+h_t_m = 1000.0
+dndh_perm = -3.8999999999999998e-08
+
+[case.expected]
+s_h_spherical_m = 112746.78791667262
+s_h_effective_m = 130010.1596820725
+
+[case.tolerance]
+mode = "TOL"
+abs = 0.001
+basis = "APPROX-FN"
+
+[[case]]
+name = "h_s 0 h_t 3000"
+
+[case.input]
+site_h_m = 0.0
+h_t_m = 3000.0
+dndh_perm = -3.8999999999999998e-08
+
+[case.expected]
+s_h_spherical_m = 195257.57328157814
+s_h_effective_m = 225162.00589517952
+
+[case.tolerance]
+mode = "TOL"
+abs = 0.001
+basis = "APPROX-FN"
+
+[[case]]
+name = "h_s 0 h_t 10000"
+
+[case.input]
+site_h_m = 0.0
+h_t_m = 10000.0
+dndh_perm = -3.8999999999999998e-08
+
+[case.expected]
+s_h_spherical_m = 356326.53991298634
+s_h_effective_m = 410945.96070210938
+
+[case.tolerance]
+mode = "TOL"
+abs = 0.001
+basis = "APPROX-FN"
+
+[[case]]
+name = "h_s 10 h_t 100"
+
+[case.input]
+site_h_m = 10.0
+h_t_m = 100.0
+dndh_perm = -3.8999999999999998e-08
+
+[case.expected]
+s_h_spherical_m = 46931.178463314027
+s_h_effective_m = 54116.296814926296
+
+[case.tolerance]
+mode = "TOL"
+abs = 0.001
+basis = "APPROX-FN"
+
+[[case]]
+name = "h_s 10 h_t 1000"
+
+[case.input]
+site_h_m = 10.0
+h_t_m = 1000.0
+dndh_perm = -3.8999999999999998e-08
+
+[case.expected]
+s_h_spherical_m = 124022.19831356997
+s_h_effective_m = 143011.81013588977
+
+[case.tolerance]
+mode = "TOL"
+abs = 0.001
+basis = "APPROX-FN"
+
+[[case]]
+name = "h_s 10 h_t 3000"
+
+[case.input]
+site_h_m = 10.0
+h_t_m = 3000.0
+dndh_perm = -3.8999999999999998e-08
+
+[case.expected]
+s_h_spherical_m = 206532.98367847546
+s_h_effective_m = 238163.65634899682
+
+[case.tolerance]
+mode = "TOL"
+abs = 0.001
+basis = "APPROX-FN"
+
+[[case]]
+name = "h_s 10 h_t 10000"
+
+[case.input]
+site_h_m = 10.0
+h_t_m = 10000.0
+dndh_perm = -3.8999999999999998e-08
+
+[case.expected]
+s_h_spherical_m = 367601.95030988369
+s_h_effective_m = 423947.61115592666
+
+[case.tolerance]
+mode = "TOL"
+abs = 0.001
+basis = "APPROX-FN"

@@ -1,0 +1,931 @@
+# SPDX-License-Identifier: MIT
+# owner file, edited by hand (CH00 0.6.5); checked by tools/registry/verify.py
+
+[meta]
+kind = "REGISTRY"
+format_version = "1.0"
+area = "TGT"
+
+[[entry]]
+id = "MDL-TGT-AIRRAND-v1"
+version = 1
+title = "Random aircraft manoeuvre generator"
+area = "TGT"
+role = "WORLD"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-0057"]
+default_variant = "MARKOV-CT"
+used_if = "kind AIRCRAFT-RANDOM or key target_group.maneuver = RANDOM"
+chapter = "CH05"
+domain = "The conditions of CH05 5.4.2 - 5.4.4; out of range is E-CFG."
+numeric = ["NONE"]
+rng = [{ purpose = 2, entity = "TargetId", index = "0", draws = "MARKOV-CT: 4 uniform per turn cycle; SINGER-LAT: 1 normal (2 uniform) per grid node; WEAVE: none" }]
+validation = { tv = ["TV-TGT-011", "TV-TGT-012", "TV-TGT-013", "TV-TGT-014"], tst = [] }
+approx = "The truncation of SINGER-LAT moves the marginal away from Gaussian; for sigma_m <= a_lat,max / 3 the truncated share is at most 0.27% [D]."
+code = ["src/world/target/aircraft_rand.cpp"]
+equations = ["EQ-05-024", "EQ-05-025", "EQ-05-026", "EQ-05-027"]
+citations = ["blair1996tr, p. 4-1, p. 4-2, p. 4-6", "blair1996tr, p. 4-1", "singer1970estimating", "cox2025split, tab. I", "charlish2015phased", "nrl-tcl", "crouse2015simulating"]
+
+  [[entry.variant]]
+  name = "MARKOV-CT"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "SINGER-LAT"
+  source = "singer1970estimating"
+  tag = "B"
+  implemented = true
+  class = "EXPERIMENTAL"
+
+  [[entry.variant]]
+  name = "WEAVE"
+  source = "nrl-tcl"
+  tag = "A"
+  tags = ["P", "A"]
+  implemented = true
+  class = "EXPERIMENTAL"
+
+  [[entry.param]]
+  key = "target.aircraft.markov.mean_straight_s"
+  symbol = "mu_cv"
+  meaning_en = "mean length of a straight segment (MARKOV-CT)"
+  unit = "s"
+  type = "float64"
+  default_if = [{ when = "key kind = AIRCRAFT-RANDOM", value = 30.0 }]
+  optional = true
+  range = "[0.5, 3600]"
+  source = "blair1996tr, p. 4-1, p. 4-2, p. 4-6"
+  tag = "P"
+  layer = "REFERENCE"
+  card = false
+  hash = true
+  scope = "TARGET"
+  files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-AIRRAND-v1"]
+  variants = ["MARKOV-CT"]
+  since = "1.0"
+  doc = "CH05"
+
+  [[entry.param]]
+  key = "target.aircraft.markov.turn_min_s"
+  symbol = "D_min"
+  meaning_en = "lower bound of the turn length (MARKOV-CT)"
+  unit = "s"
+  type = "float64"
+  default_if = [{ when = "key kind = AIRCRAFT-RANDOM", value = 5.0 }]
+  optional = true
+  range = "(0, inf)"
+  tag = "A"
+  layer = "REFERENCE"
+  card = false
+  hash = true
+  scope = "TARGET"
+  files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-AIRRAND-v1"]
+  variants = ["MARKOV-CT"]
+  since = "1.0"
+  doc = "CH05"
+
+  [[entry.param]]
+  key = "target.aircraft.markov.turn_max_s"
+  symbol = "D_max"
+  meaning_en = "upper bound of the turn length (MARKOV-CT)"
+  unit = "s"
+  type = "float64"
+  default_if = [{ when = "key kind = AIRCRAFT-RANDOM", value = 20.0 }]
+  optional = true
+  range = "(0, inf)"
+  tag = "A"
+  layer = "REFERENCE"
+  card = false
+  hash = true
+  scope = "TARGET"
+  files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-AIRRAND-v1"]
+  variants = ["MARKOV-CT"]
+  since = "1.0"
+  doc = "CH05"
+
+  [[entry.param]]
+  key = "target.aircraft.markov.accel_min_mps2"
+  symbol = "a_min"
+  meaning_en = "lower bound of the turn lateral acceleration (MARKOV-CT)"
+  unit = "mps2"
+  type = "float64"
+  default_if = [{ when = "key kind = AIRCRAFT-RANDOM", value = 19.6133 }]
+  optional = true
+  range = "(0, inf)"
+  source = "blair1996tr, p. 4-1"
+  tag = "P"
+  layer = "REFERENCE"
+  card = false
+  hash = true
+  scope = "TARGET"
+  files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-AIRRAND-v1"]
+  variants = ["MARKOV-CT"]
+  since = "1.0"
+  doc = "CH05"
+
+  [[entry.param]]
+  key = "target.aircraft.markov.accel_max_mps2"
+  symbol = "a_max"
+  meaning_en = "upper bound of the turn lateral acceleration (MARKOV-CT)"
+  unit = "mps2"
+  type = "float64"
+  default_if = [{ when = "key kind = AIRCRAFT-RANDOM", value = 68.64655 }]
+  optional = true
+  range = "(0, inf)"
+  source = "blair1996tr, p. 4-1"
+  tag = "P"
+  layer = "REFERENCE"
+  card = false
+  hash = true
+  scope = "TARGET"
+  files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-AIRRAND-v1"]
+  variants = ["MARKOV-CT"]
+  since = "1.0"
+  doc = "CH05"
+
+  [[entry.param]]
+  key = "target.aircraft.singer.sigma_mps2"
+  symbol = "sigma_m"
+  meaning_en = "Singer lateral acceleration standard deviation"
+  unit = "mps2"
+  type = "float64"
+  range = "[0, inf)"
+  source = "cox2025split, tab. I"
+  tag = "S"
+  layer = "REFERENCE"
+  class = "EXPERIMENTAL"
+  card = false
+  hash = true
+  scope = "TARGET"
+  files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-AIRRAND-v1"]
+  variants = ["SINGER-LAT"]
+  required_if = "key kind = AIRCRAFT-RANDOM and variant MDL-TGT-AIRRAND-v1 = SINGER-LAT"
+  since = "1.0"
+  doc = "CH05"
+
+  [[entry.param]]
+  key = "target.aircraft.singer.tau_s"
+  symbol = "tau_m"
+  meaning_en = "Singer correlation time"
+  unit = "s"
+  type = "float64"
+  range = "[0.1, 600]"
+  source = "cox2025split, tab. I"
+  tag = "S"
+  layer = "REFERENCE"
+  class = "EXPERIMENTAL"
+  card = false
+  hash = true
+  scope = "TARGET"
+  files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-AIRRAND-v1"]
+  variants = ["SINGER-LAT"]
+  required_if = "key kind = AIRCRAFT-RANDOM and variant MDL-TGT-AIRRAND-v1 = SINGER-LAT"
+  since = "1.0"
+  doc = "CH05"
+
+  [[entry.param]]
+  key = "target.aircraft.weave.amp_radps"
+  symbol = "A_w"
+  meaning_en = "amplitude of the course rate"
+  unit = "radps"
+  type = "float64"
+  range = "(0, inf)"
+  source = "nrl-tcl"
+  tag = "P"
+  layer = "REFERENCE"
+  class = "EXPERIMENTAL"
+  card = false
+  hash = true
+  scope = "TARGET"
+  files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-AIRRAND-v1"]
+  variants = ["WEAVE"]
+  required_if = "key kind = AIRCRAFT-RANDOM and variant MDL-TGT-AIRRAND-v1 = WEAVE"
+  since = "1.0"
+  doc = "CH05"
+
+  [[entry.param]]
+  key = "target.aircraft.weave.freq_radps"
+  symbol = "omega_w"
+  meaning_en = "weave angular frequency"
+  unit = "radps"
+  type = "float64"
+  range = "(0, inf)"
+  source = "nrl-tcl"
+  tag = "P"
+  layer = "REFERENCE"
+  class = "EXPERIMENTAL"
+  card = false
+  hash = true
+  scope = "TARGET"
+  files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-AIRRAND-v1"]
+  variants = ["WEAVE"]
+  required_if = "key kind = AIRCRAFT-RANDOM and variant MDL-TGT-AIRRAND-v1 = WEAVE"
+  since = "1.0"
+  doc = "CH05"
+
+  [[entry.param]]
+  key = "target.aircraft.weave.phase_rad"
+  symbol = "theta_0"
+  meaning_en = "start phase (WEAVE)"
+  unit = "rad"
+  type = "float64"
+  default_if = [{ when = "key kind = AIRCRAFT-RANDOM and variant MDL-TGT-AIRRAND-v1 = WEAVE", value = 0.0 }]
+  optional = true
+  range = "[-3.141592653589793, 3.141592653589793]"
+  source = "nrl-tcl"
+  tag = "P"
+  layer = "REFERENCE"
+  class = "EXPERIMENTAL"
+  card = false
+  hash = true
+  scope = "TARGET"
+  files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-AIRRAND-v1"]
+  variants = ["WEAVE"]
+  since = "1.0"
+  doc = "CH05"
+
+  [[entry.param]]
+  key = "target.aircraft.weave.start_us"
+  symbol = "t_w"
+  meaning_en = "weave start (WEAVE, relative to spawn)"
+  unit = "us"
+  type = "int64"
+  default_if = [{ when = "key kind = AIRCRAFT-RANDOM and variant MDL-TGT-AIRRAND-v1 = WEAVE", value = 0 }]
+  optional = true
+  range = "[0, inf)"
+  tag = "A"
+  layer = "SCENARIO"
+  class = "EXPERIMENTAL"
+  card = false
+  hash = true
+  scope = "TARGET"
+  files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-AIRRAND-v1"]
+  variants = ["WEAVE"]
+  since = "1.0"
+  doc = "CH05"
+
+  [[entry.param]]
+  key = "target.aircraft.weave.end_us"
+  symbol = "t_w^end"
+  meaning_en = "weave end (WEAVE, relative to spawn)"
+  unit = "us"
+  type = "int64"
+  range = "(0, inf)"
+  layer = "SCENARIO"
+  class = "EXPERIMENTAL"
+  card = false
+  hash = true
+  scope = "TARGET"
+  files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-AIRRAND-v1"]
+  variants = ["WEAVE"]
+  required_if = "key kind = AIRCRAFT-RANDOM and variant MDL-TGT-AIRRAND-v1 = WEAVE"
+  since = "1.0"
+  doc = "CH05"
+
+[[entry]]
+id = "MDL-TGT-AIRSEG-v1"
+version = 1
+title = "Aircraft segment motion"
+area = "TGT"
+role = "WORLD"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-501", "PRM-510"]
+adr = ["ADR-0030", "ADR-0055"]
+default_variant = "LATERAL"
+used_if = "class AIRCRAFT"
+chapter = "CH05"
+domain = "v >= v_min (target_model.aircraft.min_speed_mps) and |gamma| <= 80 deg; a violation at any grid node is E-CFG at scenario resolution (ADR-0055). Closed-form segments (CH05 5.2.5) have no grid nodes and are checked with their start state, since speed, path angle and altitude are constant inside them. A FLAT straight segment (entered without condition 2) changes altitude linearly, so the altitude of its end state is checked too. A grid node with a non-finite position or velocity (an RK4 stage outside the domain of EQ-05-010) is also a domain violation; that node and the nodes after it get no altitude or class-limit check."
+numeric = ["N9", "EQ-05-013", "EQ-05-014"]
+rng = []
+validation = { tv = ["TV-TGT-005", "TV-TGT-006", "TV-TGT-007", "TV-TGT-010"], tst = [] }
+approx = "Point-mass kinematics: no bank or attitude dynamics, angle of attack, thrust or drag model (PRM-510). Turn entry and exit are linear ramps. The sphere-ellipsoid difference follows the bound of MDL-GEO-EARTH-v1 (drop difference at most 4.83 m at 135 km tangent-plane distance, table under EQ-04-027)."
+code = ["src/world/target/aircraft_seg.cpp"]
+equations = ["EQ-05-009", "EQ-05-010", "EQ-05-011", "EQ-05-012", "EQ-05-013", "EQ-05-014", "EQ-05-015", "EQ-05-016", "EQ-05-017", "EQ-05-019", "EQ-05-021", "EQ-04-024", "EQ-04-025"]
+citations = ["blair1996tr, p. 4-1", "li2003survey1"]
+
+  [[entry.variant]]
+  name = "LATERAL"
+  source = "blair1996tr, p. 4-1"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "LOADFACTOR"
+  tag = "A"
+  implemented = true
+  class = "EXPERIMENTAL"
+
+  [[entry.param]]
+  key = "target_model.aircraft.rise_us"
+  symbol = "tau_r"
+  meaning_en = "rise ramp time of a turn"
+  unit = "us"
+  type = "int64"
+  default = 1900000
+  range = "[100000, 10000000]"
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-AIRSEG-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH05"
+
+  [[entry.param]]
+  key = "target_model.aircraft.overshoot_us"
+  symbol = "tau_o"
+  meaning_en = "time from the peak down to the plateau"
+  unit = "us"
+  type = "int64"
+  default = 1500000
+  range = "[0, 10000000]"
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-AIRSEG-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH05"
+
+  [[entry.param]]
+  key = "target_model.aircraft.fall_us"
+  symbol = "tau_f"
+  meaning_en = "fall ramp time of a turn"
+  unit = "us"
+  type = "int64"
+  default = 3500000
+  range = "[100000, 10000000]"
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-AIRSEG-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH05"
+
+  [[entry.param]]
+  key = "target_model.aircraft.lat_limit_mps2"
+  symbol = "a_lat,max"
+  meaning_en = "lateral acceleration limit (7 g0)"
+  unit = "mps2"
+  type = "float64"
+  default = 68.64655
+  range = "68.64655"
+  source = "blair1996tr, p. 4-1"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-AIRSEG-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH05"
+
+  [[entry.param]]
+  key = "target_model.aircraft.lon_limit_mps2"
+  symbol = "a_lon,max"
+  meaning_en = "longitudinal acceleration limit (2 g0)"
+  unit = "mps2"
+  type = "float64"
+  default = 19.6133
+  range = "19.6133"
+  source = "blair1996tr, p. 4-1"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-AIRSEG-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH05"
+
+  [[entry.param]]
+  key = "target.segments.x0_m"
+  symbol = "x_0,y_0"
+  meaning_en = "initial ground coordinate (site ENU)"
+  unit = "m"
+  type = "float64"
+  range = "[-200000, 200000]"
+  layer = "SCENARIO"
+  card = false
+  hash = true
+  scope = "TARGET"
+  files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-AIRSEG-v1"]
+  variants = ["*"]
+  required_if = "key kind = AIRCRAFT-SEGMENTS or key kind = AIRCRAFT-RANDOM"
+  since = "1.0"
+  doc = "CH05"
+
+  [[entry.param]]
+  key = "target.segments.y0_m"
+  symbol = "x_0,y_0"
+  meaning_en = "initial ground coordinate (site ENU)"
+  unit = "m"
+  type = "float64"
+  range = "[-200000, 200000]"
+  layer = "SCENARIO"
+  card = false
+  hash = true
+  scope = "TARGET"
+  files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-AIRSEG-v1"]
+  variants = ["*"]
+  required_if = "key kind = AIRCRAFT-SEGMENTS or key kind = AIRCRAFT-RANDOM"
+  since = "1.0"
+  doc = "CH05"
+
+  [[entry.param]]
+  key = "target.segments.alt_m"
+  symbol = "h_0"
+  meaning_en = "initial altitude"
+  unit = "m"
+  type = "float64"
+  range = "[0, 20000]"
+  layer = "SCENARIO"
+  card = false
+  hash = true
+  scope = "TARGET"
+  files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-AIRSEG-v1"]
+  variants = ["*"]
+  required_if = "key kind = AIRCRAFT-SEGMENTS or key kind = AIRCRAFT-RANDOM"
+  since = "1.0"
+  doc = "CH05"
+
+  [[entry.param]]
+  key = "target.segments.speed_mps"
+  symbol = "v_0"
+  meaning_en = "initial speed"
+  unit = "mps"
+  type = "float64"
+  range = "(0, 1000]"
+  layer = "SCENARIO"
+  card = false
+  hash = true
+  scope = "TARGET"
+  files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-AIRSEG-v1"]
+  variants = ["*"]
+  required_if = "key kind = AIRCRAFT-SEGMENTS or key kind = AIRCRAFT-RANDOM"
+  since = "1.0"
+  doc = "CH05"
+
+  [[entry.param]]
+  key = "target.segments.course_deg"
+  symbol = "chi_0"
+  meaning_en = "initial course"
+  unit = "deg"
+  type = "float64"
+  range = "[0, 360)"
+  layer = "SCENARIO"
+  card = false
+  hash = true
+  scope = "TARGET"
+  files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-AIRSEG-v1"]
+  variants = ["*"]
+  required_if = "key kind = AIRCRAFT-SEGMENTS or key kind = AIRCRAFT-RANDOM"
+  since = "1.0"
+  doc = "CH05"
+
+  [[entry.param]]
+  key = "target.segments.path_angle_deg"
+  symbol = "gamma_0"
+  meaning_en = "initial flight-path angle"
+  unit = "deg"
+  type = "float64"
+  default_if = [{ when = "key kind = AIRCRAFT-SEGMENTS or key kind = AIRCRAFT-RANDOM", value = 0.0 }]
+  optional = true
+  range = "[-60, 60]"
+  tag = "A"
+  layer = "SCENARIO"
+  card = false
+  hash = true
+  scope = "TARGET"
+  files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-AIRSEG-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH05"
+
+  [[entry.param]]
+  key = "target.segments.a_t"
+  meaning_en = "breakpoints of the a_t and a_h channels [[t_us, value], ...]"
+  unit = "us,mps2"
+  type = "breakpoints"
+  default_if = [{ when = "key kind = AIRCRAFT-SEGMENTS", value = [] }]
+  optional = true
+  range = ""
+  tag = "A"
+  layer = "SCENARIO"
+  card = false
+  hash = true
+  scope = "TARGET"
+  files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-AIRSEG-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH05"
+
+  [[entry.param]]
+  key = "target.segments.a_h"
+  meaning_en = "breakpoints of the a_t and a_h channels [[t_us, value], ...]"
+  unit = "us,mps2"
+  type = "breakpoints"
+  default_if = [{ when = "key kind = AIRCRAFT-SEGMENTS", value = [] }]
+  optional = true
+  range = ""
+  tag = "A"
+  layer = "SCENARIO"
+  card = false
+  hash = true
+  scope = "TARGET"
+  files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-AIRSEG-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH05"
+
+  [[entry.param]]
+  key = "target.segments.q"
+  meaning_en = "breakpoints of the q channel [[t_us, value], ...]"
+  unit = "us,radps"
+  type = "breakpoints"
+  default_if = [{ when = "key kind = AIRCRAFT-SEGMENTS", value = [] }]
+  optional = true
+  range = ""
+  tag = "A"
+  layer = "SCENARIO"
+  card = false
+  hash = true
+  scope = "TARGET"
+  files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-AIRSEG-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH05"
+
+  [[entry.param]]
+  key = "target.segments.macros"
+  meaning_en = "list of TURN, PITCH-TRI and PITCH-TRAP macros"
+  unit = "-"
+  type = "macro-list"
+  default_if = [{ when = "key kind = AIRCRAFT-SEGMENTS", value = [] }]
+  optional = true
+  range = ""
+  tag = "A"
+  layer = "SCENARIO"
+  card = false
+  hash = true
+  scope = "TARGET"
+  files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-AIRSEG-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH05"
+
+[[entry]]
+id = "MDL-TGT-BLAIR6-v1"
+version = 1
+title = "Reconstruction of Blair targets T1-T6"
+area = "TGT"
+role = "WORLD"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-501", "PRM-502", "PRM-503", "PRM-504", "PRM-505", "PRM-506", "PRM-507", "PRM-508", "PRM-509"]
+adr = ["ADR-0056", "ADR-0055"]
+default_variant = "RECON-FIG"
+used_if = "kind BLAIR-PRESET"
+chapter = "CH05"
+domain = "The tables are used as they are; a target number outside them is E-CFG."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-TGT-007", "TV-TGT-008", "TV-TGT-009", "TV-TGT-035"], tst = [] }
+approx = "Reading error (time +-0.15 s, acceleration +-0.4 m/s^2, position +-0.2 km) and fit residuals (table of CH05 5.3.7). The difference from the original trajectory files is unknown."
+code = ["src/world/target/blair6.cpp"]
+equations = ["EQ-05-018", "EQ-05-022", "EQ-05-023", "EQ-05-009", "EQ-05-010", "EQ-05-011", "EQ-05-012", "EQ-05-013", "EQ-05-014", "EQ-05-015", "EQ-05-016", "EQ-05-017", "EQ-05-019"]
+citations = ["blair1996tr, sec. 4, tab. 6.1, p. 6-2, p. 7-1, fig. 4.1–4.6", "kirubarajan1998immpdaf, fig. 2, fig. 4, fig. 5, fig. 7"]
+
+  [[entry.variant]]
+  name = "RECON-FIG"
+  source = "blair1996tr, sec. 4, tab. 6.1, p. 6-2, p. 7-1, fig. 4.1–4.6"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "RECON-TEXT"
+  tag = "A"
+  implemented = true
+  class = "EXPERIMENTAL"
+
+[[entry]]
+id = "MDL-TGT-CUE-v1"
+version = 1
+title = "Cue generation"
+area = "TGT"
+role = "WORLD"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-517"]
+adr = ["ADR-0033"]
+default_variant = "SEARCH-FIRST"
+used_if = "always"
+chapter = "CH05"
+domain = "A missing R_cue is E-CFG."
+numeric = ["NONE"]
+rng = [{ purpose = 9, entity = "TargetId", index = "0", draws = "2 uniform01 per attempt (1 to 64 attempts)" }]
+validation = { tv = ["TV-TGT-032"], tst = [] }
+approx = "No search detection probability, search delay or false-alarm cues (PRM-517). Angle errors are sampled uniformly within the cell until the scan-limit and line-of-sight checks pass, with truth angles used after 64 rejections (ADR-0033)."
+code = ["src/world/target/cue.cpp"]
+equations = ["EQ-05-060", "EQ-05-061", "EQ-05-062"]
+citations = ["blair1996tr, p. 5-1"]
+
+  [[entry.variant]]
+  name = "SEARCH-FIRST"
+  source = "blair1996tr, p. 5-1"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "target.cue_range_m"
+  symbol = "R_cue"
+  meaning_en = "cue range"
+  unit = "m"
+  type = "float64"
+  range = "[1000, 200000]"
+  layer = "SCENARIO"
+  card = false
+  hash = true
+  scope = "TARGET"
+  files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-CUE-v1"]
+  variants = ["*"]
+  required_if = "key cue_range_rule = DECLARED"
+  since = "1.0"
+  doc = "CH05"
+
+  [[entry.param]]
+  key = "cue.beam_spacing_mode"
+  meaning_en = "rule for the width of the cue angle error"
+  unit = "-"
+  type = "enum{BEAMWIDTH, DECLARED}"
+  default = "BEAMWIDTH"
+  range = ""
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-CUE-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH05"
+
+  [[entry.param]]
+  key = "cue.beam_spacing_rad"
+  symbol = "s_dec"
+  meaning_en = "declared beam spacing (DECLARED)"
+  unit = "rad"
+  type = "float64"
+  range = "[1e-4, 0.2]"
+  layer = "REFERENCE"
+  class = "EXPERIMENTAL"
+  card = false
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-CUE-v1"]
+  variants = ["*"]
+  required_if = "key cue.beam_spacing_mode = DECLARED"
+  since = "1.0"
+  doc = "CH05"
+
+[[entry]]
+id = "MDL-TGT-RCSCORR-v1"
+version = 1
+title = "Look-to-look correlation and random keys of RCS"
+area = "TGT"
+role = "WORLD"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-0032"]
+default_variant = "INDEPENDENT"
+used_if = "always"
+chapter = "CH05"
+domain = "The conditions and combination rules of CH05 5.8.2. Values out of range are E-CFG."
+numeric = ["NONE"]
+rng = [{ purpose = 3, entity = "TargetId", index = "illumination count", draws = "INDEPENDENT: one gamma(K) per call (scan type) or k (pulse type)" }, { purpose = 3, entity = "TargetId", index = "correlation grid index n", draws = "OU-GRID (experimental): K complex_normal (2K normal) per grid cell" }]
+validation = { tv = ["TV-TGT-028", "TV-TGT-030", "TV-TGT-031"], tst = [] }
+approx = "The grid-cell quantisation of OU-GRID (experimental, CH05 5.8.2); the change of fluctuation correlation with aspect angle is not modelled."
+code = ["src/world/target/rcs_fluct.cpp"]
+equations = ["EQ-05-053", "EQ-05-054", "EQ-05-055", "EQ-05-056", "EQ-05-057", "EQ-05-058"]
+citations = ["vankeuk1993phased, eq. (6), p. 187, p. 190, p. 193"]
+
+  [[entry.variant]]
+  name = "INDEPENDENT"
+  source = "vankeuk1993phased, eq. (6), p. 187, p. 190, p. 193"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "OU-GRID"
+  tag = "A"
+  implemented = true
+  class = "EXPERIMENTAL"
+
+  [[entry.param]]
+  key = "target.rcs.tau_c_s"
+  symbol = "tau_c"
+  meaning_en = "RCS correlation time (OU-GRID)"
+  unit = "s"
+  type = "float64"
+  range = "[0.25, 1000]"
+  source = "vankeuk1993phased, eq. (6); vankeuk1993phased, p. 193"
+  tag = "P"
+  layer = "REFERENCE"
+  class = "EXPERIMENTAL"
+  card = false
+  hash = true
+  scope = "TARGET"
+  files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-RCSCORR-v1"]
+  variants = ["OU-GRID"]
+  required_if = "variant MDL-TGT-RCSCORR-v1 = OU-GRID"
+  since = "1.0"
+  doc = "CH05"
+
+[[entry]]
+id = "MDL-TGT-RCSFLUCT-v1"
+version = 1
+title = "RCS fluctuation distribution"
+area = "TGT"
+role = "WORLD"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "SOURCE"
+deviation = ["PRM-516"]
+adr = ["ADR-0032"]
+default_variant = "SW3"
+used_if = "always"
+chapter = "CH05"
+domain = "Mean RCS >= 0; sigma = 0 is allowed (zero signal)."
+numeric = ["NONE"]
+rng = [{ purpose = 3, entity = "TargetId", index = "illumination count", draws = "INDEPENDENT: one gamma(K) per call (scan type) or k (pulse type)" }, { purpose = 3, entity = "TargetId", index = "correlation grid index n", draws = "OU-GRID (experimental): K complex_normal (2K normal) per grid cell" }]
+validation = { tv = ["TV-TGT-028", "TV-TGT-029"], tst = [] }
+approx = "none"
+code = ["src/world/target/rcs_fluct.cpp"]
+equations = ["EQ-05-050", "EQ-05-051", "EQ-05-052"]
+citations = ["swerling1960probability", "blair1996tr, eq. (2.9)–(2.11), p. 2-3, p. 2-4, p. 4-1"]
+
+  [[entry.variant]]
+  name = "SW3"
+  source = "blair1996tr, eq. (2.9)–(2.11), p. 2-3, p. 2-4"
+  tag = "P"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "SW0"
+  tag = "B"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "SW1"
+  tag = "B"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "SW2"
+  tag = "B"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "SW4"
+  tag = "B"
+  implemented = true
+  class = "STANDARD"
+
+[[entry]]
+id = "MDL-TGT-RCSMEAN-v1"
+version = 1
+title = "Mean RCS"
+area = "TGT"
+role = "WORLD"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "SOURCE"
+deviation = []
+adr = ["ADR-9012"]
+default_variant = "DECLARED"
+used_if = "always"
+chapter = "CH05"
+domain = "none"
+numeric = ["NONE"]
+rng = []
+validation = { tv = [], tst = ["TST-TGT-020"] }
+approx = "none"
+code = ["src/world/target/rcs_mean.cpp"]
+equations = []
+citations = ["blair1996tr, sec. 4, p. 7-1"]
+
+  [[entry.variant]]
+  name = "DECLARED"
+  source = "blair1996tr, sec. 4, p. 7-1"
+  tag = "P"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "target.rcs_mean_m2"
+  symbol = "bar sigma"
+  meaning_en = "mean RCS (declared value, CH05 5.7.1)"
+  unit = "m2"
+  type = "float64"
+  range = "[1e-6, 1e4]"
+  source = "blair1996tr, sec. 4"
+  tag = "A"
+  tags = ["P", "A"]
+  layer = "SCENARIO"
+  card = false
+  hash = true
+  scope = "TARGET"
+  files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TGT-RCSMEAN-v1"]
+  variants = ["*"]
+  required_if = "key kind = AIRCRAFT-SEGMENTS or key kind = AIRCRAFT-RANDOM or key kind = AIRCRAFT-ARC"
+  since = "1.0"
+  doc = "CH05"
+
+[[entry]]
+id = "MDL-TGT-TRUTHGRID-v1"
+version = 1
+title = "Policy-independent truth computation"
+area = "TGT"
+role = "WORLD"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-0047"]
+default_variant = "RK4-HERMITE5"
+used_if = "always"
+chapter = "CH05"
+domain = "h is an internal constant, a positive integer number of microseconds."
+numeric = ["N7", "N9", "EQ-05-003", "EQ-05-004"]
+rng = []
+validation = { tv = ["TV-TGT-001", "TV-TGT-003", "TV-TGT-005"], tst = [] }
+approx = "The table of EQ-05-008."
+code = ["src/world/target/truth_grid.cpp"]
+equations = ["EQ-05-002", "EQ-05-003", "EQ-05-004", "EQ-05-005", "EQ-05-006", "EQ-05-008"]
+citations = []
+
+  [[entry.variant]]
+  name = "RK4-HERMITE5"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"

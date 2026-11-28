@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: MIT
+# owner file, edited by hand (CH00 0.6.5); checked by tools/registry/verify.py
+
+[meta]
+kind = "REGISTRY"
+format_version = "1.0"
+area = "DOC"
+
+[[entry]]
+id = "INF-CONST-v1"
+version = 1
+title = "Physical constants"
+area = "DOC"
+role = "INF"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "SOURCE"
+deviation = []
+adr = []
+default_variant = "STANDARD"
+used_if = "always"
+chapter = "CH00"
+domain = "none"
+numeric = ["NONE"]
+rng = []
+validation = { tv = [], tst = ["TST-GEO-002"] }
+approx = "none"
+code = ["src/core/constants.hpp"]
+equations = []
+citations = ["bipm-si-2019, sec. 2.2, tab. 1", "nist-sp811, app. B.8", "nima2000wgs84, tab. 3.1"]
+
+  [[entry.variant]]
+  name = "STANDARD"
+  source = "bipm-si-2019, sec. 2.2, tab. 1"
+  tag = "P"
+  implemented = true
+  class = "STANDARD"

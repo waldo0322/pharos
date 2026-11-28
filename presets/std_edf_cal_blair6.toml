@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+# presets/std_edf_cal_blair6.toml -- shared static period table (CH15 15.3.4)
+# Written by tools/exp/edf_calibrate.py (INF-EDFCAL-v1). Do not edit by hand.
+[meta]
+kind = "PRESET"
+format_version = "1.0"
+title = "Shared static period table: table blair6"
+description = "Calibration record: results/EXP-CAL/calibration_blair6.json"
+
+[alg.edf.aircraft]
+band_edges_m = [0.0, 20000.0, 40000.0, 60000.0, 80000.0, 1e+05, 120000.0]
+period_us = [1000000, 1000000, 1000000, 980000, 910000, 730000, 530000]
+k = [1, 1, 1, 1, 1, 1, 1]

@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: MIT
+# scenarios/scn_load_w2.toml -- base of SCN-LOAD-W2-<n> (CH15 EXP-ALG-WLAD)
+# scn_load_base.toml with the aircraft group split into two groups of the same distribution:
+# ac1 (class aircraft, weight 1.0) and ac10 (class aircraft_w10, weight 10.0).
+# SCN-LOAD-W2-<n> = this file with target_group[ac1].count = target_group[ac10].count = n/2.
+[meta]
+kind = "SCENARIO"
+format_version = "1.0"
+id = "SCN-LOAD-W2-BASE"
+title = "Weighted load ladder base: n/2 + n/2 aircraft, class weights 1 and 10"
+presets = ["std_edf_cal_ladder"]   # shared static period table of class aircraft (CH15 15.3.4)
+purpose = "EXPERIMENT"
+
+[run]
+master_seed = 20270202
+end_us = 180_000_000
+
+[models]
+MDL-TGT-AIRRAND-v1 = "MARKOV-CT"
+MDL-RRM-SEARCH-v1 = "SCHEDULED"
+
+[scenario]
+min_elev_deg = 0.5
+minsep.mode = "WARN"        # as scn_load_base.toml (CH10 10.6.6)
+
+[search]
+frame_us = 999_600
+dwells_per_frame = 300      # rho_s = 0.30012 (nominal 0.3)
+
+[track_class.aircraft]
+dwells = 2
+
+[track_class.aircraft_w10]
+inherit = "aircraft"        # parent values: registry aircraft defaults, then dwells = 2
+weight = 10.0               # design value: weight ratio 10 between the two classes (CH10 10.6.6a)
+
+[alg.edf.aircraft_w10]      # plugin class tables are not inherited (CH10 10.2.5): the values of class aircraft
+                            # in presets/std_edf_cal_ladder.toml (CH15 15.3.4, TV-EXP-015)
+band_edges_m = [0.0, 20_000.0, 40_000.0, 60_000.0, 80_000.0, 100_000.0, 120_000.0]
+period_us = [1_000_000, 1_000_000, 1_000_000, 990_000, 970_000, 880_000, 760_000]
+k = [2, 2, 2, 2, 2, 2, 2]
+
+[[target_group]]
+name = "ac1"
+kind = "AIRCRAFT"
+count = 50
+track_class = "aircraft"
+spawn_us = [0, 10_000_000]
+slant_range_m = [20_000.0, 100_000.0]
+bearing_max_deg = 60.0
+course_spread_deg = 45.0
+maneuver = "RANDOM"
+cue_range_rule = "PD-LEVEL"
+cue_pd = 0.9
+
+[[target_group]]
+name = "ac10"
+kind = "AIRCRAFT"
+count = 50
+track_class = "aircraft_w10"
+spawn_us = [0, 10_000_000]
+slant_range_m = [20_000.0, 100_000.0]
+bearing_max_deg = 60.0
+course_spread_deg = 45.0
+maneuver = "RANDOM"
+cue_range_rule = "PD-LEVEL"
+cue_pd = 0.9

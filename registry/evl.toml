@@ -1,0 +1,884 @@
+# SPDX-License-Identifier: MIT
+# owner file, edited by hand (CH00 0.6.5); checked by tools/registry/verify.py
+
+[meta]
+kind = "REGISTRY"
+format_version = "1.0"
+area = "EVL"
+
+[[entry]]
+id = "MDL-EVL-ACC-v1"
+version = 1
+title = "Accuracy metrics"
+area = "EVL"
+role = "EVAL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-503", "PRM-115"]
+adr = ["ADR-1103"]
+default_variant = "STANDARD"
+used_if = "always"
+chapter = "CH11"
+domain = "A covariance that is not positive definite skips the NEES of that sample and records W-NEESPD (Cholesky failure, INF-NUM-v1 N1), once per track and posterior-estimate time (the metric samples and the looks.csv columns use the same posterior estimate)."
+numeric = ["N1"]
+rng = []
+validation = { tv = ["TV-EVL-005", "TV-EVL-006", "TV-EVL-020", "TV-EVL-028"], tst = ["TST-EVL-013", "TST-EVL-014"] }
+approx = "None (definitions)."
+code = ["src/eval/accuracy.cpp"]
+equations = ["EQ-11-019", "EQ-11-020", "EQ-11-021", "EQ-11-022", "EQ-11-023", "EQ-11-052", "EQ-11-053"]
+citations = ["blair1996tr, p. 1-2, p. 6-2, tab. 6.1, p. B-6, p. B-7", "barshalom2001estimation"]
+
+  [[entry.variant]]
+  name = "STANDARD"
+  source = "blair1996tr, p. 1-2, p. 6-2, tab. 6.1, p. B-6, p. B-7"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "evaluation.acc.sample_set"
+  meaning_en = "sample set of RMSE and pointing error; the value PRE-FAILURE is experimental"
+  unit = "-"
+  type = "enum{MAINTAINED, PRE-FAILURE}"
+  default = "MAINTAINED"
+  range = ""
+  source = "blair1996tr, p. 1-2, p. B-7"
+  tag = "P"
+  layer = "REFERENCE"
+  class = { PRE-FAILURE = "EXPERIMENTAL" }
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-EVL-ACC-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH11"
+
+  [[entry.param]]
+  key = "evaluation.acc.maneuver_thr_mps2"
+  symbol = "a_th"
+  meaning_en = "manoeuvre flag thresholds"
+  unit = "mps2"
+  type = "array<float64>"
+  default = [5.0, 1.0]
+  range = "(0, 100]"
+  len = "1-4"
+  source = "blair1996tr, p. 6-2"
+  tag = "D"
+  tags = ["P", "D"]
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-EVL-ACC-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH11"
+
+  [[entry.param]]
+  key = "evaluation.acc.maneuver_hold_us"
+  symbol = "h_M"
+  meaning_en = "hold time of the manoeuvre flag; an experimental key"
+  unit = "us"
+  type = "int64"
+  default = 0
+  range = "[0, 60000000]"
+  tag = "A"
+  layer = "REFERENCE"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-EVL-ACC-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH11"
+
+[[entry]]
+id = "MDL-EVL-ASSIGN-v1"
+version = 1
+title = "Track-to-target binding and track swaps"
+area = "EVL"
+role = "EVAL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-1106", "ADR-1112"]
+default_variant = "PROVENANCE"
+used_if = "always"
+chapter = "CH11"
+domain = "Detections with provenance NONE (false alarms) belong to no target. Grid times without any confirmed track skip the swap count."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-EVL-004", "TV-EVL-017"], tst = ["TST-EVL-011", "TST-EVL-012"] }
+approx = "None (a decision rule)."
+code = ["src/eval/assignment.cpp"]
+equations = ["EQ-11-003", "EQ-11-004", "EQ-11-005", "EQ-11-013"]
+citations = ["mw-trackassignmentmetrics"]
+
+  [[entry.variant]]
+  name = "PROVENANCE"
+  source = "mw-trackassignmentmetrics"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "evaluation.misassoc_count"
+  symbol = "M_sw"
+  meaning_en = "consecutive foreign-source updates needed for the MISASSOC flag"
+  unit = "-"
+  type = "int64"
+  default = 3
+  range = "[1, 100]"
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-EVL-ASSIGN-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH11"
+
+  [[entry.param]]
+  key = "evaluation.assign.assign_thr"
+  symbol = "A_th"
+  meaning_en = "assignment threshold of the swap counter (d_N)"
+  unit = "-"
+  type = "float64"
+  default = 1.0
+  range = "(0, 10]"
+  source = "mw-trackassignmentmetrics"
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-EVL-ASSIGN-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH11"
+
+  [[entry.param]]
+  key = "evaluation.assign.diverge_thr"
+  symbol = "D_th"
+  meaning_en = "divergence threshold of the swap counter (d_N)"
+  unit = "-"
+  type = "float64"
+  default = 1.0
+  range = "(0, 10]"
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-EVL-ASSIGN-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH11"
+
+[[entry]]
+id = "MDL-EVL-CAP-v1"
+version = 1
+title = "TSR, weighted success sum, track completeness and capacity"
+area = "EVL"
+role = "EVAL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-111", "PRM-117"]
+adr = ["ADR-0026", "ADR-1005"]
+default_variant = "STANDARD"
+used_if = "always"
+chapter = "CH11"
+domain = "A run with no evaluated target adds 0 to numerator and denominator of the ratios. A cell with none gives no ratio and records W-EMPTYCELL; a decision cell then has the verdict UNDECIDED (under EQ-11-045). Without evaluation.cap.axis the campaign does not compute the capacity n* (CH10 10.8.5)."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-EVL-009", "TV-EVL-016", "TV-EVL-019"], tst = ["TST-EVL-015", "TST-EVL-016"] }
+approx = "none"
+code = ["src/eval/capacity.cpp"]
+equations = ["EQ-11-024", "EQ-11-025", "EQ-11-026", "EQ-11-027", "EQ-11-028", "EQ-11-054"]
+citations = ["blair1996tr, p. 6-1, p. 1-2", "labreuche2020multicriteria, sec. 2, p. 7", "berger1982multiparameter"]
+
+  [[entry.variant]]
+  name = "STANDARD"
+  source = "blair1996tr, p. 6-1, p. 1-2"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "evaluation.cap.f_max"
+  symbol = "F_max"
+  meaning_en = "allowed failure ratio"
+  unit = "-"
+  type = "float64"
+  default = 0.04
+  range = "(0, 1)"
+  source = "blair1996tr, p. 6-1, p. 1-2"
+  tag = "A"
+  tags = ["P", "A"]
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-EVL-CAP-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH11"
+
+  [[entry.param]]
+  key = "evaluation.cap.axis"
+  meaning_en = "campaign axis key used as the capacity axis"
+  unit = "-"
+  type = "string"
+  optional = true
+  range = ""
+  tag = "A"
+  layer = "EXPERIMENT"
+  card = false
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-EVL-CAP-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH11"
+
+  [[entry.param]]
+  key = "evaluation.cap.criterion"
+  meaning_en = "class criterion of capacity and of the two-stage extension; the value PER-CLASS-MAX is experimental"
+  unit = "-"
+  type = "enum{POOLED, PER-CLASS-MAX}"
+  default = "POOLED"
+  range = ""
+  tag = "A"
+  layer = "REFERENCE"
+  class = { PER-CLASS-MAX = "EXPERIMENTAL" }
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-EVL-CAP-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH11"
+
+[[entry]]
+id = "MDL-EVL-COST-v1"
+version = 1
+title = "Blair energy and time cost"
+area = "EVL"
+role = "EVAL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-116"]
+adr = ["ADR-1110"]
+default_variant = "BLAIR"
+used_if = "always"
+chapter = "CH11"
+domain = "t_G_out,i - t_in,i > 0; for 0 the cost of that target is not given."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-EVL-014"], tst = ["TST-EVL-023"] }
+approx = "none"
+code = ["src/eval/cost.cpp"]
+equations = ["EQ-11-034", "EQ-11-035", "EQ-11-036", "EQ-11-037"]
+citations = ["blair1996tr, p. 6-1, eq. (6.1)–(6.2), p. 1-2, tab. 6.1"]
+
+  [[entry.variant]]
+  name = "BLAIR"
+  source = "blair1996tr, p. 6-1, eq. (6.1)–(6.2), p. 1-2, tab. 6.1"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "evaluation.cost.c1_time_weight_w"
+  meaning_en = "radar-time weight of C_1"
+  unit = "w"
+  type = "float64"
+  default = 1000.0
+  range = "1000.0"
+  source = "blair1996tr, eq. (6.1)"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-EVL-COST-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH11"
+
+  [[entry.param]]
+  key = "evaluation.cost.c2_time_weight_w"
+  meaning_en = "radar-time weight of C_2"
+  unit = "w"
+  type = "float64"
+  default = 100000.0
+  range = "100000.0"
+  source = "blair1996tr, eq. (6.2)"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-EVL-COST-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH11"
+
+  [[entry.param]]
+  key = "evaluation.cost.sample_set"
+  meaning_en = "cost sample set; the value ALL is experimental"
+  unit = "-"
+  type = "enum{MAINTAINED, ALL}"
+  default = "MAINTAINED"
+  range = ""
+  source = "blair1996tr, p. 1-2"
+  tag = "P"
+  layer = "REFERENCE"
+  class = { ALL = "EXPERIMENTAL" }
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-EVL-COST-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH11"
+
+[[entry]]
+id = "MDL-EVL-FAIL-v1"
+version = 1
+title = "Failure causes, censoring and survival"
+area = "EVL"
+role = "EVAL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-111", "PRM-114"]
+adr = ["ADR-0026", "ADR-1101", "ADR-1102", "ADR-1104"]
+default_variant = "FIRST-EVENT"
+used_if = "always"
+chapter = "CH11"
+domain = "At most 10 report times. Event times are integer microseconds and survival times are (t - t_in,i) / 1e6 s (INF-TIME-v1)."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-EVL-003", "TV-EVL-004", "TV-EVL-011", "TV-EVL-016", "TV-EVL-021"], tst = ["TST-EVL-008", "TST-EVL-009", "TST-EVL-010", "TST-EVL-021", "TST-EVL-029"] }
+approx = "Failure times are quantised to the decision times (CH11 11.3). The survival estimate has no approximation (definitions)."
+code = ["src/eval/failure.cpp", "src/eval/survival.cpp"]
+equations = ["EQ-11-001", "EQ-11-002", "EQ-11-056", "EQ-11-014", "EQ-11-015", "EQ-11-016", "EQ-11-017", "EQ-11-018"]
+citations = ["blair1996tr, p. 6-1, p. 2-5 eq. (2.14), p. B-6", "kaplan1958nonparametric", "aalen1978empirical"]
+
+  [[entry.variant]]
+  name = "FIRST-EVENT"
+  source = "blair1996tr, p. 6-1, p. 2-5 eq. (2.14), p. B-6"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "evaluation.fail.vis_range_m"
+  symbol = "h_V"
+  meaning_en = "range threshold of the visibility condition"
+  unit = "m"
+  type = "float64"
+  default = 775.0
+  range = "775.0"
+  source = "blair1996tr, eq. (2.14), p. 2-5"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-EVL-FAIL-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH11"
+
+  [[entry.param]]
+  key = "evaluation.fail.vis_bw_frac"
+  symbol = "f_V"
+  meaning_en = "angle threshold of the visibility condition (multiple of the two-way beamwidth)"
+  unit = "-"
+  type = "float64"
+  default = 0.5
+  range = "(0, 1]"
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-EVL-FAIL-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH11"
+
+  [[entry.param]]
+  key = "evaluation.fail.covexit_grace_us"
+  symbol = "h_C"
+  meaning_en = "remaining exposure allowed by GRACE; an experimental key"
+  unit = "us"
+  type = "int64"
+  range = "[0, 60000000]"
+  tag = "A"
+  layer = "REFERENCE"
+  class = "EXPERIMENTAL"
+  card = false
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-EVL-FAIL-v1"]
+  variants = ["*"]
+  required_if = "key evaluation.fail.covexit_rule = GRACE"
+  since = "1.0"
+  doc = "CH11"
+
+  [[entry.param]]
+  key = "evaluation.fail.covexit_rule"
+  meaning_en = "handling of track ends by predicted coverage exit; the value GRACE is experimental"
+  unit = "-"
+  type = "enum{CENSOR, GRACE}"
+  default = "CENSOR"
+  range = ""
+  tag = "A"
+  layer = "REFERENCE"
+  class = { GRACE = "EXPERIMENTAL" }
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-EVL-FAIL-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH11"
+
+  [[entry.param]]
+  key = "evaluation.survival.report_times_s"
+  symbol = "tau_j"
+  meaning_en = "report times of survival and cumulative incidence (from the start of the evaluation interval); an experimental key"
+  unit = "s"
+  type = "array<float64>"
+  default = [60.0, 120.0, 180.0]
+  range = "(0, 3600]"
+  len = "1-10"
+  source = "blair1996tr, tab. 6.1"
+  tag = "A"
+  layer = "EXPERIMENT"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-EVL-FAIL-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH11"
+
+[[entry]]
+id = "MDL-EVL-GOSPA-v1"
+version = 1
+title = "GOSPA on the 20 Hz grid"
+area = "EVL"
+role = "EVAL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-1108", "ADR-1113"]
+default_variant = "STANDARD"
+used_if = "always"
+chapter = "CH11"
+domain = "c_G > 0. GOSPA of two empty sets is 0."
+numeric = ["N10"]
+rng = []
+validation = { tv = ["TV-EVL-013"], tst = ["TST-EVL-022"] }
+approx = "None (the decomposition into connected components is exact)."
+code = ["src/eval/gospa.cpp"]
+equations = ["EQ-11-038", "EQ-11-039"]
+citations = ["rahmathullah2017gospa", "mw-trackgospametric"]
+
+  [[entry.variant]]
+  name = "STANDARD"
+  tag = "A"
+  tags = ["D", "A"]
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "evaluation.gospa.enable"
+  meaning_en = "GOSPA computation"
+  unit = "-"
+  type = "enum{OFF, ON}"
+  default = "OFF"
+  range = ""
+  tag = "A"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-EVL-GOSPA-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH11"
+
+  [[entry.param]]
+  key = "evaluation.gospa.c_m"
+  symbol = "c_G"
+  meaning_en = "cutoff distance"
+  unit = "m"
+  type = "float64"
+  default = 2362.5
+  range = "(0, 1000000]"
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-EVL-GOSPA-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH11"
+
+[[entry]]
+id = "MDL-EVL-LOST-v1"
+version = 1
+title = "Truth-based track loss (F1)"
+area = "EVL"
+role = "EVAL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-112", "PRM-611", "PRM-612"]
+adr = ["ADR-0008"]
+default_variant = "AXIS"
+used_if = "always"
+chapter = "CH11"
+domain = "Never E-NUM. Truth times with r < 1 m (r_min of EQ-04-009) never reach this test, because the decision hierarchy checks coverage first (Algorithm 11.3) and CH04 coverage gives (false, RANGE_WINDOW) for r < r_min (ADR-0401); the truth of the swap count lies in Y(t) as well. An estimate with r_hat < 1 m is judged by the range term alone, without angle errors and beamwidth (under EQ-11-013, W-EVLRMIN), the same principle as the substitute pointing of CH08 8.3a.1 (W-POINTRMIN): a look pointed with such a prediction has the substitute aim (r_hat = 1 m, b_hat = 0, e_hat = e_b) as the aim input of check_before_pointing, and its pointing-error sample (EQ-11-020) uses that value. The visibility condition V (grid, look start and end times of EQ-11-014, EQ-11-016) and the pointing-error sample (EQ-11-020) are computed at some times without a coverage test; when the truth then has r < 1 m, V is false and no pointing-error sample is made (no E-NUM). A broadside angle of the estimate above 60 deg clips the beamwidth argument at 60 deg and records W-EVLBWCLAMP once for the track [A]."
+numeric = ["EQ-06-027"]
+rng = []
+validation = { tv = ["TV-EVL-001", "TV-EVL-002"], tst = ["TST-EVL-005", "TST-EVL-006"] }
+approx = "The interpolation error of the beamwidth table is at most 1.48e-7 rad two-way (CH06 6.4.5)."
+code = ["src/eval/lost.cpp"]
+equations = ["EQ-11-009", "EQ-11-010", "EQ-11-011", "EQ-11-012", "EQ-11-013"]
+citations = ["blair1996tr, p. 6-1, p. 2-1, p. 1-2"]
+
+  [[entry.variant]]
+  name = "AXIS"
+  source = "blair1996tr, p. 6-1, p. 2-7"
+  tag = "A"
+  tags = ["P", "A"]
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "ANGULAR"
+  source = "blair1996tr, p. 1-2"
+  tag = "A"
+  tags = ["P", "A"]
+  implemented = false
+  class = "EXPERIMENTAL"
+
+  [[entry.param]]
+  key = "evaluation.lost.bw_source"
+  meaning_en = "source of the beamwidth; the value TEXT is experimental"
+  unit = "-"
+  type = "enum{MODEL, TEXT}"
+  default = "MODEL"
+  range = ""
+  tag = "A"
+  layer = "REFERENCE"
+  class = { TEXT = "EXPERIMENTAL" }
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-EVL-LOST-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH11"
+
+  [[entry.param]]
+  key = "evaluation.lost.range_gates"
+  symbol = "rho_g"
+  meaning_en = "number of gates of the range criterion"
+  unit = "-"
+  type = "float64"
+  default = 1.5
+  range = "1.5"
+  source = "blair1996tr, p. 6-1"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-EVL-LOST-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH11"
+
+  [[entry.param]]
+  key = "evaluation.lost.gate_len_m"
+  symbol = "G_r"
+  meaning_en = "range gate length of track dwells"
+  unit = "m"
+  type = "float64"
+  default = 1575.0
+  range = "1575.0"
+  source = "blair1996tr, p. 2-1"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-EVL-LOST-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH11"
+
+[[entry]]
+id = "MDL-EVL-RT-v1"
+version = 1
+title = "Real-time and resource metrics"
+area = "EVL"
+role = "EVAL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-1107"]
+default_variant = "STANDARD"
+used_if = "always"
+chapter = "CH11"
+domain = "Job times are integer microseconds. A ratio whose denominator is 0 is not given (an empty value and a sample count of 0 are recorded)."
+numeric = ["EQ-11-041"]
+rng = []
+validation = { tv = ["TV-EVL-015", "TV-EVL-018", "TV-EVL-022", "TV-EVL-023", "TV-EVL-024", "TV-EVL-026"], tst = ["TST-EVL-024"] }
+approx = "none"
+code = ["src/eval/realtime.cpp"]
+equations = ["EQ-11-029", "EQ-11-030", "EQ-11-031", "EQ-11-032", "EQ-11-033", "EQ-11-055", "EQ-11-057"]
+citations = []
+
+  [[entry.variant]]
+  name = "STANDARD"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "evaluation.rt.quantiles"
+  meaning_en = "reported quantiles of distributions"
+  unit = "-"
+  type = "array<float64>"
+  default = [0.5, 0.95, 0.99]
+  range = "(0, 1]"
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-EVL-RT-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH11"
+
+[[entry]]
+id = "MDL-EVL-SAMPLE-v1"
+version = 1
+title = "F1 decision times"
+area = "EVL"
+role = "EVAL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-113"]
+adr = ["ADR-0025"]
+default_variant = "GRID-PREDWELL-EVENT"
+used_if = "always"
+chapter = "CH11"
+domain = "A target is judged only from the confirmation of its primary track until its judgement ends."
+numeric = ["N1", "N3", "EQ-07-027"]
+rng = []
+validation = { tv = ["TV-EVL-003"], tst = ["TST-EVL-004"] }
+approx = "Loss times are quantised to the decision times: when the error stays above the threshold until the next decision time after crossing it, the recorded time is at most Delta_E late [D]. Every update of the primary track is preceded by a decision (the judgement just before pointing for its own TRACK look, PREUPDATE for updates from other looks), so an update never hides an excess. An excess caused by target motion alone that returns between decision times is not recorded [D]. Decisions at times earlier than the processing time (PREUPDATE, UPDATE) are dropped when a grid decision within the look length (at most k t_d) closes the target first, so the recorded time is then at most k t_d late [D]."
+code = ["src/eval/sampling.cpp"]
+equations = ["EQ-11-006", "EQ-11-007", "EQ-11-008", "EQ-07-027", "EQ-07-031"]
+citations = ["blair1996tr, p. 2-1, p. B-5", "blair1996tr, fig. 1.2, p. 1-3", "blair1996tr, p. 1-4, fn. 5"]
+
+  [[entry.variant]]
+  name = "GRID-PREDWELL-EVENT"
+  source = "blair1996tr, p. 2-1, p. B-5"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "POST-UPDATE"
+  tag = "A"
+  implemented = false
+  class = "EXPERIMENTAL"
+
+[[entry]]
+id = "MDL-EVL-STAT-v1"
+version = 1
+title = "Cell estimates, intervals, decisions and paired comparison"
+area = "EVL"
+role = "EVAL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-1104"]
+default_variant = "STANDARD"
+used_if = "always"
+chapter = "CH11"
+domain = "At least R = 2 runs per cell (paired comparison and t intervals); with R = 1 only the point estimate is given. A bootstrap replicate with a zero ratio denominator is neither set to 0 nor redrawn: it is left out and the remaining count N'_boot replaces N_boot in the rank rule of EQ-11-043. When the share of left-out replicates exceeds evaluation.stat.bootundef_max_frac (1%), no interval is given and W-BOOTUNDEF is recorded [A]; so also when a rank computed with N'_boot during the run is below 1 or above N'_boot. Other undefined replicates (for example without a KM median) are left out by the same rule."
+numeric = ["EQ-11-042", "EQ-11-047"]
+rng = [{ purpose = 10, entity = "metric index e (CH11 11.10.10)", index = "replicate b = 1 .. N_boot", draws = "R uniform_int(0, R - 1) per replicate; run field 2^64 - 1" }]
+validation = { tv = ["TV-EVL-007", "TV-EVL-008", "TV-EVL-010", "TV-EVL-011", "TV-EVL-012", "TV-EVL-025", "TV-EVL-027"], tst = ["TST-EVL-017", "TST-EVL-018", "TST-EVL-019", "TST-EVL-020", "TST-EVL-025", "TST-EVL-026"] }
+approx = "Bootstrap percentile intervals are approximate. The failure-ratio decision of multi-target cells is kept no narrower than the independence Clopper-Pearson upper bound and the design-effect-reduced Clopper-Pearson upper bound (EQ-11-044)."
+code = ["src/eval/stats/"]
+equations = ["EQ-11-040", "EQ-11-041", "EQ-11-042", "EQ-11-043", "EQ-11-044", "EQ-11-045", "EQ-11-046", "EQ-11-047", "EQ-11-048", "EQ-11-050"]
+citations = ["clopper1934use", "efron1979bootstrap", "davison1997bootstrap", "field2007bootstrapping", "mcnemar1947note", "holm1979simple", "berger1982multiparameter"]
+
+  [[entry.variant]]
+  name = "STANDARD"
+  source = "clopper1934use"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "evaluation.stat.alpha"
+  symbol = "alpha"
+  meaning_en = "upper bound of the error probability of one decision (cell decision)"
+  unit = "-"
+  type = "float64"
+  default = 0.05
+  range = "(0, 0.2]"
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-EVL-STAT-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH11"
+
+  [[entry.param]]
+  key = "evaluation.stat.ci_level"
+  meaning_en = "two-sided confidence level of descriptive intervals"
+  unit = "-"
+  type = "float64"
+  default = 0.95
+  range = "[0.8, 0.999]"
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-EVL-STAT-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH11"
+
+  [[entry.param]]
+  key = "evaluation.stat.two_stage"
+  meaning_en = "two-stage rule of failure-ratio decisions; the value OFF is experimental"
+  unit = "-"
+  type = "enum{ON, OFF}"
+  default = "ON"
+  range = ""
+  tag = "D"
+  layer = "REFERENCE"
+  class = { OFF = "EXPERIMENTAL" }
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-EVL-STAT-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH11"
+
+  [[entry.param]]
+  key = "evaluation.stat.runs_stage1"
+  symbol = "R_1"
+  meaning_en = "stage-1 run count of decision cells"
+  unit = "-"
+  type = "int64"
+  default = 200
+  range = "[10, 100000]"
+  tag = "D"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-EVL-STAT-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH11"
+
+  [[entry.param]]
+  key = "evaluation.stat.runs_total_stage2"
+  symbol = "R_2"
+  meaning_en = "cumulative run count after stage 2"
+  unit = "-"
+  type = "int64"
+  default = 1000
+  range = "(10, 1000000]"
+  tag = "D"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-EVL-STAT-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH11"
+
+  [[entry.param]]
+  key = "evaluation.stat.runs_look_metric"
+  symbol = "R_L"
+  meaning_en = "run count of cells with a fixed run count and no decision (LOOK)"
+  unit = "-"
+  type = "int64"
+  default = 50
+  range = "[10, 100000]"
+  tag = "A"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-EVL-STAT-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH11"

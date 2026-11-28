@@ -1,0 +1,477 @@
+[meta]
+id = "TV-LOG-001"
+format_version = "1.0"
+title = "Shortest round-trip number text for CSV, JSON, TOML and JCS"
+models = ["INF-SERIAL-v1:STANDARD"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch12/tv_log.py"
+script_sha256 = "076d6da928ef4dc8945e4a353afa4d1e3ce7147961182f00c5fe6c5ac16fa015"
+env = { python = "3.12.7" }
+
+[[case]]
+name = "row 00"
+
+[case.input]
+x_bits = "0x0000000000000000"
+
+[case.expected]
+csv_json = "0"
+toml = "0.0"
+jcs = "0"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 01"
+
+[case.input]
+x_bits = "0x8000000000000000"
+
+[case.expected]
+csv_json = "0"
+toml = "0.0"
+jcs = "0"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 02"
+
+[case.input]
+x_bits = "0x3fb999999999999a"
+
+[case.expected]
+csv_json = "0.1"
+toml = "0.1"
+jcs = "0.1"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 03"
+
+[case.input]
+x_bits = "0x4059000000000000"
+
+[case.expected]
+csv_json = "100"
+toml = "100.0"
+jcs = "100"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 04"
+
+[case.input]
+x_bits = "0x3e7ad7f29abcaf48"
+
+[case.expected]
+csv_json = "1e-07"
+toml = "1e-07"
+jcs = "1e-7"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 05"
+
+[case.input]
+x_bits = "0x4341c37937e08000"
+
+[case.expected]
+csv_json = "1e+16"
+toml = "1e+16"
+jcs = "10000000000000000"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 06"
+
+[case.input]
+x_bits = "0x0000000000000001"
+
+[case.expected]
+csv_json = "5e-324"
+toml = "5e-324"
+jcs = "5e-324"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 07"
+
+[case.input]
+x_bits = "0x7fefffffffffffff"
+
+[case.expected]
+csv_json = "1.7976931348623157e+308"
+toml = "1.7976931348623157e+308"
+jcs = "1.7976931348623157e+308"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 08"
+
+[case.input]
+x_bits = "0x40c3880000000000"
+
+[case.expected]
+csv_json = "10000"
+toml = "10000.0"
+jcs = "10000"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 09"
+
+[case.input]
+x_bits = "0x40f86a0000000000"
+
+[case.expected]
+csv_json = "1e+05"
+toml = "1e+05"
+jcs = "100000"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 10"
+
+[case.input]
+x_bits = "0x3f50624dd2f1a9fc"
+
+[case.expected]
+csv_json = "0.001"
+toml = "0.001"
+jcs = "0.001"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 11"
+
+[case.input]
+x_bits = "0x3f1a36e2eb1c432d"
+
+[case.expected]
+csv_json = "1e-04"
+toml = "1e-04"
+jcs = "0.0001"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 12"
+
+[case.input]
+x_bits = "0x40fe240c9fbe76c9"
+
+[case.expected]
+csv_json = "123456.789"
+toml = "123456.789"
+jcs = "123456.789"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 13"
+
+[case.input]
+x_bits = "0xc004000000000000"
+
+[case.expected]
+csv_json = "-2.5"
+toml = "-2.5"
+jcs = "-2.5"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 14"
+
+[case.input]
+x_bits = "0x4132d68700000000"
+
+[case.expected]
+csv_json = "1234567"
+toml = "1234567.0"
+jcs = "1234567"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 15"
+
+[case.input]
+x_bits = "0x3eb92a737110e454"
+
+[case.expected]
+csv_json = "1.5e-06"
+toml = "1.5e-06"
+jcs = "0.0000015"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 16"
+
+[case.input]
+x_bits = "0x402ba18a998fffa0"
+
+[case.expected]
+csv_json = "13.815510557964274"
+toml = "13.815510557964274"
+jcs = "13.815510557964274"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 17"
+
+[case.input]
+x_bits = "0x4340000000000000"
+
+[case.expected]
+csv_json = "9007199254740992"
+toml = "9007199254740992.0"
+jcs = "9007199254740992"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 18"
+
+[case.input]
+x_bits = "0x430c6bf526340000"
+
+[case.expected]
+csv_json = "1e+15"
+toml = "1e+15"
+jcs = "1000000000000000"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 19"
+
+[case.input]
+x_bits = "0x3fd5555555555555"
+
+[case.expected]
+csv_json = "0.3333333333333333"
+toml = "0.3333333333333333"
+jcs = "0.3333333333333333"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 20"
+
+[case.input]
+x_bits = "0x0010000000000000"
+
+[case.expected]
+csv_json = "2.2250738585072014e-308"
+toml = "2.2250738585072014e-308"
+jcs = "2.2250738585072014e-308"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 21"
+
+[case.input]
+x_bits = "0x441ac53a7e04bcda"
+
+[case.expected]
+csv_json = "123456789012345683968"
+toml = "123456789012345683968.0"
+jcs = "123456789012345680000"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 22"
+
+[case.input]
+x_bits = "0x43b0000000000010"
+
+[case.expected]
+csv_json = "1152921504606851072"
+toml = "1152921504606851072.0"
+jcs = "1152921504606851000"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 23"
+
+[case.input]
+x_bits = "0x4480f0cf064dd592"
+
+[case.expected]
+csv_json = "1e+22"
+toml = "1e+22"
+jcs = "1e+22"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 24"
+
+[case.input]
+x_bits = "0xbf201f31f46ed246"
+
+[case.expected]
+csv_json = "-0.000123"
+toml = "-0.000123"
+jcs = "-0.000123"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 25"
+
+[case.input]
+x_bits = "0x3f91df46a2529d39"
+
+[case.expected]
+csv_json = "0.017453292519943295"
+toml = "0.017453292519943295"
+jcs = "0.017453292519943295"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 26"
+
+[case.input]
+x_bits = "0x3fa999999999999a"
+
+[case.expected]
+csv_json = "0.05"
+toml = "0.05"
+jcs = "0.05"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 27"
+
+[case.input]
+x_bits = "0x41b1de784a000000"
+
+[case.expected]
+csv_json = "299792458"
+toml = "299792458.0"
+jcs = "299792458"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 28"
+
+[case.input]
+x_bits = "0x410095cee147ae14"
+
+[case.expected]
+csv_json = "135865.86"
+toml = "135865.86"
+jcs = "135865.86"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 29"
+
+[case.input]
+x_bits = "0x3f90624dd2f1a9fc"
+
+[case.expected]
+csv_json = "0.016"
+toml = "0.016"
+jcs = "0.016"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 30"
+
+[case.input]
+x_bits = "0x415854a640000000"
+
+[case.expected]
+csv_json = "6378137"
+toml = "6378137.0"
+jcs = "6378137"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

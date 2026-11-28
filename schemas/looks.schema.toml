@@ -1,0 +1,1263 @@
+# SPDX-License-Identifier: MIT
+# Column table of looks.csv (CH12 12.5.1 - 12.5.2). Normative source of the column table once code exists (CH12 12.2.5);
+# src/core/records/log_schema_table.cpp and log_columns.hpp are generated from this file by
+# tools/schema/log_schema_tool.py.
+
+[meta]
+format_version = "1.0"
+file = "looks.csv"
+schema = "looks"
+version = "1.0"
+row = "One row per scheduled job, including its outcome or waiting state at run end."
+order = "terminal-transition order (12.5.1)"
+min_level = "L2"
+
+[[column]]
+name = "run"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Run number, starting at 0."
+
+[[column]]
+name = "job_id"
+type = "uint64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Scheduling job ID."
+
+[[column]]
+name = "task_kind"
+type = "enum{TRACK, INIT, CONFIRM, SEARCH}"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Purpose of this job, such as search or track confirmation."
+
+[[column]]
+name = "track_id"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "target track; empty for a search job"
+
+[[column]]
+name = "look_no"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Sequence number of this completed look on its track, starting at one. Empty for search or unfinished jobs."
+
+[[column]]
+name = "job_state"
+type = "enum{DONE, DISCARDED, CANCELLED, PENDING, RELEASED}"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Final job state. A job still waiting at run end keeps its last state."
+
+[[column]]
+name = "end_cause"
+type = "enum{EXPIRY, PLUGIN, TRACK_END, SCENARIO_END}"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Reason a job expired, was canceled or was still waiting at run end. Empty for DONE."
+
+[[column]]
+name = "t_req_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "time the job was created"
+
+[[column]]
+name = "release_req_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "requested release time (before the clamp)"
+
+[[column]]
+name = "release_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Earliest allowed execution time after the minimum revisit adjustment."
+
+[[column]]
+name = "deadline_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Time by which this job was due to finish."
+
+[[column]]
+name = "start_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Time the job was dispatched for execution. Empty for unexecuted jobs."
+
+[[column]]
+name = "end_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Time the job completed. Empty for unexecuted jobs."
+
+[[column]]
+name = "t_term_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Time the job ended, or the run end time for a job still waiting."
+
+[[column]]
+name = "lateness_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Completion time minus deadline. Negative means early. Empty without completion."
+
+[[column]]
+name = "start_delay_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Time from release to dispatch. Empty without execution."
+
+[[column]]
+name = "interval_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Time since the preceding executed look on this track. Empty for search, unexecuted jobs or the first look."
+
+[[column]]
+name = "rel_deadline_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Time allowed from release until the deadline."
+
+[[column]]
+name = "k"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "number of dwells"
+
+[[column]]
+name = "clamped"
+type = "bool"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "the job was clamped by the minimum revisit rule"
+
+[[column]]
+name = "next_release_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "release time of the next job requested for the same track during this job's termination processing"
+
+[[column]]
+name = "next_deadline_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Deadline of the next job requested for this track."
+
+[[column]]
+name = "next_k"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Number of dwells requested for the next job."
+
+[[column]]
+name = "next_waveform"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Waveform number for the first dwell of the next job."
+
+[[column]]
+name = "n_decisions"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Number of decisions the scheduling policy reported while this job was ending."
+
+[[column]]
+name = "wf0"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Waveform number of dwell 0, counting from zero. Empty unless the job completed and included that dwell."
+
+[[column]]
+name = "wf1"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Waveform number of dwell 1, counting from zero. Empty unless the job completed and included that dwell."
+
+[[column]]
+name = "wf2"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Waveform number of dwell 2, counting from zero. Empty unless the job completed and included that dwell."
+
+[[column]]
+name = "wf3"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Waveform number of dwell 3, counting from zero. Empty unless the job completed and included that dwell."
+
+[[column]]
+name = "wf4"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Waveform number of dwell 4, counting from zero. Empty unless the job completed and included that dwell."
+
+[[column]]
+name = "wf5"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Waveform number of dwell 5, counting from zero. Empty unless the job completed and included that dwell."
+
+[[column]]
+name = "combine"
+type = "enum{BLAIR-OR, NCI}"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Method used to combine observations from the dwells of this look."
+
+[[column]]
+name = "aim_t_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Time of the first dwell used to compare the commanded direction with the actual target."
+
+[[column]]
+name = "aim_r_m"
+type = "float64"
+unit = "m"
+frame = "BE"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Range at the center of the commanded observation window."
+
+[[column]]
+name = "aim_b_rad"
+type = "float64"
+unit = "rad"
+frame = "BE"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Commanded beam bearing."
+
+[[column]]
+name = "aim_e_rad"
+type = "float64"
+unit = "rad"
+frame = "BE"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Commanded beam elevation."
+
+[[column]]
+name = "threshold_lin"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Detection threshold used for the commanded look, on a linear scale."
+
+[[column]]
+name = "detected"
+type = "bool"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "a detection was assigned to this track (DONE only)"
+
+[[column]]
+name = "n_det_assigned"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "number of detections assigned to this track"
+
+[[column]]
+name = "det_id"
+type = "uint64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "first detection used for the update"
+
+[[column]]
+name = "y0_lin"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Assigned detection statistic for dwell 0, counting from zero. Empty if no value was recorded for that dwell."
+
+[[column]]
+name = "y1_lin"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Assigned detection statistic for dwell 1, counting from zero. Empty if no value was recorded for that dwell."
+
+[[column]]
+name = "y2_lin"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Assigned detection statistic for dwell 2, counting from zero. Empty if no value was recorded for that dwell."
+
+[[column]]
+name = "y3_lin"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Assigned detection statistic for dwell 3, counting from zero. Empty if no value was recorded for that dwell."
+
+[[column]]
+name = "y4_lin"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Assigned detection statistic for dwell 4, counting from zero. Empty if no value was recorded for that dwell."
+
+[[column]]
+name = "y5_lin"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Assigned detection statistic for dwell 5, counting from zero. Empty if no value was recorded for that dwell."
+
+[[column]]
+name = "snr_lin"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Observed signal-to-noise statistic for the selected detection, integrated across dwells when applicable."
+
+[[column]]
+name = "nis"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Squared discrepancy between the measurement and the predicted measurement, scaled by predicted uncertainty."
+
+[[column]]
+name = "nis_dim"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "measurement dimension"
+
+[[column]]
+name = "meas_t_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "measurement time stamp of det_id"
+
+[[column]]
+name = "meas_r_m"
+type = "float64"
+unit = "m"
+frame = "BE"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "measured range"
+
+[[column]]
+name = "meas_b_rad"
+type = "float64"
+unit = "rad"
+frame = "BE"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "measured azimuth"
+
+[[column]]
+name = "meas_e_rad"
+type = "float64"
+unit = "rad"
+frame = "BE"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "measured elevation"
+
+[[column]]
+name = "sigma_r_m"
+type = "float64"
+unit = "m"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "range standard deviation"
+
+[[column]]
+name = "sigma_b_rad"
+type = "float64"
+unit = "rad"
+frame = "BE"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "azimuth standard deviation"
+
+[[column]]
+name = "sigma_e_rad"
+type = "float64"
+unit = "rad"
+frame = "BE"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "elevation standard deviation"
+
+[[column]]
+name = "rho_be"
+type = "float64"
+unit = "-"
+frame = "BE"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "correlation coefficient of the measured angles"
+
+[[column]]
+name = "innov_r_m"
+type = "float64"
+unit = "m"
+frame = "BE"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Measured range minus predicted range."
+
+[[column]]
+name = "innov_b_rad"
+type = "float64"
+unit = "rad"
+frame = "BE"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Measured bearing minus predicted bearing, wrapped to one turn."
+
+[[column]]
+name = "innov_e_rad"
+type = "float64"
+unit = "rad"
+frame = "BE"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Measured elevation minus predicted elevation."
+
+[[column]]
+name = "t_post_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Time of the track estimate after an own-look update or filter initialization."
+
+[[column]]
+name = "x_e_m"
+type = "float64"
+unit = "m"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "East component of the updated position estimate after combining motion models."
+
+[[column]]
+name = "x_n_m"
+type = "float64"
+unit = "m"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "North component of the updated position estimate after combining motion models."
+
+[[column]]
+name = "x_u_m"
+type = "float64"
+unit = "m"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Up component of the updated position estimate after combining motion models."
+
+[[column]]
+name = "v_e_mps"
+type = "float64"
+unit = "m/s"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "East component of the updated velocity estimate after combining motion models."
+
+[[column]]
+name = "v_n_mps"
+type = "float64"
+unit = "m/s"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "North component of the updated velocity estimate after combining motion models."
+
+[[column]]
+name = "v_u_mps"
+type = "float64"
+unit = "m/s"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Up component of the updated velocity estimate after combining motion models."
+
+[[column]]
+name = "cov_00"
+type = "float64"
+unit = "m²"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Estimated error variance of east position after the update."
+
+[[column]]
+name = "cov_01"
+type = "float64"
+unit = "m²"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between east position and north position after the update."
+
+[[column]]
+name = "cov_02"
+type = "float64"
+unit = "m²"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between east position and up position after the update."
+
+[[column]]
+name = "cov_03"
+type = "float64"
+unit = "m²/s"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between east position and east velocity after the update."
+
+[[column]]
+name = "cov_04"
+type = "float64"
+unit = "m²/s"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between east position and north velocity after the update."
+
+[[column]]
+name = "cov_05"
+type = "float64"
+unit = "m²/s"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between east position and up velocity after the update."
+
+[[column]]
+name = "cov_11"
+type = "float64"
+unit = "m²"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Estimated error variance of north position after the update."
+
+[[column]]
+name = "cov_12"
+type = "float64"
+unit = "m²"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between north position and up position after the update."
+
+[[column]]
+name = "cov_13"
+type = "float64"
+unit = "m²/s"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between north position and east velocity after the update."
+
+[[column]]
+name = "cov_14"
+type = "float64"
+unit = "m²/s"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between north position and north velocity after the update."
+
+[[column]]
+name = "cov_15"
+type = "float64"
+unit = "m²/s"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between north position and up velocity after the update."
+
+[[column]]
+name = "cov_22"
+type = "float64"
+unit = "m²"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Estimated error variance of up position after the update."
+
+[[column]]
+name = "cov_23"
+type = "float64"
+unit = "m²/s"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between up position and east velocity after the update."
+
+[[column]]
+name = "cov_24"
+type = "float64"
+unit = "m²/s"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between up position and north velocity after the update."
+
+[[column]]
+name = "cov_25"
+type = "float64"
+unit = "m²/s"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between up position and up velocity after the update."
+
+[[column]]
+name = "cov_33"
+type = "float64"
+unit = "m²/s²"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Estimated error variance of east velocity after the update."
+
+[[column]]
+name = "cov_34"
+type = "float64"
+unit = "m²/s²"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between east velocity and north velocity after the update."
+
+[[column]]
+name = "cov_35"
+type = "float64"
+unit = "m²/s²"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between east velocity and up velocity after the update."
+
+[[column]]
+name = "cov_44"
+type = "float64"
+unit = "m²/s²"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Estimated error variance of north velocity after the update."
+
+[[column]]
+name = "cov_45"
+type = "float64"
+unit = "m²/s²"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between north velocity and up velocity after the update."
+
+[[column]]
+name = "cov_55"
+type = "float64"
+unit = "m²/s²"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Estimated error variance of up velocity after the update."
+
+[[column]]
+name = "mu_0"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Probability of motion model 0 after the update, in manifest logmeta.tracker_modes order."
+
+[[column]]
+name = "mu_1"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Probability of motion model 1 after the update, in manifest logmeta.tracker_modes order. Empty if the model is absent."
+
+[[column]]
+name = "mu_2"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Probability of motion model 2 after the update, in manifest logmeta.tracker_modes order. Empty if the model is absent."
+
+[[column]]
+name = "p_exist"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Estimated probability that the track exists after processing. Empty if the track does not maintain it."
+
+[[column]]
+name = "pd_hat_used"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Estimated detection probability for this look. Empty if the track does not maintain that estimate."
+
+[[column]]
+name = "cons_miss"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "consecutive misses after processing"
+
+[[column]]
+name = "n_opp_updates"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "number of other tracks updated with this look's detections"
+
+[[column]]
+name = "deleted"
+type = "bool"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "the track ended in this look's processing"
+
+[[column]]
+name = "delete_reason"
+type = "enum{EXISTENCE, COUNT_K, SCORE, NO_UPDATE, COVARIANCE, COVERAGE_EXIT, SHED, REJECT, INIT_FAIL, SCENARIO_END}"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Why this track was deleted. Empty if the look did not end it."
+
+[[column]]
+name = "truth_target_id"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "ID of the simulated target linked to the track at the time of the row."
+
+[[column]]
+name = "truth_aim_r_m"
+type = "float64"
+unit = "m"
+frame = "BE"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Actual target range at the commanded aim time."
+
+[[column]]
+name = "truth_aim_b_rad"
+type = "float64"
+unit = "rad"
+frame = "BE"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Actual target bearing at the commanded aim time."
+
+[[column]]
+name = "truth_aim_e_rad"
+type = "float64"
+unit = "rad"
+frame = "BE"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Actual target elevation at the commanded aim time."
+
+[[column]]
+name = "aim_err_r_m"
+type = "float64"
+unit = "m"
+frame = "BE"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Difference between the target range and the commanded range at the aim time."
+
+[[column]]
+name = "aim_err_b_rad"
+type = "float64"
+unit = "rad"
+frame = "BE"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Angular difference in bearing between the target and the commanded pointing direction, wrapped at half a turn."
+
+[[column]]
+name = "aim_err_e_rad"
+type = "float64"
+unit = "rad"
+frame = "BE"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Angular difference in elevation between the target and the commanded pointing direction."
+
+[[column]]
+name = "aim_err_cross_m"
+type = "float64"
+unit = "m"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Distance across the line of sight corresponding to the beam's angular pointing error."
+
+[[column]]
+name = "aim_err_b_bw"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Bearing pointing error divided by bearing beamwidth."
+
+[[column]]
+name = "aim_err_e_bw"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Elevation pointing error divided by elevation beamwidth."
+
+[[column]]
+name = "truth_t_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Time used for the actual target state: the estimate time if available, otherwise the first dwell start."
+
+[[column]]
+name = "truth_p_e_m"
+type = "float64"
+unit = "m"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "truth position east"
+
+[[column]]
+name = "truth_p_n_m"
+type = "float64"
+unit = "m"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "truth position north"
+
+[[column]]
+name = "truth_p_u_m"
+type = "float64"
+unit = "m"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "truth position up"
+
+[[column]]
+name = "truth_v_e_mps"
+type = "float64"
+unit = "m/s"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "truth velocity east"
+
+[[column]]
+name = "truth_v_n_mps"
+type = "float64"
+unit = "m/s"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "truth velocity north"
+
+[[column]]
+name = "truth_v_u_mps"
+type = "float64"
+unit = "m/s"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "truth velocity up"
+
+[[column]]
+name = "truth_a_mps2"
+type = "float64"
+unit = "m/s²"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Size of the target's actual acceleration used in the maneuver test."
+
+[[column]]
+name = "est_err_pos_m"
+type = "float64"
+unit = "m"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Distance between the estimated and actual positions."
+
+[[column]]
+name = "est_err_vel_mps"
+type = "float64"
+unit = "m/s"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Magnitude of the difference between the estimated and actual velocities."
+
+[[column]]
+name = "nees3"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Squared position error scaled by the estimate's position uncertainty."
+
+[[column]]
+name = "nees6"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Squared position and velocity error scaled by their joint uncertainty."
+
+[[column]]
+name = "f1_pre_ok"
+type = "bool"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "1 if the pre-pointing accuracy check passed, 0 if it failed. Empty if no test was made."
+
+[[column]]
+name = "f1_lost"
+type = "bool"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Whether the evaluator had already judged this target lost to tracking inaccuracy (F1) when the job ended."
+
+[[column]]
+name = "man0"
+type = "bool"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Whether the target's acceleration met maneuver threshold 0. Empty without a sample or that threshold."
+
+[[column]]
+name = "man1"
+type = "bool"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Whether the target's acceleration met maneuver threshold 1. Empty without a sample or that threshold."
+
+[[column]]
+name = "man2"
+type = "bool"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Whether the target's acceleration met maneuver threshold 2. Empty without a sample or that threshold."
+
+[[column]]
+name = "man3"
+type = "bool"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Whether the target's acceleration met maneuver threshold 3. Empty without a sample or that threshold."

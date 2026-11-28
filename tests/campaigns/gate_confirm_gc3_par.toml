@@ -1,0 +1,68 @@
+# CH14 14.5.12. Each arm uses the same 200 indices in each axis combination.
+[meta]
+kind = "CAMPAIGN"
+format_version = "1.0"
+
+[campaign]
+id = "GATE-CONFIRM-GC3-PAR"
+base = "../scenarios/scn_gate_pair_par.toml"
+master_seed = 20261111
+run_index_base = 0
+cell_kind = "LOOK"
+set = [{ key = "evaluation.stat.runs_look_metric", value = 200 }]
+
+[[arm]]
+name = "COMB-P99"
+set = [{ key = "models.MDL-TRK-GATE-v1", value = "COMBINED" },
+       { key = "tracker.gate.gamma", value = 11.344866730144372 }]
+
+[[arm]]
+name = "UNION-16"
+set = [{ key = "models.MDL-TRK-GATE-v1", value = "MODE-UNION" },
+       { key = "tracker.gate.gamma", value = 16.0 }]
+
+[[arm]]
+name = "UNION-P9999"
+set = [{ key = "models.MDL-TRK-GATE-v1", value = "MODE-UNION" },
+       { key = "tracker.gate.gamma", value = 21.107513466160214 }]
+
+[[arm]]
+name = "COMMON-16"
+set = [{ key = "models.MDL-TRK-GATE-v1", value = "COMMON-MAX" },
+       { key = "tracker.gate.gamma", value = 16.0 }]
+
+[[arm]]
+name = "COMB-P99-OFF"
+set = [{ key = "models.MDL-TRK-GATE-v1", value = "COMBINED" },
+       { key = "tracker.gate.gamma", value = 11.344866730144372 },
+       { key = "tracker.assoc.opportunistic", value = "OFF" }]
+
+[[arm]]
+name = "UNION-16-OFF"
+set = [{ key = "models.MDL-TRK-GATE-v1", value = "MODE-UNION" },
+       { key = "tracker.gate.gamma", value = 16.0 },
+       { key = "tracker.assoc.opportunistic", value = "OFF" }]
+
+[[axis]]
+name = "position_b"
+key = "target[b].segments.y0_m"
+# Position of a at the spawn of b plus the specified separation.
+values = [59_920.0, 60_020.0, 60_220.0, 60_480.0]
+
+[[axis]]
+name = "turn_a"
+key = "target[a].segments.macros"
+values = [
+  [{ type = "TURN", dir = "RIGHT", t_on_us = 40_000_000, t_off_us = 50_000_000, n_g = 4.0 }],
+  [{ type = "TURN", dir = "RIGHT", t_on_us = 40_000_000, t_off_us = 50_000_000, n_g = 7.0 }],
+]
+
+[[axis]]
+name = "period"
+key = "alg.edf.aircraft.period_us"
+values = [[1_000_000], [2_000_000]]
+
+[[axis]]
+name = "assignment_cost"
+key = "tracker.assoc.cost"
+values = ["MAHAL", "MAHAL-LOGDET"]

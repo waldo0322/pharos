@@ -1,0 +1,193 @@
+# SPDX-License-Identifier: MIT
+# owner file, edited by hand (CH00 0.6.5); checked by tools/registry/verify.py
+
+[meta]
+kind = "REGISTRY"
+format_version = "1.0"
+area = "EXE"
+
+[[entry]]
+id = "INF-EVENTQ-v1"
+version = 1
+title = "Event queue key and same-microsecond processing loop"
+area = "EXE"
+role = "INF"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-0051", "ADR-0083"]
+default_variant = "LEX-KEY"
+used_if = "always"
+chapter = "CH03"
+domain = "Event times in [0, 2^62), queue size <= N_Q, steps per microsecond <= N_I. Exceeding them is E-RES (rules QUEUE_LIMIT, STEP_LIMIT)."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-EXE-004", "TV-EXE-005"], tst = ["TST-EXE-005", "TST-EXE-006"] }
+approx = "none"
+code = ["src/core/event_queue.hpp", "src/core/engine.cpp"]
+equations = ["EQ-03-008", "EQ-03-009", "EQ-03-010"]
+citations = []
+
+  [[entry.variant]]
+  name = "LEX-KEY"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+[[entry]]
+id = "INF-HASH-v2"
+version = 2
+title = "SHA-256 result hash of canonical binary records"
+area = "EXE"
+role = "INF"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-0036"]
+default_variant = "SHA256-RECORDS"
+used_if = "always"
+chapter = "CH03"
+domain = "NaN and +-Inf cannot enter a record (if one does: E-NUM)."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-EXE-006"], tst = ["TST-EXE-001", "TST-EXE-017"] }
+approx = "none"
+code = ["src/core/hash/sha256.cpp", "src/core/hash/record_hasher.cpp"]
+equations = ["EQ-03-023", "EQ-03-024", "EQ-03-025"]
+citations = ["nist-fips180-4"]
+
+  [[entry.variant]]
+  name = "SHA256-RECORDS"
+  source = "nist-fips180-4"
+  tag = "B"
+  implemented = true
+  class = "STANDARD"
+
+[[entry]]
+id = "INF-NUM-v1"
+version = 1
+title = "Numerical methods that affect results"
+area = "EXE"
+role = "INF"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-0053"]
+default_variant = "STANDARD"
+used_if = "always"
+chapter = "CH03"
+domain = "Per method."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-EXE-008", "TV-EXE-009", "TV-EXE-010", "TV-EXE-011", "TV-EXE-012", "TV-EXE-013", "TV-EXE-014", "TV-EXE-015", "TV-GEO-001", "TV-GEO-017"], tst = [] }
+approx = "The tolerances of the test vectors of each method."
+code = ["src/core/num/"]
+equations = ["EQ-03-026", "EQ-03-027", "EQ-03-028", "EQ-03-029", "EQ-03-030", "EQ-03-031", "EQ-03-032", "EQ-03-033", "EQ-03-034", "EQ-03-035", "EQ-03-036", "EQ-03-037", "EQ-03-038", "EQ-03-039", "EQ-03-040", "EQ-03-041", "EQ-03-043", "EQ-04-004", "EQ-04-011", "EQ-11-042", "EQ-11-047", "EQ-03-042", "EQ-03-044"]
+citations = ["higham2005scaling", "brent1973algorithms", "vermeille2002direct", "munkres1957algorithms", "dormand1980family"]
+
+  [[entry.variant]]
+  name = "STANDARD"
+  tag = "A"
+  tags = ["D", "A"]
+  implemented = true
+  class = "STANDARD"
+
+[[entry]]
+id = "INF-RNG-v1"
+version = 1
+title = "Keyed random streams"
+area = "EXE"
+role = "INF"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-0014"]
+default_variant = "SPLITMIX64"
+used_if = "always"
+chapter = "CH03"
+domain = "The domain of each distribution in CH03 3.5.3."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-EXE-001", "TV-EXE-002", "TV-EXE-003", "TV-EXE-016"], tst = ["TST-EXE-012", "TST-EXE-013"] }
+approx = "CH03 3.6.4 (bounds on stream collision and overlap)."
+code = ["include/pharos/rng.hpp", "src/core/rng/"]
+equations = ["EQ-03-011", "EQ-03-012", "EQ-03-013", "EQ-03-014", "EQ-03-015", "EQ-03-016", "EQ-03-017", "EQ-03-018", "EQ-03-019", "EQ-03-020", "EQ-03-021", "EQ-03-045", "EQ-03-046"]
+citations = ["vigna-splitmix64", "steele2014splitmix", "box1958normal", "marsaglia2000gamma"]
+
+  [[entry.variant]]
+  name = "SPLITMIX64"
+  source = "vigna-splitmix64"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "run.master_seed"
+  symbol = "M"
+  meaning_en = "master seed"
+  unit = "-"
+  type = "int64"
+  range = "[0, 9223372036854775807]"
+  source = "toml-v1"
+  tag = "A"
+  layer = "EXPERIMENT"
+  card = false
+  hash = false
+  scope = "GLOBAL"
+  files = ["SCENARIO"]
+  item = ["INF-RNG-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH03"
+
+  [[entry.param]]
+  key = "run.index"
+  symbol = "r"
+  meaning_en = "run number (the run number in a campaign, --run-index for a single run)"
+  unit = "-"
+  type = "int64"
+  default = 0
+  range = "[0, 4294967295]"
+  tag = "A"
+  layer = "EXPERIMENT"
+  card = true
+  hash = false
+  scope = "GLOBAL"
+  files = ["SCENARIO"]
+  item = ["INF-RNG-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH03"
+
+[[entry]]
+id = "INF-TIME-v1"
+version = 1
+title = "Integer microsecond time base"
+area = "EXE"
+role = "INF"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-0035"]
+default_variant = "INT64-US"
+used_if = "always"
+chapter = "CH03"
+domain = "EQ-03-002, EQ-03-007."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-EXE-007"], tst = ["TST-EXE-002", "TST-EXE-003"] }
+approx = "CH03 3.1.3."
+code = ["src/core/time.hpp", "include/pharos/types.hpp"]
+equations = ["EQ-03-002", "EQ-03-003", "EQ-03-004", "EQ-03-005", "EQ-03-006", "EQ-03-007"]
+citations = []
+
+  [[entry.variant]]
+  name = "INT64-US"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"

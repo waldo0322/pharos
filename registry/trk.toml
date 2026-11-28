@@ -1,0 +1,1269 @@
+# SPDX-License-Identifier: MIT
+# owner file, edited by hand (CH00 0.6.5); checked by tools/registry/verify.py
+
+[meta]
+kind = "REGISTRY"
+format_version = "1.0"
+area = "TRK"
+
+[[entry]]
+id = "MDL-TRK-ASSOC-v1"
+version = 1
+title = "Measurement-to-track association"
+area = "TRK"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-702"]
+adr = ["ADR-0029"]
+default_variant = "GNN"
+used_if = "always"
+chapter = "CH07"
+domain = "With no detections no association is done; with no candidate tracks every detection is unassociated."
+numeric = ["N10", "EQ-07-034"]
+rng = []
+validation = { tv = ["TV-TRK-008", "TV-TRK-033", "TV-TRK-027", "TV-TRK-021", "TV-TRK-023", "TV-TRK-028"], tst = ["TST-TRK-012", "TST-TRK-013", "TST-TRK-014", "TST-TRK-017"] }
+approx = "GNN gives one detection of a dwell to one track only; targets that overlap in one bin arrive as one merged detection (MDL-RAD-MULTITGT-v1), which updates one track. Limits of close-target handling are PRM-616 and PRM-617. The likelihood ratio of IPDA-PDA does not use the observed SNR: the target-hypothesis density is a Gaussian with the reported R_i taken as given and the false-alarm density (EQ-07-036) uses the measurement position only; the probability that a mode-j target measurement falls in the gate set is P_G (track_mgmt.exist.pg) for every mode, whatever the gate variant and threshold. Both are approximations (ADR-0029, ADR-0704)."
+code = ["src/control/tracker/association.cpp"]
+equations = ["EQ-07-034", "EQ-07-035", "EQ-07-036", "EQ-07-028"]
+citations = ["munkres1957algorithms", "barshalom2005pda, sec. 2, sec. 4.3.1, sec. 4.3.2", "musicki1994ipda", "mw-trackergnn; mw-assignmunkres"]
+
+  [[entry.variant]]
+  name = "GNN"
+  source = "munkres1957algorithms"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "IPDA-PDA"
+  tag = "A"
+  implemented = true
+  class = "EXPERIMENTAL"
+
+  [[entry.param]]
+  key = "tracker.assoc.opportunistic"
+  meaning_en = "opportunistic update; the value OFF is experimental"
+  unit = "-"
+  type = "enum{ON, OFF}"
+  default = "ON"
+  range = ""
+  tag = "A"
+  layer = "REFERENCE"
+  class = { OFF = "EXPERIMENTAL" }
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-ASSOC-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+
+  [[entry.param]]
+  key = "tracker.assoc.nonassign_cost_frac"
+  symbol = "f_c"
+  meaning_en = "non-assignment cost ratio c_0 / gamma_3 of MAHAL"
+  unit = "-"
+  type = "float64"
+  default = 0.5
+  range = "(0, 1]"
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-ASSOC-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+
+  [[entry.param]]
+  key = "tracker.assoc.cost"
+  meaning_en = "GNN assignment cost rule; the value MAHAL-LOGDET is experimental"
+  unit = "-"
+  type = "enum{MAHAL, MAHAL-LOGDET}"
+  default = "MAHAL"
+  range = ""
+  tag = "A"
+  layer = "REFERENCE"
+  class = { MAHAL-LOGDET = "EXPERIMENTAL" }
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-ASSOC-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+
+[[entry]]
+id = "MDL-TRK-CONFIRM-v1"
+version = 1
+title = "Track confirmation"
+area = "TRK"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-0033"]
+default_variant = "IMMEDIATE"
+used_if = "always"
+chapter = "CH07"
+domain = "M <= N, else E-CFG; tau_del < p_init < p_confirm, else E-CFG."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-TRK-024"], tst = ["TST-TRK-016", "TST-VV-028"] }
+approx = "None (a decision rule)."
+code = ["src/control/trackmgmt/confirmation.cpp"]
+equations = ["EQ-07-040"]
+citations = ["blair1996tr, p. 5-1", "mw-trackhistorylogic", "mw-trackerjpda"]
+
+  [[entry.variant]]
+  name = "IMMEDIATE"
+  source = "blair1996tr, p. 5-1"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "M-OF-N"
+  source = "mw-trackhistorylogic"
+  tag = "D"
+  tags = ["P", "D"]
+  implemented = true
+  class = "EXPERIMENTAL"
+
+  [[entry.variant]]
+  name = "EXISTENCE"
+  source = "mw-trackerjpda"
+  tag = "A"
+  tags = ["P", "A"]
+  implemented = true
+  class = "EXPERIMENTAL"
+
+  [[entry.param]]
+  key = "track_mgmt.p0"
+  symbol = "p_0"
+  meaning_en = "existence probability at confirmation with false alarms ON (experimental) (IMMEDIATE, M-OF-N)"
+  unit = "-"
+  type = "float64"
+  optional = true
+  range = "[0.5, 1]"
+  tag = "A"
+  layer = "REFERENCE"
+  class = "EXPERIMENTAL"
+  card = false
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-CONFIRM-v1"]
+  variants = ["IMMEDIATE", "M-OF-N"]
+  used_if = "variant MDL-RAD-FA-v1 = ON and variant MDL-TRK-CONFIRM-v1 = IMMEDIATE or variant MDL-RAD-FA-v1 = ON and variant MDL-TRK-CONFIRM-v1 = M-OF-N"
+  since = "1.0"
+  doc = "CH07"
+
+  [[entry.param]]
+  key = "track_mgmt.confirm.m"
+  symbol = "M"
+  meaning_en = "M of M-OF-N (experimental)"
+  unit = "-"
+  type = "int64"
+  default = 2
+  range = "[1, 20]"
+  source = "mw-trackhistorylogic"
+  tag = "P"
+  layer = "REFERENCE"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-CONFIRM-v1"]
+  variants = ["M-OF-N"]
+  since = "1.0"
+  doc = "CH07"
+
+  [[entry.param]]
+  key = "track_mgmt.confirm.n"
+  symbol = "N"
+  meaning_en = "N of M-OF-N (experimental)"
+  unit = "-"
+  type = "int64"
+  default = 3
+  range = "[1, 20]"
+  source = "mw-trackhistorylogic"
+  tag = "P"
+  layer = "REFERENCE"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-CONFIRM-v1"]
+  variants = ["M-OF-N"]
+  since = "1.0"
+  doc = "CH07"
+
+  [[entry.param]]
+  key = "track_mgmt.confirm.p_confirm"
+  meaning_en = "confirmation threshold of EXISTENCE (experimental)"
+  unit = "-"
+  type = "float64"
+  default = 0.95
+  range = "(0.5, 1)"
+  source = "mw-trackerjpda"
+  tag = "P"
+  layer = "REFERENCE"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-CONFIRM-v1"]
+  variants = ["EXISTENCE"]
+  since = "1.0"
+  doc = "CH07"
+
+  [[entry.param]]
+  key = "track_mgmt.confirm.p_init"
+  meaning_en = "existence probability at the start of CONFIRMING with EXISTENCE (experimental)"
+  unit = "-"
+  type = "float64"
+  range = "(0, 1)"
+  tag = "A"
+  layer = "REFERENCE"
+  class = "EXPERIMENTAL"
+  card = false
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-CONFIRM-v1"]
+  variants = ["EXISTENCE"]
+  required_if = "variant MDL-TRK-CONFIRM-v1 = EXISTENCE"
+  since = "1.0"
+  doc = "CH07"
+
+[[entry]]
+id = "MDL-TRK-COVEXIT-v1"
+version = 1
+title = "Coverage exit by predicted position"
+area = "TRK"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-0021", "ADR-0702"]
+default_variant = "PREDICTED"
+used_if = "always"
+chapter = "CH07"
+domain = "A predicted position within 1 m of the origin makes coverage return (false, RANGE_WINDOW) instead of E-NUM and ends the track (CH04 4.5.3), so a diverged prediction does not stop the run."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-TRK-020"], tst = ["TST-TRK-023"] }
+approx = "Only the predicted mean position is tested, without the predicted covariance, so a track near the boundary can end while the target is still in view, and the reverse. The evaluator decides separately with truth (CH11)."
+code = ["src/control/trackmgmt/coverage_exit.cpp"]
+equations = ["EQ-07-059"]
+citations = ["blair1996tr, p. 2-5"]
+
+  [[entry.variant]]
+  name = "PREDICTED"
+  source = "blair1996tr, p. 2-5"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+[[entry]]
+id = "MDL-TRK-DELETE-v1"
+version = 1
+title = "Operational deletion rules"
+area = "TRK"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-0005", "ADR-0039"]
+default_variant = "EXISTENCE"
+used_if = "always"
+chapter = "CH07"
+domain = "theta_2w > 0. The broadside-angle argument of the beamwidth law is clipped at 60 deg as in CH07 7.0.1, because COVERAGE_EXIT is decided first but angles within the field-of-view tolerance epsilon_a may exceed 60 deg slightly."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-TRK-009", "TV-TRK-019", "TV-TRK-026"], tst = ["TST-TRK-017", "TST-TRK-022"] }
+approx = "The safeguard uses the moment-matched covariance of the combined prediction and ignores multimodal tails."
+code = ["src/control/trackmgmt/deletion.cpp"]
+equations = ["EQ-07-055", "EQ-07-056", "EQ-07-057", "EQ-07-058"]
+citations = ["mw-trackerjpda", "mw-trackhistorylogic", "mw-trackscorelogic", "mw-trackergnn", "mw-multibeam-example", "watson1994tracking, p. 163", "glass2014optimizing", "barshalom2005pda", "blair1996tr, p. 2-1, p. 2-5, p. 6-1", "musicki1994ipda"]
+
+  [[entry.variant]]
+  name = "EXISTENCE"
+  source = "mw-trackerjpda"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "COUNT-K"
+  tag = "A"
+  implemented = true
+  class = "EXPERIMENTAL"
+
+  [[entry.variant]]
+  name = "SCORE"
+  tag = "A"
+  implemented = true
+  class = "EXPERIMENTAL"
+
+  [[entry.variant]]
+  name = "NO-UPDATE"
+  tag = "A"
+  implemented = true
+  class = "EXPERIMENTAL"
+
+  [[entry.param]]
+  key = "track_mgmt.delete.count_k"
+  symbol = "K"
+  meaning_en = "consecutive misses of COUNT-K (experimental)"
+  unit = "-"
+  type = "int64"
+  default = 6
+  range = "[1, 50]"
+  source = "mw-trackhistorylogic"
+  tag = "P"
+  layer = "REFERENCE"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-DELETE-v1"]
+  variants = ["COUNT-K"]
+  since = "1.0"
+  doc = "CH07"
+
+  [[entry.param]]
+  key = "track_mgmt.delete.score_dl"
+  symbol = "Delta L"
+  meaning_en = "threshold of SCORE (experimental)"
+  unit = "-"
+  type = "float64"
+  default = 5.0
+  range = "(0, 50]"
+  source = "mw-trackscorelogic"
+  tag = "P"
+  layer = "REFERENCE"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-DELETE-v1"]
+  variants = ["SCORE"]
+  since = "1.0"
+  doc = "CH07"
+
+  [[entry.param]]
+  key = "track_mgmt.delete.no_update_s"
+  symbol = "T_nu"
+  meaning_en = "time of NO-UPDATE (experimental)"
+  unit = "s"
+  type = "float64"
+  default = 100.0
+  range = "(0, 3600]"
+  source = "barshalom2005pda"
+  tag = "P"
+  layer = "REFERENCE"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-DELETE-v1"]
+  variants = ["NO-UPDATE"]
+  since = "1.0"
+  doc = "CH07"
+
+  [[entry.param]]
+  key = "track_mgmt.covguard"
+  meaning_en = "covariance safeguard; the value OFF is experimental"
+  unit = "-"
+  type = "enum{ON, OFF}"
+  default = "ON"
+  range = ""
+  tag = "A"
+  layer = "REFERENCE"
+  class = { OFF = "EXPERIMENTAL" }
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-DELETE-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+
+  [[entry.param]]
+  key = "track_mgmt.covguard_factor"
+  symbol = "c_g"
+  meaning_en = "safeguard factor"
+  unit = "-"
+  type = "float64"
+  default = 1.0
+  range = "[0.1, 10]"
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-DELETE-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+
+[[entry]]
+id = "MDL-TRK-EXIST-v1"
+version = 1
+title = "Track existence probability update"
+area = "TRK"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-012", "PRM-702", "PRM-703"]
+adr = ["ADR-0704", "ADR-0707", "ADR-0005"]
+default_variant = "IPDA"
+used_if = "always"
+chapter = "CH07"
+domain = "0 < P_D_hat P_G < 1; P_D_hat never reaches 1 because of the cap P_cap < 1 (EQ-07-053), so P_G = 1 is inside the domain. The benchmark IMMPDAF solution sets this probability to 1 (PRM-703)."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-TRK-009", "TV-TRK-010", "TV-TRK-011", "TV-TRK-021", "TV-TRK-023"], tst = ["TST-TRK-017"] }
+approx = "The assumption of independent look outcomes is broken by RCS correlation (MDL-TGT-RCSCORR-v1 OU-GRID) and pointing errors; the effect is examined by the closed-loop test TST-TRK-018."
+code = ["src/control/trackmgmt/existence.cpp"]
+equations = ["EQ-07-041", "EQ-07-042", "EQ-07-043", "EQ-07-044", "EQ-07-045", "EQ-07-046", "EQ-07-047"]
+citations = ["mw-trackerjpda", "musicki1994ipda", "musicki2004jipda", "blair1996tr, p. 6-1, tab. 6.1, p. 6-2"]
+
+  [[entry.variant]]
+  name = "IPDA"
+  source = "mw-trackerjpda"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "track_mgmt.exist.lambda_per_s"
+  symbol = "lambda"
+  meaning_en = "probability per second that a target ceases to exist (not a rate, EQ-07-041)"
+  unit = "per_s"
+  type = "float64"
+  default = 0.0005
+  range = "[1e-6, 1e-1]"
+  tag = "D"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-EXIST-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+
+  [[entry.param]]
+  key = "track_mgmt.exist.tau_del"
+  symbol = "tau_del"
+  meaning_en = "deletion threshold"
+  unit = "-"
+  type = "float64"
+  default = 0.1
+  range = "(0, 0.5]"
+  source = "mw-trackerjpda"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-EXIST-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+
+  [[entry.param]]
+  key = "track_mgmt.exist.pg"
+  symbol = "P_G"
+  meaning_en = "gate probability of the existence model: the probability, assumed when the target exists and is detected, that its measurement is associated with the track (EQ-07-035, EQ-07-042, EQ-07-044, EQ-07-056)"
+  unit = "-"
+  type = "float64"
+  default = 0.99
+  range = "[0.9, 1.0]"
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-EXIST-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+
+[[entry]]
+id = "MDL-TRK-GATE-v1"
+version = 1
+title = "Chi-square gate"
+area = "TRK"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-011", "PRM-703"]
+adr = ["ADR-0704"]
+default_variant = "MODE-UNION"
+used_if = "always"
+chapter = "CH07"
+domain = "A Cholesky pivot of S_c or S_j that is not positive is E-NUM."
+numeric = ["N1"]
+rng = []
+validation = { tv = ["TV-TRK-001", "TV-TRK-029", "TV-TRK-030", "TV-TRK-031", "TV-TRK-032", "TV-TRK-033"], tst = ["TST-TRK-011"] }
+approx = "The passing region of the mode-conditioned variants is not one ellipsoid, so P_gamma is not the probability that the target measurement falls in the gate. The mode gate relies on the large process noise of the CT mode (ct_sigma_basis = TOTAL, 35.70 m/s^2); with LON (experimental) it does not cover manoeuvres outside the model set (CH07 7.15 #22, #26). The CT-mode gate volume is 13 - 28 times the combined gate at 20 - 30 km (41 - 50 dB) and 2.3 - 4 times at 60 - 100 km (20 - 29 dB); at a 2 s revisit its half-width approaches half the range gate and the one-way beamwidth [D] (figures of ADR-0704). For closely spaced parallel targets, the paired failure and swap bounds exceed their limits in some cells (CH07 7.15 #26, CH14 14.5.12). The false-alarm case remains unmeasured (CH07 7.15 #28). EKF linearisation errors are under MDL-TRK-MEAS-v1."
+code = ["src/control/tracker/gate.cpp"]
+equations = ["EQ-07-032", "EQ-07-033", "EQ-07-064"]
+citations = ["kirubarajan1998immpdaf, p. 1118, eq. (16)", "kirubarajan1998immpdaf, p. 1120–1121; barshalom2005pda, sec. 4.3.1; kirubarajan2003kalman, p. 1453", "mw-distance", "barshalom2001estimation"]
+
+  [[entry.variant]]
+  name = "MODE-UNION"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "COMBINED"
+  tag = "A"
+  implemented = true
+  class = "VALIDATION"
+
+  [[entry.variant]]
+  name = "COMMON-MAX"
+  tag = "A"
+  implemented = true
+  class = "EXPERIMENTAL"
+
+  [[entry.param]]
+  key = "tracker.gate.gamma"
+  symbol = "gamma_3"
+  meaning_en = "three-dimensional gate threshold (chi-square units)"
+  unit = "-"
+  type = "float64"
+  default = 16.0
+  range = "[6.25, 21.11]"
+  source = "kirubarajan1998immpdaf, p. 1118, eq. (16)"
+  tag = "A"
+  tags = ["P", "A"]
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-GATE-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+
+[[entry]]
+id = "MDL-TRK-IMM-v1"
+version = 1
+title = "IMM filter"
+area = "TRK"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-009", "PRM-010"]
+adr = ["ADR-0022", "ADR-0701"]
+default_variant = "CV-CT"
+used_if = "always"
+chapter = "CH07"
+domain = "Delta >= 0. Mode probabilities are always positive because of the floor, so c_bar_j > 0."
+numeric = ["N1", "N2", "N3"]
+rng = []
+validation = { tv = ["TV-TRK-002", "TV-TRK-006", "TV-TRK-007"], tst = ["TST-TRK-009", "TST-TRK-010"] }
+approx = "Moment-matched mixing is the IMM approximation; EKF linearisation errors are in CH07 7.2 and 7.3. The combined prediction (EQ-07-027) is the prediction after mixing, which differs from the probability-weighted sum of per-mode predictions without mixing; pointing and the F1 judgement use the same combined prediction."
+code = ["src/control/tracker/imm.cpp"]
+equations = ["EQ-07-018", "EQ-07-019", "EQ-07-020", "EQ-07-022", "EQ-07-023", "EQ-07-024", "EQ-07-025", "EQ-07-026", "EQ-07-027", "EQ-07-028", "EQ-07-029", "EQ-07-030", "EQ-07-031"]
+citations = ["blom1988interacting", "mw-trackingimm; mw-switchimm; mw-constturn", "watson1994tracking, p. 164", "kirubarajan2003kalman, p. 1454", "granstrom2015systematic"]
+
+  [[entry.variant]]
+  name = "CV-CT"
+  source = "blom1988interacting"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "CV-CA"
+  tag = "A"
+  implemented = true
+  class = "EXPERIMENTAL"
+
+  [[entry.variant]]
+  name = "CV-CT-CA"
+  tag = "A"
+  implemented = true
+  class = "EXPERIMENTAL"
+
+  [[entry.variant]]
+  name = "CV"
+  tag = "A"
+  implemented = true
+  class = "VALIDATION"
+
+  [[entry.param]]
+  key = "tracker.imm.sojourn_cv_s"
+  symbol = "T^s_CV"
+  meaning_en = "mean sojourn time of the CV mode"
+  unit = "s"
+  type = "float64"
+  default = 30.0
+  range = "[1, 3600]"
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-IMM-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+
+  [[entry.param]]
+  key = "tracker.imm.sojourn_ct_s"
+  symbol = "T^s_CT"
+  meaning_en = "mean sojourn time of the CT mode"
+  unit = "s"
+  type = "float64"
+  default = 10.0
+  range = "[1, 3600]"
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-IMM-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+
+  [[entry.param]]
+  key = "tracker.imm.sojourn_ca_s"
+  symbol = "T^s_CA"
+  meaning_en = "mean sojourn time of the CA mode (a key of the experimental mode sets CV-CA, CV-CT-CA)"
+  unit = "s"
+  type = "float64"
+  default = 10.0
+  range = "[1, 3600]"
+  tag = "A"
+  layer = "REFERENCE"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-IMM-v1"]
+  variants = ["CV-CA", "CV-CT-CA"]
+  since = "1.0"
+  doc = "CH07"
+
+  [[entry.param]]
+  key = "tracker.imm.mixing"
+  meaning_en = "mixing rule for modes of different dimension; the value ZERO-FILL is for validation"
+  unit = "-"
+  type = "enum{AUGMENT-OWN, ZERO-FILL}"
+  default = "AUGMENT-OWN"
+  range = ""
+  tag = "A"
+  layer = "REFERENCE"
+  class = { ZERO-FILL = "VALIDATION" }
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-IMM-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+
+  [[entry.param]]
+  key = "tracker.imm.zero_fill_var_omega_rad2ps2"
+  symbol = "varsigma_omega"
+  meaning_en = "turn-rate variance of ZERO-FILL"
+  unit = "rad2ps2"
+  type = "float64"
+  default = 0.0304617419787
+  range = "(0, 10]"
+  source = "mw-switchimm; mw-constturn"
+  tag = "D"
+  tags = ["P", "D"]
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-IMM-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+
+  [[entry.param]]
+  key = "tracker.imm.zero_fill_var_acc_m2ps4"
+  symbol = "varsigma_a"
+  meaning_en = "acceleration variance of ZERO-FILL"
+  unit = "m2ps4"
+  type = "float64"
+  default = 100.0
+  range = "(0, 1e6]"
+  source = "mw-switchimm"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-IMM-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+
+  [[entry.param]]
+  key = "tracker.imm.single_cv_sigma_mps2"
+  symbol = "sigma_v"
+  meaning_en = "process noise standard deviation of the single-mode CV variant; declared by the validation scenario"
+  unit = "mps2"
+  type = "float64"
+  range = "(0, 500]"
+  tag = "A"
+  layer = "REFERENCE"
+  card = false
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-IMM-v1"]
+  variants = ["CV"]
+  required_if = "variant MDL-TRK-IMM-v1 = CV"
+  since = "1.0"
+  doc = "CH07"
+
+[[entry]]
+id = "MDL-TRK-INIT-v1"
+version = 1
+title = "Track initiation and initial state"
+area = "TRK"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-517"]
+adr = ["ADR-0033", "ADR-0802", "ADR-0705", "ADR-0703"]
+default_variant = "CUE-LS"
+used_if = "always"
+chapter = "CH07"
+domain = "The fixed-point transformations (CH04 EQ-04-010, EQ-04-032) have no singularity. The measurement function used for gating and pointing of ACQUIRE tracks follows the domain of MDL-TRK-MEAS-v1 (CH04 4.4.5). Cues outside the field of view do not occur (MDL-TGT-CUE-v1)."
+numeric = ["N1"]
+rng = []
+validation = { tv = ["TV-TRK-018", "TV-TRK-024"], tst = ["TST-TRK-015"] }
+approx = "First-order linearisation of the converted measurement (EQ-07-005) and constant velocity over the initialisation interval (CH07 7.7.3: at the defaults a position difference of 17.5 m (0.7 s) and 43.2 m (1.1 s); 7.15 #8)."
+code = ["src/control/trackmgmt/initiation.cpp"]
+equations = ["EQ-07-037", "EQ-07-038", "EQ-07-039"]
+citations = ["blair1996tr, p. 5-1, p. 6-1"]
+
+  [[entry.variant]]
+  name = "CUE-LS"
+  source = "blair1996tr, p. 5-1, p. 6-1"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "track_mgmt.init_dwells"
+  symbol = "k_init"
+  meaning_en = "dwell count of initialisation looks"
+  unit = "-"
+  type = "int64"
+  default = 1
+  range = "[1, 5]"
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-INIT-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+
+  [[entry.param]]
+  key = "track_mgmt.n_init"
+  symbol = "n_init"
+  meaning_en = "number of initialisation detections needed to complete ACQUIRE"
+  unit = "-"
+  type = "int64"
+  default = 8
+  range = "[1, 10]"
+  source = "kirubarajan1998immpdaf, p. 1122"
+  tag = "U"
+  tags = ["U", "A"]
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-INIT-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+
+  [[entry.param]]
+  key = "track_mgmt.init_max_looks"
+  meaning_en = "maximum number of initialisation looks of ACQUIRE"
+  unit = "-"
+  type = "int64"
+  default = 12
+  range = "[1, 50]"
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-INIT-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+
+  [[entry.param]]
+  key = "track_mgmt.init.vel_prior_sigma_frac"
+  symbol = "f_v"
+  meaning_en = "prior velocity standard deviation / v_max"
+  unit = "-"
+  type = "float64"
+  default = 1.0
+  range = "(0, 10]"
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-INIT-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+
+[[entry]]
+id = "MDL-TRK-MEAS-v1"
+version = 1
+title = "Measurement model and measurement covariance"
+area = "TRK"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-615", "PRM-625"]
+adr = ["ADR-0023"]
+default_variant = "SPHERICAL-EKF"
+used_if = "always"
+chapter = "CH07"
+domain = "sigma_B_hat and sigma_E_hat that are not positive and finite are E-NUM (TRK_MEAS_SIGMA), checked for every detection on_look_end receives, before association. The measurement function and its Jacobian are E-NUM (GEO_ZENITH, GEO_R_MIN) for rho < 1e-6 r or r < 1 m (CH04 4.4.5). Truth is inside the field of view (E <= 75 deg, MDL-GEO-FOV-v1); predicted states are not limited."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-TRK-005"], tst = ["TST-TRK-005"] }
+approx = "The linearisation error of the measurement function depends on both measurement noise and prediction covariance. The second-order range bias is about r theta^2 / 2 per axis for a predicted angle standard deviation theta (the sum for two axes): 5 m at 100 km and 10 mrad, 39 m for one broadside two-way beamwidth (27.8 mrad) [D] (generated by ch07_misc.py), so it is not negligible for long-coasted tracks. Range measurement correlation of GATE-RELATIVE and ABS-GRID is not modelled (PRM-615)."
+code = ["src/control/tracker/measurement.cpp"]
+equations = ["EQ-07-001", "EQ-07-002", "EQ-07-003", "EQ-07-004", "EQ-07-005"]
+citations = ["blair1996tr, p. 2-1, p. 2-5, p. 2-10, p. 2-12, p. 5-1, tab. 2.2"]
+
+  [[entry.variant]]
+  name = "SPHERICAL-EKF"
+  source = "blair1996tr, eq. (2.49)–(2.50)"
+  tag = "D"
+  tags = ["D", "P"]
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "tracker.meas.range_per_look"
+  meaning_en = "number of range measurements used from one look; the value ALL-DWELLS is experimental"
+  unit = "-"
+  type = "enum{FIRST-DWELL, ALL-DWELLS}"
+  default = "FIRST-DWELL"
+  range = ""
+  tag = "A"
+  layer = "REFERENCE"
+  class = { ALL-DWELLS = "EXPERIMENTAL" }
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-MEAS-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+
+[[entry]]
+id = "MDL-TRK-MOTION-v1"
+version = 1
+title = "Filter motion models and process noise"
+area = "TRK"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-701"]
+adr = ["ADR-0022", "ADR-0706", "ADR-0703"]
+default_variant = "DWNA"
+used_if = "always"
+chapter = "CH07"
+domain = "Delta >= 0. Delta = 0 gives the identity transition and zero process noise; Delta < 0 is never formed (CH07 7.12.2)."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-TRK-003", "TV-TRK-004", "TV-TRK-022"], tst = [] }
+approx = "On the CURVED-SPHERE earth a constant-altitude target bends downward in ENU; the centripetal acceleration v^2 / (R_G + h_G) = 0.014 m/s^2 at 300 m/s is about 1% of sigma_v,CV [D]. The local horizontal of a target at 135 km is tilted 1.217 deg from the site horizontal, so a 7 g turn in the local horizontal has a site-vertical component of up to 1.46 m/s^2 (CH04 4.2.5); the CT mode (EQ-07-009) turns in the site horizontal and does not model it, about 4% of the CT process noise sigma_v,CT = 35.70 m/s^2 [D]. The noise input approximation of the CT mode (EQ-07-012) changes the predicted position variance during a turn by a second-order term in |omega Delta| [D]."
+code = ["src/control/tracker/motion.cpp"]
+equations = ["EQ-07-006", "EQ-07-007", "EQ-07-008", "EQ-07-009", "EQ-07-010", "EQ-07-011", "EQ-07-012", "EQ-07-013", "EQ-07-014", "EQ-07-016", "EQ-07-017"]
+citations = ["kirubarajan2003kalman, eq. (3)–(4), p. 1453–1454", "watson1994tracking, p. 164", "blair1996tr, p. 4-1, p. 4-2, p. 6-1", "barshalom2001estimation", "li2003survey1"]
+
+  [[entry.variant]]
+  name = "DWNA"
+  source = "kirubarajan2003kalman, eq. (3)–(4), p. 1453–1454"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "CWNA"
+  tag = "A"
+  implemented = true
+  class = "VALIDATION"
+
+  [[entry.param]]
+  key = "track_class.<class>.a_lat_max_mps2"
+  symbol = "a_lat"
+  meaning_en = "maximum lateral acceleration of the class"
+  unit = "mps2"
+  type = "float64"
+  range = "(0, 1000]"
+  source = "blair1996tr, p. 4-1"
+  tag = "P"
+  layer = "REFERENCE"
+  card = false
+  hash = true
+  scope = "CLASS"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-MOTION-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+  class_values = [{ class = "aircraft", default = 68.64655, range = "(0, 200]" }]
+
+  [[entry.param]]
+  key = "track_class.<class>.a_lon_max_mps2"
+  symbol = "a_lon"
+  meaning_en = "maximum longitudinal acceleration of the class"
+  unit = "mps2"
+  type = "float64"
+  range = "(0, 1000]"
+  source = "blair1996tr, p. 4-1"
+  tag = "P"
+  layer = "REFERENCE"
+  card = false
+  hash = true
+  scope = "CLASS"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-MOTION-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+  class_values = [{ class = "aircraft", default = 19.6133, range = "(0, 200]" }]
+
+  [[entry.param]]
+  key = "track_class.<class>.v_min_mps"
+  symbol = "v_min"
+  meaning_en = "minimum speed of the class"
+  unit = "mps"
+  type = "float64"
+  range = "(0, 8000]"
+  tag = "A"
+  layer = "REFERENCE"
+  card = false
+  hash = true
+  scope = "CLASS"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-MOTION-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+  class_values = [{ class = "aircraft", default = 251.0, range = "(0, 2000]" }]
+
+  [[entry.param]]
+  key = "track_class.<class>.v_max_mps"
+  symbol = "v_max"
+  meaning_en = "maximum speed of the class"
+  unit = "mps"
+  type = "float64"
+  range = "(0, 8000]"
+  source = "blair1996tr, p. 4-2"
+  tag = "A"
+  layer = "REFERENCE"
+  card = false
+  hash = true
+  scope = "CLASS"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-MOTION-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+  class_values = [{ class = "aircraft", default = 457.0, range = "(0, 3000]" }]
+
+  [[entry.param]]
+  key = "track_class.<class>.cv_sigma_frac"
+  symbol = "kappa_CV"
+  meaning_en = "noise ratio of the CV mode"
+  unit = "-"
+  type = "float64"
+  range = "(0, 1]"
+  tag = "A"
+  layer = "REFERENCE"
+  card = false
+  hash = true
+  scope = "CLASS"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-MOTION-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+  class_values = [{ class = "aircraft", default = 0.02, range = "(0, 1]" }]
+
+  [[entry.param]]
+  key = "track_class.<class>.man_sigma_frac"
+  symbol = "kappa_M"
+  meaning_en = "noise ratio of the manoeuvre mode"
+  unit = "-"
+  type = "float64"
+  range = "(0, 2]"
+  source = "barshalom2001estimation"
+  tag = "U"
+  tags = ["U", "A"]
+  layer = "REFERENCE"
+  card = false
+  hash = true
+  scope = "CLASS"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-MOTION-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+  class_values = [{ class = "aircraft", default = 0.5, range = "[0.5, 1]" }]
+
+  [[entry.param]]
+  key = "track_class.<class>.omega_tau_s"
+  symbol = "T_omega"
+  meaning_en = "characteristic time of turn-rate change"
+  unit = "s"
+  type = "float64"
+  range = "(0, 60]"
+  tag = "A"
+  layer = "REFERENCE"
+  card = false
+  hash = true
+  scope = "CLASS"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-MOTION-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+  class_values = [{ class = "aircraft", default = 2.0, range = "(0, 60]" }]
+
+  [[entry.param]]
+  key = "track_class.<class>.ct_sigma_basis"
+  meaning_en = "reference acceleration of the CT-mode position and velocity noise; the value LON is experimental"
+  unit = "-"
+  type = "enum{TOTAL, LON}"
+  default = "TOTAL"
+  range = ""
+  tag = "A"
+  layer = "REFERENCE"
+  class = { LON = "EXPERIMENTAL" }
+  card = true
+  hash = true
+  scope = "CLASS"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-MOTION-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+
+[[entry]]
+id = "MDL-TRK-PDEST-v1"
+version = 1
+title = "Estimate of P_D used by the existence update"
+area = "TRK"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-0024"]
+default_variant = "CMLE-LB"
+used_if = "always"
+chapter = "CH07"
+domain = "Samples with y_l >= eta_st_l (a detection is always at or above the threshold), else E-NUM (TRK_PDEST_Y); r_hat_l <= 0 is E-NUM (TRK_PDEST_RANGE)."
+numeric = ["N4", "N5", "N6", "EQ-07-049", "EQ-07-050"]
+rng = []
+validation = { tv = ["TV-TRK-012", "TV-TRK-013", "TV-TRK-015", "TV-TRK-016", "TV-TRK-017", "TV-TRK-025"], tst = ["TST-TRK-018", "TST-TRK-019", "TST-TRK-020", "TST-TRK-021"] }
+approx = "Pointing loss is neglected, which underestimates R_bar_ref (conservative). With look-to-look RCS correlation (OU-GRID) the samples are not independent and the lower bound is less conservative. With BLAIR-OR the information of the second and later dwells is discarded."
+code = ["src/control/trackmgmt/pd_estimator.cpp"]
+equations = ["EQ-07-048", "EQ-07-049", "EQ-07-050", "EQ-07-051", "EQ-07-052", "EQ-07-053", "EQ-07-054"]
+citations = ["blair1996tr, eq. (2.2), eq. (2.8), eq. (2.35), p. 2-12, p. 4-1, tab. 2.2", "glass2014optimizing"]
+
+  [[entry.variant]]
+  name = "CMLE-LB"
+  source = "blair1996tr, eq. (2.2), eq. (2.8), eq. (2.35), p. 2-12, p. 4-1, tab. 2.2"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "MEDIAN5"
+  tag = "A"
+  implemented = true
+  class = "EXPERIMENTAL"
+
+  [[entry.variant]]
+  name = "DESIGN"
+  tag = "A"
+  implemented = true
+  class = "VALIDATION"
+
+  [[entry.param]]
+  key = "track_mgmt.pdest.window"
+  symbol = "N_w"
+  meaning_en = "number of samples in the window"
+  unit = "-"
+  type = "int64"
+  default = 20
+  range = "[3, 200]"
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-PDEST-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+
+  [[entry.param]]
+  key = "track_mgmt.pdest.pd_cap"
+  meaning_en = "upper bound of P_D_hat"
+  unit = "-"
+  type = "float64"
+  default = 0.99
+  range = "(0.5, 1)"
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-PDEST-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+
+  [[entry.param]]
+  key = "track_mgmt.pdest.fluct"
+  meaning_en = "fluctuation assumption of the estimator; the value SW1 is experimental"
+  unit = "-"
+  type = "enum{SW3, SW1}"
+  default = "SW3"
+  range = ""
+  source = "blair1996tr, eq. (2.9), p. 2-3, p. 4-1"
+  tag = "P"
+  layer = "REFERENCE"
+  class = { SW1 = "EXPERIMENTAL" }
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-PDEST-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH07"
+
+  [[entry.param]]
+  key = "track_mgmt.pd_design"
+  meaning_en = "design detection probability of DESIGN (validation); declared by the validation scenario"
+  unit = "-"
+  type = "float64"
+  range = "(0, 0.99]"
+  tag = "A"
+  layer = "REFERENCE"
+  card = false
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-PDEST-v1"]
+  variants = ["DESIGN"]
+  required_if = "variant MDL-TRK-PDEST-v1 = DESIGN"
+  since = "1.0"
+  doc = "CH07"
+
+  [[entry.param]]
+  key = "track_mgmt.pdest.median_window"
+  meaning_en = "window length of MEDIAN5 (experimental)"
+  unit = "-"
+  type = "int64"
+  default = 5
+  range = "[3, 20]"
+  source = "glass2014optimizing"
+  tag = "P"
+  layer = "REFERENCE"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-PDEST-v1"]
+  variants = ["MEDIAN5"]
+  since = "1.0"
+  doc = "CH07"
+
+  [[entry.param]]
+  key = "track_mgmt.pdest.median_miss_offset_db"
+  meaning_en = "offset of the MEDIAN5 (experimental) miss value from the threshold"
+  unit = "db"
+  type = "float64"
+  default = 3.0
+  range = "[0, 10]"
+  source = "glass2014optimizing"
+  tag = "P"
+  layer = "REFERENCE"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-TRK-PDEST-v1"]
+  variants = ["MEDIAN5"]
+  since = "1.0"
+  doc = "CH07"

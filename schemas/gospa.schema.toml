@@ -1,0 +1,103 @@
+# SPDX-License-Identifier: MIT
+# Column table of gospa.csv (CH12 12.6.8). Normative source of the column table once code exists (CH12 12.2.5);
+# src/core/records/log_schema_table.cpp and log_columns.hpp are generated from this file by
+# tools/schema/log_schema_tool.py.
+
+[meta]
+format_version = "1.0"
+file = "gospa.csv"
+schema = "gospa"
+version = "1.0"
+row = "One row per grid time comparing confirmed tracks with targets in evaluation coverage."
+order = "grid time ascending (12.6.8)"
+min_level = "L2"
+
+[[column]]
+name = "run"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Run number, starting at 0."
+
+[[column]]
+name = "t_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Time of this evaluation sample."
+
+[[column]]
+name = "gospa_m"
+type = "float64"
+unit = "m"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Overall distance score combining location error, missed targets and false tracks."
+
+[[column]]
+name = "loc_m"
+type = "float64"
+unit = "m"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Contribution from position differences between matched tracks and targets."
+
+[[column]]
+name = "miss_m"
+type = "float64"
+unit = "m"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Contribution from targets without a matching track."
+
+[[column]]
+name = "false_m"
+type = "float64"
+unit = "m"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Contribution from tracks without a matching target."
+
+[[column]]
+name = "n_tracks"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Number of confirmed tracks."
+
+[[column]]
+name = "n_truth"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Number of simulated targets in the evaluation interval."
+
+[[column]]
+name = "n_assigned"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Number of matched track–target pairs."

@@ -1,0 +1,124 @@
+[meta]
+id = "TV-GEO-001"
+format_version = "1.0"
+title = "LLA to ECEF"
+models = ["MDL-GEO-FRAMES-v1"]
+evidence = "ORACLE"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch04/tv_geo_frames.py"
+script_sha256 = "e12ee4bf4a68154ab502c7742ecdcc65be60ab814e59fdbac656b07b4cbbbc1a"
+env = { python = "3.12.7", mpmath = "1.3.0" }
+
+[[case]]
+name = "(0, 0, 0)"
+
+[case.input]
+lat_deg = 0.0
+lon_deg = 0.0
+h_m = 0.0
+
+[case.expected]
+p_ecef_m = [6378137.0, 0.0, 0.0]
+
+[case.tolerance]
+mode = "TOL"
+abs = 9.9999999999999995e-07
+basis = "APPROX-FN"
+
+[[case]]
+name = "(90, 0, 0)"
+
+[case.input]
+lat_deg = 90.0
+lon_deg = 0.0
+h_m = 0.0
+
+[case.expected]
+p_ecef_m = [3.6541477997478789e-55, 0.0, 6356752.3142451793]
+
+[case.tolerance]
+mode = "TOL"
+abs = 9.9999999999999995e-07
+basis = "APPROX-FN"
+
+[[case]]
+name = "(37, 127, 100)"
+
+[case.input]
+lat_deg = 37.0
+lon_deg = 127.0
+h_m = 100.0
+
+[case.expected]
+p_ecef_m = [-3069300.5391106997, 4073099.3864235869, 3817453.3418504796]
+
+[case.tolerance]
+mode = "TOL"
+abs = 9.9999999999999995e-07
+basis = "APPROX-FN"
+
+[[case]]
+name = "(-33.5, -70.25, 2500)"
+
+[case.input]
+lat_deg = -33.5
+lon_deg = -70.25
+h_m = 2500.0
+
+[case.expected]
+p_ecef_m = [1799796.577646778, -5012848.67239084, -3501714.1304856362]
+
+[case.tolerance]
+mode = "TOL"
+abs = 9.9999999999999995e-07
+basis = "APPROX-FN"
+
+[[case]]
+name = "(60, 10, 30000)"
+
+[case.input]
+lat_deg = 60.0
+lon_deg = 10.0
+h_m = 30000.0
+
+[case.expected]
+p_ecef_m = [3163305.5006887792, 557776.10799493152, 5526457.8960521724]
+
+[case.tolerance]
+mode = "TOL"
+abs = 9.9999999999999995e-07
+basis = "APPROX-FN"
+
+[[case]]
+name = "(45, 179.999, -100)"
+
+[case.input]
+lat_deg = 45.0
+lon_deg = 179.999
+h_m = -100.0
+
+[case.expected]
+p_ecef_m = [-4517520.1674827551, 78.845600956202134, 4487277.6981878011]
+
+[case.tolerance]
+mode = "TOL"
+abs = 9.9999999999999995e-07
+basis = "APPROX-FN"
+
+[[case]]
+name = "(0, 90, 1e+06)"
+
+[case.input]
+lat_deg = 0.0
+lon_deg = 90.0
+h_m = 1000000.0
+
+[case.expected]
+p_ecef_m = [4.2128929837467551e-55, 7378137.0, 0.0]
+
+[case.tolerance]
+mode = "TOL"
+abs = 9.9999999999999995e-07
+basis = "APPROX-FN"

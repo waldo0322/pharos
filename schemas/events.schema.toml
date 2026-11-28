@@ -1,0 +1,183 @@
+# SPDX-License-Identifier: MIT
+# Column table of events.csv (CH12 12.3). Normative source of the column table once code exists (CH12 12.2.5);
+# src/core/records/log_schema_table.cpp and log_columns.hpp are generated from this file by
+# tools/schema/log_schema_tool.py.
+
+[meta]
+format_version = "1.0"
+file = "events.csv"
+schema = "events"
+version = "1.0"
+row = "One row per simulation event, in recording order. The recording level determines which events are saved."
+order = "order of recording (CH03 3.2.1)"
+min_level = "L1"
+
+[[column]]
+name = "run"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Run number, starting at 0."
+
+[[column]]
+name = "t_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Simulated time when the event was recorded."
+
+[[column]]
+name = "event"
+type = "enum{RUN_START, CFG_WARNING, TRUTH_SPAWN, TRUTH_END, CUE, TRACK_INIT, TRACK_CONFIRM, TRACK_DELETE, COVERAGE_EXIT, TRACK_REJECT, TRACK_SHED, PLUGIN_ERROR, PLUGIN_COUNT, WARNING, ERROR, SCENARIO_END, RUN_END, CLAMP_MIN_REVISIT, DEADLINE_MISS, JOB_DISCARD, JOB_CANCEL, JOB_UNSERVED, STOP_START, STOP_END, DECISION_REPORT, BLOCK_START, BLOCK_END, PLAN_REJECT, RELOOK_ADVANCE, RELOOK_CREATE, JOB_REQUEST, JOB_UPDATE, PLAN_SUBMIT, PLAN_UNFIX, LOOK_START, LOOK_END, JOB_RELEASE, HOOK_LOOK_COMPLETE, HOOK_TRACK_DELETED, HOOK_TRACK_CONFIRMED, HOOK_JOB_DISCARDED, FRAME_BOUNDARY, PLUGIN_TIMER, TRACK_UPDATE, UNASSOCIATED_DETECTION, PDEST_UPDATE, TRACK_ADMISSION}"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Event name. Use this to look up the payload below."
+
+[[column]]
+name = "qclass"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Processing order for queued events at the same time. Empty for events recorded outside the queue."
+
+[[column]]
+name = "source"
+type = "enum{ENGINE, TARGET_SIM, SENSOR, TRACKER, TRACK_MGMT, HOST_JOB, DISPATCHER, SEARCH_MGR, PLUGIN, EVALUATOR}"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Simulation component that reported the event."
+
+[[column]]
+name = "target_id"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Simulated target ID, when the event identifies one."
+
+[[column]]
+name = "track_id"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Tracker's estimate ID, when a track is involved."
+
+[[column]]
+name = "job_id"
+type = "uint64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Scheduling job ID, when a job is involved."
+
+[[column]]
+name = "det_id"
+type = "uint64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Sensor detection ID, when a detection is involved."
+
+[[column]]
+name = "reason"
+type = "string"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Event-specific outcome or rule, when supplied."
+
+[[column]]
+name = "code"
+type = "string"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Warning or error class. Empty for ordinary events."
+
+[[column]]
+name = "i1"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "First integer payload, when used."
+
+[[column]]
+name = "i2"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Second integer payload, when used."
+
+[[column]]
+name = "f1"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "First real-valued payload, when used."
+
+[[column]]
+name = "f2"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Second real-valued payload, when used."
+
+[[column]]
+name = "f3"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Third real-valued payload, when used."
+
+[[column]]
+name = "tag"
+type = "string"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Event-specific text, when supplied."

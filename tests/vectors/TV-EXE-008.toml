@@ -1,0 +1,87 @@
+[meta]
+id = "TV-EXE-008"
+format_version = "1.0"
+title = "Threshold eta_k by N4 (Q inverse)"
+models = ["INF-NUM-v1"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch03/tv_num.py"
+script_sha256 = "1d1296c633def4e08eacabaa0e99c854b0df0907ae27dfd7145fca7be85c412b"
+env = { python = "3.12.7", numpy = "1.26.4", scipy = "1.13.1", mpmath = "1.3.0" }
+
+[[case]]
+name = "Pfa=0.0001"
+
+[case.input]
+pfa = 0.0001
+k = [1, 2, 3, 4, 5]
+
+[case.expected]
+eta = [9.2103403719761818, 11.756371222495419, 13.928170618006957, 15.913814000631158, 17.782006970976052]
+
+[case.tolerance]
+mode = "TOL"
+rel = 3.9999999999999999e-16
+basis = "APPROX-FN"
+
+[[case]]
+name = "Pfa=1e-05"
+
+[case.input]
+pfa = 1.0000000000000001e-05
+k = [1, 2, 3, 4, 5]
+
+[case.expected]
+eta = [11.512925464970229, 14.236627712003017, 16.5535284084145, 18.665796822211107, 20.64807898438011]
+
+[case.tolerance]
+mode = "TOL"
+rel = 3.9999999999999999e-16
+basis = "APPROX-FN"
+
+[[case]]
+name = "Pfa=1e-06"
+
+[case.input]
+pfa = 9.9999999999999995e-07
+k = [1, 2, 3, 4, 5]
+
+[case.expected]
+eta = [13.815510557964274, 16.688420790859919, 19.129168188604844, 21.350456963272137, 23.431523423392193]
+
+[case.tolerance]
+mode = "TOL"
+rel = 3.9999999999999999e-16
+basis = "APPROX-FN"
+
+[[case]]
+name = "Pfa=1e-08"
+
+[case.input]
+pfa = 1e-08
+k = [1, 2, 3, 4, 5]
+
+[case.expected]
+eta = [18.420680743952367, 21.535785245064289, 24.181313767666378, 26.584739102269623, 28.831980813099847]
+
+[case.tolerance]
+mode = "TOL"
+rel = 3.9999999999999999e-16
+basis = "APPROX-FN"
+
+[[case]]
+name = "Pfa=1e-12"
+
+[case.input]
+pfa = 9.9999999999999998e-13
+k = [1, 2, 3, 4, 5]
+
+[case.expected]
+eta = [27.631021115928547, 31.099873195769149, 34.052374190075689, 36.733009533081749, 39.235823281419236]
+
+[case.tolerance]
+mode = "TOL"
+rel = 3.9999999999999999e-16
+basis = "APPROX-FN"

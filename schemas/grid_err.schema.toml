@@ -1,0 +1,93 @@
+# SPDX-License-Identifier: MIT
+# Column table of grid_err.csv (CH12 12.6.7). Normative source of the column table once code exists (CH12 12.2.5);
+# src/core/records/log_schema_table.cpp and log_columns.hpp are generated from this file by
+# tools/schema/log_schema_tool.py.
+
+[meta]
+format_version = "1.0"
+file = "grid_err.csv"
+schema = "grid_err"
+version = "1.0"
+row = "One row per target at each sample time on the evaluation accuracy grid."
+order = "TargetId, then t_us ascending, written at the end of the run (12.6.7)"
+min_level = "L2"
+
+[[column]]
+name = "run"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Run number, starting at 0."
+
+[[column]]
+name = "target_id"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "ID of the simulated target."
+
+[[column]]
+name = "t_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Time of this evaluation sample."
+
+[[column]]
+name = "t_rel_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Elapsed time since the target entered its evaluation interval."
+
+[[column]]
+name = "track_id"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "ID of the primary track used for the error calculation."
+
+[[column]]
+name = "e2_pos_m2"
+type = "float64"
+unit = "m²"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Squared distance between the estimated and actual positions."
+
+[[column]]
+name = "e2_vel_m2ps2"
+type = "float64"
+unit = "m²/s²"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Squared magnitude of the difference between the estimated and actual velocities."
+
+[[column]]
+name = "e2_acc_m2ps4"
+type = "float64"
+unit = "m²/s⁴"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Squared difference between estimated and actual acceleration."

@@ -1,0 +1,238 @@
+[meta]
+id = "TV-LOG-006"
+format_version = "1.0"
+title = "Sample run manifest, summary hash and schema check"
+models = ["INF-MANIFEST-v1:JSON-2020-12"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch12/tv_log.py"
+script_sha256 = "076d6da928ef4dc8945e4a353afa4d1e3ce7147961182f00c5fe6c5ac16fa015"
+env = { python = "3.12.7" }
+
+[[case]]
+name = "manifest file"
+
+[case.input]
+op = "file"
+manifest = "tests/vectors/data/tv-log-006_manifest.json"
+schema = "schemas/manifest.schema.json"
+prune_result = ["logging.*"]
+prune_cell = ["run.master_seed", "run.index", "logging.*"]
+
+[case.expected]
+bytes = 12970
+sha256 = "599ddb5fc7a06f1a91dfb8cc9044a2d69fee097893c2144652323373e2ba6efa"
+rewritten_sha256 = "599ddb5fc7a06f1a91dfb8cc9044a2d69fee097893c2144652323373e2ba6efa"
+manifest_digest = "b13dbf3b2b3a520bb27ae66851e5b3621a4f553aa3891d2751e0accf0284784d"
+config_hash = "23d864730d435ff2ee722576587e5cfa58b6c51f2af8ee7ea76cd65cc3ade0e5"
+hash_result_keys = "1f1085cf50a30c3cef7ba64b9b8049c98ce239c99548b5abba653af7f4f1c8ed"
+hash_cell = "0e801a888bd5e90cc20e9270b76d9344b79be2f570dcec947df46de1f5a28b8b"
+schema_valid = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "env.cpu_model and env.wall_s changed"
+
+[case.input]
+op = "digest"
+manifest = "tests/vectors/data/tv-log-006_manifest.json"
+edits = [
+  { op = "set", path = "/env/cpu_model", json = "\"another CPU\"" },
+  { op = "set", path = "/env/wall_s", json = "99.75" },
+]
+
+[case.expected]
+manifest_digest = "b13dbf3b2b3a520bb27ae66851e5b3621a4f553aa3891d2751e0accf0284784d"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "run.run_index = 8"
+
+[case.input]
+op = "digest"
+manifest = "tests/vectors/data/tv-log-006_manifest.json"
+edits = [
+  { op = "set", path = "/run/run_index", json = "8" },
+]
+
+[case.expected]
+manifest_digest = "c125ecabc685efab9e39020b7dca70a254161269470b5014337e3667affc9e89"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "run with an extra member hostname"
+
+[case.input]
+op = "validate"
+manifest = "tests/vectors/data/tv-log-006_manifest.json"
+schema = "schemas/manifest.schema.json"
+edits = [
+  { op = "set", path = "/run/hostname", json = "\"pc\"" },
+]
+
+[case.expected]
+schema_valid = false
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "scenario.load without q10"
+
+[case.input]
+op = "validate"
+manifest = "tests/vectors/data/tv-log-006_manifest.json"
+schema = "schemas/manifest.schema.json"
+edits = [
+  { op = "erase", path = "/scenario/load/q10" },
+]
+
+[case.expected]
+schema_valid = false
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "without plugin_api"
+
+[case.input]
+op = "validate"
+manifest = "tests/vectors/data/tv-log-006_manifest.json"
+schema = "schemas/manifest.schema.json"
+edits = [
+  { op = "erase", path = "/plugin_api" },
+]
+
+[case.expected]
+schema_valid = false
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "models[0] without deviations_run"
+
+[case.input]
+op = "validate"
+manifest = "tests/vectors/data/tv-log-006_manifest.json"
+schema = "schemas/manifest.schema.json"
+edits = [
+  { op = "erase", path = "/models/0/deviations_run" },
+]
+
+[case.expected]
+schema_valid = false
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "models[0] without class"
+
+[case.input]
+op = "validate"
+manifest = "tests/vectors/data/tv-log-006_manifest.json"
+schema = "schemas/manifest.schema.json"
+edits = [
+  { op = "erase", path = "/models/0/class" },
+]
+
+[case.expected]
+schema_valid = false
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "decision kinds MEASURED"
+
+[case.input]
+op = "fragment"
+json = "[\n  {\n    \"name\": \"QRAM-RECONFIG\",\n    \"wcet_us\": \"3000\",\n    \"source\": \"MEASURED\",\n    \"basis\": \"9a621002c78753890386ad27d4948a12b904d72c05e71eaad7f1511292332657 reference-machine\"\n  },\n  {\n    \"name\": \"QRAM-ADMIT\",\n    \"wcet_us\": \"200\",\n    \"source\": \"MEASURED\",\n    \"basis\": \"9a621002c78753890386ad27d4948a12b904d72c05e71eaad7f1511292332657 reference-machine\"\n  }\n]\n"
+schema = "schemas/manifest.schema.json"
+pointer = "/$defs/plugin/properties/decision_kinds"
+edits = []
+
+[case.expected]
+schema_valid = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "decision kinds MEASURED, one name QRAM_ADMIT"
+
+[case.input]
+op = "fragment"
+json = "[\n  {\n    \"name\": \"QRAM-RECONFIG\",\n    \"wcet_us\": \"3000\",\n    \"source\": \"MEASURED\",\n    \"basis\": \"9a621002c78753890386ad27d4948a12b904d72c05e71eaad7f1511292332657 reference-machine\"\n  },\n  {\n    \"name\": \"QRAM-ADMIT\",\n    \"wcet_us\": \"200\",\n    \"source\": \"MEASURED\",\n    \"basis\": \"9a621002c78753890386ad27d4948a12b904d72c05e71eaad7f1511292332657 reference-machine\"\n  }\n]\n"
+schema = "schemas/manifest.schema.json"
+pointer = "/$defs/plugin/properties/decision_kinds"
+edits = [
+  { op = "set", path = "/0/name", json = "\"QRAM_ADMIT\"" },
+]
+
+[case.expected]
+schema_valid = false
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "decision kinds PUBLISHED and DESIGN"
+
+[case.input]
+op = "fragment"
+json = "[\n  {\n    \"name\": \"TEST-A\",\n    \"wcet_us\": \"1000\",\n    \"source\": \"PUBLISHED\",\n    \"basis\": \"\"\n  },\n  {\n    \"name\": \"TEST-B\",\n    \"wcet_us\": \"4000\",\n    \"source\": \"DESIGN\",\n    \"basis\": \"CH08 TV-RRM-026\"\n  }\n]\n"
+schema = "schemas/manifest.schema.json"
+pointer = "/$defs/plugin/properties/decision_kinds"
+edits = []
+
+[case.expected]
+schema_valid = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "decision kinds PUBLISHED and DESIGN, one name QRAM_ADMIT"
+
+[case.input]
+op = "fragment"
+json = "[\n  {\n    \"name\": \"TEST-A\",\n    \"wcet_us\": \"1000\",\n    \"source\": \"PUBLISHED\",\n    \"basis\": \"\"\n  },\n  {\n    \"name\": \"TEST-B\",\n    \"wcet_us\": \"4000\",\n    \"source\": \"DESIGN\",\n    \"basis\": \"CH08 TV-RRM-026\"\n  }\n]\n"
+schema = "schemas/manifest.schema.json"
+pointer = "/$defs/plugin/properties/decision_kinds"
+edits = [
+  { op = "set", path = "/0/name", json = "\"QRAM_ADMIT\"" },
+]
+
+[case.expected]
+schema_valid = false
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[data]]
+path = "tests/vectors/data/tv-log-006_manifest.json"
+sha256 = "599ddb5fc7a06f1a91dfb8cc9044a2d69fee097893c2144652323373e2ba6efa"
+format = "JSON"

@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: MIT
+# scenarios/scn_load_base.toml -- base of SCN-LOAD-<n> and SCN-OVERLOAD-DEMO
+# n manoeuvring aircraft tracked with k = 2 dwells at the periods of the shared static period table,
+# plus a scheduled search load (nominal rho_s = 0.3; exactly 0.30012 because T_f / n_s must be an integer, CH10 10.6.6).
+# SCN-LOAD-<n> = this file with target_group[ac].count = n (CH15 EXP-ALG-LADDER, EXP-ALG-SCHED).
+# Class values (altitude, speed, RCS and turn sets) and the MARKOV-CT distribution are registry values (CH10 10.6.2).
+[meta]
+kind = "SCENARIO"
+format_version = "1.0"
+id = "SCN-LOAD-BASE"
+title = "Load ladder base: n aircraft, k = 2, shared static periods, scheduled search"
+presets = ["std_edf_cal_ladder"]   # shared static period table of class aircraft (CH15 15.3.4)
+purpose = "EXPERIMENT"
+
+[run]
+master_seed = 20270202
+end_us = 180_000_000
+
+[models]
+MDL-TGT-AIRRAND-v1 = "MARKOV-CT"
+MDL-RRM-SEARCH-v1 = "SCHEDULED"
+
+[scenario]
+min_elev_deg = 0.5
+minsep.mode = "WARN"        # dense ladder: whole-life REDRAW nears or hits the redraw limit at n = 400-500 (CH10 10.6.6)
+
+[search]
+frame_us = 999_600          # T_f / n_s must be an integer number of us (CH08 8.8.1): 3332 us here
+dwells_per_frame = 300      # rho_s = 300 x 1 ms / 0.9996 s = 0.30012 (nominal 0.3); the ladder uses 0, 0.3, 0.6
+
+[track_class.aircraft]
+dwells = 2                  # declared k; equal to the band k of the shared static period table
+
+[[target_group]]
+name = "ac"
+kind = "AIRCRAFT"
+count = 100
+track_class = "aircraft"
+spawn_us = [0, 10_000_000]  # all targets appear in the first 10 s; the in-coverage count then decays (CH10 10.6.6)
+slant_range_m = [20_000.0, 100_000.0]
+bearing_max_deg = 60.0
+course_spread_deg = 45.0
+maneuver = "RANDOM"
+cue_range_rule = "PD-LEVEL"
+cue_pd = 0.9

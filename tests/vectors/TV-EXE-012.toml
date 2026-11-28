@@ -1,0 +1,46 @@
+[meta]
+id = "TV-EXE-012"
+format_version = "1.0"
+title = "Cholesky factor, NIS and ln det S by N1"
+models = ["INF-NUM-v1"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch03/tv_num.py"
+script_sha256 = "1d1296c633def4e08eacabaa0e99c854b0df0907ae27dfd7145fca7be85c412b"
+env = { python = "3.12.7", numpy = "1.26.4", scipy = "1.13.1", mpmath = "1.3.0" }
+
+[[case]]
+name = "CH03 3.10.6 S, nu"
+
+[case.input]
+s_mat = [
+  [4.0, 1.2, -0.40000000000000002],
+  [1.2, 2.5, 0.29999999999999999],
+  [-0.40000000000000002, 0.29999999999999999, 1.1000000000000001],
+]
+nu = [0.69999999999999996, -1.3, 0.25]
+
+[case.expected]
+l_mat = [
+  [2.0, 0.0, 0.0],
+  [0.59999999999999998, 1.4628738838327795, 0.0],
+  [-0.20000000000000001, 0.28710608935035853, 0.98872144381415339],
+]
+l_mat_hex = [
+  ["0x1.0000000000000p+1", "0x0.0p+0", "0x0.0p+0"],
+  ["0x1.3333333333333p-1", "0x1.767ee7213bfa8p+0", "0x0.0p+0"],
+  ["-0x1.999999999999ap-3", "0x1.25ff2380f80ecp-2", "0x1.fa39b27412460p-1"],
+]
+s_inv_nu = [0.48685468451242819, -0.82934990439770528, 0.63049713193116619]
+s_inv_nu_hex = ["0x1.f28a08cf8a860p-2", "-0x1.a8a08cf8a861cp-1", "0x1.42d08523bb78dp-1"]
+nis = 1.5765774378585085
+nis_hex = "0x1.939a943736b96p+0"
+ln_det_s = 2.1244149073225675
+
+[case.tolerance]
+l_mat = { mode = "EXACT", basis = "EXACT" }
+s_inv_nu = { mode = "EXACT", basis = "EXACT" }
+nis = { mode = "EXACT", basis = "EXACT" }
+ln_det_s = { mode = "TOL", rel = 1.0000000000000001e-15, basis = "APPROX-FN" }

@@ -1,0 +1,304 @@
+# SPDX-License-Identifier: MIT
+# GUI string table, English (CH13 13.5.3). The build embeds it (gen_strings.cpp). Keys follow the parameter-key regex
+# of 00 0.6.1a; {name} is a placeholder. Screens add their keys in en_<area>.toml.
+
+[app]
+title = "PHAROS"
+subtitle = "PHased-Array Radar Open Simulator"
+
+[menu.file]
+label = "File"
+new = "New from template..."
+open_scenario = "Open scenario..."
+open_run = "Replay saved run..."
+open_pair = "Compare saved runs..."
+save = "Save scenario"
+save_as = "Save scenario as..."
+exit = "Exit"
+open_results = "Open saved results..."
+save_copy = "Save scenario copy..."
+
+[menu.run]
+pause = "Pause"
+resume = "Resume"
+stop = "Stop run..."
+
+[menu.view]
+label = "View"
+reset_layout = "Reset workspace layout"
+text_size = "Text size"
+theme = "Theme"
+theme_dark = "Dark"
+theme_light = "Light"
+
+[menu.help]
+label = "Help"
+about = "About PHAROS"
+
+[panel.scenario]
+title = "Scenario"
+[panel.settings]
+title = "Experiment settings"
+[panel.policy]
+title = "Policy"
+[panel.run_control]
+title = "Run control"
+[panel.ppi]
+title = "Plan view (PPI)"
+[panel.b_scope]
+title = "Range-bearing (B-scope)"
+[panel.c_scope]
+title = "Bearing-elevation (C-scope)"
+[panel.gantt]
+title = "Beam timeline"
+
+[panel.tracks]
+title = "Tracks"
+[panel.resources]
+title = "Resources"
+[panel.events]
+title = "Events"
+[panel.target_detail]
+title = "Selection history"
+[panel.results]
+title = "Results"
+[panel.compare]
+title = "Compare"
+[panel.manifest]
+title = "Run record"
+[panel.model_card]
+title = "Model card"
+[panel.campaign]
+title = "Campaign"
+
+[placeholder]
+not_built = "This screen is not built yet."
+screen_id = "Screen ID: {id}"
+no_run = "No run data in this state."
+snapshot = "Snapshot {seq}, t = {t} s, {state}"
+tables = "{tracks} tracks, {ended} recently ended, {jobs} unstarted jobs, beam {beam}"
+truth = "{targets} targets (truth shown)"
+stores = "Records kept: {rows}, missed: {missed}"
+occupancy = "Open occupancy bins: {bins}, nominal load U_nom = {u}"
+wedges = "Beam wedges: {n}"
+
+[status]
+no_scenario = "no scenario"
+truth_shown = "Analyst view"
+lag = "Pace delay {lag} ms · adjustment {drop} ms"
+ignored = "{event} ignored in {state}"
+exiting = "Exiting..."
+display_failed = "Display stopped"
+session_problem = "Session file: {text}"
+session_not_written = "Session file not written: {text}"
+open_failed = "Open failed: {path}"
+replay_unavailable = "Replay and compare are not available in this build."
+replay_refused = "Run folder not opened: {reason}"
+
+[dialog.stop]
+title = "Stop this run?"
+text = "PHAROS stops the run and saves what was recorded so far. The run is marked \"Stopped by user\". Compare accepts only completed runs."
+[dialog.exit_running]
+title = "Stop run and exit?"
+text = "PHAROS stops the run and saves what was recorded so far. The run is marked \"Stopped by user\". Compare accepts only completed runs. PHAROS closes when saving finishes."
+[dialog.discard]
+title = "Discard unsaved changes?"
+text = "Edits made since the scenario was opened will be lost."
+[dialog.overwrite]
+title = "Run folder already exists"
+text = "This run folder already exists. Overwrite it, or start the run under another output destination?"
+[dialog.open_failed]
+title = "Could not open scenario"
+text = "Check the file path and the message below."
+[dialog.save_commented]
+title = "Save without comments?"
+text = "PHAROS writes the file in canonical form: its comments and layout are lost."
+
+[button]
+stop_and_exit = "Stop run and exit"
+ok = "OK"
+cancel = "Cancel"
+stop = "Stop run"
+exit = "Exit"
+discard = "Discard changes"
+overwrite = "Replace existing run"
+other_root = "Choose another output destination..."
+close = "Close"
+save = "Save"
+
+[about]
+title = "About PHAROS"
+spec = "Version {version}"
+build = "Interface libraries: Dear ImGui {imgui}, ImPlot {implot}"
+
+[filedlg]
+scenario = "Scenario files (*.toml)"
+all = "All files"
+run_folder = "Choose a run folder"
+out_root = "Choose output destination"
+
+[scene]
+busy_description = "See how the scheduler shares one beam between search jobs and tracking 100 targets. Each job holds the beam until it finishes."
+arc_description = "Trace a single target along a constant-range arc from its first looks to its tracking results."
+continue_stepping = "Continue stepping"
+rate_help = "Measured simulation time per second of wall time."
+loss_label = "Track loss"
+snr_label = "SNR"
+build_title = "Different build"
+keys_title = "Non-policy differences"
+open_example = "Follow one target"
+missing = "Example file not found."
+policy = "Scheduling policy"
+seed = "Seed"
+index = "Run number"
+output = "Output destination"
+reference = "Reference model"
+checking = "Checking inputs…"
+ready = "Ready to run"
+fix = "Fix the highlighted setting."
+invalid = "Check the input errors."
+save = "Save your changes to start."
+paused = "Paused"
+pausing = "Pausing..."
+resuming = "Resuming..."
+starting = "Starting run..."
+finalizing = "Finalizing run…"
+completed = "Run completed"
+stopped = "Stopped by user"
+failed = "Run failed"
+keep = "Keep running"
+stay = "Stay paused"
+ten = "Aim for 10 simulated seconds per real second."
+maximum = "Run without pacing delays."
+estimated = "Estimated track"
+position = "Simulated target position"
+run_a = "Baseline A"
+run_b = "Candidate B"
+seed_differ = "Seeds differ."
+trajectories = "The simulated trajectories differ. Targets cannot be paired."
+missing_truth = "A trajectory digest is unavailable. Targets cannot be paired."
+different_builds = "Different builds"
+outside = "Settings outside the policy differ"
+start_paused = "Start paused"
+terms = "Scheduling terms"
+look = "A look is the execution of one job on the beam and comprises one or more dwells."
+dwell = "A dwell is one transmit-receive interval of a look."
+revisit = "The realized revisit interval is the time between job starts for one track and can differ from its requested period."
+timeline = "The beam timeline is a Gantt chart of the jobs that share the beam."
+track = "A track estimates a target’s state and, once confirmed, has its own stream of tracking jobs."
+ppi = "The plan-position indicator shows where each tracking task’s estimate lies in range and bearing."
+loss = "Long gaps between looks can lead to track loss even when the jobs meet their deadlines."
+snr = "SNR measures echo strength relative to noise, and allocating more dwells to a job can improve its integrated SNR."
+changed = "Reopen the scenario to load the changed file."
+
+busy_example = "100 targets sharing one beam"
+change_policy = "Run again with another policy..."
+choose_policy = "Choose a different policy, then start the run to compare it with the previous run."
+override = "This run only"
+clear_override = "Use saved policy"
+
+[navigation]
+correct = "Correct value"
+discard = "Discard typed change"
+restore_filter = "Restore filter"
+unavailable = "No input field is available here."
+
+[finding]
+separation_event = "Closer than the minimum separation"
+
+[recovery]
+not_saved = "Not saved"
+no_report = "No report: Run summary, Target outcomes, Recorded tracks and Metrics are made from a completed run folder. Inspect final view and the Beam timeline below show what was recorded."
+copy_temporary = "Copy temporary folder path"
+
+[identity]
+empty = "Choose a scenario"
+edit = "Preparing"
+ready = "Ready"
+starting = "Starting"
+running = "Running"
+paused = "Paused"
+stepping = "Stepping"
+finalizing = "Saving results"
+finished = "Completed"
+aborted = "Stopped by user"
+replay = "Replay"
+compare = "Comparing"
+tag = "Seed {seed} · Run number {index}"
+behind = "Pace delay {lag} ms"
+reset = "Pace adjustment {drop} ms"
+explore = "Exploratory run"
+state_tip = "Run state ({state}). {action}"
+idle_action = "Open an example or a scenario to begin."
+edit_action = "Check the setup for validation messages or unsaved edits."
+ready_action = "Select Start run when ready."
+paused_action = "Resume when ready to continue."
+abort_action = "Read the stop reason in Results."
+no_action = "No action needed."
+scenario_tip = "Scenario used for this run. No action needed."
+tag_tip = "Seed and run number select the random inputs. Keep both for a paired comparison."
+policy_tip = "Scheduling policy used for this run. No action needed."
+time_tip = "Time elapsed in the simulation. No action needed."
+speed_tip = "Requested simulation speed. Change it to watch faster or slower."
+lag_tip = "How far wall-clock execution trails the requested pace. No action needed."
+drop_tip = "Accumulated pacing deficit cleared when the clock was reset. No jobs were skipped. No action needed."
+explore_tip = "Exploratory run: read its limitations in Results › Run summary before using its numbers."
+truth_tip = "Analyst view adds the simulated target positions and the evaluation against them. The radar and policy cannot see this information. Choose Radar observations to hide it."
+result_tip = "Final execution status. Check Results for the stop reason if the run ended early."
+hash_tip = "First 16 characters of the result hash. Compare full hashes in Results to check reproduction."
+fail_tip = "The live display stopped updating. Check Results after the run finishes."
+exit_tip = "The application will close after saving the run. Wait for completion."
+
+[viewpoint]
+results_tip = "Radar observations: what the radar and the tracker recorded. Analyst view: adds what is computed against the simulated target positions (target lifetimes, position errors and warnings found against simulated targets). Target outcomes are evaluation results and are shown in both."
+
+[outcome]
+primary_track = "Primary track ID"
+no_primary_track = "No track was assigned to this target as its primary track."
+decided_at = "Outcome decided at"
+decided_exact = "Outcome decided at (µs)"
+decided = "Outcome decided"
+
+[template.scn_blair_t1]
+title = "Benchmark flight 1 of 6 (Blair et al.)"
+description = "One target follows the published benchmark flight for 165 seconds."
+
+[template.scn_blair_t2]
+title = "Benchmark flight 2 of 6 (Blair et al.)"
+description = "One target follows the published benchmark flight for 150 seconds."
+
+[template.scn_blair_t3]
+title = "Benchmark flight 3 of 6 (Blair et al.)"
+description = "One target follows the published benchmark flight for 145 seconds."
+
+[template.scn_blair_t4]
+title = "Benchmark flight 4 of 6 (Blair et al.)"
+description = "One target follows the published benchmark flight for 185 seconds."
+
+[template.scn_blair_t5]
+title = "Benchmark flight 5 of 6 (Blair et al.)"
+description = "One target follows the published benchmark flight for 182 seconds."
+
+[template.scn_blair_t6]
+title = "Benchmark flight 6 of 6 (Blair et al.)"
+description = "One target follows the published benchmark flight for 188 seconds."
+
+[template.scn_arc_single]
+title = "One target on a constant-range arc"
+description = "One target follows a constant-range arc. This is the source of the Follow one target example."
+
+[template.scn_load_base]
+title = "100 targets sharing one beam"
+description = "Search and tracking jobs share one beam. This is the source of the 100 targets sharing one beam example."
+
+[template.scn_load_w2]
+title = "Two target groups with different weights"
+description = "Two equal-sized target groups share the beam with class weights of 1 and 10."
+
+[template.scn_overload_demo]
+title = "300 targets sharing one beam"
+description = "Explore beam contention with a workload of 300 targets."
+
+[template.scn_demo_50ac]
+title = "50 maneuvering targets"
+description = "Track 50 maneuvering targets while search uses 10 % of the beam time."

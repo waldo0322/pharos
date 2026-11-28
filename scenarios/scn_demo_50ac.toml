@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: MIT
+# scenarios/scn_demo_50ac.toml -- SCN-DEMO-50AC
+# Functional demonstration (GUI): 50 manoeuvring aircraft, scheduled search load 0.1.
+# Class values (altitude, speed, RCS and turn sets) and the MARKOV-CT distribution are registry values (CH10 10.6.2).
+[meta]
+kind = "SCENARIO"
+format_version = "1.0"
+id = "SCN-DEMO-50AC"
+title = "50 aircraft (functional demonstration), k = 2, T = 1 s, scheduled search rho_s = 0.1"
+purpose = "DEMO"
+
+[run]
+master_seed = 20270101
+end_us = 180_000_000
+
+[models]
+MDL-TGT-AIRRAND-v1 = "MARKOV-CT"
+MDL-RRM-SEARCH-v1 = "SCHEDULED"
+
+[scenario]
+min_elev_deg = 0.5
+minsep.mode = "WARN"
+
+[search]
+frame_us = 1_000_000
+dwells_per_frame = 100      # rho_s = 100 x 1 ms / 1 s = 0.1
+
+[logging]
+level = "L3"                # GUI demonstration: full logs
+
+[track_class.aircraft]
+dwells = 2
+
+[alg.edf.aircraft]
+band_edges_m = [0.0]
+period_us = [1_000_000]
+k = [2]
+
+[[target_group]]
+name = "ac"
+kind = "AIRCRAFT"
+count = 50
+track_class = "aircraft"
+spawn_us = [0, 60_000_000]
+slant_range_m = [20_000.0, 100_000.0]
+bearing_max_deg = 60.0
+course_spread_deg = 45.0
+maneuver = "RANDOM"
+cue_range_rule = "PD-LEVEL"
+cue_pd = 0.9

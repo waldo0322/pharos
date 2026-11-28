@@ -1,0 +1,44 @@
+[meta]
+id = "TV-EXE-005"
+format_version = "1.0"
+title = "One-instant processing loop, dispatch and idle hook"
+models = ["INF-EVENTQ-v1"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch03/tv_eventq.py"
+script_sha256 = "5848a524b1532c1c8558c1d1eb01485fa2c3a90593a763fefd1ca96536ff4176"
+env = { python = "3.12.7", numpy = "1.26.4", scipy = "1.13.1" }
+
+[[case]]
+name = "CH03 3.3.7 scenario"
+
+[case.input]
+t_end_us = 2000000
+t_dwell_us = 1000
+run_until_us = 1011000
+
+[case.expected]
+t_us = [
+  1000000, 1000000, 1000000, 1000000, 1000000, 1000000, 1000000, 1000000,
+  1000000, 1000000, 1000000, 1000000, 1000000, 1000000, 1000000, 1001000,
+  1002000, 1002000, 1002000, 1002000, 1003000, 1004000, 1004000, 1004000,
+  1005000, 1006000, 1006000, 1011000,
+]
+action = [
+  "LOOK_END", "EVAL_TICK", "HOOK_LOOK_COMPLETE", "HOOK_TRACK_DELETED", "CUE", "CUE", "TRACK_INIT", "TRACK_INIT",
+  "TM_TICK", "PLUGIN_TIMER", "JOB_RELEASE", "JOB_RELEASE", "JOB_RELEASE", "dispatch", "DWELL_START", "DWELL_START",
+  "LOOK_END", "HOOK_LOOK_COMPLETE", "dispatch", "DWELL_START", "DWELL_START", "LOOK_END", "dispatch", "DWELL_START",
+  "DWELL_START", "LOOK_END", "on_beam_idle", "PLUGIN_TIMER",
+]
+key = [
+  "2/0/2/1", "3/0/0/2", "4/0/2/8", "4/1/2/9", "5/0/1/4", "5/0/3/3", "5/1/4/11", "5/1/5/12",
+  "6/4/0/5", "6/5/0/6", "7/0/10/13", "7/0/11/14", "7/0/12/16", "-", "8/0/0/17", "8/0/1/18",
+  "2/0/3/19", "4/0/3/20", "-", "8/0/0/21", "8/0/1/22", "2/0/4/23", "-", "8/0/0/24",
+  "8/0/1/25", "2/0/5/26", "-", "6/5/0/27",
+]
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

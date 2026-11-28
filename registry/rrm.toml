@@ -1,0 +1,695 @@
+# SPDX-License-Identifier: MIT
+# owner file, edited by hand (CH00 0.6.5); checked by tools/registry/verify.py
+
+[meta]
+kind = "REGISTRY"
+format_version = "1.0"
+area = "RRM"
+
+[[entry]]
+id = "INF-PLUGINAPI-v1"
+version = 1
+title = "Scheduler plug-in API 1.0"
+area = "RRM"
+role = "INF"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-0046", "ADR-0088"]
+default_variant = "STATIC"
+used_if = "always"
+chapter = "CH08"
+domain = "A different API MAJOR fails the build. A required MINOR above the host MINOR makes every run that selects the plug-in fail stage S2 with E-CFG (CFG_PLUGIN) (CH08 8.6.5, CH02 Algorithm 2.6)."
+numeric = ["NONE"]
+rng = [{ purpose = 6, entity = "lowest layer number of the plug-in (L1 = 0, L2 = 1, L3 = 2)", index = "chosen by the plug-in (ctx.rng(index))", draws = "chosen by the plug-in" }]
+validation = { tv = ["TV-RRM-014", "TV-RRM-025", "TV-RRM-026", "TV-RRM-027", "TV-RRM-028", "TV-RRM-029", "TV-RRM-030", "TV-RRM-031"], tst = ["TST-RRM-011", "TST-RRM-012", "TST-RRM-013", "TST-RRM-014", "TST-RRM-025", "TST-RRM-026", "TST-ARC-012"] }
+approx = "none"
+code = ["include/pharos/plugin_api.hpp", "src/control/plugin_host/*.cpp"]
+equations = []
+citations = ["blair1996tr, p. 2-1, p. 5-1", "vankeuk1993phased; watson1994tracking; ghosh2004integrated; cayir2018performance"]
+
+  [[entry.variant]]
+  name = "STATIC"
+  source = "blair1996tr, p. 2-1, p. 5-1"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "policy.plugins"
+  meaning_en = "ALG IDs of the plug-ins that make up the policy"
+  unit = "-"
+  type = "array<string>"
+  default = ["ALG-EDF-v1"]
+  range = ""
+  tag = "A"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["INF-PLUGINAPI-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH08"
+
+  [[entry.param]]
+  key = "policy.order"
+  meaning_en = "ALG IDs of policy.plugins in the order in which an event is delivered to them; not set: the order of the layer interfaces (confirmation L3, L1; look end L1, L3; deletion L1, L2, L3; frame L2, L3)"
+  unit = "-"
+  type = "array<string>"
+  optional = true
+  range = ""
+  tag = "A"
+  layer = "EXPERIMENT"
+  card = false
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["INF-PLUGINAPI-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH08"
+
+  [[entry.param]]
+  key = "policy.admission_defer_max_us"
+  meaning_en = "longest time an admission decision may stay deferred; then the host admits the track and writes a warning; not set: 1000000"
+  unit = "us"
+  type = "int64"
+  optional = true
+  range = "[1, 3600000000]"
+  tag = "A"
+  layer = "EXPERIMENT"
+  card = false
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["INF-PLUGINAPI-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH08"
+
+  [[entry.param]]
+  key = "plugins.error_mode"
+  meaning_en = "handling of action errors; the value LENIENT is experimental"
+  unit = "-"
+  type = "enum{STRICT, LENIENT}"
+  default = "STRICT"
+  range = ""
+  tag = "A"
+  layer = "EXPERIMENT"
+  class = { LENIENT = "EXPERIMENTAL" }
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["INF-PLUGINAPI-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH08"
+
+  [[entry.param]]
+  key = "oracle.enabled"
+  meaning_en = "allow oracle_accel (CH08 8.7)"
+  unit = "-"
+  type = "bool"
+  default = false
+  range = ""
+  tag = "A"
+  layer = "EXPERIMENT"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["INF-PLUGINAPI-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH08"
+
+[[entry]]
+id = "MDL-RRM-DECOVH-v1"
+version = 1
+title = "Decision overhead (declared WCET constants applied equally to all policies)"
+area = "RRM"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-0031", "ADR-0801"]
+default_variant = "ZERO"
+used_if = "always"
+chapter = "CH08"
+domain = "A WCET is an integer in [0, 10 000 000] us (only the experimental variants HOLD-DECLARED and RESERVE-ONLY use it). The ranges of the WCET keys (CH09 9.1.6) are checked by resolution stage S1 (E-CFG); metadata decision_kinds[].wcet_us out of that range after init is E-PLG (rule PLUGIN_META, CH08 8.6.5)."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-RRM-005", "TV-RRM-016", "TV-RRM-026"], tst = ["TST-RRM-019"] }
+approx = "Decision times are declared constants; variation of the actual computation time is not modelled."
+code = ["src/control/rrm/decision_overhead.cpp"]
+equations = ["EQ-08-031", "EQ-08-032"]
+citations = ["ghosh2004integrated, sec. 2.3"]
+
+  [[entry.variant]]
+  name = "ZERO"
+  source = "ghosh2004integrated, sec. 2.3"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "HOLD-DECLARED"
+  tag = "A"
+  implemented = true
+  class = "EXPERIMENTAL"
+
+  [[entry.variant]]
+  name = "RESERVE-ONLY"
+  tag = "A"
+  implemented = true
+  class = "EXPERIMENTAL"
+
+[[entry]]
+id = "MDL-RRM-DISPATCH-v1"
+version = 1
+title = "Default dispatch key"
+area = "RRM"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "SOURCE"
+deviation = []
+adr = ["ADR-0082"]
+default_variant = "NP-EDF"
+used_if = "always"
+chapter = "CH08"
+domain = "The eligible set is not empty. A key that is not finite is E-NUM."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-RRM-003"], tst = ["TST-RRM-008"] }
+approx = "none"
+code = ["src/control/rrm/dispatch.cpp"]
+equations = ["EQ-08-012", "EQ-08-013"]
+citations = ["jeffay1991nonpreemptive, sec. 2, sec. 4, p. 2–7, thm. 4.1, thm. 4.3"]
+
+  [[entry.variant]]
+  name = "NP-EDF"
+  source = "jeffay1991nonpreemptive, sec. 2, sec. 4, p. 2–7, thm. 4.1, thm. 4.3"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+[[entry]]
+id = "MDL-RRM-HOSTJOB-v1"
+version = 1
+title = "Release, deadline and dwell count of host jobs (acquisition, initialisation and confirmation looks)"
+area = "RRM"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-517"]
+adr = ["ADR-0087", "ADR-0802"]
+default_variant = "STANDARD"
+used_if = "always"
+chapter = "CH08"
+domain = "track_mgmt.acq_deadline_us outside its range is E-CFG."
+numeric = ["NONE"]
+rng = []
+validation = { tv = [], tst = ["TST-RRM-018"] }
+approx = "none"
+code = ["src/control/rrm/host_jobs.cpp"]
+equations = ["EQ-08-030"]
+citations = ["blair1996tr, p. 5-1, p. 6-1"]
+
+  [[entry.variant]]
+  name = "STANDARD"
+  source = "blair1996tr, p. 5-1, p. 6-1"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "track_mgmt.acq_deadline_us"
+  symbol = "D_acq"
+  meaning_en = "relative deadline of initialisation and confirmation looks"
+  unit = "us"
+  type = "int64"
+  default = 100000
+  range = "[1000, 10000000]"
+  source = "blair1996tr, p. 2-1"
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RRM-HOSTJOB-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH08"
+
+[[entry]]
+id = "MDL-RRM-JOB-v1"
+version = 1
+title = "Job (look = dwell set) model, constraints, state machine and minimum-revisit clamp"
+area = "RRM"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-604", "PRM-801"]
+adr = ["ADR-0081", "ADR-0088"]
+default_variant = "BLAIR"
+used_if = "always"
+chapter = "CH08"
+domain = "The constraints of CH08 8.2.2. Out-of-range requests are ApiStatus errors (CH08 8.6a.1); out-of-range configuration values are E-CFG."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-RRM-001", "TV-RRM-002"], tst = ["TST-RRM-001", "TST-RRM-002", "TST-RRM-003"] }
+approx = "none"
+code = ["src/control/rrm/job.cpp", "src/control/rrm/job_table.cpp"]
+equations = ["EQ-08-001", "EQ-08-002"]
+citations = ["blair1996tr, p. 2-1, p. 5-1", "vankeuk1993phased, p. 191–192"]
+
+  [[entry.variant]]
+  name = "BLAIR"
+  source = "blair1996tr, p. 2-1, p. 5-1"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "track_class.<class>.dwells"
+  symbol = "k^decl"
+  meaning_en = "declared dwell count of tracks of the class; used when a request has k = 0"
+  unit = "-"
+  type = "int64"
+  default = 1
+  range = "[1, 5]"
+  tag = "A"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "CLASS"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RRM-JOB-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH08"
+
+  [[entry.param]]
+  key = "radar_control.policy_may_change"
+  meaning_en = "items a policy may change"
+  unit = "-"
+  type = "array<enum{K, SHED, REJECT}>"
+  default = []
+  range = ""
+  tag = "A"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RRM-JOB-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH08"
+
+[[entry]]
+id = "MDL-RRM-OVERLOAD-v1"
+version = 1
+title = "Release and overload semantics of static periodic requests"
+area = "RRM"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-0011"]
+default_variant = "DEFER-MINREV"
+used_if = "always"
+chapter = "CH08"
+domain = "T_min <= T <= 3.6e9 us. A periodic request whose basis job is RUNNING is ERR_ALREADY_STARTED. A DISCARDED basis job comes from SKIP expiry or latest_start expiry; then all three variants use r_req(q+1) = d_q and d(q+1) = d_q + T (s_q and f_q do not exist) (ADR-0083). The basis job may be EXPLICIT (the first request of a built-in L1, CH09 EQ-09-001). Initialisation and confirmation jobs belong to another task and are never basis jobs (CH08 8.1.1)."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-RRM-002", "TV-RRM-015", "TV-RRM-017", "TV-RRM-018"], tst = ["TST-RRM-009", "TST-RRM-010"] }
+approx = "None (a rule)."
+code = ["src/control/rrm/release_rule.cpp"]
+equations = ["EQ-08-014", "EQ-08-015", "EQ-08-016", "EQ-08-017", "EQ-08-019", "EQ-08-020", "EQ-08-021", "EQ-08-022", "EQ-08-023", "EQ-08-018"]
+citations = ["blair1996tr, p. 2-1", "vankeuk1993phased, p. 192"]
+
+  [[entry.variant]]
+  name = "DEFER-MINREV"
+  source = "blair1996tr, p. 2-1"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "SKIP"
+  tag = "A"
+  implemented = true
+  class = "EXPERIMENTAL"
+
+  [[entry.variant]]
+  name = "CATCHUP"
+  tag = "A"
+  implemented = true
+  class = "EXPERIMENTAL"
+
+[[entry]]
+id = "MDL-RRM-PFA-v1"
+version = 1
+title = "P_fa (control software constant, common to all policies)"
+area = "RRM"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "SOURCE"
+deviation = ["PRM-619"]
+adr = ["ADR-0042"]
+default_variant = "DECLARED"
+used_if = "always"
+chapter = "CH08"
+domain = "P_fa in [1e-12, 1e-2], else E-CFG."
+numeric = ["N4", "EQ-03-034"]
+rng = []
+validation = { tv = ["TV-RAD-015"], tst = ["TST-RRM-016"] }
+approx = "None (exact formulas)."
+code = ["src/control/rrm/threshold.cpp"]
+equations = ["EQ-08-028", "EQ-06-043", "EQ-06-044", "EQ-06-061"]
+citations = ["blair1996tr, p. 2-7, p. 5-1, fig. 5.1", "mw-mpar-sat-example; mw-multibeam-example", "richards2014fundamentals, sec. 6.1.1", "glass2014optimizing, sec. II, sec. V, tab. II", "vankeuk1993phased, p. 192", "watson1994tracking, p. 163"]
+
+  [[entry.variant]]
+  name = "DECLARED"
+  source = "blair1996tr, p. 2-7, p. 5-1, fig. 5.1"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "radar_control.pfa_lin"
+  symbol = "P_fa"
+  meaning_en = "false-alarm probability per bin and test"
+  unit = "-"
+  type = "float64"
+  default = 1e-06
+  range = "[1.0e-12, 1.0e-2]"
+  source = "mw-mpar-sat-example; mw-multibeam-example"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RRM-PFA-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH08"
+
+[[entry]]
+id = "MDL-RRM-POINTING-v1"
+version = 1
+title = "Beam pointing and gate centre computation"
+area = "RRM"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-803"]
+adr = ["ADR-0043"]
+default_variant = "LOOK-START"
+used_if = "always"
+chapter = "CH08"
+domain = "Every prediction is accepted. A predicted position within 1 m of the site uses the substitute pointing of CH08 8.3a.1 instead of EQ-08-008 and records W-POINTRMIN (not E-NUM). Angles of predictions outside the field of view are clipped by EQ-08-011."
+numeric = ["EQ-07-027", "EQ-07-038"]
+rng = []
+validation = { tv = ["TV-RRM-011"], tst = ["TST-RRM-007"] }
+approx = "With LOOK-START target motion inside a look is not reflected in the pointing; the motion between dwells is at most 8 m at 2000 m/s and k = 5 (CH06 6.14 #2). Processing and command delays of the control software are taken as 0 (ADR-0043). A look's return reaches the tracker at its LOOK_END microsecond, and a look starting in the same microsecond points with the updated prediction; this holds for every policy. The source simulation points at the next 20 Hz trajectory sample time [P] (blair1996tr, p. 2-1) (PRM-607)."
+code = ["src/control/rrm/pointing.cpp"]
+equations = ["EQ-08-008", "EQ-08-010", "EQ-08-011"]
+citations = ["blair1996tr, fig. 5.1, p. 5-1"]
+
+  [[entry.variant]]
+  name = "LOOK-START"
+  source = "blair1996tr, fig. 5.1, p. 5-1"
+  tag = "A"
+  tags = ["P", "A"]
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "REQUEST-TIME"
+  source = "blair1996tr, fig. 5.1"
+  tag = "A"
+  tags = ["P", "A"]
+  implemented = true
+  class = "EXPERIMENTAL"
+
+[[entry]]
+id = "MDL-RRM-RELOOK-v1"
+version = 1
+title = "Common relook rules after a miss"
+area = "RRM"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-0084"]
+default_variant = "NOMINAL"
+used_if = "always"
+chapter = "CH08"
+domain = "i >= 1."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-RRM-007"], tst = ["TST-RRM-017"] }
+approx = "none"
+code = ["src/control/rrm/relook.cpp"]
+equations = ["EQ-08-029"]
+citations = ["mw-mpar-sat-example", "kirubarajan1998immpdaf, sec. II-E, p. 1122"]
+
+  [[entry.variant]]
+  name = "NOMINAL"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "FAST"
+  source = "mw-mpar-sat-example; kirubarajan1998immpdaf, sec. II-E, p. 1122"
+  tag = "P"
+  tags = ["P", "P"]
+  implemented = true
+  class = "VALIDATION"
+
+[[entry]]
+id = "MDL-RRM-SEARCH-v1"
+version = 1
+title = "Search load"
+area = "RRM"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-801", "PRM-804"]
+adr = ["ADR-0012", "ADR-0089"]
+default_variant = "SCHEDULED"
+used_if = "always"
+chapter = "CH08"
+domain = "The ranges of CH08 8.8.4 and its E-CFG rules."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-RRM-006"], tst = ["TST-RRM-015"] }
+approx = "Search detections are abstracted into cues (MDL-TGT-CUE-v1) and search only takes beam time. The delay that search detection adds to track initiation is not modelled."
+code = ["src/control/rrm/search_manager.cpp"]
+equations = ["EQ-08-005", "EQ-08-024", "EQ-08-025"]
+citations = ["blair1996tr, p. 2-1, p. 5-1", "ghosh2004integrated", "mw-mpar-sat-example", "mw-multibeam-example"]
+
+  [[entry.variant]]
+  name = "SCHEDULED"
+  source = "blair1996tr, p. 2-1, p. 5-1"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "RESERVED"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "NONE"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "search.frame_us"
+  symbol = "T_f"
+  meaning_en = "search frame length (SCHEDULED)"
+  unit = "us"
+  type = "int64"
+  range = "[1000, 600000000]"
+  tag = "A"
+  layer = "EXPERIMENT"
+  card = false
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RRM-SEARCH-v1"]
+  variants = ["SCHEDULED"]
+  required_if = "variant MDL-RRM-SEARCH-v1 = SCHEDULED"
+  since = "1.0"
+  doc = "CH08"
+
+  [[entry.param]]
+  key = "search.dwells_per_frame"
+  symbol = "n_s"
+  meaning_en = "search dwells per frame (SCHEDULED)"
+  unit = "-"
+  type = "int64"
+  range = "[1, 1000000]"
+  tag = "A"
+  layer = "EXPERIMENT"
+  card = false
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RRM-SEARCH-v1"]
+  variants = ["SCHEDULED"]
+  required_if = "variant MDL-RRM-SEARCH-v1 = SCHEDULED"
+  since = "1.0"
+  doc = "CH08"
+
+  [[entry.param]]
+  key = "search.phase_us"
+  symbol = "phi_s"
+  meaning_en = "release of the first search job, first frame boundary and first block time (SCHEDULED, RESERVED)"
+  unit = "us"
+  type = "int64"
+  default = 0
+  range = "[0, 600000000]"
+  tag = "A"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RRM-SEARCH-v1"]
+  variants = ["SCHEDULED", "RESERVED"]
+  since = "1.0"
+  doc = "CH08"
+
+  [[entry.param]]
+  key = "search.block_us"
+  symbol = "B_s"
+  meaning_en = "reserved block length (RESERVED)"
+  unit = "us"
+  type = "int64"
+  range = "(0, inf)"
+  tag = "A"
+  layer = "EXPERIMENT"
+  card = false
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RRM-SEARCH-v1"]
+  variants = ["RESERVED"]
+  required_if = "variant MDL-RRM-SEARCH-v1 = RESERVED"
+  since = "1.0"
+  doc = "CH08"
+
+  [[entry.param]]
+  key = "search.block_period_us"
+  symbol = "P_s"
+  meaning_en = "reserved block period (RESERVED)"
+  unit = "us"
+  type = "int64"
+  range = "[2000, 600000000]"
+  tag = "A"
+  layer = "EXPERIMENT"
+  card = false
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RRM-SEARCH-v1"]
+  variants = ["RESERVED"]
+  required_if = "variant MDL-RRM-SEARCH-v1 = RESERVED"
+  since = "1.0"
+  doc = "CH08"
+
+  [[entry.param]]
+  key = "search.weight"
+  meaning_en = "weight of search jobs (JobView.weight, used by weighted-key policies)"
+  unit = "-"
+  type = "float64"
+  default = 1.0
+  range = "(0, 100]"
+  tag = "A"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RRM-SEARCH-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH08"
+
+[[entry]]
+id = "MDL-RRM-TIMELINE-v1"
+version = 1
+title = "Single-beam non-preemptive timeline, preemption unit and beam switch time"
+area = "RRM"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-606", "PRM-802"]
+adr = ["ADR-0082", "ADR-0081"]
+default_variant = "WORK-CONSERVING"
+used_if = "always"
+chapter = "CH08"
+domain = "The invariants of CH08 8.3.4; a violation is the internal error E-RES."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-RRM-003", "TV-RRM-004", "TV-RRM-017"], tst = ["TST-RRM-004", "TST-RRM-005"] }
+approx = "The source has no beam switch time: one dwell costs 0.001 s of radar time and there is no other time term [P] (blair1996tr, p. 2-1). The default 0 is the same time-cost model (ADR-0081); non-zero values are for sensitivity studies (open item 1)."
+code = ["src/control/rrm/timeline.cpp", "src/control/rrm/dispatcher.cpp"]
+equations = ["EQ-08-003", "EQ-08-004", "EQ-08-005", "EQ-08-006", "EQ-08-007"]
+citations = ["blair1996tr, p. 2-1, p. 5-1"]
+
+  [[entry.variant]]
+  name = "WORK-CONSERVING"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "PLANNED"
+  tag = "A"
+  implemented = false
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "radar.beam_switch_us"
+  symbol = "t_sw"
+  meaning_en = "beam switch time before a look"
+  unit = "us"
+  type = "int64"
+  default = 0
+  range = "[0, 10000]"
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RRM-TIMELINE-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH08"

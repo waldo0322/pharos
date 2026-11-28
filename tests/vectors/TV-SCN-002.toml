@@ -1,0 +1,326 @@
+[meta]
+id = "TV-SCN-002"
+format_version = "1.0"
+title = "Real number text: JCS, shortest to_chars, resolved TOML (CH10 10.1.8, 10.1.9)"
+models = ["INF-CONFIG-v1"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch10/tv_cfg.py"
+script_sha256 = "e4f48d4ead7a1286194139e7f71a0f4983f030853515e90e985b633d4fa8426d"
+env = { python = "3.12.7" }
+
+[[case]]
+name = "row 01 0.1"
+
+[case.input]
+op = "real"
+x = 0.10000000000000001
+
+[case.expected]
+jcs = "0.1"
+to_chars = "0.1"
+toml = "0.1"
+toml_roundtrip = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 02 1e-07"
+
+[case.input]
+op = "real"
+x = 9.9999999999999995e-08
+
+[case.expected]
+jcs = "1e-7"
+to_chars = "1e-07"
+toml = "1e-07"
+toml_roundtrip = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 03 1e-06"
+
+[case.input]
+op = "real"
+x = 9.9999999999999995e-07
+
+[case.expected]
+jcs = "0.000001"
+to_chars = "1e-06"
+toml = "1e-06"
+toml_roundtrip = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 04 0.0001"
+
+[case.input]
+op = "real"
+x = 0.0001
+
+[case.expected]
+jcs = "0.0001"
+to_chars = "1e-04"
+toml = "1e-04"
+toml_roundtrip = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 05 2.5e-06"
+
+[case.input]
+op = "real"
+x = 2.5000000000000002e-06
+
+[case.expected]
+jcs = "0.0000025"
+to_chars = "2.5e-06"
+toml = "2.5e-06"
+toml_roundtrip = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 06 4.0"
+
+[case.input]
+op = "real"
+x = 4.0
+
+[case.expected]
+jcs = "4"
+to_chars = "4"
+toml = "4.0"
+toml_roundtrip = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 07 100.0"
+
+[case.input]
+op = "real"
+x = 100.0
+
+[case.expected]
+jcs = "100"
+to_chars = "100"
+toml = "100.0"
+toml_roundtrip = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 08 -0.0"
+
+[case.input]
+op = "real"
+x = -0.0
+
+[case.expected]
+jcs = "0"
+to_chars = "-0"
+toml = "0.0"
+toml_roundtrip = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 09 1e+16"
+
+[case.input]
+op = "real"
+x = 10000000000000000.0
+
+[case.expected]
+jcs = "10000000000000000"
+to_chars = "1e+16"
+toml = "1e+16"
+toml_roundtrip = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 10 1e+20"
+
+[case.input]
+op = "real"
+x = 1e+20
+
+[case.expected]
+jcs = "100000000000000000000"
+to_chars = "1e+20"
+toml = "1e+20"
+toml_roundtrip = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 11 1e+21"
+
+[case.input]
+op = "real"
+x = 1e+21
+
+[case.expected]
+jcs = "1e+21"
+to_chars = "1e+21"
+toml = "1e+21"
+toml_roundtrip = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 12 1.2345678901234568e+20"
+
+[case.input]
+op = "real"
+x = 1.2345678901234568e+20
+
+[case.expected]
+jcs = "123456789012345680000"
+to_chars = "123456789012345683968"
+toml = "123456789012345683968.0"
+toml_roundtrip = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 13 68.64654999999999"
+
+[case.input]
+op = "real"
+x = 68.646549999999991
+
+[case.expected]
+jcs = "68.64654999999999"
+to_chars = "68.64654999999999"
+toml = "68.64654999999999"
+toml_roundtrip = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 14 68.64655"
+
+[case.input]
+op = "real"
+x = 68.646550000000005
+
+[case.expected]
+jcs = "68.64655"
+to_chars = "68.64655"
+toml = "68.64655"
+toml_roundtrip = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 15 5e-324"
+
+[case.input]
+op = "real"
+x = 4.9406564584124654e-324
+
+[case.expected]
+jcs = "5e-324"
+to_chars = "5e-324"
+toml = "5e-324"
+toml_roundtrip = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 16 1.7976931348623157e+308"
+
+[case.input]
+op = "real"
+x = 1.7976931348623157e+308
+
+[case.expected]
+jcs = "1.7976931348623157e+308"
+to_chars = "1.7976931348623157e+308"
+toml = "1.7976931348623157e+308"
+toml_roundtrip = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "integer 0"
+
+[case.input]
+op = "int"
+n = 0
+
+[case.expected]
+jcs = "\"0\""
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "integer -3"
+
+[case.input]
+op = "int"
+n = -3
+
+[case.expected]
+jcs = "\"-3\""
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "integer 9223372036854775807"
+
+[case.input]
+op = "int"
+n = 9223372036854775807
+
+[case.expected]
+jcs = "\"9223372036854775807\""
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

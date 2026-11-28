@@ -1,0 +1,174 @@
+[meta]
+id = "TV-SCN-011"
+format_version = "1.0"
+title = "Arc template: expansion and trajectory properties (EQ-10-008 - EQ-10-012)"
+models = ["MDL-SCN-ARC-v1:STANDARD"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch10/tv_arc.py"
+script_sha256 = "b70f9c038626c5a232008448767972d2b8369cdcc4f5fabd86272d8358e993fa"
+env = { python = "3.12.7", numpy = "1.26.4", scipy = "1.13.1" }
+
+[[case]]
+name = "expansion, R_a = 90000 m"
+
+[case.input]
+op = "expand"
+slant_range_m = 90000.0
+alt_m = 5000.0
+speed_mps = 280.0
+center_bearing_deg = 0.0
+direction = "CW"
+turns = [
+  { t_on_us = 40000000, n_g = 3.0, angle_deg = 360.0, side = "TOWARD" },
+  { t_on_us = 110000000, n_g = 5.0, angle_deg = 360.0, side = "AWAY" },
+]
+earth = "CURVED-SPHERE"
+site_lat_deg = 0.0
+site_height_m = 0.0
+face_azimuth_deg = 0.0
+airseg = "LATERAL"
+life_us = 180000000
+
+[case.expected]
+psi_rad = 0.014130868525866393
+s_a_m = 89826.431204095556
+a_arc_mps2 = 0.872050312999466
+t_off_us = [98919250, 145127588]
+lambda_rad = 0.24592144411755334
+a0_deg = -7.0451304198490661
+x0_m = -11017.311380625109
+y0_m = 89148.228209014123
+course_deg = 82.954173200808086
+a_h_t_us = [
+  0, 40000000, 41900000, 98919250, 102419250, 110000000, 111900000, 145127588,
+  148627588,
+]
+a_h_mps2 = [
+  0.872050312999466, 0.872050312999466, 29.41995, 29.41995, 0.872050312999466, 0.872050312999466, -49.033249999999995, -49.033249999999995,
+  0.872050312999466,
+]
+
+[case.tolerance]
+psi_rad = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+s_a_m = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+a_arc_mps2 = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+t_off_us = { mode = "EXACT", basis = "EXACT" }
+lambda_rad = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+a0_deg = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+x0_m = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+y0_m = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+course_deg = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+a_h_t_us = { mode = "EXACT", basis = "EXACT" }
+a_h_mps2 = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+
+[[case]]
+name = "expansion, R_a = 125000 m"
+
+[case.input]
+op = "expand"
+slant_range_m = 125000.0
+alt_m = 5000.0
+speed_mps = 280.0
+center_bearing_deg = 0.0
+direction = "CW"
+turns = [
+  { t_on_us = 40000000, n_g = 3.0, angle_deg = 360.0, side = "TOWARD" },
+  { t_on_us = 110000000, n_g = 5.0, angle_deg = 360.0, side = "AWAY" },
+]
+earth = "CURVED-SPHERE"
+site_lat_deg = 0.0
+site_height_m = 0.0
+face_azimuth_deg = 0.0
+airseg = "LATERAL"
+life_us = 180000000
+
+[case.expected]
+psi_rad = 0.019640984674301025
+s_a_m = 124852.87478241714
+a_arc_mps2 = 0.62736487363111915
+t_off_us = [98941706, 145114115]
+lambda_rad = 0.1769155691183491
+a0_deg = -5.0682577203182033
+x0_m = -11029.811249849685
+y0_m = 124364.72009869448
+course_deg = 84.930769629901732
+a_h_t_us = [
+  0, 40000000, 41900000, 98941706, 102441706, 110000000, 111900000, 145114115,
+  148614115,
+]
+a_h_mps2 = [
+  0.62736487363111915, 0.62736487363111915, 29.41995, 29.41995, 0.62736487363111915, 0.62736487363111915, -49.033249999999995, -49.033249999999995,
+  0.62736487363111915,
+]
+
+[case.tolerance]
+psi_rad = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+s_a_m = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+a_arc_mps2 = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+t_off_us = { mode = "EXACT", basis = "EXACT" }
+lambda_rad = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+a0_deg = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+x0_m = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+y0_m = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+course_deg = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+a_h_t_us = { mode = "EXACT", basis = "EXACT" }
+a_h_mps2 = { mode = "TOL", rel = 9.9999999999999998e-13, basis = "APPROX-FN" }
+
+[[case]]
+name = "trajectory, R_a = 90000 m"
+
+[case.input]
+op = "trajectory"
+scenario = "# SPDX-License-Identifier: MIT\n# scenarios/scn_arc_single.toml -- SCN-ARC-SINGLE\n# One aircraft on a constant-slant-range arc at 90 km: a 3 g turn toward the radar,\n# then a 5 g turn away from it. Look combining and RCS fluctuation keep their registry defaults.\n[meta]\nkind = \"SCENARIO\"\nformat_version = \"1.0\"\nid = \"SCN-ARC-SINGLE\"\ntitle = \"Single aircraft on a constant-range arc (R = 90 km, k = 2, T = 1 s)\"\npurpose = \"EXPERIMENT\"\n\n[run]\nmaster_seed = 1101\nend_us = 180_000_000\n\n[models]\nMDL-RRM-SEARCH-v1 = \"NONE\"\n\n[track_class.aircraft]\ndwells = 2                  # declared k; equal to the EDF band k below (rule 11 of CFG_COMBINATION)\n\n[alg.edf.aircraft]\nband_edges_m = [0.0]\nperiod_us = [1_000_000]\nk = [2]\n\n[[target]]\nname = \"t1\"\nkind = \"AIRCRAFT-ARC\"\nspawn_us = 0\nrcs_mean_m2 = 1.0\ncue_range_rule = \"DECLARED\"  # the registry default is PD-LEVEL\ncue_range_m = 200_000.0\narc.slant_range_m = 90_000.0\narc.alt_m = 5000.0\narc.speed_mps = 280.0\narc.center_bearing_deg = 0.0\narc.direction = \"CW\"\narc.turns = [\n  { t_on_us = 40_000_000, n_g = 3.0, angle_deg = 360.0, side = \"TOWARD\" },\n  { t_on_us = 110_000_000, n_g = 5.0, angle_deg = 360.0, side = \"AWAY\" },\n]\n"
+set = []
+arc_range_m = 90000.0
+windows_us = [
+  [0, 40000001],
+  [102419250, 110000000],
+  [148627588, 180000001],
+]
+range_window_us = [0, 180000001]
+range_limit_m = 135865.89999999999
+
+[case.expected]
+maxdev_before_m = 1.4129909686744213e-08
+dev_after1_m = [14.201456502938527, 31.277094014134491]
+dev_after2_m = [24.105046382392175, 169.8458381172386]
+range_max_below_limit = true
+
+[case.tolerance]
+maxdev_before_m = { mode = "TOL", abs = 0.001, basis = "NUMERICAL" }
+dev_after1_m = { mode = "TOL", abs = 1.0, basis = "NUMERICAL" }
+dev_after2_m = { mode = "TOL", abs = 1.0, basis = "NUMERICAL" }
+range_max_below_limit = { mode = "EXACT", basis = "EXACT" }
+
+[[case]]
+name = "trajectory, R_a = 125000 m"
+
+[case.input]
+op = "trajectory"
+scenario = "# SPDX-License-Identifier: MIT\n# scenarios/scn_arc_single.toml -- SCN-ARC-SINGLE\n# One aircraft on a constant-slant-range arc at 90 km: a 3 g turn toward the radar,\n# then a 5 g turn away from it. Look combining and RCS fluctuation keep their registry defaults.\n[meta]\nkind = \"SCENARIO\"\nformat_version = \"1.0\"\nid = \"SCN-ARC-SINGLE\"\ntitle = \"Single aircraft on a constant-range arc (R = 90 km, k = 2, T = 1 s)\"\npurpose = \"EXPERIMENT\"\n\n[run]\nmaster_seed = 1101\nend_us = 180_000_000\n\n[models]\nMDL-RRM-SEARCH-v1 = \"NONE\"\n\n[track_class.aircraft]\ndwells = 2                  # declared k; equal to the EDF band k below (rule 11 of CFG_COMBINATION)\n\n[alg.edf.aircraft]\nband_edges_m = [0.0]\nperiod_us = [1_000_000]\nk = [2]\n\n[[target]]\nname = \"t1\"\nkind = \"AIRCRAFT-ARC\"\nspawn_us = 0\nrcs_mean_m2 = 1.0\ncue_range_rule = \"DECLARED\"  # the registry default is PD-LEVEL\ncue_range_m = 200_000.0\narc.slant_range_m = 90_000.0\narc.alt_m = 5000.0\narc.speed_mps = 280.0\narc.center_bearing_deg = 0.0\narc.direction = \"CW\"\narc.turns = [\n  { t_on_us = 40_000_000, n_g = 3.0, angle_deg = 360.0, side = \"TOWARD\" },\n  { t_on_us = 110_000_000, n_g = 5.0, angle_deg = 360.0, side = \"AWAY\" },\n]\n"
+set = ["target[t1].arc.slant_range_m=125000.0"]
+arc_range_m = 125000.0
+windows_us = [
+  [0, 40000001],
+  [102441706, 110000000],
+  [148614115, 180000001],
+]
+range_window_us = [0, 180000001]
+range_limit_m = 135865.89999999999
+
+[case.expected]
+maxdev_before_m = 5.1222741603851318e-09
+dev_after1_m = [13.193541491855285, 25.594687806267757]
+dev_after2_m = [15.543481218599482, 120.81470661175263]
+range_max_below_limit = true
+
+[case.tolerance]
+maxdev_before_m = { mode = "TOL", abs = 0.001, basis = "NUMERICAL" }
+dev_after1_m = { mode = "TOL", abs = 1.0, basis = "NUMERICAL" }
+dev_after2_m = { mode = "TOL", abs = 1.0, basis = "NUMERICAL" }
+range_max_below_limit = { mode = "EXACT", basis = "EXACT" }

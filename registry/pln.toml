@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: MIT
+# owner file, edited by hand (CH00 0.6.5); checked by tools/registry/verify.py
+
+[meta]
+kind = "REGISTRY"
+format_version = "1.0"
+area = "PLN"
+
+[[entry]]
+id = "MDL-PLN-PD-v1"
+version = 1
+title = "Detection probability for planning"
+area = "PLN"
+role = "PLAN"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DERIVED"
+deviation = []
+adr = ["ADR-0062", "ADR-9006"]
+default_variant = "EXACT"
+used_if = "always"
+chapter = "CH07"
+domain = "R_bar is clipped to [1e-2, 1e6] (as EQ-07-048)."
+numeric = ["N4", "N5"]
+rng = []
+validation = { tv = ["TV-TRK-014"], tst = [] }
+approx = "none"
+code = ["src/control/plan/plan_pd.cpp"]
+equations = ["EQ-07-061"]
+citations = []
+
+  [[entry.variant]]
+  name = "EXACT"
+  tag = "D"
+  implemented = true
+  class = "STANDARD"
+
+[[entry]]
+id = "MDL-PLN-SNR-v1"
+version = 1
+title = "Expected SNR (planning)"
+area = "PLN"
+role = "PLAN"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DERIVED"
+deviation = []
+adr = ["ADR-0024", "ADR-0703", "ADR-0088"]
+default_variant = "LINK-R4"
+used_if = "always"
+chapter = "CH07"
+domain = "r_hat(t) > 0. The clipping of R_bar in g (EQ-07-048) is not applied to dB values."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-TRK-017"], tst = [] }
+approx = "Pointing loss is not included, so the value can exceed the actual mean SNR. Scan gain and scan loss enter both the sample and the plan side through EQ-07-048 (scan gain at 60 deg about -0.38 dB one-way, -0.77 dB two-way [D], CH06 6.4.4)."
+code = ["src/control/plan/expected_snr.cpp"]
+equations = ["EQ-07-060"]
+citations = ["blair1996tr, eq. (2.2), eq. (2.8), tab. 2.2"]
+
+  [[entry.variant]]
+  name = "LINK-R4"
+  source = "blair1996tr, eq. (2.2), eq. (2.8), tab. 2.2"
+  tag = "D"
+  implemented = true
+  class = "STANDARD"

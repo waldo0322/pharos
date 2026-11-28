@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: MIT
+# GUI string table fragment, English: the scenario editor model of CH13 13.2.1 - 13.2.3 and 13.3.3 - 13.3.4
+# (src/gui/editor). Keys follow the parameter-key regex of 00 0.6.1a; {name} is a placeholder. Layer tags (registry, preset:<name>, scenario), rule tokens, IDs and values are never translated.
+
+[editor.edit]
+ok = "Changed"
+path = "Unknown setting name. A target or group setting needs the target in brackets, for example target[t1]."
+value = "Enter one value: a number, true or false, quoted text, or a list in [ ]."
+no_element = "No single element has that name"
+conflict = "Part of the path holds a value, not a table"
+
+[editor.input]
+bool = "Enter true or false"
+enum = "Choose a value from the list"
+toml = "Enter one value: a number, true or false, quoted text, or a list in [ ]."
+type = "Enter a value of the type shown for this setting."
+field_name = "Field names use A-Z, a-z, 0-9, _ and - only"
+field_twice = "This field name is already used"
+
+[editor.field]
+default_mark = "(default)"
+declaration_required = "Required"
+inherited = "inherited"
+unit = "unit {unit}"
+range = "range {range}"
+default = "default {value}"
+revert = "Revert to the inherited value"
+unknown_keys = "Unrecognized inputs"
+
+[editor.models]
+not_active = "Inactive model"
+no_code = "Unavailable in this build"
+experimental = "(experimental)"
+validation = "(validation)"
+
+[editor.save]
+ok = "Saved"
+write_failed = "The file could not be written; the original file is unchanged"
+flush_failed = "The file could not be flushed to disk; the original file is unchanged"
+rename_failed = "The saved file could not replace the original; the original file is unchanged"
+no_path = "Choose a file name to save to"
+standard_file = "A supplied example cannot be overwritten. Save it under another name with a new scenario ID."
+comment_question = "The opened file has comments. Saving writes the canonical form and the comments are lost. Save?"
+
+[editor.target]
+reorder_question = "Changing the order can assign different IDs to generated targets. Apply this order?"
+
+[editor.preview]
+load_line = "One beam · 100 %"
+no_load = "No load estimate"
+
+[editor.policy]
+host_dispatch = "Non-preemptive EDF (built-in)"
+no_l3 = "No admission component"
+add_item = "Allow {item}"
+registry_default = "registry default"
+not_charged = "No time charged"
+locked = "Controlled by {item}"

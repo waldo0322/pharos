@@ -1,0 +1,463 @@
+# SPDX-License-Identifier: MIT
+# Column table of dwells.csv (CH12 12.4.1). Normative source of the column table once code exists (CH12 12.2.5);
+# src/core/records/log_schema_table.cpp and log_columns.hpp are generated from this file by
+# tools/schema/log_schema_tool.py.
+
+[meta]
+format_version = "1.0"
+file = "dwells.csv"
+schema = "dwells"
+version = "1.0"
+row = "One row per target considered during a dwell. A dwell with no target still has one row."
+order = "(dwell start, row) ascending, written after the LOOK_END processing of the look (12.4.1)"
+min_level = "L3"
+
+[[column]]
+name = "run"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Run number, starting at 0."
+
+[[column]]
+name = "start_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Time this dwell began."
+
+[[column]]
+name = "end_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Time this dwell finished."
+
+[[column]]
+name = "idx"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Position of this dwell within the look, starting at zero."
+
+[[column]]
+name = "k"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "number of dwells of the look"
+
+[[column]]
+name = "look_start_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Start time of the first dwell in this look."
+
+[[column]]
+name = "task_kind"
+type = "enum{TRACK, INIT, CONFIRM, SEARCH, RESERVED, OVERHEAD}"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "dwell kind (RESERVED and OVERHEAD do not occur)"
+
+[[column]]
+name = "track_id"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "target track; empty for a search dwell"
+
+[[column]]
+name = "job_id"
+type = "uint64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Scheduling job ID."
+
+[[column]]
+name = "waveform"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Number identifying the radar waveform used for this dwell."
+
+[[column]]
+name = "combine"
+type = "enum{BLAIR-OR, NCI}"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Method used to combine observations from the dwells of this look."
+
+[[column]]
+name = "b_hat_rad"
+type = "float64"
+unit = "rad"
+frame = "BE"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Commanded beam bearing for this dwell."
+
+[[column]]
+name = "e_hat_rad"
+type = "float64"
+unit = "rad"
+frame = "BE"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Commanded beam elevation for this dwell."
+
+[[column]]
+name = "r_hat_m"
+type = "float64"
+unit = "m"
+frame = "BE"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Distance to the center of the accepted range interval."
+
+[[column]]
+name = "gate_half_m"
+type = "float64"
+unit = "m"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Distance from the center to either end of the accepted range interval."
+
+[[column]]
+name = "threshold_lin"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Threshold for declaring a detection, on a linear scale."
+
+[[column]]
+name = "energy_j"
+type = "float64"
+unit = "J"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Energy used by this dwell."
+
+[[column]]
+name = "n_bins_gate"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Number of range bins inside the gate."
+
+[[column]]
+name = "n_bins_computed"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Number of range bins with a computed sample."
+
+[[column]]
+name = "n_det"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Number of detections credited to this dwell."
+
+[[column]]
+name = "n_rows"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Number of target rows for this dwell. At zero, all truth_ fields are empty."
+
+[[column]]
+name = "row"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "truth row index within the dwell (0-based)"
+
+[[column]]
+name = "truth_target_id"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "ID of the simulated target described by this row."
+
+[[column]]
+name = "truth_bound"
+type = "bool"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "1 if the track is associated with this target when the row is written. Zero if there is no track or association."
+
+[[column]]
+name = "truth_in_gate"
+type = "bool"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "1 if the sensor included this target in the dwell calculation."
+
+[[column]]
+name = "truth_gate_reason"
+type = "enum{NOT_ALIVE, FOV_ANGLE, EARTH_BLOCK, RANGE_WINDOW, RANGE_GATE}"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "First failed inclusion condition. Empty for an in-gate target."
+
+[[column]]
+name = "truth_t_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Time used to sample the target's actual state."
+
+[[column]]
+name = "truth_range_m"
+type = "float64"
+unit = "m"
+frame = "BE"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "truth range"
+
+[[column]]
+name = "truth_b_rad"
+type = "float64"
+unit = "rad"
+frame = "BE"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "truth azimuth"
+
+[[column]]
+name = "truth_e_rad"
+type = "float64"
+unit = "rad"
+frame = "BE"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "truth elevation"
+
+[[column]]
+name = "truth_vr_mps"
+type = "float64"
+unit = "m/s"
+frame = "BE"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "truth radial velocity"
+
+[[column]]
+name = "truth_bin"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "bin number that holds the target"
+
+[[column]]
+name = "truth_rcs_m2"
+type = "float64"
+unit = "m²"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Simulated radar cross section for this dwell."
+
+[[column]]
+name = "truth_snr_mean_lin"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Mean signal-to-noise ratio before antenna pattern effects."
+
+[[column]]
+name = "truth_snr_inst_lin"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Instantaneous signal-to-noise ratio before noise is added."
+
+[[column]]
+name = "truth_sigma_lin"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Signed antenna voltage response in the sum channel."
+
+[[column]]
+name = "truth_pointing_loss_db"
+type = "float64"
+unit = "dB"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Signal loss attributed to the beam pointing away from the target."
+
+[[column]]
+name = "truth_scan_gain_db"
+type = "float64"
+unit = "dB"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Antenna gain at this scan angle."
+
+[[column]]
+name = "truth_doppler_loss_db"
+type = "float64"
+unit = "dB"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Doppler mismatch loss"
+
+[[column]]
+name = "truth_illum"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Illumination sequence number for the fluctuation sample."
+
+[[column]]
+name = "truth_obs_snr_lin"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "observed SNR of the target's bin (noise included, this dwell); empty if the bin was not computed"
+
+[[column]]
+name = "truth_bin_det"
+type = "bool"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "a detection occurred in the target's bin (NCI: the look decision)"
+
+[[column]]
+name = "truth_det_id"
+type = "uint64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "detection ID of that bin; empty without a detection"
+
+[[column]]
+name = "truth_n_contrib"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "number of contributing targets of that detection bin; empty without a detection"
+
+[[column]]
+name = "truth_merged"
+type = "bool"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "1 if at least two targets contributed to the detected bin. Empty without a detection."

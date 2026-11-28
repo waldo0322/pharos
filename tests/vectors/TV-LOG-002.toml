@@ -1,0 +1,46 @@
+[meta]
+id = "TV-LOG-002"
+format_version = "1.0"
+title = "JCS canonical form, configuration hash and result-key hash"
+models = ["INF-MANIFEST-v1:JSON-2020-12"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch12/tv_log.py"
+script_sha256 = "076d6da928ef4dc8945e4a353afa4d1e3ce7147961182f00c5fe6c5ac16fa015"
+env = { python = "3.12.7" }
+
+[[case]]
+name = "sample object"
+
+[case.input]
+json = "{\"run\": {\"master_seed\": \"20261023\", \"index\": \"7\"},\n \"radar\": {\"dwell_time_us\": \"1000\", \"pfa\": 1e-06, \"pattern\": {\"angle_arg\": \"BE-SEPARABLE\"}},\n \"logging\": {\"level\": \"L1\", \"detail_runs_per_cell\": \"2\"},\n \"target\": [{\"rcs_mean_m2\": 1.0, \"cue_range_m\": 135000.0, \"name\": \"Aé\\\"x\"}],\n \"evaluation\": {\"lost\": {\"bw_source\": \"MODEL\"}, \"misassoc_count\": \"3\"},\n \"z_float_examples\": [1e21, 1e20, 1e-7, 0.000001, 100.0, -0.0, 5e-324, 0.1, 123456.789]}\n"
+prune = ["logging.*"]
+
+[case.expected]
+jcs = "{\"evaluation\":{\"lost\":{\"bw_source\":\"MODEL\"},\"misassoc_count\":\"3\"},\"logging\":{\"detail_runs_per_cell\":\"2\",\"level\":\"L1\"},\"radar\":{\"dwell_time_us\":\"1000\",\"pattern\":{\"angle_arg\":\"BE-SEPARABLE\"},\"pfa\":0.000001},\"run\":{\"index\":\"7\",\"master_seed\":\"20261023\"},\"target\":[{\"cue_range_m\":135000,\"name\":\"Aé\\\"x\",\"rcs_mean_m2\":1}],\"z_float_examples\":[1e+21,100000000000000000000,1e-7,0.000001,100,0,5e-324,0.1,123456.789]}"
+jcs_bytes = 407
+sha256_full = "23d864730d435ff2ee722576587e5cfa58b6c51f2af8ee7ea76cd65cc3ade0e5"
+hash_result_keys = "1f1085cf50a30c3cef7ba64b9b8049c98ce239c99548b5abba653af7f4f1c8ed"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "logging.level = L3"
+
+[case.input]
+json = "{\"run\": {\"master_seed\": \"20261023\", \"index\": \"7\"},\n \"radar\": {\"dwell_time_us\": \"1000\", \"pfa\": 1e-06, \"pattern\": {\"angle_arg\": \"BE-SEPARABLE\"}},\n \"logging\": {\"level\": \"L3\", \"detail_runs_per_cell\": \"2\"},\n \"target\": [{\"rcs_mean_m2\": 1.0, \"cue_range_m\": 135000.0, \"name\": \"Aé\\\"x\"}],\n \"evaluation\": {\"lost\": {\"bw_source\": \"MODEL\"}, \"misassoc_count\": \"3\"},\n \"z_float_examples\": [1e21, 1e20, 1e-7, 0.000001, 100.0, -0.0, 5e-324, 0.1, 123456.789]}\n"
+prune = ["logging.*"]
+
+[case.expected]
+jcs = "{\"evaluation\":{\"lost\":{\"bw_source\":\"MODEL\"},\"misassoc_count\":\"3\"},\"logging\":{\"detail_runs_per_cell\":\"2\",\"level\":\"L3\"},\"radar\":{\"dwell_time_us\":\"1000\",\"pattern\":{\"angle_arg\":\"BE-SEPARABLE\"},\"pfa\":0.000001},\"run\":{\"index\":\"7\",\"master_seed\":\"20261023\"},\"target\":[{\"cue_range_m\":135000,\"name\":\"Aé\\\"x\",\"rcs_mean_m2\":1}],\"z_float_examples\":[1e+21,100000000000000000000,1e-7,0.000001,100,0,5e-324,0.1,123456.789]}"
+jcs_bytes = 407
+sha256_full = "c08f8e5c489410987c06d87f99b1f7cf3a17d20d871f27b5ffc7fa65a5584751"
+hash_result_keys = "1f1085cf50a30c3cef7ba64b9b8049c98ce239c99548b5abba653af7f4f1c8ed"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

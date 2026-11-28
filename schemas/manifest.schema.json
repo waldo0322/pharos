@@ -1,0 +1,582 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:x-pharos:manifest:1.0",
+  "title": "run manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "$schema",
+    "tool",
+    "build",
+    "run",
+    "flags",
+    "registry",
+    "plugin_api",
+    "schemas",
+    "config",
+    "scenario",
+    "models",
+    "plugins",
+    "logmeta",
+    "rng",
+    "tables",
+    "log",
+    "validation",
+    "results",
+    "env",
+    "manifest_digest"
+  ],
+  "properties": {
+    "$schema": {"const": "urn:x-pharos:manifest:1.0"},
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "spec_version", "code"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "spec_version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-draft)?$"},
+        "code": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["tag", "commit", "dirty"],
+          "properties": {
+            "tag": {"type": ["string", "null"]},
+            "commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+            "dirty": {"type": "boolean"}
+          }
+        }
+      }
+    },
+    "build": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "config",
+        "msc_full_ver",
+        "windows_sdk",
+        "crt_link",
+        "compile_options",
+        "cmake_version",
+        "generator",
+        "exe_sha256"
+      ],
+      "properties": {
+        "config": {"enum": ["Release", "Debug"]},
+        "msc_full_ver": {"type": "string", "pattern": "^(0|[1-9][0-9]*)$"},
+        "windows_sdk": {"type": "string"},
+        "crt_link": {"enum": ["STATIC", "DYNAMIC"]},
+        "compile_options": {"type": "string"},
+        "cmake_version": {"type": "string", "minLength": 1},
+        "generator": {"type": "string", "minLength": 1},
+        "exe_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "mode", "policy_name", "scenario_id", "master_seed", "run_index", "run_id", "campaign", "stop"],
+      "properties": {
+        "status": {
+          "enum": ["OK", "REJECTED", "ABORT_PLUGIN", "ABORT_NUMERIC", "ABORT_RESOURCE", "ABORT_IO", "ABORT_USER"]
+        },
+        "mode": {"enum": ["GUI", "RUN", "CAMPAIGN"]},
+        "policy_name": {"type": "string", "pattern": "^[A-Za-z0-9]+(\\+[A-Za-z0-9]+)*$"},
+        "scenario_id": {"type": "string", "pattern": "^SCN-[A-Z0-9]+(-[A-Z0-9]+)*$"},
+        "master_seed": {"type": "string", "pattern": "^(0|[1-9][0-9]{0,18})$"},
+        "run_index": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+        "run_id": {"type": "string", "pattern": "^[A-Za-z0-9._/-]+$"},
+        "campaign": {
+          "oneOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "cell", "stage", "arm"],
+              "properties": {
+                "id": {"type": "string", "pattern": "^[A-Za-z0-9-]+$"},
+                "cell": {"type": "integer", "minimum": 0},
+                "stage": {"enum": [1, 2]},
+                "arm": {"type": ["string", "null"]}
+              }
+            }
+          ]
+        },
+        "stop": {
+          "oneOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["t_us", "code", "rule", "message"],
+              "properties": {
+                "t_us": {"type": "string", "pattern": "^(-1|0|[1-9][0-9]*)$"},
+                "code": {"type": ["string", "null"], "pattern": "^E-[A-Z][A-Z0-9]*$"},
+                "rule": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"},
+                "message": {"type": "string"}
+              }
+            }
+          ]
+        }
+      }
+    },
+    "flags": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["exploratory", "exploratory_reasons", "oracle", "plugin_lenient", "allow_unknown_keys", "experimental_marks", "reference_marks"],
+      "properties": {
+        "exploratory": {"type": "boolean"},
+        "exploratory_reasons": {
+          "type": "array",
+          "items": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"},
+          "uniqueItems": true
+        },
+        "oracle": {"type": "boolean"},
+        "plugin_lenient": {"type": "boolean"},
+        "allow_unknown_keys": {"type": "boolean"},
+        "experimental_marks": {
+          "type": "array",
+          "items": {"type": "string", "pattern": "^([a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+(=[A-Z0-9][A-Z0-9_-]*)?|[A-Z][A-Z0-9]*(_[A-Z0-9]+)*)$"},
+          "uniqueItems": true
+        },
+        "reference_marks": {
+          "type": "array",
+          "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"},
+          "uniqueItems": true
+        }
+      }
+    },
+    "registry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hash", "n_entries", "deviations_doc"],
+      "properties": {
+        "hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "n_entries": {"type": "integer", "minimum": 0},
+        "deviations_doc": {"type": "array", "items": {"type": "string", "pattern": "^PRM-[0-9]{3}$"}, "uniqueItems": true}
+      }
+    },
+    "plugin_api": {"type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"},
+    "schemas": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["csv", "streams"],
+      "properties": {
+        "csv": {
+          "type": "object",
+          "additionalProperties": {"type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"}
+        },
+        "streams": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}}
+      }
+    },
+    "config": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hash", "hash_result_keys", "hash_cell", "hash_scenario", "resolved", "files"],
+      "properties": {
+        "hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "hash_result_keys": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "hash_cell": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "hash_scenario": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "resolved": {"type": "object"},
+        "files": {"type": "array", "items": {"$ref": "#/$defs/filedigest"}}
+      }
+    },
+    "scenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["load", "groups", "truth_envelope"],
+      "properties": {
+        "load": {
+          "oneOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["max", "mean", "t_max_us", "q10", "q50", "q90", "n_cov"],
+              "properties": {
+                "max": {"type": "number", "minimum": 0},
+                "mean": {"type": "number", "minimum": 0},
+                "t_max_us": {"type": "string", "pattern": "^(0|[1-9][0-9]*)$"},
+                "q10": {"type": "number", "minimum": 0},
+                "q50": {"type": "number", "minimum": 0},
+                "q90": {"type": "number", "minimum": 0},
+                "n_cov": {
+                  "type": "array",
+                  "items": {"type": ["integer", "null"], "minimum": 0},
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              }
+            }
+          ]
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "count", "attempts_mean", "reject_spawn", "reject_minsep"],
+            "properties": {
+              "name": {"type": "string"},
+              "count": {"type": "integer", "minimum": 0},
+              "attempts_mean": {"type": "number", "minimum": 0},
+              "reject_spawn": {"type": "integer", "minimum": 0},
+              "reject_minsep": {"type": "integer", "minimum": 0}
+            }
+          }
+        },
+        "truth_envelope": {
+          "oneOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["range_m", "elev_rad", "bearing_rad", "outside"],
+              "properties": {
+                "range_m": {"$ref": "#/$defs/minmax"},
+                "elev_rad": {"$ref": "#/$defs/minmax"},
+                "bearing_rad": {"$ref": "#/$defs/minmax"},
+                "outside": {"type": "array", "items": {"enum": ["RANGE", "ELEV", "BEARING"]}, "uniqueItems": true}
+              }
+            }
+          ]
+        }
+      }
+    },
+    "models": {"type": "array", "items": {"$ref": "#/$defs/model"}},
+    "plugins": {"type": "array", "items": {"$ref": "#/$defs/plugin"}},
+    "admission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["deferred", "admitted", "auto_admitted", "rejected", "ended"],
+      "properties": {
+        "deferred": {"type": "integer", "minimum": 1},
+        "admitted": {"type": "integer", "minimum": 0},
+        "auto_admitted": {"type": "integer", "minimum": 0},
+        "rejected": {"type": "integer", "minimum": 0},
+        "ended": {"type": "integer", "minimum": 0}
+      }
+    },
+    "logmeta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tracker_modes", "track_class_source"],
+      "properties": {
+        "tracker_modes": {
+          "type": "array",
+          "items": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(-[A-Z0-9]+)*$"},
+          "maxItems": 3
+        },
+        "track_class_source": {"const": "SCENARIO_PROVIDED_NO_CLASSIFIER"}
+      }
+    },
+    "rng": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["draws"],
+      "properties": {
+        "draws": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["purpose", "name", "streams", "draws"],
+            "properties": {
+              "purpose": {"type": "integer", "minimum": 0},
+              "name": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(-[A-Z0-9]+)*$"},
+              "streams": {"type": "integer", "minimum": 0},
+              "draws": {"type": "integer", "minimum": 0}
+            }
+          }
+        }
+      }
+    },
+    "tables": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["eta_k"],
+      "properties": {
+        "eta_k": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["k", "pfa", "eta_hex"],
+            "properties": {
+              "k": {"type": "integer", "minimum": 1, "maximum": 6},
+              "pfa": {"type": "number"},
+              "eta_hex": {"type": "string", "pattern": "^0x[0-9a-f]{16}$"}
+            }
+          }
+        }
+      }
+    },
+    "log": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "files"],
+      "properties": {
+        "level": {"enum": ["L0", "L1", "L2", "L3"]},
+        "files": {"type": "array", "items": {"$ref": "#/$defs/logfile"}}
+      }
+    },
+    "validation": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["severity", "code", "rule", "key", "message"],
+        "properties": {
+          "severity": {"enum": ["ERROR", "WARNING"]},
+          "code": {"type": "string", "pattern": "^(E|W)-[A-Z][A-Z0-9]*$"},
+          "rule": {"type": "string"},
+          "key": {"type": ["string", "null"]},
+          "message": {"type": "string"}
+        }
+      }
+    },
+    "results": {
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["variant", "result_hash", "result_hash16", "streams"],
+          "properties": {
+            "variant": {"const": "SHA256-RECORDS"},
+            "result_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+            "result_hash16": {"type": "string", "pattern": "^[0-9a-f]{16}$"},
+            "streams": {"$ref": "#/$defs/streams"}
+          }
+        }
+      ]
+    },
+    "env": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cpu_model",
+        "fma3_enable_ret",
+        "mxcsr_start",
+        "mxcsr_end",
+        "threads",
+        "os",
+        "wall_start_utc",
+        "wall_end_utc",
+        "wall_s",
+        "perf"
+      ],
+      "properties": {
+        "cpu_model": {"type": "string"},
+        "fma3_enable_ret": {"type": "integer"},
+        "mxcsr_start": {"type": "string", "pattern": "^0x[0-9a-f]{4}$"},
+        "mxcsr_end": {"oneOf": [{"type": "null"}, {"type": "string", "pattern": "^0x[0-9a-f]{4}$"}]},
+        "threads": {"type": "integer", "minimum": 1},
+        "os": {"type": "string"},
+        "wall_start_utc": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
+        "wall_end_utc": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
+        "wall_s": {"type": "number", "minimum": 0},
+        "perf": {"type": "object", "additionalProperties": {"type": "number"}}
+      }
+    },
+    "manifest_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  },
+  "$defs": {
+    "cfgvalue": {"type": ["string", "number", "boolean", "array", "object"]},
+    "minmax": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+    "filedigest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256"],
+      "properties": {
+        "path": {"type": "string", "pattern": "^[A-Za-z0-9._/-]+$"},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version",
+        "variant",
+        "title",
+        "role",
+        "result_impact",
+        "status",
+        "basis",
+        "deviations",
+        "adr",
+        "deviations_run",
+        "citations",
+        "equations",
+        "validation",
+        "approx",
+        "params",
+        "params_changed",
+        "card_params",
+        "class",
+        "experimental_values",
+        "validation_values",
+        "reference_changed"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^(MDL-(DOC|SYS|ARC|EXE|GEO|TGT|RAD|TRK|RRM|PLN|ALG|SCN|EVL|LOG|GUI|VV|EXP|PUB)-[A-Z0-9]+(-[A-Z0-9]+)*|(ALG|INF)-[A-Z0-9]+(-[A-Z0-9]+)*)-v(0|[1-9][0-9]*)$"
+        },
+        "version": {"type": "integer", "minimum": 0},
+        "variant": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(-[A-Z0-9]+)*$"},
+        "title": {"type": "string"},
+        "role": {"enum": ["WORLD", "CONTROL", "PLAN", "EVAL", "INF"]},
+        "result_impact": {"enum": ["RESULT", "ORACLE", "NONE"]},
+        "status": {"enum": ["ACTIVE", "DEFERRED"]},
+        "basis": {"enum": ["SOURCE", "CORRECTED", "DERIVED", "DESIGN"]},
+        "deviations": {"type": "array", "items": {"type": "string", "pattern": "^PRM-[0-9]{3}$"}},
+        "adr": {"type": "array", "items": {"type": "string", "pattern": "^(ADR-[0-9]{4}|EXT:[A-Za-z0-9_-]{1,32})$"}},
+        "deviations_run": {"type": "array", "items": {"type": "string", "pattern": "^PRM-[0-9]{3}$"}, "uniqueItems": true},
+        "citations": {"type": "array", "items": {"type": "string"}},
+        "equations": {"type": "array", "items": {"type": "string", "pattern": "^EQ-([0-9]{2}|[A-F])-[0-9]{3}$"}},
+        "validation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["tv", "tst"],
+          "properties": {
+            "tv": {"type": "array", "items": {"type": "string", "pattern": "^TV-[A-Z]+-[0-9]{3}$"}},
+            "tst": {"type": "array", "items": {"type": "string", "pattern": "^TST-[A-Z]+-[0-9]{3}$"}}
+          }
+        },
+        "approx": {"type": "string"},
+        "params": {
+          "type": "object",
+          "propertyNames": {"pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"},
+          "additionalProperties": {"$ref": "#/$defs/cfgvalue"}
+        },
+        "params_changed": {"type": "array", "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"}},
+        "card_params": {"type": "array", "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"}},
+        "class": {"enum": ["STANDARD", "VALIDATION", "EXPERIMENTAL"]},
+        "experimental_values": {
+          "type": "array",
+          "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+=[A-Z0-9][A-Z0-9_-]*$"},
+          "uniqueItems": true
+        },
+        "validation_values": {
+          "type": "array",
+          "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+=[A-Z0-9][A-Z0-9_-]*$"},
+          "uniqueItems": true
+        },
+        "reference_changed": {
+          "type": "array",
+          "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"},
+          "uniqueItems": true
+        }
+      }
+    },
+    "plugin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "index",
+        "alg_id",
+        "variant",
+        "short_name",
+        "layers",
+        "api_required",
+        "l2_mode",
+        "requires_may_change",
+        "decision_kinds",
+        "counters",
+        "uses_rng",
+        "reads_class_meta",
+        "admission_release_rule"
+      ],
+      "properties": {
+        "index": {"type": "integer", "minimum": 0},
+        "alg_id": {"type": "string", "pattern": "^(ALG)-[A-Z0-9]+(-[A-Z0-9]+)*-v(0|[1-9][0-9]*)$"},
+        "variant": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(-[A-Z0-9]+)*$"},
+        "short_name": {"type": "string", "pattern": "^[A-Za-z0-9]+$"},
+        "layers": {"type": "array", "items": {"enum": ["L1", "L2", "L3"]}, "minItems": 1, "uniqueItems": true},
+        "api_required": {"type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"},
+        "l2_mode": {"enum": ["KEY", "SELECT", null]},
+        "requires_may_change": {
+          "type": "array",
+          "items": {"enum": ["K", "SHED", "REJECT"]},
+          "uniqueItems": true
+        },
+        "decision_kinds": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "wcet_us", "source", "basis"],
+            "properties": {
+              "name": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*(-[A-Z0-9]+)*$"},
+              "wcet_us": {"type": "string", "pattern": "^(0|[1-9][0-9]*)$"},
+              "source": {"enum": ["MEASURED", "PUBLISHED", "DESIGN"]},
+              "basis": {"type": "string"}
+            }
+          }
+        },
+        "counters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "integer"],
+            "properties": {
+              "name": {"type": "string", "pattern": "^[A-Za-z0-9_.:+-]+$"},
+              "integer": {"type": "boolean"}
+            }
+          }
+        },
+        "uses_rng": {"type": "boolean"},
+        "reads_class_meta": {"type": "boolean"},
+        "admission_release_rule": {"type": ["string", "null"]},
+        "interface": {"enum": ["POLICY"]},
+        "events": {
+          "type": "array",
+          "items": {
+            "enum": ["TRACK_CONFIRMED", "LOOK_END", "JOB_DISCARDED", "TRACK_DELETED", "FRAME", "TIMER", "BEAM_IDLE"]
+          },
+          "uniqueItems": true
+        },
+        "order": {"type": "integer", "minimum": 0}
+      }
+    },
+    "logfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "schema", "rows", "bytes", "sha256", "sha256_content"],
+      "properties": {
+        "path": {"type": "string", "pattern": "^[A-Za-z0-9._/-]+$"},
+        "schema": {"type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"},
+        "rows": {"type": "integer", "minimum": 0},
+        "bytes": {"type": "integer", "minimum": 0},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "sha256_content": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "streams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["truth", "timeline", "meas", "track", "eval"],
+      "properties": {
+        "truth": {"$ref": "#/$defs/stream"},
+        "timeline": {"$ref": "#/$defs/stream"},
+        "meas": {"$ref": "#/$defs/stream"},
+        "track": {"$ref": "#/$defs/stream"},
+        "eval": {"$ref": "#/$defs/stream"}
+      }
+    },
+    "stream": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["major", "records", "digest"],
+      "properties": {
+        "major": {"type": "integer", "minimum": 1},
+        "records": {"type": "integer", "minimum": 0},
+        "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    }
+  }
+}

@@ -1,0 +1,259 @@
+[meta]
+id = "TV-ARC-003"
+format_version = "1.0"
+title = "Program exit code (EQ-02-003)"
+models = []
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch02/tv_arc_misc.py"
+script_sha256 = "947e62c13df073ab0790e5b163359b5b7591f176d023d84f257bc45d7616ecac"
+env = { python = "3.12.7" }
+
+[[case]]
+name = "row 01 CLI"
+
+[case.input]
+gui_mode = false
+gui_script_failed = false
+internal_error = false
+cfg_errors = 0
+statuses = ["OK", "OK", "OK"]
+interrupted = false
+verify_failed = false
+
+[case.expected]
+exit_code = 0
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 02 CLI"
+
+[case.input]
+gui_mode = false
+gui_script_failed = false
+internal_error = false
+cfg_errors = 0
+statuses = ["OK", "ABORT_NUMERIC", "OK"]
+interrupted = false
+verify_failed = false
+
+[case.expected]
+exit_code = 3
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 03 CLI"
+
+[case.input]
+gui_mode = false
+gui_script_failed = false
+internal_error = false
+cfg_errors = 0
+statuses = ["REJECTED", "ABORT_IO"]
+interrupted = false
+verify_failed = false
+
+[case.expected]
+exit_code = 2
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 04 CLI"
+
+[case.input]
+gui_mode = false
+gui_script_failed = false
+internal_error = false
+cfg_errors = 1
+statuses = []
+interrupted = false
+verify_failed = false
+
+[case.expected]
+exit_code = 2
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 05 CLI"
+
+[case.input]
+gui_mode = false
+gui_script_failed = false
+internal_error = true
+cfg_errors = 0
+statuses = ["ABORT_PLUGIN"]
+interrupted = false
+verify_failed = false
+
+[case.expected]
+exit_code = 1
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 06 CLI"
+
+[case.input]
+gui_mode = false
+gui_script_failed = false
+internal_error = false
+cfg_errors = 0
+statuses = ["OK", "ABORT_RESOURCE"]
+interrupted = true
+verify_failed = false
+
+[case.expected]
+exit_code = 5
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 07 CLI"
+
+[case.input]
+gui_mode = false
+gui_script_failed = false
+internal_error = false
+cfg_errors = 0
+statuses = []
+interrupted = false
+verify_failed = true
+
+[case.expected]
+exit_code = 4
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 08 CLI(resume, none left)"
+
+[case.input]
+gui_mode = false
+gui_script_failed = false
+internal_error = false
+cfg_errors = 0
+statuses = ["OK", "OK", "OK", "OK"]
+interrupted = false
+verify_failed = false
+
+[case.expected]
+exit_code = 0
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 09 GUI"
+
+[case.input]
+gui_mode = true
+gui_script_failed = false
+internal_error = false
+cfg_errors = 0
+statuses = ["ABORT_USER"]
+interrupted = false
+verify_failed = false
+
+[case.expected]
+exit_code = 0
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 10 GUI(--gui-script, syntax error)"
+
+[case.input]
+gui_mode = true
+gui_script_failed = false
+internal_error = false
+cfg_errors = 1
+statuses = []
+interrupted = false
+verify_failed = false
+
+[case.expected]
+exit_code = 2
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 11 CLI(resume, RESUME_MISMATCH)"
+
+[case.input]
+gui_mode = false
+gui_script_failed = false
+internal_error = false
+cfg_errors = 1
+statuses = ["OK", "OK", "OK", "OK"]
+interrupted = false
+verify_failed = false
+
+[case.expected]
+exit_code = 2
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 12 CLI(hash mismatch before aggregation)"
+
+[case.input]
+gui_mode = false
+gui_script_failed = false
+internal_error = true
+cfg_errors = 0
+statuses = ["OK", "OK", "OK", "OK"]
+interrupted = false
+verify_failed = false
+
+[case.expected]
+exit_code = 1
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "row 13 GUI(--gui-script, step timeout)"
+
+[case.input]
+gui_mode = true
+gui_script_failed = true
+internal_error = false
+cfg_errors = 0
+statuses = ["ABORT_USER"]
+interrupted = false
+verify_failed = false
+
+[case.expected]
+exit_code = 4
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

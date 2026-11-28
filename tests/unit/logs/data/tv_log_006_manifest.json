@@ -1,0 +1,550 @@
+{
+  "$schema": "urn:x-pharos:manifest:1.0",
+  "tool": {
+    "name": "PHAROS",
+    "spec_version": "1.0.0",
+    "code": {
+      "tag": "v1.0.0",
+      "commit": "0123456789abcdef0123456789abcdef01234567",
+      "dirty": false
+    }
+  },
+  "build": {
+    "config": "Release",
+    "msc_full_ver": "194435228",
+    "windows_sdk": "10.0.26100.0",
+    "crt_link": "STATIC",
+    "compile_options": "/std:c++20 /permissive- /utf-8 /W4 /EHsc /fp:precise /Zc:__cplusplus /O2 /Ob2 /MT",
+    "cmake_version": "3.31.6-msvc6",
+    "generator": "Ninja",
+    "exe_sha256": "85ae151651f2a57f6e1584d3d5ea587a5dcde42245194623527729794bfeda80"
+  },
+  "run": {
+    "status": "OK",
+    "mode": "RUN",
+    "policy_name": "EDF",
+    "scenario_id": "SCN-BLAIR-T1",
+    "master_seed": "20261023",
+    "run_index": 7,
+    "run_id": "SCN-BLAIR-T1/s20261023-r00007",
+    "campaign": null,
+    "stop": null
+  },
+  "flags": {
+    "exploratory": true,
+    "exploratory_reasons": [
+      "VALIDATION_VARIANT"
+    ],
+    "oracle": false,
+    "plugin_lenient": false,
+    "allow_unknown_keys": false,
+    "experimental_marks": [],
+    "reference_marks": []
+  },
+  "registry": {
+    "hash": "a80da5553cdda19696a96cb5d30f0f6aa946626f5b0e53d5ee28c90e932dde03",
+    "n_entries": 102,
+    "deviations_doc": [
+      "PRM-001",
+      "PRM-013"
+    ]
+  },
+  "plugin_api": "1.0",
+  "schemas": {
+    "csv": {
+      "detections": "1.0",
+      "dwells": "1.0",
+      "eval_events": "1.0",
+      "events": "1.0",
+      "gospa": "1.0",
+      "grid_err": "1.0",
+      "looks": "1.0",
+      "quant": "1.0",
+      "summary": "1.0",
+      "targets": "1.0",
+      "tracks": "1.0",
+      "truth": "1.0",
+      "updates": "1.0"
+    },
+    "streams": {
+      "eval": 1,
+      "meas": 1,
+      "timeline": 1,
+      "track": 1,
+      "truth": 1
+    }
+  },
+  "config": {
+    "hash": "23d864730d435ff2ee722576587e5cfa58b6c51f2af8ee7ea76cd65cc3ade0e5",
+    "hash_result_keys": "1f1085cf50a30c3cef7ba64b9b8049c98ce239c99548b5abba653af7f4f1c8ed",
+    "hash_cell": "0e801a888bd5e90cc20e9270b76d9344b79be2f570dcec947df46de1f5a28b8b",
+    "hash_scenario": "8fe5beed49f103e518ef686299df3fb311e5a7a66f315b47c6b0d29544f1653f",
+    "resolved": {
+      "evaluation": {
+        "lost": {
+          "bw_source": "MODEL"
+        },
+        "misassoc_count": "3"
+      },
+      "logging": {
+        "detail_runs_per_cell": "2",
+        "level": "L1"
+      },
+      "radar": {
+        "dwell_time_us": "1000",
+        "pattern": {
+          "angle_arg": "BE-SEPARABLE"
+        },
+        "pfa": 1e-06
+      },
+      "run": {
+        "index": "7",
+        "master_seed": "20261023"
+      },
+      "target": [
+        {
+          "cue_range_m": 135000,
+          "name": "Aé\"x",
+          "rcs_mean_m2": 1
+        }
+      ],
+      "z_float_examples": [
+        1e+21,
+        1e+20,
+        1e-07,
+        1e-06,
+        100,
+        0,
+        5e-324,
+        0.1,
+        123456.789
+      ]
+    },
+    "files": [
+      {
+        "path": "config.resolved.toml",
+        "sha256": "c28366206962afb601b3b80da4cbd491bb22cd02a412662f704aeaec92c054c7"
+      },
+      {
+        "path": "scenario.resolved.toml",
+        "sha256": "b72d858e47f4ccf55669f4504669e7e83fe640a721573dbbf21d25c08d4cde6c"
+      },
+      {
+        "path": "scenarios/scn_blair_t1.toml",
+        "sha256": "3580d03c54cb27b70de12d2ef9938db46b2f7402c069427876baf72a166874e1"
+      }
+    ]
+  },
+  "scenario": {
+    "load": {
+      "max": 0.002,
+      "mean": 0.002,
+      "t_max_us": "0",
+      "q10": 0.002,
+      "q50": 0.002,
+      "q90": 0.002,
+      "n_cov": [
+        null,
+        null,
+        null
+      ]
+    },
+    "groups": [],
+    "truth_envelope": {
+      "range_m": [
+        60900.32886815965,
+        60901.559914340454
+      ],
+      "elev_rad": [
+        0.04927976550977994,
+        0.04928076246375795
+      ],
+      "bearing_rad": [
+        0.1650270533282518,
+        0.16514867741462683
+      ],
+      "outside": []
+    }
+  },
+  "models": [
+    {
+      "id": "ALG-EDF-v1",
+      "version": 1,
+      "variant": "STATIC",
+      "title": "Static periodic requests with NP-EDF dispatch",
+      "role": "CONTROL",
+      "result_impact": "RESULT",
+      "status": "ACTIVE",
+      "basis": "DESIGN",
+      "deviations": [],
+      "adr": [
+        "ADR-0011",
+        "ADR-0092",
+        "ADR-9010"
+      ],
+      "deviations_run": [],
+      "citations": [
+        "jeffay1991nonpreemptive"
+      ],
+      "equations": [
+        "EQ-09-001",
+        "EQ-09-004"
+      ],
+      "validation": {
+        "tv": [
+          "TV-ALG-001"
+        ],
+        "tst": [
+          "TST-ALG-006"
+        ]
+      },
+      "approx": "none",
+      "params": {
+        "alg.edf.aircraft.band_edges_m": [
+          0
+        ],
+        "alg.edf.aircraft.k": [
+          "2"
+        ],
+        "alg.edf.aircraft.period_us": [
+          "1000000"
+        ]
+      },
+      "params_changed": [],
+      "card_params": [],
+      "class": "STANDARD",
+      "experimental_values": [],
+      "validation_values": [],
+      "reference_changed": []
+    },
+    {
+      "id": "MDL-RAD-LINK-v1",
+      "version": 1,
+      "variant": "PUBLISHED",
+      "title": "Radar equation and compressed-pulse SNR",
+      "role": "WORLD",
+      "result_impact": "RESULT",
+      "status": "ACTIVE",
+      "basis": "SOURCE",
+      "deviations": [
+        "PRM-601",
+        "PRM-602"
+      ],
+      "adr": [
+        "ADR-0006"
+      ],
+      "deviations_run": [
+        "PRM-601",
+        "PRM-602"
+      ],
+      "citations": [
+        "blair1996tr, eq. (2.1)-(2.8)",
+        "blair1996tr, tab. 2.1"
+      ],
+      "equations": [
+        "EQ-06-001",
+        "EQ-06-002",
+        "EQ-06-003",
+        "EQ-06-004",
+        "EQ-06-005",
+        "EQ-06-006",
+        "EQ-06-007",
+        "EQ-06-008",
+        "EQ-06-009"
+      ],
+      "validation": {
+        "tv": [
+          "TV-RAD-001",
+          "TV-RAD-002"
+        ],
+        "tst": []
+      },
+      "approx": "variants differ by 0.17 dB",
+      "params": {
+        "radar.omega0_db": 257.6,
+        "radar.pt_w": 1e+06
+      },
+      "params_changed": [],
+      "card_params": [
+        "radar.omega0_db"
+      ],
+      "class": "STANDARD",
+      "experimental_values": [],
+      "validation_values": [],
+      "reference_changed": []
+    },
+    {
+      "id": "MDL-RAD-LOOKCOMB-v1",
+      "version": 1,
+      "variant": "BLAIR-OR",
+      "title": "Combining of dwells within a look",
+      "role": "WORLD",
+      "result_impact": "RESULT",
+      "status": "ACTIVE",
+      "basis": "DESIGN",
+      "deviations": [
+        "PRM-516",
+        "PRM-622"
+      ],
+      "adr": [
+        "ADR-0049",
+        "ADR-9015"
+      ],
+      "deviations_run": [
+        "PRM-516"
+      ],
+      "citations": [
+        "blair1996tr, p. 2-1",
+        "shnidman2002required, eq. (1)-(7)",
+        "barton2005universal"
+      ],
+      "equations": [
+        "EQ-06-059",
+        "EQ-06-060"
+      ],
+      "validation": {
+        "tv": [
+          "TV-RAD-017",
+          "TV-RAD-025",
+          "TV-RAD-026"
+        ],
+        "tst": []
+      },
+      "approx": "exact chi-square Pd",
+      "params": {},
+      "params_changed": [],
+      "card_params": [],
+      "class": "VALIDATION",
+      "experimental_values": [],
+      "validation_values": [],
+      "reference_changed": []
+    },
+    {
+      "id": "MDL-RRM-PFA-v1",
+      "version": 1,
+      "variant": "DECLARED",
+      "title": "False-alarm probability (common constant)",
+      "role": "CONTROL",
+      "result_impact": "RESULT",
+      "status": "ACTIVE",
+      "basis": "DESIGN",
+      "deviations": [
+        "PRM-619"
+      ],
+      "adr": [
+        "ADR-0042"
+      ],
+      "deviations_run": [
+        "PRM-619"
+      ],
+      "citations": [
+        "blair1996tr, p. 2-7"
+      ],
+      "equations": [
+        "EQ-08-028"
+      ],
+      "validation": {
+        "tv": [
+          "TV-RAD-015"
+        ],
+        "tst": [
+          "TST-RRM-016"
+        ]
+      },
+      "approx": "none",
+      "params": {
+        "radar_control.pfa_lin": 1e-06
+      },
+      "params_changed": [],
+      "card_params": [
+        "radar_control.pfa_lin"
+      ],
+      "class": "STANDARD",
+      "experimental_values": [],
+      "validation_values": [],
+      "reference_changed": []
+    }
+  ],
+  "plugins": [
+    {
+      "index": 0,
+      "alg_id": "ALG-EDF-v1",
+      "variant": "STATIC",
+      "short_name": "EDF",
+      "layers": [
+        "L1"
+      ],
+      "api_required": "1.0",
+      "l2_mode": null,
+      "requires_may_change": [],
+      "decision_kinds": [],
+      "counters": [],
+      "uses_rng": false,
+      "reads_class_meta": true,
+      "admission_release_rule": null
+    }
+  ],
+  "logmeta": {
+    "tracker_modes": [
+      "CV",
+      "CT"
+    ],
+    "track_class_source": "SCENARIO_PROVIDED_NO_CLASSIFIER"
+  },
+  "rng": {
+    "draws": [
+      {
+        "purpose": 3,
+        "name": "RCS",
+        "streams": 720,
+        "draws": 1440
+      },
+      {
+        "purpose": 4,
+        "name": "RX-NOISE",
+        "streams": 3600,
+        "draws": 43200
+      },
+      {
+        "purpose": 5,
+        "name": "PHASE",
+        "streams": 3600,
+        "draws": 3600
+      },
+      {
+        "purpose": 9,
+        "name": "CUE",
+        "streams": 1,
+        "draws": 2
+      }
+    ]
+  },
+  "tables": {
+    "eta_k": [
+      {
+        "k": 1,
+        "pfa": 1e-06,
+        "eta_hex": "0x402ba18a998fffa0"
+      },
+      {
+        "k": 2,
+        "pfa": 1e-06,
+        "eta_hex": "0x4030b03c584ea13b"
+      },
+      {
+        "k": 3,
+        "pfa": 1e-06,
+        "eta_hex": "0x403321112a99bdca"
+      },
+      {
+        "k": 4,
+        "pfa": 1e-06,
+        "eta_hex": "0x403559b78c2be8c8"
+      },
+      {
+        "k": 5,
+        "pfa": 1e-06,
+        "eta_hex": "0x40376e7851aeed6c"
+      }
+    ]
+  },
+  "log": {
+    "level": "L1",
+    "files": [
+      {
+        "path": "eval_events.csv",
+        "schema": "1.0",
+        "rows": 3,
+        "bytes": 261,
+        "sha256": "ad89003671abe2754566bf37e3b45d577fcf782a7f226921096659b0a768dcb7",
+        "sha256_content": "ad89003671abe2754566bf37e3b45d577fcf782a7f226921096659b0a768dcb7"
+      },
+      {
+        "path": "events.csv",
+        "schema": "1.0",
+        "rows": 6,
+        "bytes": 402,
+        "sha256": "2b5f8929990c9929313b0fc1e5ad099828cd8ba892c2718eb42b44e42955df2f",
+        "sha256_content": "2b5f8929990c9929313b0fc1e5ad099828cd8ba892c2718eb42b44e42955df2f"
+      },
+      {
+        "path": "quant.csv",
+        "schema": "1.0",
+        "rows": 1,
+        "bytes": 33,
+        "sha256": "dad379114cb82af55da49512a7a6a68aaa27b5f5f7e035b10127b4e92f56481d",
+        "sha256_content": "dad379114cb82af55da49512a7a6a68aaa27b5f5f7e035b10127b4e92f56481d"
+      },
+      {
+        "path": "summary.csv",
+        "schema": "1.0",
+        "rows": 4,
+        "bytes": 285,
+        "sha256": "ce887c6e9e9069e2c943f1d4f1a86c9ca8219c0ac953565f3186c02e5449be6a",
+        "sha256_content": "ce887c6e9e9069e2c943f1d4f1a86c9ca8219c0ac953565f3186c02e5449be6a"
+      },
+      {
+        "path": "targets.csv",
+        "schema": "1.0",
+        "rows": 1,
+        "bytes": 1229,
+        "sha256": "3f222d71e642323c01030135274cceba848bcc018bd323a50b52b10e24c3e386",
+        "sha256_content": "3f222d71e642323c01030135274cceba848bcc018bd323a50b52b10e24c3e386"
+      },
+      {
+        "path": "tracks.csv",
+        "schema": "1.0",
+        "rows": 1,
+        "bytes": 508,
+        "sha256": "b50fc77ce6d41ffc17099b626ba3a7f1b88f8617865a6c9b442cb0e427ce4b6c",
+        "sha256_content": "b50fc77ce6d41ffc17099b626ba3a7f1b88f8617865a6c9b442cb0e427ce4b6c"
+      }
+    ]
+  },
+  "validation": [],
+  "results": {
+    "variant": "SHA256-RECORDS",
+    "result_hash": "19137c4d933226080171bfd879d0b9ddab5270bba99c6116bc6fe0343eb6ea24",
+    "result_hash16": "19137c4d93322608",
+    "streams": {
+      "truth": {
+        "major": 1,
+        "records": 3,
+        "digest": "e41bbc5a02abebcfaf14d6151dddc58293aab96a70139278f907853ec3cd79c6"
+      },
+      "timeline": {
+        "major": 1,
+        "records": 3,
+        "digest": "8260644e492352e1ba74545f0cebf78dd48767913fdbf6d7c3ce0f0422138b49"
+      },
+      "meas": {
+        "major": 1,
+        "records": 2,
+        "digest": "946a5c6d24c959bbf1f52d3081fb60b1e90bb3b87ff65acdadbfa0fd495d514b"
+      },
+      "track": {
+        "major": 1,
+        "records": 3,
+        "digest": "03991384d503eb3b7dd5f74fe61cf9d10e5dd47985759b2c791e14bbfcf33831"
+      },
+      "eval": {
+        "major": 1,
+        "records": 9,
+        "digest": "f19080d8558aef2f33b84720f8ecadf2612144e47fcc5109a8939e974a696316"
+      }
+    }
+  },
+  "env": {
+    "cpu_model": "example CPU string",
+    "fma3_enable_ret": 0,
+    "mxcsr_start": "0x1f80",
+    "mxcsr_end": "0x1f80",
+    "threads": 1,
+    "os": "Windows 10.0.26100",
+    "wall_start_utc": "2026-10-23T00:00:00Z",
+    "wall_end_utc": "2026-10-23T00:00:02Z",
+    "wall_s": 2.25,
+    "perf": {}
+  },
+  "manifest_digest": "b13dbf3b2b3a520bb27ae66851e5b3621a4f553aa3891d2751e0accf0284784d"
+}

@@ -1,0 +1,75 @@
+[meta]
+id = "TV-GEO-022"
+format_version = "1.0"
+title = "Gauss sphere coordinates and the local basis"
+models = ["MDL-GEO-EARTH-v1"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch04/tv_geo_checks.py"
+script_sha256 = "96ec89708e560eb0e3fc35c1150736cdd7f2128625953adf131a85656327f7ca"
+env = { python = "3.12.7", mpmath = "1.3.0" }
+
+[[case]]
+name = "site (37.0, 127.0, 50.0) ENU (80000.0, 60000.0, 3000.0)"
+
+[case.input]
+lat_deg = 37.0
+lon_deg = 127.0
+h_m = 50.0
+p_enu_m = [80000.0, 60000.0, 3000.0]
+
+[case.expected]
+h_g_m = 3834.2344603985548
+psi_rad = 0.015684367671322041
+e_hat = [0.99987481323450467, 0.0095223390227571446, -0.012636570689863827]
+n_hat = [-0.0096400808988933839, 0.99991038225485573, -0.0092895801418080483]
+
+[case.tolerance]
+h_g_m = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "APPROX-FN" }
+psi_rad = { mode = "TOL", abs = 9.9999999999999998e-13, basis = "APPROX-FN" }
+e_hat = { mode = "TOL", abs = 9.9999999999999998e-13, basis = "APPROX-FN" }
+n_hat = { mode = "TOL", abs = 9.9999999999999998e-13, basis = "APPROX-FN" }
+
+[[case]]
+name = "site (60.0, 0.0, 0.0) ENU (0.0, 135000.0, 0.0)"
+
+[case.input]
+lat_deg = 60.0
+lon_deg = 0.0
+h_m = 0.0
+p_enu_m = [0.0, 135000.0, 0.0]
+
+[case.expected]
+h_g_m = 1426.158483222127
+psi_rad = 0.021127487899389376
+e_hat = [1.0, 0.0, 0.0]
+n_hat = [0.0, 0.99977682292935877, -0.021125916152383493]
+
+[case.tolerance]
+h_g_m = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "APPROX-FN" }
+psi_rad = { mode = "TOL", abs = 9.9999999999999998e-13, basis = "APPROX-FN" }
+e_hat = { mode = "TOL", abs = 9.9999999999999998e-13, basis = "APPROX-FN" }
+n_hat = { mode = "TOL", abs = 9.9999999999999998e-13, basis = "APPROX-FN" }
+
+[[case]]
+name = "site (60.0, 0.0, 0.0) ENU (-100000.0, -50000.0, 10000.0)"
+
+[case.input]
+lat_deg = 60.0
+lon_deg = 0.0
+h_m = 0.0
+p_enu_m = [-100000.0, -50000.0, 10000.0]
+
+[case.expected]
+h_g_m = 10976.666639278643
+psi_rad = 0.017470699585679046
+e_hat = [0.99952483704289641, -0.026694102359480665, 0.01541184718302159]
+n_hat = [0.026569619897280281, 0.99961311818172938, 0.0082261325976306331]
+
+[case.tolerance]
+h_g_m = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "APPROX-FN" }
+psi_rad = { mode = "TOL", abs = 9.9999999999999998e-13, basis = "APPROX-FN" }
+e_hat = { mode = "TOL", abs = 9.9999999999999998e-13, basis = "APPROX-FN" }
+n_hat = { mode = "TOL", abs = 9.9999999999999998e-13, basis = "APPROX-FN" }

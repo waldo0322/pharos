@@ -1,0 +1,84 @@
+[meta]
+id = "TV-EXE-010"
+format_version = "1.0"
+title = "BLAIR-OR detection probability and N_tr by N5"
+models = ["INF-NUM-v1"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch03/tv_blairor.py"
+script_sha256 = "88fc36e22290a6ea993d372cbbb1ffc8512d466ebbbd0cd3bb04e9b810cf0bad"
+env = { python = "3.12.7", numpy = "1.26.4", scipy = "1.13.1" }
+
+[[case]]
+name = "SW1(scan) k=2"
+
+[case.input]
+fluct = "SCAN"
+m = 1
+k = 2
+pfa = 9.9999999999999995e-07
+snr_db = [10.0, 20.0]
+
+[case.expected]
+n_tr = 80
+pd = [0.36114301743886734, 0.89758616361286603]
+
+[case.tolerance]
+n_tr = { mode = "EXACT", basis = "EXACT" }
+pd = { mode = "TOL", abs = 1e-13, basis = "NUMERICAL" }
+
+[[case]]
+name = "SW1(scan) k=5"
+
+[case.input]
+fluct = "SCAN"
+m = 1
+k = 5
+pfa = 9.9999999999999995e-07
+snr_db = [10.0, 20.0]
+
+[case.expected]
+n_tr = 136
+pd = [0.45766952102248948, 0.92195377117422639]
+
+[case.tolerance]
+n_tr = { mode = "EXACT", basis = "EXACT" }
+pd = { mode = "TOL", abs = 1e-13, basis = "NUMERICAL" }
+
+[[case]]
+name = "SW3(scan) k=2"
+
+[case.input]
+fluct = "SCAN"
+m = 2
+k = 2
+pfa = 9.9999999999999995e-07
+snr_db = [10.0, 20.0]
+
+[case.expected]
+n_tr = 80
+pd = [0.39521904632089755, 0.9777049382775248]
+
+[case.tolerance]
+n_tr = { mode = "EXACT", basis = "EXACT" }
+pd = { mode = "TOL", abs = 1e-13, basis = "NUMERICAL" }
+
+[[case]]
+name = "SW3(scan) k=5"
+
+[case.input]
+fluct = "SCAN"
+m = 2
+k = 5
+pfa = 9.9999999999999995e-07
+snr_db = [10.0, 20.0]
+
+[case.expected]
+n_tr = 136
+pd = [0.52981862959873949, 0.98704950582926909]
+
+[case.tolerance]
+n_tr = { mode = "EXACT", basis = "EXACT" }
+pd = { mode = "TOL", abs = 1e-13, basis = "NUMERICAL" }

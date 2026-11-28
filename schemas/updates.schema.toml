@@ -1,0 +1,623 @@
+# SPDX-License-Identifier: MIT
+# Column table of updates.csv (CH12 12.5.4). Normative source of the column table once code exists (CH12 12.2.5);
+# src/core/records/log_schema_table.cpp and log_columns.hpp are generated from this file by
+# tools/schema/log_schema_tool.py.
+
+[meta]
+format_version = "1.0"
+file = "updates.csv"
+schema = "updates"
+version = "1.0"
+row = "One row per track estimate updated from sensor measurements."
+order = "UPDATE record order (12.8.4)"
+min_level = "L3"
+
+[[column]]
+name = "run"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Run number, starting at 0."
+
+[[column]]
+name = "t_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "LOOK_END time at which the update was processed"
+
+[[column]]
+name = "track_id"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "ID of the track updated by these detections."
+
+[[column]]
+name = "job_id"
+type = "uint64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "ID of the scheduling job that produced the detections."
+
+[[column]]
+name = "det_id"
+type = "uint64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "first detection used for the update"
+
+[[column]]
+name = "n_det"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "number of detections used for this update"
+
+[[column]]
+name = "opportunistic"
+type = "bool"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "1 if another track's look or a search provided this measurement, otherwise 0."
+
+[[column]]
+name = "t_post_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Time represented by the updated track estimate."
+
+[[column]]
+name = "nis"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Squared discrepancy between the measurement and the predicted measurement, scaled by predicted uncertainty."
+
+[[column]]
+name = "nis_dim"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Number of measurement dimensions in the discrepancy statistic (three)."
+
+[[column]]
+name = "innov_r_m"
+type = "float64"
+unit = "m"
+frame = "BE"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Measured range minus predicted range."
+
+[[column]]
+name = "innov_b_rad"
+type = "float64"
+unit = "rad"
+frame = "BE"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Measured bearing minus predicted bearing, wrapped to one turn."
+
+[[column]]
+name = "innov_e_rad"
+type = "float64"
+unit = "rad"
+frame = "BE"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Measured elevation minus predicted elevation."
+
+[[column]]
+name = "innov_cov_00"
+type = "float64"
+unit = "m²"
+frame = "BE"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Predicted variance of the range measurement error."
+
+[[column]]
+name = "innov_cov_01"
+type = "float64"
+unit = "m·rad"
+frame = "BE"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Predicted covariance between range and bearing measurement errors."
+
+[[column]]
+name = "innov_cov_02"
+type = "float64"
+unit = "m·rad"
+frame = "BE"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Predicted covariance between range and elevation measurement errors."
+
+[[column]]
+name = "innov_cov_11"
+type = "float64"
+unit = "rad²"
+frame = "BE"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Predicted variance of the bearing measurement error."
+
+[[column]]
+name = "innov_cov_12"
+type = "float64"
+unit = "rad²"
+frame = "BE"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Predicted covariance between bearing and elevation measurement errors."
+
+[[column]]
+name = "innov_cov_22"
+type = "float64"
+unit = "rad²"
+frame = "BE"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Predicted variance of the elevation measurement error."
+
+[[column]]
+name = "x_e_m"
+type = "float64"
+unit = "m"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "East component of the updated position estimate after combining motion models."
+
+[[column]]
+name = "x_n_m"
+type = "float64"
+unit = "m"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "North component of the updated position estimate after combining motion models."
+
+[[column]]
+name = "x_u_m"
+type = "float64"
+unit = "m"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Up component of the updated position estimate after combining motion models."
+
+[[column]]
+name = "v_e_mps"
+type = "float64"
+unit = "m/s"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "East component of the updated velocity estimate after combining motion models."
+
+[[column]]
+name = "v_n_mps"
+type = "float64"
+unit = "m/s"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "North component of the updated velocity estimate after combining motion models."
+
+[[column]]
+name = "v_u_mps"
+type = "float64"
+unit = "m/s"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Up component of the updated velocity estimate after combining motion models."
+
+[[column]]
+name = "cov_00"
+type = "float64"
+unit = "m²"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Estimated error variance of east position after the update."
+
+[[column]]
+name = "cov_01"
+type = "float64"
+unit = "m²"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between east position and north position after the update."
+
+[[column]]
+name = "cov_02"
+type = "float64"
+unit = "m²"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between east position and up position after the update."
+
+[[column]]
+name = "cov_03"
+type = "float64"
+unit = "m²/s"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between east position and east velocity after the update."
+
+[[column]]
+name = "cov_04"
+type = "float64"
+unit = "m²/s"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between east position and north velocity after the update."
+
+[[column]]
+name = "cov_05"
+type = "float64"
+unit = "m²/s"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between east position and up velocity after the update."
+
+[[column]]
+name = "cov_11"
+type = "float64"
+unit = "m²"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Estimated error variance of north position after the update."
+
+[[column]]
+name = "cov_12"
+type = "float64"
+unit = "m²"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between north position and up position after the update."
+
+[[column]]
+name = "cov_13"
+type = "float64"
+unit = "m²/s"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between north position and east velocity after the update."
+
+[[column]]
+name = "cov_14"
+type = "float64"
+unit = "m²/s"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between north position and north velocity after the update."
+
+[[column]]
+name = "cov_15"
+type = "float64"
+unit = "m²/s"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between north position and up velocity after the update."
+
+[[column]]
+name = "cov_22"
+type = "float64"
+unit = "m²"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Estimated error variance of up position after the update."
+
+[[column]]
+name = "cov_23"
+type = "float64"
+unit = "m²/s"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between up position and east velocity after the update."
+
+[[column]]
+name = "cov_24"
+type = "float64"
+unit = "m²/s"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between up position and north velocity after the update."
+
+[[column]]
+name = "cov_25"
+type = "float64"
+unit = "m²/s"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between up position and up velocity after the update."
+
+[[column]]
+name = "cov_33"
+type = "float64"
+unit = "m²/s²"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Estimated error variance of east velocity after the update."
+
+[[column]]
+name = "cov_34"
+type = "float64"
+unit = "m²/s²"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between east velocity and north velocity after the update."
+
+[[column]]
+name = "cov_35"
+type = "float64"
+unit = "m²/s²"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between east velocity and up velocity after the update."
+
+[[column]]
+name = "cov_44"
+type = "float64"
+unit = "m²/s²"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Estimated error variance of north velocity after the update."
+
+[[column]]
+name = "cov_45"
+type = "float64"
+unit = "m²/s²"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Estimated error covariance between north velocity and up velocity after the update."
+
+[[column]]
+name = "cov_55"
+type = "float64"
+unit = "m²/s²"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Estimated error variance of up velocity after the update."
+
+[[column]]
+name = "mu_0"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Probability of motion model 0 after the update, in manifest logmeta.tracker_modes order."
+
+[[column]]
+name = "mu_1"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Probability of motion model 1 after the update, in manifest logmeta.tracker_modes order. Empty if the model is absent."
+
+[[column]]
+name = "mu_2"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Probability of motion model 2 after the update, in manifest logmeta.tracker_modes order. Empty if the model is absent."
+
+[[column]]
+name = "p_exist"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Estimated probability of track existence at this update. Empty if the tracker does not maintain it."
+
+[[column]]
+name = "truth_target_id"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "bound target when the row is written"
+
+[[column]]
+name = "truth_p_e_m"
+type = "float64"
+unit = "m"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Actual east component of the target's position at the estimate time."
+
+[[column]]
+name = "truth_p_n_m"
+type = "float64"
+unit = "m"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Actual north component of the target's position at the estimate time."
+
+[[column]]
+name = "truth_p_u_m"
+type = "float64"
+unit = "m"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Actual up component of the target's position at the estimate time."
+
+[[column]]
+name = "truth_v_e_mps"
+type = "float64"
+unit = "m/s"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Actual east component of the target's velocity at the estimate time."
+
+[[column]]
+name = "truth_v_n_mps"
+type = "float64"
+unit = "m/s"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Actual north component of the target's velocity at the estimate time."
+
+[[column]]
+name = "truth_v_u_mps"
+type = "float64"
+unit = "m/s"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Actual up component of the target's velocity at the estimate time."
+
+[[column]]
+name = "est_err_pos_m"
+type = "float64"
+unit = "m"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Distance between the estimated and actual positions."
+
+[[column]]
+name = "est_err_vel_mps"
+type = "float64"
+unit = "m/s"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Magnitude of the difference between the estimated and actual velocities."
+
+[[column]]
+name = "nees3"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Squared position error scaled by the estimate's position uncertainty."
+
+[[column]]
+name = "nees6"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Squared position and velocity error scaled by their joint uncertainty."

@@ -1,0 +1,32 @@
+# CH14 14.5.12, paired conversion comparison.
+[meta]
+kind = "CAMPAIGN"
+format_version = "1.0"
+
+[campaign]
+id = "MONO-CMP-E4-W1"
+base = "../../scenarios/scn_blair_t1.toml"
+master_seed = 20261111
+run_index_base = 268435456
+cell_kind = "DECISION"
+set = [
+  { key = "alg.edf.aircraft.band_edges_m", value = [0.0] },
+  { key = "alg.edf.aircraft.k", value = [1] },
+  { key = "logging.detail_runs_per_cell", value = 0 },
+  { key = "models.MDL-TRK-GATE-v1", value = "MODE-UNION" },
+  { key = "tracker.gate.gamma", value = 16.0 },
+  { key = "alg.edf.aircraft.period_us", value = [1000000] },
+]
+
+[[arm]]
+name = "BLAIR-SIGNAL"
+set = [{ key = "models.MDL-RAD-MONOPULSE-v1", value = "BLAIR-SIGNAL" }]
+
+[[arm]]
+name = "BLAIR-CAL"
+set = [{ key = "models.MDL-RAD-MONOPULSE-v1", value = "BLAIR-CAL" }]
+
+[[axis]]
+name = "case"
+keys = ["target[t].preset", "run.end_us", "target[t].rcs_mean_m2"]
+values = [["T4", 185000000, 1.7], ["T4", 185000000, 17.0]]

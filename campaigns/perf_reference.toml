@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: MIT
+# campaigns/perf_reference.toml -- performance reference campaign (CH01 1.4.2)
+# Load-ladder workload with static-period policies: 3 arms x 3 rho_s x 10 n = 90 cells, 10 runs per cell.
+[meta]
+kind = "CAMPAIGN"
+format_version = "1.0"
+title = "Performance reference: load-ladder workload, static-period arms, 10 runs per cell"
+
+[campaign]
+id = "PERF-REFERENCE"
+arm_role = "POLICY"
+base = "../scenarios/scn_load_base.toml"
+master_seed = 20270501
+cell_kind = "LOOK"          # fixed run count, no decision and no stage 2
+run_index_base = 0
+set = [ { key = "evaluation.stat.runs_look_metric", value = 10 } ]
+
+[[arm]]
+name = "Static-EDF"
+set = [ { key = "policy.plugins", value = ["ALG-EDF-v1"] } ]
+[[arm]]
+name = "Static-WMDD"
+set = [ { key = "policy.plugins", value = ["ALG-EDF-v1", "ALG-WMDD-v1"] } ]
+[[arm]]
+name = "Static-TB"
+set = [ { key = "policy.plugins", value = ["ALG-EDF-v1", "ALG-TB-v1"] } ]
+
+[[axis]]
+name = "rho_s"
+keys = ["models.MDL-RRM-SEARCH-v1", "search.dwells_per_frame"]
+values = [ ["NONE", 300], ["SCHEDULED", 300], ["SCHEDULED", 600] ]
+
+[[axis]]
+name = "n"
+key = "target_group[ac].count"
+values = [50, 100, 150, 200, 250, 300, 350, 400, 450, 500]

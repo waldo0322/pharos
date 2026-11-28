@@ -1,0 +1,303 @@
+# SPDX-License-Identifier: MIT
+# Column table of detections.csv (CH12 12.4.2). Normative source of the column table once code exists (CH12 12.2.5);
+# src/core/records/log_schema_table.cpp and log_columns.hpp are generated from this file by
+# tools/schema/log_schema_tool.py.
+
+[meta]
+format_version = "1.0"
+file = "detections.csv"
+schema = "detections"
+version = "1.0"
+row = "One row per sensor detection and its tracker assignment."
+order = "DetectionId ascending, written after the LOOK_END processing of the look (12.4.2)"
+min_level = "L3"
+
+[[column]]
+name = "run"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Run number, starting at 0."
+
+[[column]]
+name = "det_id"
+type = "uint64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Sensor detection ID."
+
+[[column]]
+name = "start_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "start of the detection dwell (NCI: first dwell of the look)"
+
+[[column]]
+name = "idx"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "index of the detection dwell in the look"
+
+[[column]]
+name = "look_start_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Start time of the first dwell in the look."
+
+[[column]]
+name = "job_id"
+type = "uint64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "job that produced the detection"
+
+[[column]]
+name = "task_kind"
+type = "enum{TRACK, INIT, CONFIRM, SEARCH, RESERVED, OVERHEAD}"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Purpose of the job that produced this detection."
+
+[[column]]
+name = "track_id"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Track the job was intended to observe. Empty for search."
+
+[[column]]
+name = "k_int"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "number of integrated dwells"
+
+[[column]]
+name = "bin"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Index of the range bin containing the detection."
+
+[[column]]
+name = "range_m"
+type = "float64"
+unit = "m"
+frame = "BE"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Measured distance from the radar."
+
+[[column]]
+name = "snr_lin"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Observed signal-to-noise statistic on a linear scale, integrated across dwells when applicable."
+
+[[column]]
+name = "r_e_lin"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Elevation monopulse ratio (mean ratio for integrated dwells)."
+
+[[column]]
+name = "r_b_lin"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "azimuth monopulse ratio"
+
+[[column]]
+name = "e_rad"
+type = "float64"
+unit = "rad"
+frame = "BE"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "measured elevation"
+
+[[column]]
+name = "b_rad"
+type = "float64"
+unit = "rad"
+frame = "BE"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "measured azimuth"
+
+[[column]]
+name = "sigma_e_rad"
+type = "float64"
+unit = "rad"
+frame = "BE"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "standard deviation of the measured elevation"
+
+[[column]]
+name = "sigma_b_rad"
+type = "float64"
+unit = "rad"
+frame = "BE"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "standard deviation of the measured azimuth"
+
+[[column]]
+name = "rho_be"
+type = "float64"
+unit = "-"
+frame = "BE"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "correlation coefficient of the measured angles"
+
+[[column]]
+name = "sigma_r_m"
+type = "float64"
+unit = "m"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Sensor-reported standard deviation of the range measurement."
+
+[[column]]
+name = "t_meas_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "measurement time stamp"
+
+[[column]]
+name = "angle_src"
+type = "enum{MONOPULSE}"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Method used to measure the angles. Sensor detections use MONOPULSE."
+
+[[column]]
+name = "domain_warn"
+type = "bool"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "1 if the sensor issued an angle-domain warning for this detection, otherwise 0."
+
+[[column]]
+name = "assoc"
+type = "enum{OWN, OPPORTUNISTIC, NONE, CONSUMED}"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "how the tracker used this detection"
+
+[[column]]
+name = "assoc_track_id"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "track the detection was assigned to or created (empty for NONE)"
+
+[[column]]
+name = "truth_provenance"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "ID of the simulated target attributed to this measurement. Empty for a false alarm."
+
+[[column]]
+name = "truth_merged"
+type = "bool"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "1 if multiple targets contributed to this detection's range bin, otherwise 0."
+
+[[column]]
+name = "truth_false_alarm"
+type = "bool"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "1 if the sensor detected noise with no contributing target, otherwise 0."
+
+[[column]]
+name = "truth_n_contrib"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "number of contributing targets of the bin"

@@ -1,0 +1,24 @@
+# CH14 14.5.12, paired conversion comparison.
+[meta]
+kind = "CAMPAIGN"
+format_version = "1.0"
+
+[campaign]
+id = "MONO-CMP-E6-W1"
+base = "../../scenarios/scn_load_base.toml"
+master_seed = 20270202
+run_index_base = 8
+cell_kind = "LOOK"
+set = [
+  { key = "logging.level", value = "L3" },
+  { key = "logging.detail_runs_per_cell", value = 0 },
+  { key = "evaluation.stat.runs_look_metric", value = 24 },
+]
+
+[[arm]]
+name = "BLAIR-SIGNAL"
+set = [{ key = "models.MDL-RAD-MONOPULSE-v1", value = "BLAIR-SIGNAL" }]
+
+[[arm]]
+name = "BLAIR-CAL"
+set = [{ key = "models.MDL-RAD-MONOPULSE-v1", value = "BLAIR-CAL" }]

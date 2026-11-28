@@ -1,0 +1,96 @@
+[meta]
+id = "TV-EXE-015"
+format_version = "1.0"
+title = "Correct rounding of std::sqrt"
+models = ["INF-NUM-v1"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch03/tv_sqrt.py"
+script_sha256 = "0f23e0f7ef9fae09ab2919ec3afe2f13abc2dbcfea29f390a277c19354a6a323"
+env = { python = "3.12.7" }
+
+[[case]]
+name = "sqrt(0x1.0000000000000p+1)"
+
+[case.input]
+x = 2.0
+
+[case.expected]
+sqrt_x = 1.4142135623730951
+sqrt_x_hex = "0x1.6a09e667f3bcdp+0"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "sqrt(0x1.999999999999ap-4)"
+
+[case.input]
+x = 0.10000000000000001
+
+[case.expected]
+sqrt_x = 0.31622776601683794
+sqrt_x_hex = "0x1.43d136248490fp-2"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "sqrt(0x1.34a456d5cfaadp+10)"
+
+[case.input]
+x = 1234.5678
+
+[case.expected]
+sqrt_x = 35.136417005722137
+sqrt_x_hex = "0x1.191761cc918f0p+5"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "sqrt(0x0.0000000000001p-1022)"
+
+[case.input]
+x = 4.9406564584124654e-324
+
+[case.expected]
+sqrt_x = 2.2227587494850775e-162
+sqrt_x_hex = "0x1.0000000000000p-537"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "sqrt(0x1.fffffffffffffp+1023)"
+
+[case.input]
+x = 1.7976931348623157e+308
+
+[case.expected]
+sqrt_x = 1.3407807929942596e+154
+sqrt_x_hex = "0x1.fffffffffffffp+511"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "sqrt(0x1.fffffffffffffp-1)"
+
+[case.input]
+x = 0.99999999999999989
+
+[case.expected]
+sqrt_x = 0.99999999999999989
+sqrt_x_hex = "0x1.fffffffffffffp-1"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

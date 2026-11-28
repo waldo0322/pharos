@@ -1,0 +1,46 @@
+[meta]
+id = "TV-EXE-013"
+format_version = "1.0"
+title = "Bounded minimisation fmin by N6"
+models = ["INF-NUM-v1"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch03/tv_num.py"
+script_sha256 = "1d1296c633def4e08eacabaa0e99c854b0df0907ae27dfd7145fca7be85c412b"
+env = { python = "3.12.7", numpy = "1.26.4", scipy = "1.13.1", mpmath = "1.3.0" }
+
+[[case]]
+name = "QUARTIC_PLUS_X"
+
+[case.input]
+f = "QUARTIC_PLUS_X"
+a = 0.0
+b = 4.0
+tol = 1e-10
+
+[case.expected]
+x = 1.9410102613494906
+evaluations = 13
+
+[case.tolerance]
+x = { mode = "TOL", abs = 9.9999999999999998e-13, basis = "NUMERICAL" }
+evaluations = { mode = "EXACT", basis = "EXACT" }
+
+[[case]]
+name = "COS_PLUS_TENTH_X"
+
+[case.input]
+f = "COS_PLUS_TENTH_X"
+a = 2.0
+b = 5.0
+tol = 1e-10
+
+[case.expected]
+x = 3.0414252248412077
+evaluations = 9
+
+[case.tolerance]
+x = { mode = "TOL", abs = 9.9999999999999998e-13, basis = "NUMERICAL" }
+evaluations = { mode = "EXACT", basis = "EXACT" }

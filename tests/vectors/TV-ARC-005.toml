@@ -1,0 +1,327 @@
+[meta]
+id = "TV-ARC-005"
+format_version = "1.0"
+title = "Boundary field name rule (EQ-02-008)"
+models = []
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch02/tv_arc_misc.py"
+script_sha256 = "947e62c13df073ab0790e5b163359b5b7591f176d023d84f257bc45d7616ecac"
+env = { python = "3.12.7" }
+
+[[case]]
+name = "range_m"
+
+[case.input]
+name = "range_m"
+cxx_type = "double"
+unit = "m"
+
+[case.expected]
+ok = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "range"
+
+[case.input]
+name = "range"
+cxx_type = "double"
+unit = "m"
+
+[case.expected]
+ok = false
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "t_meas_us"
+
+[case.input]
+name = "t_meas_us"
+cxx_type = "Time"
+unit = "us"
+
+[case.expected]
+ok = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "t_meas"
+
+[case.input]
+name = "t_meas"
+cxx_type = "Time"
+unit = "us"
+
+[case.expected]
+ok = false
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "snr_lin"
+
+[case.input]
+name = "snr_lin"
+cxx_type = "double"
+unit = "-"
+
+[case.expected]
+ok = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "rho_be"
+
+[case.input]
+name = "rho_be"
+cxx_type = "double"
+unit = "-"
+
+[case.expected]
+ok = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "b_hat_rad"
+
+[case.input]
+name = "b_hat_rad"
+cxx_type = "double"
+unit = "rad"
+
+[case.expected]
+ok = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "b_hat"
+
+[case.input]
+name = "b_hat"
+cxx_type = "double"
+unit = "rad"
+
+[case.expected]
+ok = false
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "b_deg"
+
+[case.input]
+name = "b_deg"
+cxx_type = "double"
+unit = "deg"
+
+[case.expected]
+ok = false
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "pointing_loss_db"
+
+[case.input]
+name = "pointing_loss_db"
+cxx_type = "double"
+unit = "db"
+
+[case.expected]
+ok = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "snr_db"
+
+[case.input]
+name = "snr_db"
+cxx_type = "double"
+unit = "-"
+
+[case.expected]
+ok = false
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "vr_mps"
+
+[case.input]
+name = "vr_mps"
+cxx_type = "double"
+unit = "mps"
+
+[case.expected]
+ok = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "p_ecef_m"
+
+[case.input]
+name = "p_ecef_m"
+cxx_type = "Vec<3>"
+unit = "m"
+
+[case.expected]
+ok = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "a_ecef_mps2"
+
+[case.input]
+name = "a_ecef_mps2"
+cxx_type = "Vec<3>"
+unit = "mps2"
+
+[case.expected]
+ok = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "energy_j"
+
+[case.input]
+name = "energy_j"
+cxx_type = "double"
+unit = "j"
+
+[case.expected]
+ok = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "n_bins_gate"
+
+[case.input]
+name = "n_bins_gate"
+cxx_type = "uint16_t"
+unit = "-"
+
+[case.expected]
+ok = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "look_k"
+
+[case.input]
+name = "look_k"
+cxx_type = "uint8_t"
+unit = "-"
+
+[case.expected]
+ok = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "gate_half_m"
+
+[case.input]
+name = "gate_half_m"
+cxx_type = "double"
+unit = "m"
+
+[case.expected]
+ok = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "tau_e_s"
+
+[case.input]
+name = "tau_e_s"
+cxx_type = "double"
+unit = "s"
+
+[case.expected]
+ok = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "Range_m"
+
+[case.input]
+name = "Range_m"
+cxx_type = "double"
+unit = "m"
+
+[case.expected]
+ok = false
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "rate_per_s"
+
+[case.input]
+name = "rate_per_s"
+cxx_type = "double"
+unit = "-"
+
+[case.expected]
+ok = false
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

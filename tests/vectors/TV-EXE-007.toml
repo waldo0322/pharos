@@ -1,0 +1,489 @@
+[meta]
+id = "TV-EXE-007"
+format_version = "1.0"
+title = "Time conversion and the integer grid"
+models = ["INF-TIME-v1"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch03/tv_time.py"
+script_sha256 = "b80f38c9ba8acc3d74c84174cfdfb7ad1ed0293bf4d57d41b3113303d1ac67a8"
+env = { python = "3.12.7", numpy = "1.26.4" }
+
+[[case]]
+name = "sec(1)"
+
+[case.input]
+op = "sec"
+t_us = 1
+
+[case.expected]
+t_s = 9.9999999999999995e-07
+t_s_hex = "0x1.0c6f7a0b5ed8dp-20"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "sec(3)"
+
+[case.input]
+op = "sec"
+t_us = 3
+
+[case.expected]
+t_s = 3.0000000000000001e-06
+t_s_hex = "0x1.92a737110e454p-19"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "sec(1000)"
+
+[case.input]
+op = "sec"
+t_us = 1000
+
+[case.expected]
+t_s = 0.001
+t_s_hex = "0x1.0624dd2f1a9fcp-10"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "sec(50000)"
+
+[case.input]
+op = "sec"
+t_us = 50000
+
+[case.expected]
+t_s = 0.050000000000000003
+t_s_hex = "0x1.999999999999ap-5"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "sec(100000)"
+
+[case.input]
+op = "sec"
+t_us = 100000
+
+[case.expected]
+t_s = 0.10000000000000001
+t_s_hex = "0x1.999999999999ap-4"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "sec(123456789)"
+
+[case.input]
+op = "sec"
+t_us = 123456789
+
+[case.expected]
+t_s = 123.456789
+t_s_hex = "0x1.edd3c07ee0b0bp+6"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "sec(180000000)"
+
+[case.input]
+op = "sec"
+t_us = 180000000
+
+[case.expected]
+t_s = 180.0
+t_s_hex = "0x1.6800000000000p+7"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "sec(2251799813685247)"
+
+[case.input]
+op = "sec"
+t_us = 2251799813685247
+
+[case.expected]
+t_s = 2251799813.6852469
+t_s_hex = "0x1.0c6f7a0b5ed8bp+31"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "us(0.1)"
+
+[case.input]
+op = "us"
+x_s = 0.10000000000000001
+
+[case.expected]
+prod = 100000.0
+prod_hex = "0x1.86a0000000000p+16"
+rounded = 100000
+accepted = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "us(0.25)"
+
+[case.input]
+op = "us"
+x_s = 0.25
+
+[case.expected]
+prod = 250000.0
+prod_hex = "0x1.e848000000000p+17"
+rounded = 250000
+accepted = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "us(1e-06)"
+
+[case.input]
+op = "us"
+x_s = 9.9999999999999995e-07
+
+[case.expected]
+prod = 1.0
+prod_hex = "0x1.0000000000000p+0"
+rounded = 1
+accepted = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "us(5e-07)"
+
+[case.input]
+op = "us"
+x_s = 4.9999999999999998e-07
+
+[case.expected]
+prod = 0.5
+prod_hex = "0x1.0000000000000p-1"
+rounded = 1
+accepted = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "us(1.5e-06)"
+
+[case.input]
+op = "us"
+x_s = 1.5e-06
+
+[case.expected]
+prod = 1.5
+prod_hex = "0x1.8000000000000p+0"
+rounded = 2
+accepted = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "us(2.5e-06)"
+
+[case.input]
+op = "us"
+x_s = 2.5000000000000002e-06
+
+[case.expected]
+prod = 2.5
+prod_hex = "0x1.4000000000000p+1"
+rounded = 3
+accepted = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "us(-2.5e-06)"
+
+[case.input]
+op = "us"
+x_s = -2.5000000000000002e-06
+
+[case.expected]
+prod = -2.5
+prod_hex = "-0x1.4000000000000p+1"
+rounded = -3
+accepted = false
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "us(1.0000005)"
+
+[case.input]
+op = "us"
+x_s = 1.0000005000000001
+
+[case.expected]
+prod = 1000000.5000000001
+prod_hex = "0x1.e848100000001p+19"
+rounded = 1000001
+accepted = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "us(6638003586.689139)"
+
+[case.input]
+op = "us"
+x_s = 6638003586.6891394
+
+[case.expected]
+prod = 6638003586689139.0
+prod_hex = "0x1.7953aa5cd6873p+52"
+rounded = 6638003586689139
+accepted = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "us(5392659153.427057)"
+
+[case.input]
+op = "us"
+x_s = 5392659153.4270573
+
+[case.expected]
+prod = 5392659153427057.0
+prod_hex = "0x1.328984d3c1a71p+52"
+rounded = 5392659153427057
+accepted = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "us(4611686018427.387)"
+
+[case.input]
+op = "us"
+x_s = 4611686018427.3867
+
+[case.expected]
+prod = 4.6116860184273869e+18
+prod_hex = "0x1.ffffffffffffep+61"
+rounded = 4611686018427386880
+accepted = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "us(4611686018427.388)"
+
+[case.input]
+op = "us"
+x_s = 4611686018427.3877
+
+[case.expected]
+prod = 4.6116860184273879e+18
+prod_hex = "0x1.0000000000000p+62"
+rounded = 4611686018427387904
+accepted = false
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "grid(0, 0, 50000)"
+
+[case.input]
+op = "grid"
+t = 0
+t0 = 0
+h = 50000
+
+[case.expected]
+ceil = 0
+floor = 0
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "grid(1, 0, 50000)"
+
+[case.input]
+op = "grid"
+t = 1
+t0 = 0
+h = 50000
+
+[case.expected]
+ceil = 50000
+floor = 0
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "grid(50000, 0, 50000)"
+
+[case.input]
+op = "grid"
+t = 50000
+t0 = 0
+h = 50000
+
+[case.expected]
+ceil = 50000
+floor = 50000
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "grid(1234567, 0, 50000)"
+
+[case.input]
+op = "grid"
+t = 1234567
+t0 = 0
+h = 50000
+
+[case.expected]
+ceil = 1250000
+floor = 1200000
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "grid(1234567, 3000, 50000)"
+
+[case.input]
+op = "grid"
+t = 1234567
+t0 = 3000
+h = 50000
+
+[case.expected]
+ceil = 1253000
+floor = 1203000
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "grid(2999, 3000, 50000)"
+
+[case.input]
+op = "grid"
+t = 2999
+t0 = 3000
+h = 50000
+
+[case.expected]
+ceil = 3000
+floor = -47000
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "grid(-1, 0, 50000)"
+
+[case.input]
+op = "grid"
+t = -1
+t0 = 0
+h = 50000
+
+[case.expected]
+ceil = 0
+floor = -50000
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "grid(-50001, 0, 50000)"
+
+[case.input]
+op = "grid"
+t = -50001
+t0 = 0
+h = 50000
+
+[case.expected]
+ceil = -50000
+floor = -100000
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "grid(10, -50000, 50000)"
+
+[case.input]
+op = "grid"
+t = 10
+t0 = -50000
+h = 50000
+
+[case.expected]
+ceil = 50000
+floor = 0
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

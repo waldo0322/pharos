@@ -1,0 +1,1541 @@
+# SPDX-License-Identifier: MIT
+# owner file, edited by hand (CH00 0.6.5); checked by tools/registry/verify.py
+
+[meta]
+kind = "REGISTRY"
+format_version = "1.0"
+area = "ALG"
+
+[[entry]]
+id = "ALG-DM-v1"
+version = 1
+title = "Non-preemptive deadline-monotonic fixed-priority key"
+area = "ALG"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-928", "PRM-929"]
+adr = ["ADR-9021"]
+default_variant = "INVERSE-DEADLINE"
+used_if = "plugin ALG-DM-v1"
+layers = ["L2"]
+chapter = "CH09"
+domain = "D_J >= 0. Releases and deadlines of EXPLICIT requests and of update_pending keep CH08 J4 (r_req <= d); the deadlines of periodic requests, host jobs and search jobs are the release plus the relative deadline (CH08 Algorithm 8.2, EQ-08-024, EQ-08-030)."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-ALG-020"], tst = ["TST-ALG-020"] }
+approx = "None (a definition item). The optimality theorem of the source does not hold for the non-preemptive execution of this specification (CH09 9.3a.3)."
+code = ["src/plugins/dm/dm.cpp"]
+equations = ["EQ-09-003", "EQ-09-060"]
+citations = ["leung1982complexity, p. 237, p. 238, p. 240, p. 241, thm. 2.4"]
+
+  [[entry.variant]]
+  name = "INVERSE-DEADLINE"
+  source = "leung1982complexity, p. 237, p. 238, p. 240, p. 241, thm. 2.4"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+[[entry]]
+id = "ALG-EDF-v1"
+version = 1
+title = "Static-period NP-EDF (plain EDF)"
+area = "ALG"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-0011", "ADR-0092", "ADR-9010"]
+default_variant = "STATIC"
+used_if = "plugin ALG-EDF-v1"
+layers = ["L1"]
+chapter = "CH09"
+domain = "Table periods T in [100 000, 10 000 000] us and dwell counts k in [1, 5]. A scenario in which a track of a class without a table can arise is E-CFG before the run (CFG_REQUIRED, CH10 10.2.4, checked against the class list of the scenario)."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-ALG-001"], tst = ["TST-ALG-006"] }
+approx = "None (a definition item)."
+code = ["src/plugins/edf/edf.cpp"]
+equations = ["EQ-09-001", "EQ-09-004"]
+citations = ["jeffay1991nonpreemptive, sec. 4, p. 5, thm. 4.3"]
+
+  [[entry.variant]]
+  name = "STATIC"
+  source = "jeffay1991nonpreemptive, sec. 4, p. 5, thm. 4.3"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "alg.edf.<class>.band_edges_m"
+  symbol = "e_j"
+  meaning_en = "lower band edges (first value 0)"
+  unit = "m"
+  type = "array<float64>"
+  range = "[0, inf)"
+  len = "1-16"
+  tag = "A"
+  layer = "EXPERIMENT"
+  card = false
+  hash = true
+  scope = "CLASS"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-EDF-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.edf.<class>.period_us"
+  symbol = "T_j"
+  meaning_en = "period per band"
+  unit = "us"
+  type = "array<int64>"
+  range = "[100000, 10000000]"
+  len = "1-16"
+  tag = "A"
+  layer = "EXPERIMENT"
+  card = false
+  hash = true
+  scope = "CLASS"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-EDF-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.edf.<class>.k"
+  symbol = "k_j"
+  meaning_en = "dwell count per band"
+  unit = "-"
+  type = "array<int64>"
+  range = "[1, 5]"
+  len = "1-16"
+  source = "blair1996tr, p. 2-1"
+  tag = "P"
+  layer = "EXPERIMENT"
+  card = false
+  hash = true
+  scope = "CLASS"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-EDF-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+[[entry]]
+id = "ALG-HPEDF-v1"
+version = 1
+title = "HiPrEDF composite-rank selection rule"
+area = "ALG"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-930", "PRM-931", "PRM-932"]
+adr = ["ADR-9022"]
+default_variant = "CONTINUOUS"
+used_if = "plugin ALG-HPEDF-v1"
+layers = ["L2"]
+chapter = "CH09"
+domain = "Called only when the eligible job set is not empty (CH08 8.6a.2). Out-of-range parameters are E-CFG."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-ALG-019"], tst = ["TST-ALG-019"] }
+approx = "None (a rule definition item). The schedule-interval structure and task parameters of the source are not used (PRM-930, PRM-931)."
+code = ["src/plugins/hpedf/hpedf.cpp"]
+equations = ["EQ-09-061", "EQ-09-062", "EQ-09-063", "EQ-09-064"]
+citations = ["li2020task, sec. 2, eq. (1)–(6), sec. 3.2, tab. 1, sec. 5.1, tab. 2"]
+
+  [[entry.variant]]
+  name = "CONTINUOUS"
+  source = "li2020task, sec. 2, eq. (1)–(6), sec. 3.2, tab. 1, sec. 5.1, tab. 2"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "alg.hpedf.k_permille"
+  symbol = "chi^H"
+  meaning_en = "composition coefficient (1000 times the source k)"
+  unit = "-"
+  type = "int64"
+  default = 800
+  range = "[0, 1000]"
+  source = "li2020task, sec. 2, eq. (6), sec. 5.1"
+  tag = "A"
+  tags = ["P", "A"]
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-HPEDF-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.hpedf.prio_confirm"
+  symbol = "p^H_conf"
+  meaning_en = "priority of the confirmation working mode (INIT, CONFIRM jobs)"
+  unit = "-"
+  type = "int64"
+  default = 4
+  range = "[0, 100]"
+  source = "li2020task, sec. 5.1, tab. 2"
+  tag = "P"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-HPEDF-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.hpedf.prio_miss"
+  symbol = "p^H_miss"
+  meaning_en = "priority of the miss working mode"
+  unit = "-"
+  type = "int64"
+  default = 3
+  range = "[0, 100]"
+  source = "li2020task, sec. 5.1, tab. 2"
+  tag = "P"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-HPEDF-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.hpedf.prio_track"
+  symbol = "p^H_trk"
+  meaning_en = "priority of the tracking working mode"
+  unit = "-"
+  type = "int64"
+  default = 2
+  range = "[0, 100]"
+  source = "li2020task, sec. 5.1, tab. 2"
+  tag = "P"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-HPEDF-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.hpedf.prio_search"
+  symbol = "p^H_srch"
+  meaning_en = "priority of the search working mode"
+  unit = "-"
+  type = "int64"
+  default = 1
+  range = "[0, 100]"
+  source = "li2020task, sec. 5.1, tab. 2"
+  tag = "P"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-HPEDF-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.hpedf.miss_stable_looks"
+  symbol = "N^H_st"
+  meaning_en = "stability threshold of the miss mode: a job is of the miss mode only when more TRACK looks than this have started"
+  unit = "-"
+  type = "int64"
+  default = 3
+  range = "[0, 1000]"
+  source = "li2020task, sec. 3.2, tab. 1"
+  tag = "P"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-HPEDF-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+[[entry]]
+id = "ALG-MWMR-v1"
+version = 1
+title = "Manoeuvre-state revisit and priority dispatch"
+area = "ALG"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-923", "PRM-924"]
+adr = ["ADR-0100", "ADR-0031"]
+default_variant = "DOC"
+used_if = "plugin ALG-MWMR-v1"
+layers = ["L1", "L2"]
+chapter = "CH09"
+domain = "maneuver_mode = CT needs a CT mode in the IMM mode set and NON-CV a CV mode; otherwise E-CFG before the run (CFG_COMBINATION, CH10 10.5.2 combination rule 19)."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-ALG-017"], tst = ["TST-ALG-016"] }
+approx = "CH09 9.9.3."
+code = ["src/plugins/mwmr/mwmr.cpp"]
+equations = ["EQ-09-056", "EQ-09-057", "EQ-09-058"]
+citations = ["mw-managed-radar-example"]
+
+  [[entry.variant]]
+  name = "DOC"
+  source = "mw-managed-radar-example"
+  tag = "A"
+  implemented = true
+  class = "EXPERIMENTAL"
+
+  [[entry.param]]
+  key = "alg.mwmr.wcet_revisit_us"
+  meaning_en = "declared WCET of VKB-REVISIT, WB-REVISIT and MWMR-REVISIT"
+  unit = "us"
+  type = "int64"
+  range = "[0, 10000000]"
+  tag = "A"
+  layer = "EXPERIMENT"
+  class = "EXPERIMENTAL"
+  card = false
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-MWMR-v1"]
+  variants = ["*"]
+  required_if = "variant MDL-RRM-DECOVH-v1 = HOLD-DECLARED or variant MDL-RRM-DECOVH-v1 = RESERVE-ONLY"
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.mwmr.wcet_source"
+  meaning_en = "source kind of the declared WCET per decision kind (in the order of the decision kind table)"
+  unit = "-"
+  type = "array<enum{MEASURED, PUBLISHED, DESIGN}>"
+  default = ["MEASURED"]
+  range = ""
+  len = "1-1"
+  tag = "A"
+  layer = "EXPERIMENT"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-MWMR-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.mwmr.wcet_basis"
+  meaning_en = "basis of the declared WCET per decision kind"
+  unit = "-"
+  type = "array<string>"
+  default = [""]
+  range = ""
+  len = "1-1"
+  tag = "A"
+  layer = "EXPERIMENT"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-MWMR-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.mwmr.revisit_man_us"
+  symbol = "T_man"
+  meaning_en = "revisit interval of manoeuvring tracks (4 Hz)"
+  unit = "us"
+  type = "int64"
+  default = 250000
+  range = "[100000, 10000000]"
+  source = "mw-managed-radar-example"
+  tag = "P"
+  layer = "EXPERIMENT"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-MWMR-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.mwmr.revisit_non_us"
+  symbol = "T_non"
+  meaning_en = "revisit interval of non-manoeuvring tracks (0.8 Hz)"
+  unit = "us"
+  type = "int64"
+  default = 1250000
+  range = "[100000, 10000000]"
+  source = "mw-managed-radar-example"
+  tag = "P"
+  layer = "EXPERIMENT"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-MWMR-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.mwmr.maneuver_prob_th"
+  symbol = "pi_th"
+  meaning_en = "manoeuvre decision threshold"
+  unit = "-"
+  type = "float64"
+  default = 0.6
+  range = "(0, 1)"
+  source = "mw-managed-radar-example"
+  tag = "P"
+  layer = "EXPERIMENT"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-MWMR-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.mwmr.maneuver_mode"
+  meaning_en = "definition of the manoeuvre probability"
+  unit = "-"
+  type = "enum{CT, NON-CV}"
+  default = "CT"
+  range = ""
+  source = "mw-managed-radar-example"
+  tag = "P"
+  layer = "EXPERIMENT"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-MWMR-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.mwmr.prio_search"
+  symbol = "p_srch"
+  meaning_en = "search priority"
+  unit = "-"
+  type = "float64"
+  default = 1000.0
+  range = "[0, 1e6]"
+  source = "mw-managed-radar-example"
+  tag = "P"
+  layer = "EXPERIMENT"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-MWMR-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.mwmr.prio_confirm"
+  symbol = "p_conf"
+  meaning_en = "confirmation and initialisation priority"
+  unit = "-"
+  type = "float64"
+  default = 3000.0
+  range = "[0, 1e6]"
+  source = "mw-managed-radar-example"
+  tag = "P"
+  layer = "EXPERIMENT"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-MWMR-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.mwmr.prio_track_man"
+  symbol = "p_man"
+  meaning_en = "priority of manoeuvring tracks"
+  unit = "-"
+  type = "float64"
+  default = 2500.0
+  range = "[0, 1e6]"
+  source = "mw-managed-radar-example"
+  tag = "P"
+  layer = "EXPERIMENT"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-MWMR-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.mwmr.prio_track_non"
+  symbol = "p_non"
+  meaning_en = "priority of non-manoeuvring tracks"
+  unit = "-"
+  type = "float64"
+  default = 1500.0
+  range = "[0, 1e6]"
+  source = "mw-managed-radar-example"
+  tag = "P"
+  layer = "EXPERIMENT"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-MWMR-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.mwmr.prio_search_step"
+  symbol = "Delta p"
+  meaning_en = "priority increase of delayed search"
+  unit = "-"
+  type = "float64"
+  default = 100.0
+  range = "[0, 1e6]"
+  source = "mw-managed-radar-example"
+  tag = "P"
+  layer = "EXPERIMENT"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-MWMR-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.mwmr.search_select"
+  meaning_en = "how search jobs are compared with track jobs"
+  unit = "-"
+  type = "enum{TRACK-FIRST, PRIORITY}"
+  default = "TRACK-FIRST"
+  range = ""
+  source = "mw-managed-radar-example"
+  tag = "P"
+  layer = "EXPERIMENT"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-MWMR-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.mwmr.age_step_us"
+  symbol = "Delta_age"
+  meaning_en = "time of one search ageing step"
+  unit = "us"
+  type = "int64"
+  default = 50000
+  range = "[1000, 1000000]"
+  source = "mw-managed-radar-example"
+  tag = "A"
+  layer = "EXPERIMENT"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-MWMR-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+[[entry]]
+id = "ALG-QRAM-v1"
+version = 1
+title = "Q-RAM radar resource allocation with non-preemptive harmonic-period scheduling"
+area = "ALG"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "DEFERRED"
+basis = "DESIGN"
+deviation = ["PRM-912", "PRM-913", "PRM-914", "PRM-915", "PRM-916", "PRM-917"]
+adr = ["ADR-0097", "ADR-0031"]
+default_variant = "SINGLE-FACE"
+layers = ["L1", "L2", "L3"]
+chapter = "CH09"
+domain = "The set-point periods form a harmonic set (strictly increasing, each element an integer multiple of the one before). R_i > 0, v_i >= 0, a_i >= 0. With ALG-QRAM-v1 in policy.plugins every used class (CH10 10.2.4) needs alg.qram.<class>.gamma, kt_s and kr_m, else CFG_REQUIRED."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-ALG-011", "TV-ALG-013", "TV-ALG-014", "TV-ALG-015"], tst = ["TST-ALG-012"] }
+approx = "The source says its error formulas are not claimed to be exact [P] (ghosh2004integrated, app. A); this item uses them only as a planning model, and performance is measured by the common evaluator."
+code = ["src/plugins/qram/"]
+equations = ["EQ-09-030", "EQ-09-031", "EQ-09-032", "EQ-09-033", "EQ-09-034", "EQ-09-035", "EQ-09-036", "EQ-09-037", "EQ-09-038", "EQ-09-040", "EQ-09-041", "EQ-09-042", "EQ-09-043", "EQ-09-044"]
+citations = ["ghosh2004integrated, sec. 2.1–2.4, sec. 3.3, sec. 4, sec. 5.1–5.3, eq. (1)–(25), tab. 1–4", "ghosh2006integrated, sec. 2.3–2.4, sec. 4.3.1, sec. 5.1, sec. 5.3, eq. (13)–(22), eq. (31)–(32), tab. 1–4", "hansen2006resource, sec. III-A, sec. IV-A, tab. I–IV", "hansen2004resource, sec. 2"]
+
+  [[entry.variant]]
+  name = "SINGLE-FACE"
+  source = "ghosh2004integrated, sec. 2.1–2.4, sec. 3.3, sec. 4, sec. 5.1–5.3, eq. (1)–(25), tab. 1–4"
+  tag = "A"
+  implemented = false
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "alg.qram.wcet_reconfig_us"
+  meaning_en = "declared WCET of QRAM-RECONFIG and QRAM-ADMIT"
+  unit = "us"
+  type = "int64"
+  range = "[0, 10000000]"
+  tag = "A"
+  layer = "EXPERIMENT"
+  card = false
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-QRAM-v1"]
+  variants = ["*"]
+  required_if = "variant MDL-RRM-DECOVH-v1 = HOLD-DECLARED or variant MDL-RRM-DECOVH-v1 = RESERVE-ONLY"
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.qram.wcet_admit_us"
+  meaning_en = "declared WCET of QRAM-RECONFIG and QRAM-ADMIT"
+  unit = "us"
+  type = "int64"
+  range = "[0, 10000000]"
+  tag = "A"
+  layer = "EXPERIMENT"
+  card = false
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-QRAM-v1"]
+  variants = ["*"]
+  required_if = "variant MDL-RRM-DECOVH-v1 = HOLD-DECLARED or variant MDL-RRM-DECOVH-v1 = RESERVE-ONLY"
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.qram.wcet_source"
+  meaning_en = "source kind of the declared WCET per decision kind (in the order of the decision kind table)"
+  unit = "-"
+  type = "array<enum{MEASURED, PUBLISHED, DESIGN}>"
+  default = ["MEASURED", "MEASURED"]
+  range = ""
+  len = "2-2"
+  tag = "A"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-QRAM-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.qram.wcet_basis"
+  meaning_en = "basis of the declared WCET per decision kind"
+  unit = "-"
+  type = "array<string>"
+  default = ["", ""]
+  range = ""
+  len = "2-2"
+  tag = "A"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-QRAM-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.qram.periods_us"
+  symbol = "mathcal G"
+  meaning_en = "harmonic period set"
+  unit = "us"
+  type = "array<int64>"
+  default = [100000, 200000, 400000, 800000, 1600000]
+  range = "[100000, inf)"
+  source = "ghosh2004integrated, sec. 5.2–5.3; ghosh2006integrated, sec. 5.3.1–5.3.2, p. 40–41"
+  tag = "P"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-QRAM-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.qram.k_set"
+  symbol = "mathcal K"
+  meaning_en = "dwell count candidates (an empty array means {k_decl})"
+  unit = "-"
+  type = "array<int64>"
+  default = []
+  range = "[1, 5]"
+  tag = "A"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-QRAM-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.qram.k1"
+  symbol = "K_1"
+  meaning_en = "position tracking constant"
+  unit = "-"
+  type = "float64"
+  default = 0.6
+  range = "(0, 100]"
+  source = "ghosh2004integrated, tab. 3; ghosh2006integrated, tab. 2; hansen2006resource, tab. II"
+  tag = "P"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-QRAM-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.qram.k2"
+  symbol = "K_2"
+  meaning_en = "period tracking constant"
+  unit = "-"
+  type = "float64"
+  default = 0.4
+  range = "(0, 100]"
+  source = "ghosh2004integrated, tab. 3; ghosh2006integrated, tab. 2; hansen2006resource, tab. II"
+  tag = "P"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-QRAM-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.qram.k3"
+  symbol = "K_3"
+  meaning_en = "acceleration tracking constant"
+  unit = "-"
+  type = "float64"
+  default = 1000.0
+  range = "[0, 1e6]"
+  source = "ghosh2004integrated, tab. 3; ghosh2006integrated, tab. 2; hansen2006resource, tab. II"
+  tag = "P"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-QRAM-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.qram.kc"
+  symbol = "K_C"
+  meaning_en = "transmit-time tracking constant (Tx factor)"
+  unit = "-"
+  type = "float64"
+  default = 4.0
+  range = "[1, 16]"
+  source = "ghosh2004integrated, sec. 5.3, tab. 3; ghosh2006integrated, sec. 5.3.2, p. 41, tab. 2"
+  tag = "P"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-QRAM-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.qram.reconfig_period_us"
+  meaning_en = "reconfiguration timer period"
+  unit = "us"
+  type = "int64"
+  default = 700000
+  range = "[100000, 10000000]"
+  source = "ghosh2004integrated, p. 12, sec. 5.4; ghosh2006integrated, p. 7, sec. 5.3.3, p. 44"
+  tag = "A"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-QRAM-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.qram.<class>.gamma"
+  symbol = "gamma_c"
+  meaning_en = "error-to-utility mapping constant (class c)"
+  unit = "-"
+  type = "float64"
+  range = "(0, 1e6]"
+  source = "ghosh2004integrated, eq. (24); ghosh2006integrated, eq. (20), eq. (22), p. 18–19"
+  tag = "U"
+  layer = "EXPERIMENT"
+  card = false
+  hash = true
+  scope = "CLASS"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-QRAM-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.qram.<class>.kt_s"
+  symbol = "K_t,c"
+  meaning_en = "importance factor of the target kind (class)"
+  unit = "s"
+  type = "float64"
+  range = "(0, 1e9]"
+  source = "ghosh2006integrated, sec. 2.3.7, eq. (21), p. 18–19; ghosh2004integrated, eq. (25)"
+  tag = "U"
+  layer = "EXPERIMENT"
+  card = false
+  hash = true
+  scope = "CLASS"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-QRAM-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.qram.<class>.kr_m"
+  symbol = "K_r,c"
+  meaning_en = "range saturation term (class c)"
+  unit = "m"
+  type = "float64"
+  range = "[0, 1e7]"
+  source = "ghosh2006integrated, sec. 2.3.7, p. 19; ghosh2004integrated, app. A, eq. (25)"
+  tag = "U"
+  layer = "EXPERIMENT"
+  card = false
+  hash = true
+  scope = "CLASS"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-QRAM-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+[[entry]]
+id = "ALG-TB-v1"
+version = 1
+title = "Time-balance selection rule"
+area = "ALG"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-922"]
+adr = ["ADR-0099"]
+default_variant = "CAYIR2018"
+used_if = "plugin ALG-TB-v1"
+layers = ["L2"]
+chapter = "CH09"
+domain = "Jobs from L1 have d - r > 0."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-ALG-016"], tst = ["TST-ALG-015"] }
+approx = "none"
+code = ["src/plugins/tb/tb.cpp"]
+equations = ["EQ-09-053", "EQ-09-054", "EQ-09-055"]
+citations = ["cayir2018performance, sec. I, sec. II-A", "stafford1990multifunction", "cayir2018performance"]
+
+  [[entry.variant]]
+  name = "CAYIR2018"
+  source = "cayir2018performance, sec. I, sec. II-A"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "alg.tb.level_host"
+  symbol = "ell_host"
+  meaning_en = "level of host jobs"
+  unit = "-"
+  type = "int64"
+  default = 2
+  range = "[0, 9]"
+  tag = "A"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-TB-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.tb.level_track"
+  symbol = "ell_track"
+  meaning_en = "level of track jobs"
+  unit = "-"
+  type = "int64"
+  default = 1
+  range = "[0, 9]"
+  tag = "A"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-TB-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.tb.level_search"
+  symbol = "ell_search"
+  meaning_en = "level of search jobs"
+  unit = "-"
+  type = "int64"
+  default = 0
+  range = "[0, 9]"
+  tag = "A"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-TB-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+[[entry]]
+id = "ALG-VKB-v1"
+version = 1
+title = "van Keuk-Blackman revisit rule with SNR control"
+area = "ALG"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-918", "PRM-919", "PRM-920"]
+adr = ["ADR-0098", "ADR-0031"]
+default_variant = "COVARIANCE"
+used_if = "plugin ALG-VKB-v1"
+layers = ["L1"]
+chapter = "CH09"
+domain = "V_0 > 0 and T_rev,min <= T_rev,max. When a predicted broadside angle at a future time during root finding leaves the domain of the beamwidth table (+-60 deg, CH06 6.4.5), the beamwidth is computed with that axis angle clipped at 60 deg (ADR-0098); the end of the track is decided separately by the coverage exit rule (CH07 7.11). With ANALYTIC, r <= 0 or a NaN T_A makes the plug-in throw, and the host stops the run with E-PLG (exception in a hook, rule PLUGIN_EXCEPTION, CH08 8.6b); the plug-in API has no path for a plug-in to raise E-NUM itself."
+numeric = ["N7", "EQ-03-041"]
+rng = []
+validation = { tv = ["TV-ALG-008", "TV-ALG-009", "TV-ALG-018"], tst = ["TST-ALG-013"] }
+approx = "The difference between the BE normalisation and the u, v space of the source (CH09 9.6.2); the resolution of the revisit interval is 1 us."
+code = ["src/plugins/vkb/vkb.cpp"]
+equations = ["EQ-09-045", "EQ-09-046", "EQ-09-047", "EQ-09-048", "EQ-09-049", "EQ-09-001", "EQ-09-002"]
+citations = ["vankeuk1993phased, eq. (1), (10), (19), (21), p. 186–193", "cox2025split"]
+
+  [[entry.variant]]
+  name = "COVARIANCE"
+  source = "vankeuk1993phased, eq. (1), (10), (19), (21), p. 186–193"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "ANALYTIC"
+  tag = "A"
+  implemented = true
+  class = "EXPERIMENTAL"
+
+  [[entry.param]]
+  key = "alg.vkb.wcet_revisit_us"
+  meaning_en = "declared WCET of VKB-REVISIT, WB-REVISIT and MWMR-REVISIT"
+  unit = "us"
+  type = "int64"
+  range = "[0, 10000000]"
+  tag = "A"
+  layer = "EXPERIMENT"
+  class = "EXPERIMENTAL"
+  card = false
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-VKB-v1"]
+  variants = ["*"]
+  required_if = "variant MDL-RRM-DECOVH-v1 = HOLD-DECLARED or variant MDL-RRM-DECOVH-v1 = RESERVE-ONLY"
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.vkb.wcet_source"
+  meaning_en = "source kind of the declared WCET per decision kind (in the order of the decision kind table)"
+  unit = "-"
+  type = "array<enum{MEASURED, PUBLISHED, DESIGN}>"
+  default = ["MEASURED"]
+  range = ""
+  len = "1-1"
+  tag = "A"
+  layer = "EXPERIMENT"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-VKB-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.vkb.wcet_basis"
+  meaning_en = "basis of the declared WCET per decision kind"
+  unit = "-"
+  type = "array<string>"
+  default = [""]
+  range = ""
+  len = "1-1"
+  tag = "A"
+  layer = "EXPERIMENT"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-VKB-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.vkb.v0"
+  symbol = "V_0"
+  meaning_en = "track sharpness"
+  unit = "-"
+  type = "float64"
+  default = 0.3
+  range = "(0, 2]"
+  source = "vankeuk1993phased, p. 191–193"
+  tag = "P"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-VKB-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.vkb.t_min_us"
+  symbol = "T_rev,min"
+  meaning_en = "lower bound of the revisit interval"
+  unit = "us"
+  type = "int64"
+  default = 100000
+  range = "[100000, 10000000]"
+  source = "vankeuk1993phased, p. 191"
+  tag = "P"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-VKB-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.vkb.t_max_us"
+  symbol = "T_rev,max"
+  meaning_en = "upper bound of the revisit interval"
+  unit = "us"
+  type = "int64"
+  default = 4000000
+  range = "[100000, 60000000]"
+  tag = "A"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-VKB-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.vkb.snr_control"
+  meaning_en = "SNR control; the value K-SELECT is experimental"
+  unit = "-"
+  type = "enum{OFF, K-SELECT}"
+  default = "OFF"
+  range = ""
+  tag = "A"
+  layer = "EXPERIMENT"
+  class = { K-SELECT = "EXPERIMENTAL" }
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-VKB-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.vkb.sn0_db"
+  symbol = "SN^tgt_0"
+  meaning_en = "target SNR (K-SELECT); in the analytic variant it replaces SN_0 when no planned SNR is available"
+  unit = "db"
+  type = "float64"
+  default = 18.0
+  range = "[0, 40]"
+  source = "vankeuk1993phased, p. 192–193"
+  tag = "P"
+  layer = "EXPERIMENT"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-VKB-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.vkb.analytic.sigma_mps2"
+  symbol = "Sigma"
+  meaning_en = "standard deviation of the acceleration process (ANALYTIC)"
+  unit = "mps2"
+  type = "float64"
+  range = "(0, 1000]"
+  source = "vankeuk1993phased, eq. (9)"
+  tag = "U"
+  layer = "EXPERIMENT"
+  class = "EXPERIMENTAL"
+  card = false
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-VKB-v1"]
+  variants = ["ANALYTIC"]
+  required_if = "variant ALG-VKB-v1 = ANALYTIC"
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.vkb.analytic.theta_s"
+  symbol = "Theta"
+  meaning_en = "correlation time of the acceleration process (ANALYTIC)"
+  unit = "s"
+  type = "float64"
+  range = "(0, 1000]"
+  source = "vankeuk1993phased, eq. (9)"
+  tag = "U"
+  layer = "EXPERIMENT"
+  class = "EXPERIMENTAL"
+  card = false
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-VKB-v1"]
+  variants = ["ANALYTIC"]
+  required_if = "variant ALG-VKB-v1 = ANALYTIC"
+  since = "1.0"
+  doc = "CH09"
+
+[[entry]]
+id = "ALG-WB-v1"
+version = 1
+title = "Watson-Blair IMM revisit rule"
+area = "ALG"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-008", "PRM-921"]
+adr = ["ADR-0098", "ADR-0031"]
+default_variant = "IMM-TRACE"
+used_if = "plugin ALG-WB-v1"
+layers = ["L1"]
+chapter = "CH09"
+domain = "lambda_WB,0 > 0 and lambda_adj > 0. Measurement records follow the rules of CH09 9.7.2."
+numeric = ["N7"]
+rng = []
+validation = { tv = ["TV-ALG-010"], tst = ["TST-ALG-014"] }
+approx = "CH09 9.7.3."
+code = ["src/plugins/wb/wb.cpp"]
+equations = ["EQ-09-050", "EQ-09-051", "EQ-09-052", "EQ-09-046"]
+citations = ["watson1994tracking, sec. 4, sec. 7.2, eq. (4.1)–(4.11), p. 162, p. 164", "watson1993revisit"]
+
+  [[entry.variant]]
+  name = "IMM-TRACE"
+  source = "watson1994tracking, sec. 4, sec. 7.2, eq. (4.1)–(4.11), p. 162, p. 164"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "alg.wb.wcet_revisit_us"
+  meaning_en = "declared WCET of VKB-REVISIT, WB-REVISIT and MWMR-REVISIT"
+  unit = "us"
+  type = "int64"
+  range = "[0, 10000000]"
+  tag = "A"
+  layer = "EXPERIMENT"
+  class = "EXPERIMENTAL"
+  card = false
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-WB-v1"]
+  variants = ["*"]
+  required_if = "variant MDL-RRM-DECOVH-v1 = HOLD-DECLARED or variant MDL-RRM-DECOVH-v1 = RESERVE-ONLY"
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.wb.wcet_source"
+  meaning_en = "source kind of the declared WCET per decision kind (in the order of the decision kind table)"
+  unit = "-"
+  type = "array<enum{MEASURED, PUBLISHED, DESIGN}>"
+  default = ["MEASURED"]
+  range = ""
+  len = "1-1"
+  tag = "A"
+  layer = "EXPERIMENT"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-WB-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.wb.wcet_basis"
+  meaning_en = "basis of the declared WCET per decision kind"
+  unit = "-"
+  type = "array<string>"
+  default = [""]
+  range = ""
+  len = "1-1"
+  tag = "A"
+  layer = "EXPERIMENT"
+  class = "EXPERIMENTAL"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-WB-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.wb.lambda"
+  symbol = "lambda_WB,0"
+  meaning_en = "variance reduction factor (non-manoeuvring)"
+  unit = "-"
+  type = "float64"
+  default = 1.0
+  range = "(0, 100]"
+  source = "watson1994tracking, p. 164"
+  tag = "P"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-WB-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.wb.lambda_rule"
+  meaning_en = "factor rule"
+  unit = "-"
+  type = "enum{CONSTANT, CV-ADJUSTED}"
+  default = "CONSTANT"
+  range = ""
+  source = "watson1994tracking, p. 164"
+  tag = "P"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-WB-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.wb.lambda_adj"
+  symbol = "lambda_adj"
+  meaning_en = "factor when a manoeuvre is estimated"
+  unit = "-"
+  type = "float64"
+  default = 0.5
+  range = "(0, 100]"
+  source = "watson1994tracking, p. 164"
+  tag = "P"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-WB-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.wb.cv_prob_threshold"
+  symbol = "pi_CV"
+  meaning_en = "CV mode probability threshold"
+  unit = "-"
+  type = "float64"
+  default = 0.5
+  range = "(0, 1)"
+  source = "watson1994tracking, p. 164"
+  tag = "P"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-WB-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.wb.t_min_us"
+  symbol = "T_rev,min"
+  meaning_en = "lower bound of the sample interval"
+  unit = "us"
+  type = "int64"
+  default = 100000
+  range = "[100000, 10000000]"
+  source = "watson1994tracking, p. 164"
+  tag = "P"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-WB-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+  [[entry.param]]
+  key = "alg.wb.t_max_us"
+  symbol = "T_rev,max"
+  meaning_en = "upper bound of the sample interval"
+  unit = "us"
+  type = "int64"
+  default = 4000000
+  range = "[100000, 60000000]"
+  source = "watson1994tracking, p. 164"
+  tag = "P"
+  layer = "EXPERIMENT"
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-WB-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+[[entry]]
+id = "ALG-WEDD-v1"
+version = 1
+title = "Weighted earliest due date key"
+area = "ALG"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-901", "PRM-902"]
+adr = ["ADR-0094"]
+default_variant = "PERIODIC"
+used_if = "plugin ALG-WEDD-v1"
+layers = ["L2"]
+chapter = "CH09"
+domain = "w > 0."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-ALG-002"], tst = ["TST-ALG-007"] }
+approx = "none"
+code = ["src/plugins/wedd/wedd.cpp"]
+equations = ["EQ-09-003", "EQ-09-006", "EQ-09-008", "EQ-09-009"]
+citations = ["kanet2004weighted, sec. 4, p. 264–265"]
+
+  [[entry.variant]]
+  name = "PERIODIC"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "alg.wedd.negative"
+  meaning_en = "weighting of negative keys (ALG-WEDD-v1); the value PLAIN is experimental"
+  unit = "-"
+  type = "enum{SIGN-AWARE, PLAIN}"
+  default = "SIGN-AWARE"
+  range = ""
+  tag = "A"
+  layer = "EXPERIMENT"
+  class = { PLAIN = "EXPERIMENTAL" }
+  card = true
+  hash = true
+  scope = "PLUGIN"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["ALG-WEDD-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH09"
+
+[[entry]]
+id = "ALG-WMDD-v1"
+version = 1
+title = "Weighted modified due date key"
+area = "ALG"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-0094"]
+default_variant = "PERIODIC"
+used_if = "plugin ALG-WMDD-v1"
+layers = ["L2"]
+chapter = "CH09"
+domain = "w > 0."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-ALG-002"], tst = ["TST-ALG-007"] }
+approx = "none"
+code = ["src/plugins/wmdd/wmdd.cpp"]
+equations = ["EQ-09-003", "EQ-09-005", "EQ-09-009"]
+citations = ["kanet2004weighted, sec. 3, p. 263–264", "jeong2023beam, sec. III-B, eq. (9)"]
+
+  [[entry.variant]]
+  name = "PERIODIC"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+[[entry]]
+id = "ALG-EXT-CLASSFP-v1"
+version = 1
+title = "Fixed priority by class weight, NP-EDF within one weight (example)"
+area = "ALG"
+role = "CONTROL"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-9020"]
+default_variant = "STANDARD"
+used_if = "plugin ALG-EXT-CLASSFP-v1"
+layers = ["L2"]
+chapter = "APPG"
+domain = "job weights in (0, 100]; every key is finite"
+numeric = ["NONE"]
+rng = []
+validation = { tv = [], tst = ["TST-SYS-011"] }
+approx = "none"
+code = ["src/plugins/ext_classfp/ext_classfp.cpp"]
+equations = []
+citations = []
+
+  [[entry.variant]]
+  name = "STANDARD"
+  source = "ADR-9020"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"

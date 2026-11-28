@@ -1,0 +1,75 @@
+[meta]
+id = "TV-LOG-008"
+format_version = "1.0"
+title = "Model card Markdown and LaTeX of the sample manifest"
+models = ["INF-MODELCARD-v1:STANDARD"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch12/tv_log.py"
+script_sha256 = "076d6da928ef4dc8945e4a353afa4d1e3ce7147961182f00c5fe6c5ac16fa015"
+env = { python = "3.12.7" }
+
+[[case]]
+name = "TV-LOG-006 manifest"
+
+[case.input]
+manifest = "tests/vectors/data/tv-log-006_manifest.json"
+registry_hash = "a80da5553cdda19696a96cb5d30f0f6aa946626f5b0e53d5ee28c90e932dde03"
+edits = []
+tex = true
+
+[case.expected]
+md = "# Model card: SCN-BLAIR-T1 s20261023-r00007\n\n- Tool: PHAROS, specification 1.0.0, code v1.0.0 (commit 0123456789ab, clean)\n- Policy: EDF\n- Registry hash: a80da5553cdda196; configuration hash (result keys): 1f1085cf50a30c3c\n- Result hash: 19137c4d93322608; status: OK\n- Standard options only: no (VALIDATION_VARIANT)\n- Flags: oracle=0, plugin_lenient=0\n- Policy may change: -\n- Source target envelope: inside\n- Document-level premises: PRM-001, PRM-013\n- Class metadata read by: EDF\n\n| ID | Description | Role | Variant | Key parameters | Equations | Source | Basis | Deviations | Evidence | Approximation bound |\n|---|---|---|---|---|---|---|---|---|---|---|\n| MDL-RAD-LINK-v1 | Radar equation and compressed-pulse SNR | WORLD | PUBLISHED | radar.omega0_db=257.6 | EQ-06-001, EQ-06-002, EQ-06-003, EQ-06-004, EQ-06-005, EQ-06-006, EQ-06-007, EQ-06-008, EQ-06-009 | blair1996tr, eq. (2.1)-(2.8); blair1996tr, tab. 2.1 | SOURCE | PRM-601, PRM-602 | TV-RAD-001, TV-RAD-002 | variants differ by 0.17 dB |\n| MDL-RAD-LOOKCOMB-v1 | Combining of dwells within a look | WORLD | BLAIR-OR | - | EQ-06-059, EQ-06-060 | blair1996tr, p. 2-1; shnidman2002required, eq. (1)-(7); barton2005universal | DESIGN | PRM-516 | TV-RAD-017, TV-RAD-025, TV-RAD-026 | exact chi-square Pd |\n| MDL-RRM-PFA-v1 | False-alarm probability (common constant) | CONTROL | DECLARED | radar_control.pfa_lin=1e-06 | EQ-08-028 | blair1996tr, p. 2-7 | DESIGN | PRM-619 | TV-RAD-015, TST-RRM-016 | none |\n| ALG-EDF-v1 | Static periodic requests with NP-EDF dispatch | CONTROL | STATIC | - | EQ-09-001, EQ-09-004 | jeffay1991nonpreemptive | DESIGN | - | TV-ALG-001, TST-ALG-006 | none |\n\n| Index | ALG ID | Variant | Layers | L2 mode | Requires may change | Declared WCET (us) | Class metadata | RNG |\n|---|---|---|---|---|---|---|---|---|\n| 0 | ALG-EDF-v1 | STATIC | L1 | - | - | - | yes | no |\n"
+md_sha256 = "5b9d0c91314d4a7ab84371bc4cd6eca8220dc7780e2d31ba48b20ee96f7e4b3d"
+w_registry = false
+tex = "\\begin{longtable}{@{}p{2.6cm}p{3.0cm}lp{1.6cm}p{2.8cm}p{1.8cm}p{2.6cm}lp{1.4cm}p{1.8cm}p{2.2cm}@{}}\n\\toprule\nID & Description & Role & Variant & Key parameters & Equations & Source & Basis & Deviations & Evidence & Approximation bound \\\\\n\\midrule\n\\endhead\nMDL-RAD-LINK-v1 & Radar equation and compressed-pulse SNR & WORLD & PUBLISHED & radar.omega0\\_db=257.6 & EQ-06-001, EQ-06-002, EQ-06-003, EQ-06-004, EQ-06-005, EQ-06-006, EQ-06-007, EQ-06-008, EQ-06-009 & blair1996tr, eq. (2.1)-(2.8); blair1996tr, tab. 2.1 & SOURCE & PRM-601, PRM-602 & TV-RAD-001, TV-RAD-002 & variants differ by 0.17 dB \\\\\nMDL-RAD-LOOKCOMB-v1 & Combining of dwells within a look & WORLD & BLAIR-OR & - & EQ-06-059, EQ-06-060 & blair1996tr, p. 2-1; shnidman2002required, eq. (1)-(7); barton2005universal & DESIGN & PRM-516 & TV-RAD-017, TV-RAD-025, TV-RAD-026 & exact chi-square Pd \\\\\nMDL-RRM-PFA-v1 & False-alarm probability (common constant) & CONTROL & DECLARED & radar\\_control.pfa\\_lin=1e-06 & EQ-08-028 & blair1996tr, p. 2-7 & DESIGN & PRM-619 & TV-RAD-015, TST-RRM-016 & none \\\\\nALG-EDF-v1 & Static periodic requests with NP-EDF dispatch & CONTROL & STATIC & - & EQ-09-001, EQ-09-004 & jeffay1991nonpreemptive & DESIGN & - & TV-ALG-001, TST-ALG-006 & none \\\\\n\\bottomrule\n\\end{longtable}\n\\begin{longtable}{@{}rp{2.4cm}lllp{2.4cm}p{3.0cm}ll@{}}\n\\toprule\nIndex & ALG ID & Variant & Layers & L2 mode & Requires may change & Declared WCET (us) & Class metadata & RNG \\\\\n\\midrule\n\\endhead\n0 & ALG-EDF-v1 & STATIC & L1 & - & - & - & yes & no \\\\\n\\bottomrule\n\\end{longtable}\n"
+tex_sha256 = "4e32a4fbaa0daa5edbba5d96609bddadb00fd226d1b200f6b987f7ebdf627c68"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "W-REGISTRY line"
+
+[case.input]
+manifest = "tests/vectors/data/tv-log-006_manifest.json"
+registry_hash = "e08ffb7b3920e92bb4b2a655b1b2ca951bfb13492af45638ddaf97f4b81baff7"
+edits = []
+tex = false
+
+[case.expected]
+md = "# Model card: SCN-BLAIR-T1 s20261023-r00007\n\n- Tool: PHAROS, specification 1.0.0, code v1.0.0 (commit 0123456789ab, clean)\n- Policy: EDF\n- Registry hash: a80da5553cdda196; configuration hash (result keys): 1f1085cf50a30c3c\n- Result hash: 19137c4d93322608; status: OK\n- Standard options only: no (VALIDATION_VARIANT)\n- Flags: oracle=0, plugin_lenient=0\n- Policy may change: -\n- Source target envelope: inside\n- Document-level premises: PRM-001, PRM-013\n- Class metadata read by: EDF\n- Warning: W-REGISTRY (registry of this executable differs from the manifest)\n\n| ID | Description | Role | Variant | Key parameters | Equations | Source | Basis | Deviations | Evidence | Approximation bound |\n|---|---|---|---|---|---|---|---|---|---|---|\n| MDL-RAD-LINK-v1 | Radar equation and compressed-pulse SNR | WORLD | PUBLISHED | radar.omega0_db=257.6 | EQ-06-001, EQ-06-002, EQ-06-003, EQ-06-004, EQ-06-005, EQ-06-006, EQ-06-007, EQ-06-008, EQ-06-009 | blair1996tr, eq. (2.1)-(2.8); blair1996tr, tab. 2.1 | SOURCE | PRM-601, PRM-602 | TV-RAD-001, TV-RAD-002 | variants differ by 0.17 dB |\n| MDL-RAD-LOOKCOMB-v1 | Combining of dwells within a look | WORLD | BLAIR-OR | - | EQ-06-059, EQ-06-060 | blair1996tr, p. 2-1; shnidman2002required, eq. (1)-(7); barton2005universal | DESIGN | PRM-516 | TV-RAD-017, TV-RAD-025, TV-RAD-026 | exact chi-square Pd |\n| MDL-RRM-PFA-v1 | False-alarm probability (common constant) | CONTROL | DECLARED | radar_control.pfa_lin=1e-06 | EQ-08-028 | blair1996tr, p. 2-7 | DESIGN | PRM-619 | TV-RAD-015, TST-RRM-016 | none |\n| ALG-EDF-v1 | Static periodic requests with NP-EDF dispatch | CONTROL | STATIC | - | EQ-09-001, EQ-09-004 | jeffay1991nonpreemptive | DESIGN | - | TV-ALG-001, TST-ALG-006 | none |\n\n| Index | ALG ID | Variant | Layers | L2 mode | Requires may change | Declared WCET (us) | Class metadata | RNG |\n|---|---|---|---|---|---|---|---|---|\n| 0 | ALG-EDF-v1 | STATIC | L1 | - | - | - | yes | no |\n"
+md_sha256 = "4a1f1f8eb3c0ea7a641a5761a847d0f23c01960a6d52326139f05af7ea75f309"
+w_registry = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "outside RANGE, ELEV"
+
+[case.input]
+manifest = "tests/vectors/data/tv-log-006_manifest.json"
+registry_hash = "a80da5553cdda19696a96cb5d30f0f6aa946626f5b0e53d5ee28c90e932dde03"
+edits = [
+  { op = "set", path = "/scenario/truth_envelope/outside", json = "[\"RANGE\",\"ELEV\"]" },
+]
+tex = false
+
+[case.expected]
+md = "# Model card: SCN-BLAIR-T1 s20261023-r00007\n\n- Tool: PHAROS, specification 1.0.0, code v1.0.0 (commit 0123456789ab, clean)\n- Policy: EDF\n- Registry hash: a80da5553cdda196; configuration hash (result keys): 1f1085cf50a30c3c\n- Result hash: 19137c4d93322608; status: OK\n- Standard options only: no (VALIDATION_VARIANT)\n- Flags: oracle=0, plugin_lenient=0\n- Policy may change: -\n- Source target envelope: outside RANGE (PRM-402), ELEV (PRM-402)\n- Document-level premises: PRM-001, PRM-013\n- Class metadata read by: EDF\n\n| ID | Description | Role | Variant | Key parameters | Equations | Source | Basis | Deviations | Evidence | Approximation bound |\n|---|---|---|---|---|---|---|---|---|---|---|\n| MDL-RAD-LINK-v1 | Radar equation and compressed-pulse SNR | WORLD | PUBLISHED | radar.omega0_db=257.6 | EQ-06-001, EQ-06-002, EQ-06-003, EQ-06-004, EQ-06-005, EQ-06-006, EQ-06-007, EQ-06-008, EQ-06-009 | blair1996tr, eq. (2.1)-(2.8); blair1996tr, tab. 2.1 | SOURCE | PRM-601, PRM-602 | TV-RAD-001, TV-RAD-002 | variants differ by 0.17 dB |\n| MDL-RAD-LOOKCOMB-v1 | Combining of dwells within a look | WORLD | BLAIR-OR | - | EQ-06-059, EQ-06-060 | blair1996tr, p. 2-1; shnidman2002required, eq. (1)-(7); barton2005universal | DESIGN | PRM-516 | TV-RAD-017, TV-RAD-025, TV-RAD-026 | exact chi-square Pd |\n| MDL-RRM-PFA-v1 | False-alarm probability (common constant) | CONTROL | DECLARED | radar_control.pfa_lin=1e-06 | EQ-08-028 | blair1996tr, p. 2-7 | DESIGN | PRM-619 | TV-RAD-015, TST-RRM-016 | none |\n| ALG-EDF-v1 | Static periodic requests with NP-EDF dispatch | CONTROL | STATIC | - | EQ-09-001, EQ-09-004 | jeffay1991nonpreemptive | DESIGN | - | TV-ALG-001, TST-ALG-006 | none |\n\n| Index | ALG ID | Variant | Layers | L2 mode | Requires may change | Declared WCET (us) | Class metadata | RNG |\n|---|---|---|---|---|---|---|---|---|\n| 0 | ALG-EDF-v1 | STATIC | L1 | - | - | - | yes | no |\n"
+md_sha256 = "42a20c1f4ead23c5e1d6d396f20203066745f6b313592708cc959d685c90cf9d"
+w_registry = false
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[data]]
+path = "tests/vectors/data/tv-log-006_manifest.json"
+sha256 = "599ddb5fc7a06f1a91dfb8cc9044a2d69fee097893c2144652323373e2ba6efa"
+format = "JSON"

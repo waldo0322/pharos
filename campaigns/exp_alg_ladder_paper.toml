@@ -1,0 +1,69 @@
+# CH15 §15.3.7a. Static arm entries match presets/std_edf_cal_ladder.toml.
+[meta]
+kind = "CAMPAIGN"
+format_version = "1.0"
+
+[campaign]
+id = "EXP-ALG-LADDER-PAPER"
+arm_role = "POLICY"
+base = "../scenarios/scn_load_base.toml"
+master_seed = 20270601
+run_index_base = 0
+cell_kind = "LOOK"
+set = [ { key = "evaluation.stat.runs_look_metric", value = 30 },
+        { key = "evaluation.cap.axis", value = "target_group[ac].count" },
+        { key = "evaluation.gospa.enable", value = "ON" },
+        { key = "models.MDL-RAD-LOOKCOMB-v1", value = "NCI" },
+        { key = "models.MDL-TGT-RCSFLUCT-v1", value = "SW3" },
+        { key = "models.MDL-RRM-DECOVH-v1", value = "ZERO" },
+        { key = "models.MDL-RRM-SEARCH-v1", value = "NONE" },
+        { key = "radar_control.policy_may_change", value = ["K", "SHED", "REJECT"] },
+        { key = "logging.level", value = "L1" },
+        { key = "logging.detail_runs_per_cell", value = 2 } ]
+
+[[arm]]
+name = "Static-EDF"
+set = [ { key = "policy.plugins", value = ["ALG-EDF-v1"] },
+        { key = "alg.edf.aircraft.band_edges_m", value = [0.0, 20000.0, 40000.0, 60000.0, 80000.0, 100000.0, 120000.0] },
+        { key = "alg.edf.aircraft.period_us", value = [1000000, 1000000, 1000000, 990000, 970000, 880000, 760000] },
+        { key = "alg.edf.aircraft.k", value = [2, 2, 2, 2, 2, 2, 2] } ]
+
+[[arm]]
+name = "Static-WMDD"
+set = [ { key = "policy.plugins", value = ["ALG-EDF-v1", "ALG-WMDD-v1"] },
+        { key = "alg.edf.aircraft.band_edges_m", value = [0.0, 20000.0, 40000.0, 60000.0, 80000.0, 100000.0, 120000.0] },
+        { key = "alg.edf.aircraft.period_us", value = [1000000, 1000000, 1000000, 990000, 970000, 880000, 760000] },
+        { key = "alg.edf.aircraft.k", value = [2, 2, 2, 2, 2, 2, 2] } ]
+
+[[arm]]
+name = "Static-TB"
+set = [ { key = "policy.plugins", value = ["ALG-EDF-v1", "ALG-TB-v1"] },
+        { key = "alg.edf.aircraft.band_edges_m", value = [0.0, 20000.0, 40000.0, 60000.0, 80000.0, 100000.0, 120000.0] },
+        { key = "alg.edf.aircraft.period_us", value = [1000000, 1000000, 1000000, 990000, 970000, 880000, 760000] },
+        { key = "alg.edf.aircraft.k", value = [2, 2, 2, 2, 2, 2, 2] } ]
+
+[[arm]]
+name = "Static-HPEDF"
+set = [ { key = "policy.plugins", value = ["ALG-EDF-v1", "ALG-HPEDF-v1"] },
+        { key = "alg.edf.aircraft.band_edges_m", value = [0.0, 20000.0, 40000.0, 60000.0, 80000.0, 100000.0, 120000.0] },
+        { key = "alg.edf.aircraft.period_us", value = [1000000, 1000000, 1000000, 990000, 970000, 880000, 760000] },
+        { key = "alg.edf.aircraft.k", value = [2, 2, 2, 2, 2, 2, 2] } ]
+
+[[arm]]
+name = "VKB-EDF"
+set = [ { key = "policy.plugins", value = ["ALG-VKB-v1"] } ]
+
+[[arm]]
+name = "WB-EDF"
+set = [ { key = "policy.plugins", value = ["ALG-WB-v1"] } ]
+
+[[axis]]
+name = "n"
+key = "target_group[ac].count"
+values = [100, 200, 300, 400, 500]
+
+[[pair]]
+hypothesis = "H-ALG-102"
+base = "Static-EDF"
+arms = []
+metrics = [1, 2, 3, 4, 5, 6, 64, 65, 27, 32, 33, 34, 35, 38, 87]

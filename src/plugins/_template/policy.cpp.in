@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: MIT
+// src/plugins/_template/policy.cpp.in -- unified policy skeleton
+#include <cstdint>
+#include <memory>
+#include <string>
+
+#include <pharos/plugin_api.hpp>
+
+namespace ext_template {
+using sim::Time;
+using namespace sim::plugin;
+
+class TemplatePolicy final : public IPlugin, public IPolicy {
+ public:
+  static constexpr ApiVersion kApiRequired{SIM_PLUGIN_API_MAJOR, SIM_PLUGIN_API_MINOR};
+  static MayChangeMask requires_may_change_of(const ParamSet&) { return 0; }
+
+  IPolicy* policy() override { return this; }
+  const PluginMeta& meta() const override { return meta_; }
+  void init(InitContext& ctx, const ParamSet&) override {
+    variant_ = std::string(ctx.alg_variant());
+    meta_.variant = variant_;
+    // Read alg.<s>.<key> parameters here.
+  }
+  void finalize(FinalizeContext&) override {}
+
+// @begin L1 L3
+  void on_track_confirmed(PolicyContext&, const sim::TrackView&) override {}
+  void on_look_end(PolicyContext&, const JobView&, const sim::LookOutcome*) override {}
+// @end
+// @begin L1
+  void on_job_discarded(PolicyContext&, const JobView&) override {}
+// @end
+  void on_track_deleted(PolicyContext&, sim::TrackId, sim::EndReason) override {}
+  void on_timer(PolicyContext&, std::uint64_t) override {}
+// @begin L2 L3
+  void on_frame(PolicyContext&, std::uint64_t) override {}
+// @end
+// @begin L2
+  void on_beam_idle(PolicyContext&, sim::Time) override {}
+// @end
+// @begin dispatch
+  DispatchKey key(const ReadContext&, const JobView&, sim::Time) const override { return {}; }
+// @end
+
+ private:
+  std::string variant_;
+  PluginMeta meta_{
+      .alg_id = "ALG-EXT-TEMPLATE-v1",
+      .variant = "STANDARD",
+      .short_name = "TEMPLATE",
+      .layers = static_cast<LayerMask>(Layer::L1) | static_cast<LayerMask>(Layer::L2) | static_cast<LayerMask>(Layer::L3),
+      .api_required = kApiRequired,
+// @begin L2
+      .l2_mode = L2Mode::KEY,
+// @end
+      .requires_may_change = 0,
+      .events = kAllPolicyEvents,
+  };
+};
+
+std::unique_ptr<TemplatePolicy> make() { return std::make_unique<TemplatePolicy>(); }
+}  // namespace ext_template
+
+SIM_REGISTER_PLUGIN("ALG-EXT-TEMPLATE-v1", ext_template::make);

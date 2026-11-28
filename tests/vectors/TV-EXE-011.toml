@@ -1,0 +1,98 @@
+[meta]
+id = "TV-EXE-011"
+format_version = "1.0"
+title = "Matrix exponential of CTMC generators by N3"
+models = ["INF-NUM-v1"]
+evidence = "ORACLE"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch03/tv_num.py"
+script_sha256 = "1d1296c633def4e08eacabaa0e99c854b0df0907ae27dfd7145fca7be85c412b"
+env = { python = "3.12.7", numpy = "1.26.4", scipy = "1.13.1", mpmath = "1.3.0" }
+
+[[case]]
+name = "n=2 dt=0.5"
+
+[case.input]
+q_per_s = [
+  [-0.20000000000000001, 0.20000000000000001],
+  [0.5, -0.5],
+]
+dt_s = 0.5
+
+[case.expected]
+row0 = [0.91562516849106101, 0.084374831508939027]
+
+[case.tolerance]
+row0 = { mode = "TOL", abs = 1.0000000000000001e-15, basis = "NUMERICAL" }
+
+[[case]]
+name = "n=2 dt=3"
+
+[case.input]
+q_per_s = [
+  [-0.20000000000000001, 0.20000000000000001],
+  [0.5, -0.5],
+]
+dt_s = 3.0
+
+[case.expected]
+row0 = [0.74927326521513771, 0.25072673478486235]
+
+[case.tolerance]
+row0 = { mode = "TOL", abs = 1.0000000000000001e-15, basis = "NUMERICAL" }
+
+[[case]]
+name = "n=2 dt=0.1"
+
+[case.input]
+q_per_s = [
+  [-9.9999999999999995e-07, 9.9999999999999995e-07],
+  [1.9999999999999999e-06, -1.9999999999999999e-06],
+]
+dt_s = 0.10000000000000001
+
+[case.expected]
+row0 = [0.99999990000001504, 9.9999985000001503e-08]
+
+[case.tolerance]
+row0 = { mode = "TOL", abs = 1.0000000000000001e-15, basis = "NUMERICAL" }
+
+[[case]]
+name = "n=3 dt=1"
+
+[case.input]
+q_per_s = [
+  [-0.29999999999999999, 0.20000000000000001, 0.10000000000000001],
+  [0.40000000000000002, -0.59999999999999998, 0.20000000000000001],
+  [0.050000000000000003, 0.14999999999999999, -0.20000000000000001],
+]
+dt_s = 1.0
+
+[case.expected]
+row0 = [0.77083636991768134, 0.13580757870565327, 0.093356051376665375]
+s = 0
+
+[case.tolerance]
+row0 = { mode = "TOL", abs = 1.0000000000000001e-15, basis = "NUMERICAL" }
+s = { mode = "EXACT", basis = "EXACT" }
+
+[[case]]
+name = "n=3 dt=2"
+
+[case.input]
+q_per_s = [
+  [-3.0, 2.0, 1.0],
+  [4.0, -6.0, 2.0],
+  [0.5, 1.5, -2.0],
+]
+dt_s = 2.0
+
+[case.expected]
+row0 = [0.36818836346953432, 0.22458541676210525, 0.40722621976836043]
+s = 2
+
+[case.tolerance]
+row0 = { mode = "TOL", abs = 1.0000000000000001e-15, basis = "NUMERICAL" }
+s = { mode = "EXACT", basis = "EXACT" }

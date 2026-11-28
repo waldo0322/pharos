@@ -1,0 +1,161 @@
+# SPDX-License-Identifier: MIT
+# owner file, edited by hand (CH00 0.6.5); checked by tools/registry/verify.py
+
+[meta]
+kind = "REGISTRY"
+format_version = "1.0"
+area = "SCN"
+
+[[entry]]
+id = "INF-CAMPAIGN-v1"
+version = 1
+title = "Campaign file, cell expansion, run numbers and two-stage seed extension"
+area = "SCN"
+role = "INF"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-1005"]
+default_variant = "STANDARD"
+used_if = "always"
+chapter = "CH10"
+domain = "The table of CH10 10.8.1 and the rules CFG_CAMPAIGN, CFG_CAMPAIGN_CONFLICT, CFG_FAIRNESS, CFG_CAMPDUP (CH10 10.5.2)."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-SCN-005"], tst = ["TST-SCN-021", "TST-SCN-022", "TST-SCN-023", "TST-SCN-024", "TST-SCN-025"] }
+approx = "none"
+code = ["src/app/campaign.cpp"]
+equations = ["EQ-10-020", "EQ-10-021", "EQ-10-022"]
+citations = []
+
+  [[entry.variant]]
+  name = "STANDARD"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+[[entry]]
+id = "INF-CONFIG-v1"
+version = 1
+title = "Configuration file syntax, resolution, validation and configuration hash"
+area = "SCN"
+role = "INF"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-0013", "ADR-1001"]
+default_variant = "TOML-1-0"
+used_if = "always"
+chapter = "CH10"
+domain = "The rule list of CH10 10.5.2. Out-of-range input is rejected with E-CFG before the run."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-SCN-001", "TV-SCN-002", "TV-SCN-003", "TV-SCN-012", "TV-SCN-016", "TV-SCN-017", "TV-SCN-018"], tst = ["TST-SCN-001", "TST-SCN-002", "TST-SCN-003", "TST-SCN-004", "TST-SCN-005", "TST-SCN-006", "TST-SCN-007", "TST-SCN-008", "TST-SCN-017"] }
+approx = "None. Re-reading a resolved file gives every real bit for bit (CH10 10.1.8)."
+code = ["src/core/config/", "schemas/config.schema.toml"]
+equations = ["EQ-10-001", "EQ-10-002", "EQ-10-003", "EQ-10-004", "EQ-10-005", "EQ-10-006", "EQ-10-007"]
+citations = ["toml-v1", "ietf-rfc8785, sec. 3.2", "nist-fips180-4"]
+
+  [[entry.variant]]
+  name = "TOML-1-0"
+  source = "toml-v1"
+  tag = "B"
+  implemented = true
+  class = "STANDARD"
+
+[[entry]]
+id = "MDL-SCN-ARC-v1"
+version = 1
+title = "Constant-range arc trajectory template"
+area = "SCN"
+role = "WORLD"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-1004"]
+default_variant = "STANDARD"
+used_if = "kind AIRCRAFT-ARC"
+chapter = "CH10"
+domain = "R_a > |h_a - h_s| and cos(psi_a) in (-1, 1)."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-SCN-011"], tst = ["TST-SCN-014"] }
+approx = "Rise and fall ramps of a turn are asymmetric (tau_r != tau_f), so after a 360 deg turn the position is slightly off the pre-turn point and the slant range drifts slightly from R_a afterwards; the TV values of CH10 10.3.4 give the size [D]."
+code = ["src/world/scenario/arc.cpp"]
+equations = ["EQ-10-008", "EQ-10-009", "EQ-10-010", "EQ-10-011", "EQ-10-012"]
+citations = []
+
+  [[entry.variant]]
+  name = "STANDARD"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+[[entry]]
+id = "MDL-SCN-MINSEP-v1"
+version = 1
+title = "Minimum separation test of target pairs"
+area = "SCN"
+role = "WORLD"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-101"]
+adr = ["ADR-1002"]
+default_variant = "ONE-WAY"
+used_if = "always"
+chapter = "CH10"
+domain = "Only grid times at which both targets are alive and inside coverage are considered."
+numeric = ["EQ-06-027"]
+rng = []
+validation = { tv = ["TV-SCN-010"], tst = ["TST-SCN-016"] }
+approx = "The test is made at grid times only [D]. With a constant relative range rate the interval in which the range condition holds lasts 2 n_r Delta_r / |rdot_i - rdot_j|; with waveform 8 (Delta_r = 90 m) and n_r = 2 it is longer than Delta_g = 50 ms when the relative range rate is below 7 200 m/s, so the grid does not miss it. In the standard scenarios of CH10 aircraft fly at 457 m/s or less."
+code = ["src/world/scenario/minsep.cpp"]
+equations = ["EQ-10-017"]
+citations = ["blair1996tr, p. 7-1"]
+
+  [[entry.variant]]
+  name = "ONE-WAY"
+  source = "blair1996tr, p. 7-1"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "TWO-WAY"
+  tag = "A"
+  implemented = true
+  class = "EXPERIMENTAL"
+
+[[entry]]
+id = "MDL-SCN-MIXGEN-v1"
+version = 1
+title = "Mixed scenario generator"
+area = "SCN"
+role = "WORLD"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-101", "PRM-518"]
+adr = ["ADR-1002"]
+default_variant = "BLAIR-SPEC"
+used_if = "group"
+chapter = "CH10"
+domain = "The table of CH10 10.3.7 and the SCN_* rules of CH10 10.5.2."
+numeric = ["EQ-04-038"]
+rng = [{ purpose = 1, entity = "TargetId of the member", index = "parameter index j (CH10 10.4.1)", draws = "uniform01 for the first value and each redraw of one parameter" }]
+validation = { tv = ["TV-SCN-009", "TV-SCN-010", "TV-SCN-015"], tst = ["TST-SCN-011", "TST-SCN-012", "TST-SCN-013"] }
+approx = "Samples that pass the acceptance checks follow the declared distribution conditioned on acceptance; the mean number of attempts per group is written to the manifest."
+code = ["src/world/scenario/generator.cpp"]
+equations = ["EQ-10-014", "EQ-10-015", "EQ-05-063", "EQ-04-038", "EQ-10-017"]
+citations = ["blair1996tr, sec. 4, p. 4-1, p. 7-1"]
+
+  [[entry.variant]]
+  name = "BLAIR-SPEC"
+  source = "blair1996tr, sec. 4, p. 4-1, p. 7-1"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"

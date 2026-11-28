@@ -1,0 +1,1426 @@
+# SPDX-License-Identifier: MIT
+# Readable values for selectors, recorded inputs and reports.
+
+[variant.v_abort__io]
+name = "Results not saved"
+tip = "A file operation prevented the run from saving its results."
+
+[variant.v_abort__numeric]
+name = "Numerical failure"
+tip = "A numerical calculation stopped the run."
+
+[variant.v_abort__plugin]
+name = "Policy failure"
+tip = "A policy component reported an error that stopped the run."
+
+[variant.v_abort__resource]
+name = "Resource failure"
+tip = "A required simulation resource was unavailable."
+
+[variant.v_abort__user]
+name = "Stopped by user"
+tip = "The user stopped the run before its configured end."
+
+[variant.v_abs_grid]
+name = "Fixed range grid"
+tip = "Places range bins on an absolute range grid."
+
+[variant.v_active]
+name = "Active"
+tip = "The model is available for use in this version."
+
+[variant.v_aircraft]
+name = "Aircraft"
+tip = "Identifies the simulated target class."
+
+[variant.v_aircraft_arc]
+name = "Constant-range arc"
+tip = "Follows an arc at constant range."
+
+[variant.v_aircraft_random]
+name = "Random flight"
+tip = "Generates motion from the configured random flight model."
+
+[variant.v_aircraft_segments]
+name = "Flight segments"
+tip = "Uses an ordered sequence of flight segments."
+
+[variant.v_all]
+name = "All"
+tip = "Includes the entire eligible population."
+
+[variant.v_all_dwells]
+name = "All dwells"
+tip = "Includes the range measurement from every dwell."
+
+[variant.v_analysis]
+name = "Analysis"
+tip = "The component analyzes the recorded simulation data."
+
+[variant.v_analytic]
+name = "Analytic"
+tip = "Uses the analytic form of the revisit rule."
+
+[variant.v_angular]
+name = "Angular error"
+tip = "Tests the angular difference between the estimate and simulated position."
+
+[variant.v_augment_own]
+name = "Augment from receiving model"
+tip = "Supplies missing state dimensions from the receiving motion model."
+
+[variant.v_away]
+name = "Away from the site"
+tip = "Moves away from the site."
+
+[variant.v_axis]
+name = "Per axis"
+tip = "Tests the error along each axis."
+
+[variant.v_be_separable]
+name = "Separate angular axes"
+tip = "Evaluates the pattern separately in bearing and elevation."
+
+[variant.v_beamwidth]
+name = "Beamwidth"
+tip = "Uses the beamwidth to set cue uncertainty."
+
+[variant.v_blair]
+name = "Blair benchmark"
+tip = "Applies the Blair et al. benchmark definition for this model."
+
+[variant.v_blair_249]
+name = "Blair angle uncertainty"
+tip = "Uses the Blair et al. benchmark's reference angle uncertainty expression."
+
+[variant.v_blair_cal]
+name = "Blair calibration"
+tip = "Uses the calibrated Blair angle measurement model in the Blair et al. benchmark."
+
+[variant.v_blair_iq]
+name = "Blair signal samples"
+tip = "Uses the Blair et al. benchmark's in-phase and quadrature samples."
+
+[variant.v_blair_or]
+name = "Blair detection combination"
+tip = "Reports detection when at least one constituent dwell detects the target in the Blair et al. benchmark."
+
+[variant.v_blair_pi]
+name = "Blair antenna pattern"
+tip = "Uses the reference beam pattern of the Blair et al. benchmark."
+
+[variant.v_blair_preset]
+name = "Blair benchmark"
+tip = "Uses a numbered benchmark trajectory in the Blair et al. benchmark."
+
+[variant.v_blair_signal]
+name = "Blair signal model"
+tip = "Uses the Blair et al. benchmark's sum and difference channel signals."
+
+[variant.v_blair_spec]
+name = "Blair workload"
+tip = "Generates a workload using the Blair et al. benchmark specification."
+
+[variant.v_blair8]
+name = "Eight Blair waveforms"
+tip = "Uses the eight waveforms defined by the Blair et al. benchmark."
+
+[variant.v_block__end]
+name = "Block end"
+tip = "The reserved time interval has ended."
+
+[variant.v_block__start]
+name = "Block start"
+tip = "The reserved time interval has started."
+
+[variant.v_broadside60]
+name = "Broadside field of view"
+tip = "Defines the receive window relative to the radar face."
+
+[variant.v_campaign]
+name = "Campaign"
+tip = "The setting belongs to a collection of related runs."
+
+[variant.v_cancelled]
+name = "Canceled"
+tip = "The job was withdrawn before completion."
+
+[variant.v_catchup]
+name = "Catch up"
+tip = "Retains overdue periodic requests for later service."
+
+[variant.v_cayir2018]
+name = "Cayir time balance"
+tip = "Selects looks using the published time-balance rule."
+
+[variant.v_ccw]
+name = "Counterclockwise"
+tip = "Travels counterclockwise along the arc."
+
+[variant.v_censor]
+name = "Censor on exit"
+tip = "Ends scoring at the coverage exit."
+
+[variant.v_censored]
+name = "Ended without scored failure"
+tip = "Scoring ended before the evaluator recorded a tracking failure."
+
+[variant.v_cfg__warning]
+name = "Input warning"
+tip = "The input check found a condition worth reviewing before launch."
+
+[variant.v_clamp__min__revisit]
+name = "Release delayed"
+tip = "The release was delayed to keep the minimum revisit spacing."
+
+[variant.v_cmle_lb]
+name = "Lower-bound maximum-likelihood (ML) estimate"
+tip = "Uses the estimator's lower bound for detection probability."
+
+[variant.v_combined]
+name = "Combined gate"
+tip = "Uses the gate of the combined estimate."
+
+[variant.v_common_max]
+name = "Common maximum gate"
+tip = "Applies the largest mode gate as a common gate."
+
+[variant.v_config]
+name = "Configuration"
+tip = "This setting comes from the resolved configuration."
+
+[variant.v_confirm]
+name = "Confirm tracks"
+tip = "Jobs that confirm tracks that are not yet confirmed."
+
+[variant.v_confirmed]
+name = "Confirmed"
+tip = "The track has satisfied its confirmation rule."
+
+[variant.v_constant]
+name = "Constant"
+tip = "Keeps the configured value constant."
+
+[variant.v_consumed]
+name = "Consumed"
+tip = "The requested resource has been used."
+
+[variant.v_continuous]
+name = "Continuous rank"
+tip = "Uses a continuously valued priority rank."
+
+[variant.v_control]
+name = "Control"
+tip = "The component makes decisions during the simulation."
+
+[variant.v_corrected]
+name = "Corrected"
+tip = "The model includes a documented correction to the reference."
+
+[variant.v_count]
+name = "Count"
+tip = "Reports the number of looks in this group."
+
+[variant.v_count_k]
+name = "Consecutive miss count"
+tip = "Uses the number of consecutive missed looks."
+
+[variant.v_count__k]
+name = "Consecutive looks without detection"
+tip = "The track met the deletion threshold for consecutive misses."
+
+[variant.v_covariance]
+name = "Covariance"
+tip = "Uses estimated uncertainty when choosing a revisit period."
+
+[variant.v_coverage__exit]
+name = "Left coverage"
+tip = "The predicted track position left radar coverage."
+
+[variant.v_ct]
+name = "Coordinated turn"
+tip = "Uses the coordinated-turn model."
+
+[variant.v_cue]
+name = "Initial cue"
+tip = "Cue: the search function reports a new target position so that a track can start."
+
+[variant.v_cue_ls]
+name = "Least-squares cue initialization"
+tip = "Initializes a track from cue looks using least squares."
+
+[variant.v_curved_sphere]
+name = "Spherical Earth"
+tip = "Models Earth's surface as a sphere."
+
+[variant.v_cv]
+name = "Constant velocity"
+tip = "Assumes that velocity stays constant between updates."
+
+[variant.v_cv_adjusted]
+name = "Velocity-model adjustment"
+tip = "Adjusts the factor using the constant-velocity mode."
+
+[variant.v_cv_ca]
+name = "Constant velocity and constant acceleration (CV, CA)"
+tip = "Combines constant-velocity and constant-acceleration motion models."
+
+[variant.v_cv_ct]
+name = "Constant velocity and coordinated turn (CV, CT)"
+tip = "Combines straight-line and turning motion models."
+
+[variant.v_cv_ct_ca]
+name = "Constant velocity, coordinated turn and constant acceleration (CV, CT, CA)"
+tip = "Combines constant-velocity, coordinated-turn and constant-acceleration models."
+
+[variant.v_cw]
+name = "Clockwise"
+tip = "Travels clockwise along the arc."
+
+[variant.v_cwna]
+name = "Continuous white-noise acceleration"
+tip = "Models continuous white-noise acceleration."
+
+[variant.v_deadline__miss]
+name = "Deadline miss"
+tip = "The job finished after its deadline."
+
+[variant.v_decision]
+name = "Decision"
+tip = "Identifies a scheduling or resource-management decision."
+
+[variant.v_decision__report]
+name = "Decision report"
+tip = "The policy reported a decision and its declared processing time."
+
+[variant.v_declared]
+name = "Declared"
+tip = "Uses the explicitly configured value."
+
+[variant.v_declared__end]
+name = "Declared end"
+tip = "The target reached its specified end time."
+
+[variant.v_defer_minrev]
+name = "Defer to minimum revisit"
+tip = "Delays a request until the minimum revisit spacing permits it."
+
+[variant.v_deferred]
+name = "Deferred"
+tip = "The policy postponed the admission decision."
+
+[variant.v_demo]
+name = "Demonstration"
+tip = "The run demonstrates a configured example."
+
+[variant.v_derived]
+name = "Derived"
+tip = "The simulator computes this value from other inputs."
+
+[variant.v_design]
+name = "Design value"
+tip = "Uses the value specified by the design."
+
+[variant.v_discarded]
+name = "Discarded"
+tip = "The job left the queue without running."
+
+[variant.v_dispatcher]
+name = "Dispatcher"
+tip = "The component chooses which ready job runs next."
+
+[variant.v_doc]
+name = "Maneuver-based revisit and dispatch"
+tip = "Uses the documented maneuver-state scheduling rule."
+
+[variant.v_done]
+name = "Done"
+tip = "Processing finished for this item."
+
+[variant.v_dwna]
+name = "Discrete white-noise acceleration"
+tip = "Models discrete white-noise acceleration."
+
+[variant.v_earth__block]
+name = "Earth obstruction"
+tip = "The Earth obstructed the line of sight."
+
+[variant.v_effective_earth]
+name = "Effective Earth radius"
+tip = "Uses an adjusted radius when checking the horizon."
+
+[variant.v_embedded]
+name = "Built in"
+tip = "Uses the model definitions shipped with the simulator."
+
+[variant.v_engine]
+name = "Engine"
+tip = "The simulation engine produced this record."
+
+[variant.v_engine_loop]
+name = "Engine loop"
+tip = "Runs the test through the normal simulation loop."
+
+[variant.v_error]
+name = "Error"
+tip = "A condition prevented the operation from completing."
+
+[variant.v_eval]
+name = "Evaluation"
+tip = "The evaluator computes this value after observing the simulated outcome."
+
+[variant.v_evaluator]
+name = "Evaluator"
+tip = "The evaluator produced this record."
+
+[variant.v_eval__censor]
+name = "Scoring ended"
+tip = "The evaluator ended scoring without recording a failure."
+
+[variant.v_eval__cov__enter]
+name = "Entered scored coverage"
+tip = "The target entered the interval used for coverage scoring."
+
+[variant.v_eval__exclude]
+name = "Target excluded"
+tip = "The evaluator omitted the target from the scored population."
+
+[variant.v_eval__fail]
+name = "Scored failure"
+tip = "The evaluator identified the first scored tracking failure."
+
+[variant.v_eval__misassoc]
+name = "Incorrect association"
+tip = "The evaluator detected an association with the wrong target."
+
+[variant.v_eval__primary]
+name = "Primary track assigned"
+tip = "The evaluator identified a primary track for the target."
+
+[variant.v_eval__swap]
+name = "Track assignment swapped"
+tip = "The evaluator detected a change in track assignment."
+
+[variant.v_exact]
+name = "Exact"
+tip = "Uses the full calculation for this model."
+
+[variant.v_excluded]
+name = "Excluded"
+tip = "The target is outside the scored denominator."
+
+[variant.v_existence]
+name = "Existence probability"
+tip = "Uses the estimated probability that the track represents a real target."
+
+[variant.v_experiment]
+name = "Experiment"
+tip = "The value is set for this experiment."
+
+[variant.v_experimental]
+name = "Experimental"
+tip = "The selected option is identified as experimental in the model definition."
+
+[variant.v_expiry]
+name = "Expiry"
+tip = "The job expired before it could be served."
+
+[variant.v_f0]
+name = "Never confirmed"
+tip = "The target never acquired a confirmed track."
+
+[variant.v_f1]
+name = "Position-error loss"
+tip = "The primary track crossed the position-error limit."
+
+[variant.v_f2a]
+name = "Primary track deleted in coverage"
+tip = "The primary track assigned to this target was deleted while the target was within evaluation coverage."
+
+[variant.v_f2b]
+name = "Primary track deleted outside coverage"
+tip = "The primary track assigned to this target was deleted outside evaluation coverage."
+
+[variant.v_f3]
+name = "Policy rejection or drop"
+tip = "The policy rejected or dropped the track."
+
+[variant.v_failed]
+name = "Failed"
+tip = "The recorded outcome contains a failure."
+
+[variant.v_false__track]
+name = "False track"
+tip = "The confirmed track has no corresponding simulated target."
+
+[variant.v_fast]
+name = "Fast revisit"
+tip = "Requests an earlier revisit after a miss."
+
+[variant.v_first_dwell]
+name = "First dwell"
+tip = "Uses the first dwell's range measurement in each look."
+
+[variant.v_first_event]
+name = "First event"
+tip = "Uses the first qualifying event to determine the outcome."
+
+[variant.v_flat]
+name = "Flat Earth"
+tip = "Uses a flat local surface."
+
+[variant.v_fov__angle]
+name = "Outside field of view"
+tip = "The direction is outside the radar field of view."
+
+[variant.v_frame__boundary]
+name = "Frame boundary"
+tip = "The event marks a boundary between scheduled frames."
+
+[variant.v_full]
+name = "Detailed processing times"
+tip = "Also samples individual steps, policy hooks and decisions."
+
+[variant.v_gate_relative]
+name = "Gate-relative bins"
+tip = "Places range bins relative to the current gate."
+
+[variant.v_gauss]
+name = "Gaussian pattern"
+tip = "Approximates the beam pattern with a Gaussian function."
+
+[variant.v_gauss_249]
+name = "Gaussian angle model"
+tip = "Uses the Gaussian angle approximation in the Blair benchmark."
+
+[variant.v_general]
+name = "General"
+tip = "The record applies across the available categories."
+
+[variant.v_gnn]
+name = "Global nearest neighbor"
+tip = "Assigns measurements and tracks jointly by association cost."
+
+[variant.v_grace]
+name = "Grace interval"
+tip = "Allows the configured grace interval after a coverage exit."
+
+[variant.v_grid_predwell_event]
+name = "Grid, before dwell and event"
+tip = "Checks the error at grid points, before a dwell and at relevant events."
+
+[variant.v_hold_declared]
+name = "Hold for declared time"
+tip = "Holds the resource for the declared decision time."
+
+[variant.v_hook__job__discarded]
+name = "Job discarded notification"
+tip = "Notifies the policy that a job was discarded."
+
+[variant.v_hook__look__complete]
+name = "Look finished notification"
+tip = "Notifies the policy that a look completed."
+
+[variant.v_hook__track__confirmed]
+name = "Track confirmation notification"
+tip = "Notifies the policy that a track was confirmed."
+
+[variant.v_hook__track__deleted]
+name = "Track deletion notification"
+tip = "Notifies the policy that a track ended."
+
+[variant.v_host__job]
+name = "Job manager"
+tip = "The host's job manager produced this record."
+
+[variant.v_idle]
+name = "Idle"
+tip = "No look or reserved activity occupies this interval."
+
+[variant.v_imm_trace]
+name = "Filter covariance trace"
+tip = "Uses the trace of the interacting multiple-model filter covariance."
+
+[variant.v_immediate]
+name = "Immediate"
+tip = "Confirms the track as soon as the model's initial condition is met."
+
+[variant.v_independent]
+name = "Independent samples"
+tip = "Draws independent fluctuations for successive looks."
+
+[variant.v_inf]
+name = "Unbounded"
+tip = "The quantity has no finite upper bound."
+
+[variant.v_init]
+name = "Start tracks"
+tip = "Jobs that start new tracks."
+
+[variant.v_init__fail]
+name = "Initialization failed"
+tip = "The track could not be initialized."
+
+[variant.v_int64_us]
+name = "Integer microseconds"
+tip = "Represents simulated time in whole microseconds."
+
+[variant.v_inverse_deadline]
+name = "Inverse deadline"
+tip = "Assigns fixed priorities from relative deadlines."
+
+[variant.v_io]
+name = "Input and output"
+tip = "The operation reads or writes files."
+
+[variant.v_ipda]
+name = "Integrated probabilistic data association (IPDA)"
+tip = "Updates the probability of track existence with measurement evidence."
+
+[variant.v_ipda_pda]
+name = "IPDA with probabilistic data association (PDA) updates"
+tip = "Weights competing measurements when updating a track."
+
+[variant.v_job__cancel]
+name = "Job canceled"
+tip = "A pending beam job was canceled."
+
+[variant.v_job__discard]
+name = "Job discarded"
+tip = "A beam job was discarded before execution."
+
+[variant.v_job__release]
+name = "Job released"
+tip = "A beam job became eligible for dispatch."
+
+[variant.v_job__request]
+name = "Job requested"
+tip = "The scheduling policy requested a beam job."
+
+[variant.v_job__unserved]
+name = "Job left unserved"
+tip = "The job remained unserved at the end of the run."
+
+[variant.v_job__update]
+name = "Job updated"
+tip = "An existing job received revised scheduling parameters."
+
+[variant.v_json_2020_12]
+name = "JSON Schema 2020-12"
+tip = "Describes the run manifest with the 2020-12 schema standard."
+
+[variant.v_k]
+name = "Dwells per look"
+tip = "Permits a policy to change the number of dwells in a look."
+
+[variant.v_k_select]
+name = "Select dwell count"
+tip = "Allows selection of a dwell count based on signal strength."
+
+[variant.v_key]
+name = "Priority key"
+tip = "The component ranks jobs by supplying a priority key."
+
+[variant.v_l0]
+name = "Recording level L0"
+tip = "Uses the minimum file set."
+
+[variant.v_l1]
+name = "Recording level L1"
+tip = "L1 · results, tracks and events; no replay."
+
+[variant.v_l2]
+name = "Recording level L2"
+tip = "L2 · adds looks and target positions; replay possible."
+
+[variant.v_l3]
+name = "Recording level L3"
+tip = "L3 · adds dwells, detections and track updates; replay possible."
+
+[variant.v_lateral]
+name = "Lateral acceleration"
+tip = "Describes the segment using lateral acceleration."
+
+[variant.v_left]
+name = "Left"
+tip = "Turns to the left."
+
+[variant.v_lenient]
+name = "Lenient"
+tip = "Continues after policy actions that the host can reject safely."
+
+[variant.v_lex_key]
+name = "Ordered event key"
+tip = "Orders simultaneous events by their successive key fields."
+
+[variant.v_link_r4]
+name = "Inverse fourth-power range law"
+tip = "Uses the fourth-power range dependence for expected signal strength."
+
+[variant.v_loadfactor]
+name = "Load factor"
+tip = "Describes the segment using its load factor."
+
+[variant.v_lon]
+name = "Longitudinal acceleration"
+tip = "Uses the longitudinal component of acceleration."
+
+[variant.v_look]
+name = "Look and search timing"
+tip = "Samples look and search processing times and peak memory."
+
+[variant.v_look_start]
+name = "Look start"
+tip = "Computes the value at the start of the look."
+
+[variant.v_look__end]
+name = "Look finished"
+tip = "The final dwell of this look finished."
+
+[variant.v_look__start]
+name = "Look started"
+tip = "The first dwell of this look started."
+
+[variant.v_m_of_n]
+name = "M of N looks"
+tip = "Requires a specified number of hits in a window of recent looks."
+
+[variant.v_mahal]
+name = "Mahalanobis distance"
+tip = "Uses distance normalized by the estimated uncertainty."
+
+[variant.v_mahal_logdet]
+name = "Mahalanobis with log-det"
+tip = "Includes the covariance determinant in the association cost."
+
+[variant.v_maintained]
+name = "Maintained tracks"
+tip = "Includes samples while the track is maintained."
+
+[variant.v_markov_ct]
+name = "Markov coordinated turns"
+tip = "Changes coordinated-turn maneuver states using a Markov process."
+
+[variant.v_matched]
+name = "Matched Doppler"
+tip = "Assumes that the receiver matches the Doppler shift."
+
+[variant.v_mean]
+name = "Mean"
+tip = "Reports the arithmetic mean of the available samples."
+
+[variant.v_measured]
+name = "Measured"
+tip = "Uses a measured value."
+
+[variant.v_median5]
+name = "Median of five"
+tip = "Takes the median of the five samples used by the estimator."
+
+[variant.v_mode_union]
+name = "Union of mode gates"
+tip = "Accepts a measurement inside any motion model's gate."
+
+[variant.v_model]
+name = "Model value"
+tip = "Uses the value supplied by the selected model."
+
+[variant.v_monopulse]
+name = "Monopulse"
+tip = "Uses the sum and difference antenna channels to estimate angle."
+
+[variant.v_nci]
+name = "Non-coherent integration"
+tip = "Combines signal energy across dwells."
+
+[variant.v_no_update]
+name = "Time since update"
+tip = "Uses the time elapsed since the last track update."
+
+[variant.v_nominal]
+name = "Nominal revisit"
+tip = "Uses the normal revisit interval after a miss."
+
+[variant.v_non_cv]
+name = "Any maneuvering mode"
+tip = "Includes every mode except constant velocity."
+
+[variant.v_none]
+name = "None"
+tip = "Disables this option."
+
+[variant.v_not__alive]
+name = "Outside target lifetime"
+tip = "The target is outside its simulated lifetime at this time."
+
+[variant.v_not__confirmed]
+name = "Never confirmed"
+tip = "No track reached confirmation for the target."
+
+[variant.v_no__update]
+name = "No update"
+tip = "The track ended because it went too long without an update."
+
+[variant.v_np_edf]
+name = "Non-preemptive EDF"
+tip = "Dispatches the ready job with the earliest deadline and lets it finish."
+
+[variant.v_off]
+name = "Off"
+tip = "Disables this option."
+
+[variant.v_offaxis]
+name = "Off-axis"
+tip = "Accounts for angular displacement from the beam axis."
+
+[variant.v_ok]
+name = "Completed"
+tip = "The run finished successfully."
+
+[variant.v_on]
+name = "On"
+tip = "Enables this option."
+
+[variant.v_one_way]
+name = "One-way beamwidth"
+tip = "Checks separation using one-way beamwidth."
+
+[variant.v_opportunistic]
+name = "Opportunistic update"
+tip = "The track received information from a look requested for a different purpose."
+
+[variant.v_oracle]
+name = "Oracle"
+tip = "The model uses simulated-world information unavailable to radar observations."
+
+[variant.v_ou_grid]
+name = "Correlated fluctuations"
+tip = "Samples an Ornstein–Uhlenbeck process on a time grid."
+
+[variant.v_overhead]
+name = "Overhead"
+tip = "This interval accounts for processing or scheduling overhead."
+
+[variant.v_own]
+name = "Own track"
+tip = "The look was requested for this track."
+
+[variant.v_pd_level]
+name = "Detection probability level"
+tip = "Uses the specified detection probability level."
+
+[variant.v_pdest__update]
+name = "Detection probability updated"
+tip = "The track's estimated detection probability changed."
+
+[variant.v_pending]
+name = "Pending"
+tip = "The job is waiting for a decision or execution."
+
+[variant.v_per_class_max]
+name = "Maximum across classes"
+tip = "Uses the largest class-specific value."
+
+[variant.v_periodic]
+name = "Periodic"
+tip = "Uses a periodic schedule."
+
+[variant.v_pitch_trap]
+name = "Trapezoidal pitch profile"
+tip = "Uses a trapezoidal pitch maneuver."
+
+[variant.v_pitch_tri]
+name = "Triangular pitch profile"
+tip = "Uses a triangular pitch maneuver."
+
+[variant.v_plain]
+name = "Unadjusted"
+tip = "Uses the ordinary weighting for negative keys."
+
+[variant.v_plan]
+name = "Planning"
+tip = "The component determines expected looks or resource requirements."
+
+[variant.v_planned]
+name = "Planned schedule"
+tip = "Uses the time slots in the submitted plan."
+
+[variant.v_plan__reject]
+name = "Plan rejected"
+tip = "The scheduler rejected the submitted plan."
+
+[variant.v_plan__submit]
+name = "Plan submitted"
+tip = "The policy submitted a plan to the scheduler."
+
+[variant.v_plan__unfix]
+name = "Plan released"
+tip = "The scheduler released the previously fixed plan."
+
+[variant.v_plugin]
+name = "Policy component"
+tip = "A scheduling policy component produced this record."
+
+[variant.v_plugin__count]
+name = "Policy counter"
+tip = "The policy reported an updated counter."
+
+[variant.v_plugin__error]
+name = "Policy error"
+tip = "The policy component returned an error."
+
+[variant.v_plugin__timer]
+name = "Policy timer"
+tip = "A timer requested by a policy component expired."
+
+[variant.v_policy]
+name = "Policy"
+tip = "The component implements scheduling decisions."
+
+[variant.v_pooled]
+name = "Pooled classes"
+tip = "Combines samples from all classes."
+
+[variant.v_post_update]
+name = "After update"
+tip = "Checks the error after the estimate is updated."
+
+[variant.v_pre_failure]
+name = "Before failure"
+tip = "Uses samples collected before the scored failure."
+
+[variant.v_predicted]
+name = "Predicted exit"
+tip = "Uses the predicted position to identify a coverage exit."
+
+[variant.v_preset]
+name = "Preset"
+tip = "A named preset supplies these settings."
+
+[variant.v_primary]
+name = "Primary"
+tip = "The evaluator selected this track as the target's primary track."
+
+[variant.v_priority]
+name = "Priority order"
+tip = "Compares search and tracking work by priority."
+
+[variant.v_projected]
+name = "Projected aperture"
+tip = "Computes scan loss from the projected aperture."
+
+[variant.v_provenance]
+name = "Measurement origin"
+tip = "Uses the simulated source of each measurement to identify associations."
+
+[variant.by_mdl_rad_link_v1.v_published]
+name = "Published link budget"
+tip = "The link budget reproduces the rounded calibration values in Blair Table 2.2."
+
+[variant.v_published]
+name = "Published"
+tip = "Uses the published reference value."
+
+[variant.v_quant]
+name = "Quantile"
+tip = "Reports the observed value at a specified percentile."
+
+[variant.v_random]
+name = "Random"
+tip = "The value is drawn from the configured random model."
+
+[variant.v_range__gate]
+name = "Range gate"
+tip = "The return lies outside the range gate."
+
+[variant.v_range__window]
+name = "Range window"
+tip = "The return lies outside the receiver's range window."
+
+[variant.v_ratio]
+name = "Pooled ratio"
+tip = "Divides the recorded numerator by its denominator."
+
+[variant.v_rcs]
+name = "Radar cross section"
+tip = "Describes how strongly the target reflects radar energy."
+
+[variant.v_recon_fig]
+name = "Reconstructed from figures"
+tip = "Uses trajectories reconstructed from the published figures."
+
+[variant.v_recon_text]
+name = "Reconstructed from text"
+tip = "Uses trajectories reconstructed from the published descriptions."
+
+[variant.v_redraw]
+name = "Redraw"
+tip = "Requests another sample from the configured distribution."
+
+[variant.v_redundant]
+name = "Redundant"
+tip = "Another job already covers this request."
+
+[variant.v_reference]
+name = "Reference"
+tip = "The value comes from the reference model."
+
+[variant.v_reject]
+name = "Reject"
+tip = "Permits refusal of a new track."
+
+[variant.v_rejected]
+name = "Rejected"
+tip = "The requested admission or plan was declined."
+
+[variant.v_released]
+name = "Released"
+tip = "The job has become eligible for service."
+
+[variant.v_relook__advance]
+name = "Look advanced"
+tip = "A scheduled revisit was brought forward."
+
+[variant.v_relook__create]
+name = "Additional look requested"
+tip = "The tracker requested an additional look."
+
+[variant.v_request_time]
+name = "Request time"
+tip = "Computes the value when the look is requested."
+
+[variant.v_reserve_only]
+name = "Reserve time only"
+tip = "Reserves the declared overhead without extending the decision."
+
+[variant.v_reserved]
+name = "Reserved"
+tip = "Sets aside beam time in advance."
+
+[variant.v_residual]
+name = "Residual Doppler"
+tip = "Includes the mismatch that remains after Doppler compensation."
+
+[variant.v_result]
+name = "Result"
+tip = "The setting affects the recorded simulation result."
+
+[variant.v_right]
+name = "Right"
+tip = "Turns to the right."
+
+[variant.v_rk4_hermite5]
+name = "RK4 with Hermite interpolation"
+tip = "Integrates the trajectory and interpolates between integration points."
+
+[variant.v_rms]
+name = "RMS"
+tip = "Summarizes the square root of the mean squared samples."
+
+[variant.v_rng]
+name = "Random number generator"
+tip = "The random-number generator supplies reproducible draws."
+
+[variant.v_run__end]
+name = "Run ended"
+tip = "The simulation reached its terminal state."
+
+[variant.v_run__start]
+name = "Run started"
+tip = "The simulation started the run."
+
+[variant.v_scenario]
+name = "Scenario"
+tip = "Takes the value from the scenario."
+
+[variant.v_scenario__end]
+name = "Scenario ended"
+tip = "The scenario reached its configured end time."
+
+[variant.v_scheduled]
+name = "Scheduled search"
+tip = "Submits search work to the scheduler."
+
+[variant.v_score]
+name = "Track score"
+tip = "Applies the configured threshold to a track's accumulated score."
+
+[variant.v_search]
+name = "Search"
+tip = "Uses the beam to search the configured area."
+
+[variant.v_search_first]
+name = "Search first"
+tip = "Starts with a search look before generating a cue."
+
+[variant.v_search__mgr]
+name = "Search manager"
+tip = "The search workload manager produced this record."
+
+[variant.v_select]
+name = "Job selection"
+tip = "The component selects a job from those eligible to run."
+
+[variant.v_sensor]
+name = "Sensor"
+tip = "The simulated radar produced this record."
+
+[variant.v_sequential]
+name = "Sequential"
+tip = "Evaluates successive dwells at their individual times."
+
+[variant.v_sha256_records]
+name = "Record digest (SHA-256)"
+tip = "Computes the result digest from the canonical records."
+
+[variant.v_shed]
+name = "Drop"
+tip = "Permits dropping an admitted track."
+
+[variant.v_sign_aware]
+name = "Sign-aware weighting"
+tip = "Adjusts the weighting according to the sign of the key."
+
+[variant.v_singer_lat]
+name = "Singer lateral acceleration"
+tip = "Models correlated lateral acceleration using the Singer process."
+
+[variant.v_single_face]
+name = "Single face"
+tip = "Allocates resources on one radar face."
+
+[variant.v_skip]
+name = "Skip"
+tip = "Skips an overdue periodic request."
+
+[variant.v_snr_gauss]
+name = "Signal-dependent Gaussian error"
+tip = "Models range error using signal-to-noise ratio."
+
+[variant.v_source]
+name = "Source"
+tip = "The value is supplied by the named input."
+
+[variant.v_spherical]
+name = "Spherical horizon"
+tip = "Checks line of sight against a spherical Earth."
+
+[variant.v_spherical_ekf]
+name = "Spherical EKF"
+tip = "Uses range and angular measurements in the filter update."
+
+[variant.v_splitmix64]
+name = "SplitMix64"
+tip = "Derives the keyed random streams using SplitMix64."
+
+[variant.v_standard]
+name = "Standard"
+tip = "Uses the standard definition for this model."
+
+[variant.v_static]
+name = "Static"
+tip = "Uses a fixed definition throughout the run."
+
+[variant.v_stop]
+name = "Beam stops"
+tip = "The beam is unavailable during this scheduled stop."
+
+[variant.v_stop__end]
+name = "Beam stop ended"
+tip = "The scheduled beam stop ended."
+
+[variant.v_stop__start]
+name = "Beam stop started"
+tip = "The scheduled beam stop began."
+
+[variant.v_strict]
+name = "Strict"
+tip = "Treats an invalid policy action as an error."
+
+[variant.v_superpose_all]
+name = "Combine all returns"
+tip = "Superposes the returns that fall in the same beam and range gate."
+
+[variant.v_sw0]
+name = "Swerling 0"
+tip = "Uses the Swerling 0 model for radar cross-section fluctuations."
+
+[variant.v_sw1]
+name = "Swerling 1"
+tip = "Uses the Swerling 1 model for radar cross-section fluctuations."
+
+[variant.v_sw2]
+name = "Swerling 2"
+tip = "Uses the Swerling 2 model for radar cross-section fluctuations."
+
+[variant.v_sw3]
+name = "Swerling 3"
+tip = "Uses the Swerling 3 model for radar cross-section fluctuations."
+
+[variant.v_sw4]
+name = "Swerling 4"
+tip = "Uses the Swerling 4 model for radar cross-section fluctuations."
+
+[variant.v_t1]
+name = "Blair trajectory T1"
+tip = "Uses trajectory 1 of the Blair et al. benchmark."
+
+[variant.v_t2]
+name = "Blair trajectory T2"
+tip = "Uses trajectory 2 of the Blair et al. benchmark."
+
+[variant.v_t3]
+name = "Blair trajectory T3"
+tip = "Uses trajectory 3 of the Blair et al. benchmark."
+
+[variant.v_t4]
+name = "Blair trajectory T4"
+tip = "Uses trajectory 4 of the Blair et al. benchmark."
+
+[variant.v_t5]
+name = "Blair trajectory T5"
+tip = "Uses trajectory 5 of the Blair et al. benchmark."
+
+[variant.v_t6]
+name = "Blair trajectory T6"
+tip = "Uses trajectory 6 of the Blair et al. benchmark."
+
+[variant.v_target__sim]
+name = "Target simulation"
+tip = "The target motion model produced this record."
+
+[variant.v_test]
+name = "Test"
+tip = "This setting is used when checking the model."
+
+[variant.v_text]
+name = "Benchmark beamwidth"
+tip = "Uses the beamwidth stated in the benchmark text."
+
+[variant.v_toml_1_0]
+name = "TOML 1.0"
+tip = "Reads configuration values using the TOML 1.0 format."
+
+[variant.v_total]
+name = "Total acceleration"
+tip = "Uses the total acceleration magnitude."
+
+[variant.v_toward]
+name = "Toward the site"
+tip = "Moves toward the site."
+
+[variant.v_track]
+name = "Track"
+tip = "Jobs that revisit confirmed tracks."
+
+[variant.v_track_first]
+name = "Tracking first"
+tip = "Considers tracking work before search work."
+
+[variant.v_tracker]
+name = "Tracker"
+tip = "The tracker produced this record."
+
+[variant.v_track__admission]
+name = "Track admission"
+tip = "The policy decided whether to admit or defer a track."
+
+[variant.v_track__confirm]
+name = "Track confirmed"
+tip = "The track met its confirmation rule."
+
+[variant.v_track__delete]
+name = "Deleted by the tracker"
+tip = "The tracker removed the track from its maintained set."
+
+[variant.v_track__end]
+name = "Track ended"
+tip = "The job ended because its associated track ended."
+
+[variant.v_track__init]
+name = "Track created"
+tip = "The tracker created a new track; it starts as Acquiring."
+
+[variant.v_track__mgmt]
+name = "Track management"
+tip = "The track management component produced this record."
+
+[variant.v_track__reject]
+name = "Track rejected"
+tip = "The policy refused to admit a track."
+
+[variant.v_track__shed]
+name = "Dropped by the policy"
+tip = "The policy dropped a previously admitted track."
+
+[variant.v_track__update]
+name = "Track updated"
+tip = "A new look updated the track estimate."
+
+[variant.v_truth_offset]
+name = "Offset from simulated position"
+tip = "Adds a specified pointing offset in the test."
+
+[variant.v_truth_point]
+name = "Simulated pointing"
+tip = "Uses simulated target position as the pointing reference in the test."
+
+[variant.v_truth__end]
+name = "Target ended"
+tip = "The simulated target reached the end of its lifetime."
+
+[variant.v_truth__spawn]
+name = "Target appeared"
+tip = "The simulated target appeared in the scenario."
+
+[variant.v_turn]
+name = "Turn"
+tip = "Specifies a turning segment in the trajectory."
+
+[variant.v_two_way]
+name = "Two-way beamwidth"
+tip = "Checks separation using two-way beamwidth."
+
+[variant.v_unassociated__detection]
+name = "Unassociated detection"
+tip = "The tracker did not assign the detection to a track."
+
+[variant.v_unconfirmed]
+name = "Unconfirmed"
+tip = "The track has yet to meet its confirmation rule."
+
+[variant.v_unit_boresight]
+name = "Unit response at boresight"
+tip = "Normalizes the response on the beam axis to one."
+
+[variant.v_uv_exact]
+name = "Direction cosines"
+tip = "Evaluates the pattern in direction-cosine coordinates."
+
+[variant.v_validation]
+name = "Validation"
+tip = "The simulator checks an input or model against its requirements."
+
+[variant.v_warn]
+name = "Warning"
+tip = "The check found a condition that merits review."
+
+[variant.v_warning]
+name = "Warning"
+tip = "The simulator recorded a condition that merits review."
+
+[variant.v_weave]
+name = "Weaving motion"
+tip = "Generates a repeating lateral maneuver."
+
+[variant.v_wgs84]
+name = "WGS 84"
+tip = "Uses the WGS 84 reference frame for geographic coordinates."
+
+[variant.v_work_conserving]
+name = "Work-conserving"
+tip = "Serves available work whenever the beam is free."
+
+[variant.v_world]
+name = "World"
+tip = "The setting defines the simulated world shared by comparable runs."
+
+[variant.v_zero]
+name = "Zero"
+tip = "Uses zero decision overhead."
+
+[variant.v_zero_fill]
+name = "Fill with zero"
+tip = "Sets missing motion-model state components to zero."
+
+[variant.by_mdl_geo_los_v1.v_none]
+name = "No horizon check"
+tip = "Omits the line-of-sight horizon check."
+
+[variant.by_mdl_rrm_search_v1.v_none]
+name = "No search workload"
+tip = "Generates no search jobs."
+
+[variant.by_alg_edf_v1.v_static]
+name = "Static"
+tip = "Chooses revisit periods and dwell counts from the fixed table."
+
+[variant.by_inf_pluginapi_v1.v_static]
+name = "Static registration"
+tip = "Registers policy components when the executable is linked."
+
+[variant.by_mdl_trk_confirm_v1.v_existence]
+name = "Existence probability"
+tip = "Confirms a track when its existence probability reaches the confirmation threshold."
+
+[variant.by_mdl_trk_delete_v1.v_existence]
+name = "Existence probability"
+tip = "Deletes a track when its existence probability falls below the deletion threshold."
+
+[variant.by_mdl_rrm_pfa_v1.v_declared]
+name = "Configured probability"
+tip = "Uses the configured false-alarm probability."
+
+[variant.by_mdl_tgt_rcsmean_v1.v_declared]
+name = "Configured mean RCS"
+tip = "Uses the configured mean radar cross section for the target."
+
+[variant.v_w_numbound]
+name = "Numerical limit reached"
+tip = "A numerical search reached its iteration limit or a bound of the estimate."
+
+[variant.v_w_minsep]
+name = "Targets closer than the minimum separation"
+tip = "Two targets were closer than the configured minimum separation at the start."
+
+[variant.v_w_samebin]
+name = "Targets shared a measurement bin"
+tip = "At least two targets exceeded the individual detection threshold in the same range bin."
+
+[variant.v_w_monodomain]
+name = "Monopulse angle outside valid range"
+tip = "The monopulse estimate fell outside the range supported by the angle calculation."
+
+[variant.v_w_backpred]
+name = "Prediction backward in time"
+tip = "The tracker received a request to predict a track at a time earlier than its current estimate."
+
+[variant.v_w_cuedup]
+name = "Cue matched an existing track"
+tip = "The cue was close enough to a predicted live track that it did not start a second track."
+
+[variant.v_w_pdest]
+name = "Detection probability unavailable"
+tip = "The calculation could not produce a finite estimate and used the previous lower bound or its initial fallback."
+
+[variant.v_w_pointfov]
+name = "Pointing outside the field of view"
+tip = "The predicted pointing direction lay outside the field of view, so the commanded direction was limited."
+
+[variant.v_w_pointrmin]
+name = "Predicted range below minimum"
+tip = "The predicted position was too close to the radar, so the dispatcher used its minimum-range fallback."
+
+[variant.v_w_plg]
+name = "Policy component reported a warning"
+tip = "A policy component returned a status that the host recorded as a warning."
+
+[variant.v_w_uncued]
+name = "Evaluation ended without a cue"
+tip = "The target's evaluation exposure ended before a qualifying cue was recorded."
+
+[variant.v_w_cueoutcov]
+name = "Target outside coverage at cue time"
+tip = "At the time of the cue, the simulated target lay outside evaluation coverage."
+
+[variant.v_w_evlbwclamp]
+name = "Evaluation steering angle limited"
+tip = "The evaluator limited the steering angle when calculating the beamwidth for the position-error test."
+
+[variant.v_w_evlrmin]
+name = "Estimated range below one meter"
+tip = "The evaluator used its minimum-range rule because the estimated position was within one meter of the radar."
+
+[variant.v_w_neespd]
+name = "Covariance not positive definite"
+tip = "The covariance failed the positive-definiteness check required to score the normalized estimation error."

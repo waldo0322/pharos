@@ -1,0 +1,183 @@
+# SPDX-License-Identifier: MIT
+# Column table of truth.csv (CH12 12.6.3). Normative source of the column table once code exists (CH12 12.2.5);
+# src/core/records/log_schema_table.cpp and log_columns.hpp are generated from this file by
+# tools/schema/log_schema_tool.py.
+
+[meta]
+format_version = "1.0"
+file = "truth.csv"
+schema = "truth"
+version = "1.0"
+row = "One row per live target at each 20 Hz sample time, with its simulated state."
+order = "grid time, then TargetId ascending (12.6.3)"
+min_level = "L2"
+
+[[column]]
+name = "run"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Run number, starting at 0."
+
+[[column]]
+name = "t_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Simulation grid time, spaced 50,000 microseconds apart."
+
+[[column]]
+name = "target_id"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "ID of the simulated target."
+
+[[column]]
+name = "p_e_m"
+type = "float64"
+unit = "m"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "position east"
+
+[[column]]
+name = "p_n_m"
+type = "float64"
+unit = "m"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "position north"
+
+[[column]]
+name = "p_u_m"
+type = "float64"
+unit = "m"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "position up"
+
+[[column]]
+name = "v_e_mps"
+type = "float64"
+unit = "m/s"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "velocity east"
+
+[[column]]
+name = "v_n_mps"
+type = "float64"
+unit = "m/s"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "velocity north"
+
+[[column]]
+name = "v_u_mps"
+type = "float64"
+unit = "m/s"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "velocity up"
+
+[[column]]
+name = "a_e_mps2"
+type = "float64"
+unit = "m/s²"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "acceleration east"
+
+[[column]]
+name = "a_n_mps2"
+type = "float64"
+unit = "m/s²"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "acceleration north"
+
+[[column]]
+name = "a_u_mps2"
+type = "float64"
+unit = "m/s²"
+frame = "ENU"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "acceleration up"
+
+[[column]]
+name = "range_m"
+type = "float64"
+unit = "m"
+frame = "BE"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Actual distance from the radar. Undefined below one meter."
+
+[[column]]
+name = "b_rad"
+type = "float64"
+unit = "rad"
+frame = "BE"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Actual bearing relative to the radar face. Undefined at ranges below one meter."
+
+[[column]]
+name = "e_rad"
+type = "float64"
+unit = "rad"
+frame = "BE"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Actual elevation above the local horizon. Undefined at ranges below one meter."
+
+[[column]]
+name = "in_cov"
+type = "bool"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "1 if the target is inside the modeled radar coverage, otherwise 0."
+
+[[column]]
+name = "rcs_mean_m2"
+type = "float64"
+unit = "m²"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Mean radar cross section at this time."

@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MIT
+# GUI string table fragment, English: display rules of CH13 13.4 (src/gui/display). Keys follow the parameter-key
+# regex of 00 0.6.1a; {name} is a placeholder.
+
+[display]
+# 13.4.4 / 13.4.6: the mark of every display-only value. The spec writes it as "display".
+mark_display = "GUI estimate"
+mark_display_tip = "PHAROS calculated this value for the current view."
+# 13.4.6 (ADR-0137): never "95 % region".
+ellipse_legend = "Uncertainty ellipse · scale {gamma}"
+ellipse_legend_tip = "Posterior covariance contour. The scale sets the ellipse size using the last update’s uncertainty propagated without added process noise."
+
+[display.input]
+empty = "Enter a value"
+syntax = "Not a valid entry"
+integer_only = "Whole number only (no fraction, no exponent)"
+out_of_range = "Enter an integer from −9,223,372,036,854,775,808 to 9,223,372,036,854,775,807."
+too_large = "Too large to store as a number."
+too_small = "Too small to store. Enter zero or a larger magnitude."
+not_finite = "Enter a finite number."
+converted = "= {us} µs ({s} s)"
+converted_tip = "Time conversion. These are two representations of the same entered duration. (µs, s)"

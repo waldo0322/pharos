@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: MIT
+# scenarios/scn_overload_demo.toml -- SCN-OVERLOAD-DEMO
+# Overload demonstration (GUI): scn_load_base.toml with 300 aircraft and nominal rho_s = 0.6
+# (exactly 0.6002401, T_f = 999 600 us, n_s = 600); all-covered U-hat at least 1.2002401 (CH10 10.6.7, TV-SCN-007).
+# Differences from scn_load_base.toml: meta.id, meta.purpose, run.master_seed, search.dwells_per_frame,
+# target_group[ac].count and logging.level (CH10 10.6.7).
+[meta]
+kind = "SCENARIO"
+format_version = "1.0"
+id = "SCN-OVERLOAD-DEMO"
+title = "Overload demonstration: 300 aircraft, k = 2, static periods, scheduled search rho_s = 0.6"
+presets = ["std_edf_cal_ladder"]   # shared static period table of class aircraft (CH15 15.3.4)
+purpose = "DEMO"
+
+[run]
+master_seed = 20270303
+end_us = 180_000_000
+
+[models]
+MDL-TGT-AIRRAND-v1 = "MARKOV-CT"
+MDL-RRM-SEARCH-v1 = "SCHEDULED"
+
+[scenario]
+min_elev_deg = 0.5
+minsep.mode = "WARN"        # dense group: whole-life REDRAW nears the redraw limit (CH10 10.6.6)
+
+[search]
+frame_us = 999_600          # T_f / n_s must be an integer number of us (CH08 8.8.1): 1666 us here
+dwells_per_frame = 600      # rho_s = 600 x 1 ms / 0.9996 s = 0.6002401 (nominal 0.6)
+
+[logging]
+level = "L3"                # GUI demonstration: full logs
+
+[track_class.aircraft]
+dwells = 2                  # declared k; equal to the band k of the shared static period table
+
+[[target_group]]
+name = "ac"
+kind = "AIRCRAFT"
+count = 300
+track_class = "aircraft"
+spawn_us = [0, 10_000_000]  # all targets appear in the first 10 s: the load peaks near 10 s (CH10 10.6.7)
+slant_range_m = [20_000.0, 100_000.0]
+bearing_max_deg = 60.0
+course_spread_deg = 45.0
+maneuver = "RANDOM"
+cue_range_rule = "PD-LEVEL"
+cue_pd = 0.9

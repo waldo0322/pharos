@@ -1,0 +1,59 @@
+[meta]
+id = "TV-EXE-004"
+format_version = "1.0"
+title = "Static processing order of the event queue"
+models = ["INF-EVENTQ-v1"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch03/tv_eventq.py"
+script_sha256 = "5848a524b1532c1c8558c1d1eb01485fa2c3a90593a763fefd1ca96536ff4176"
+env = { python = "3.12.7", numpy = "1.26.4", scipy = "1.13.1" }
+
+[[case]]
+name = "14 events"
+
+[case.input]
+insert_t_us = [
+  1000000, 1000000, 1000000, 1000000, 1000000, 1000000, 1000000, 999999,
+  1000000, 1000000, 1000000, 1000000, 1000000, 1000000,
+]
+insert_kind = [
+  "SCENARIO_END", "JOB_RELEASE", "CUE", "TM_TICK", "EVAL_TICK", "CUE", "LOOK_END", "PLUGIN_TIMER",
+  "TRUTH_END", "TRUTH_SPAWN", "PLUGIN_TIMER", "JOB_RELEASE", "RESERVED_BLOCK_END", "RESERVED_BLOCK_START",
+]
+insert_target = [
+  0, 12, 3, 0, 0, 1, 2, 0,
+  4, 9, 0, 11, 0, 0,
+]
+
+[case.expected]
+t_us = [
+  999999, 1000000, 1000000, 1000000, 1000000, 1000000, 1000000, 1000000,
+  1000000, 1000000, 1000000, 1000000, 1000000, 1000000,
+]
+cls = [
+  6, 1, 1, 2, 3, 5, 5, 6,
+  6, 6, 6, 7, 7, 9,
+]
+rank = [
+  5, 0, 2, 0, 0, 0, 0, 0,
+  2, 4, 5, 0, 0, 0,
+]
+target = [
+  0, 9, 4, 2, 0, 1, 3, 0,
+  0, 0, 0, 11, 12, 0,
+]
+seq = [
+  8, 10, 9, 7, 5, 6, 3, 13,
+  14, 4, 11, 12, 2, 1,
+]
+kind = [
+  "PLUGIN_TIMER", "TRUTH_SPAWN", "TRUTH_END", "LOOK_END", "EVAL_TICK", "CUE", "CUE", "RESERVED_BLOCK_END",
+  "RESERVED_BLOCK_START", "TM_TICK", "PLUGIN_TIMER", "JOB_RELEASE", "JOB_RELEASE", "SCENARIO_END",
+]
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

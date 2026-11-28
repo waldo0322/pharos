@@ -1,0 +1,92 @@
+[meta]
+id = "TV-ARC-001"
+format_version = "1.0"
+title = "Configuration hash h_cfg (EQ-02-002)"
+models = ["INF-CONFIG-v1"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch02/tv_arc_cfg.py"
+script_sha256 = "f60d8589eb5ef741412dfd1385f63c8eada8ae996c83a519d488c6fcb480a02e"
+env = { python = "3.12.7" }
+
+[[case]]
+name = "case A"
+
+[case.input]
+op = "hash"
+toml = "[meta]\nkind = \"SCENARIO\"\nformat_version = \"1.0\"\nid = \"SCN-TV-ARC\"\nresolution = \"CONFIG\"\ntitle = \"\\uD56D\\uACF5\\uAE30\"\n\n[run]\nmaster_seed = 9007199254740993\nindex = 7\nend_us = 60_000_000\n\n[models]\nMDL-RAD-LOOKCOMB-v1 = \"NCI\"\n\n[radar_control]\npfa_lin = 1e-06\n\n[logging]\nlevel = \"L1\"\n\n[track_class.aircraft]\ndwells = 3\nweight = 2.0\n\n[alg.edf.aircraft]\nband_edges_m = [0.0, 80000.0]\n"
+
+[case.expected]
+jcs = "{\"alg\":{\"edf\":{\"aircraft\":{\"band_edges_m\":[0,80000]}}},\"logging\":{\"level\":\"L1\"},\"meta\":{\"format_version\":\"1.0\",\"id\":\"SCN-TV-ARC\",\"kind\":\"SCENARIO\",\"resolution\":\"CONFIG\",\"title\":\"항공기\"},\"models\":{\"MDL-RAD-LOOKCOMB-v1\":\"NCI\"},\"radar_control\":{\"pfa_lin\":0.000001},\"run\":{\"end_us\":\"60000000\",\"index\":\"7\",\"master_seed\":\"9007199254740993\"},\"track_class\":{\"aircraft\":{\"dwells\":\"3\",\"weight\":2}}}"
+jcs_bytes = 392
+h_cfg = "c081e6f09ecf6fc16eeb7f662fb5f31f11a6cf3f1128b8d4937b421ad8e179a7"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "case A2"
+
+[case.input]
+op = "hash"
+toml = "# comment lines do not enter the hash\u000D\n[track_class.aircraft]\u000D\nweight = 2.0\u000D\ndwells = 0x3   # hexadecimal integer\u000D\n[alg.edf.aircraft]\u000D\nband_edges_m = [ 0.0 , 8.0e4 ]\u000D\n[radar_control]\u000D\npfa_lin = 0.000001\u000D\n[logging]\u000D\nlevel = \"L1\"\u000D\n[models]\u000D\nMDL-RAD-LOOKCOMB-v1 = \"NCI\"\u000D\n[run]\u000D\nend_us = 60000000\u000D\nindex = 7\u000D\nmaster_seed = 9_007_199_254_740_993\u000D\n[meta]\u000D\ntitle = \"\\U0000D56D\\U0000ACF5\\U0000AE30\"\u000D\nresolution = \"CONFIG\"\u000D\nid = \"SCN-TV-ARC\"\u000D\nformat_version = \"1.0\"\u000D\nkind = \"SCENARIO\"\u000D\n"
+
+[case.expected]
+jcs = "{\"alg\":{\"edf\":{\"aircraft\":{\"band_edges_m\":[0,80000]}}},\"logging\":{\"level\":\"L1\"},\"meta\":{\"format_version\":\"1.0\",\"id\":\"SCN-TV-ARC\",\"kind\":\"SCENARIO\",\"resolution\":\"CONFIG\",\"title\":\"항공기\"},\"models\":{\"MDL-RAD-LOOKCOMB-v1\":\"NCI\"},\"radar_control\":{\"pfa_lin\":0.000001},\"run\":{\"end_us\":\"60000000\",\"index\":\"7\",\"master_seed\":\"9007199254740993\"},\"track_class\":{\"aircraft\":{\"dwells\":\"3\",\"weight\":2}}}"
+jcs_bytes = 392
+h_cfg = "c081e6f09ecf6fc16eeb7f662fb5f31f11a6cf3f1128b8d4937b421ad8e179a7"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "case B"
+
+[case.input]
+op = "hash"
+toml = "[meta]\nkind = \"SCENARIO\"\nformat_version = \"1.0\"\nid = \"SCN-TV-ARC\"\nresolution = \"CONFIG\"\ntitle = \"\\uD56D\\uACF5\\uAE30\"\n\n[run]\nmaster_seed = 9007199254740992\nindex = 7\nend_us = 60_000_000\n\n[models]\nMDL-RAD-LOOKCOMB-v1 = \"NCI\"\n\n[radar_control]\npfa_lin = 1e-06\n\n[logging]\nlevel = \"L1\"\n\n[track_class.aircraft]\ndwells = 3\nweight = 2.0\n\n[alg.edf.aircraft]\nband_edges_m = [0.0, 80000.0]\n"
+
+[case.expected]
+jcs = "{\"alg\":{\"edf\":{\"aircraft\":{\"band_edges_m\":[0,80000]}}},\"logging\":{\"level\":\"L1\"},\"meta\":{\"format_version\":\"1.0\",\"id\":\"SCN-TV-ARC\",\"kind\":\"SCENARIO\",\"resolution\":\"CONFIG\",\"title\":\"항공기\"},\"models\":{\"MDL-RAD-LOOKCOMB-v1\":\"NCI\"},\"radar_control\":{\"pfa_lin\":0.000001},\"run\":{\"end_us\":\"60000000\",\"index\":\"7\",\"master_seed\":\"9007199254740992\"},\"track_class\":{\"aircraft\":{\"dwells\":\"3\",\"weight\":2}}}"
+jcs_bytes = 392
+h_cfg = "74c87e823c0b6eda02a65c7fcb0577ad67d86f94e38bd56ad36700313a3d8580"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "case C"
+
+[case.input]
+op = "hash"
+toml = "[meta]\nkind = \"SCENARIO\"\nformat_version = \"1.0\"\nid = \"SCN-TV-ARC\"\nresolution = \"CONFIG\"\ntitle = \"\\uD56D\\uACF5\\uAE30\"\n\n[run]\nmaster_seed = 9007199254740993\nindex = 7\nend_us = 60_000_000\n\n[models]\nMDL-RAD-LOOKCOMB-v1 = \"NCI\"\n\n[radar_control]\npfa_lin = 1e-06\n\n[logging]\nlevel = \"L1\"\n\n[track_class.aircraft]\ndwells = 3.0\nweight = 2.0\n\n[alg.edf.aircraft]\nband_edges_m = [0.0, 80000.0]\n"
+
+[case.expected]
+jcs = "{\"alg\":{\"edf\":{\"aircraft\":{\"band_edges_m\":[0,80000]}}},\"logging\":{\"level\":\"L1\"},\"meta\":{\"format_version\":\"1.0\",\"id\":\"SCN-TV-ARC\",\"kind\":\"SCENARIO\",\"resolution\":\"CONFIG\",\"title\":\"항공기\"},\"models\":{\"MDL-RAD-LOOKCOMB-v1\":\"NCI\"},\"radar_control\":{\"pfa_lin\":0.000001},\"run\":{\"end_us\":\"60000000\",\"index\":\"7\",\"master_seed\":\"9007199254740993\"},\"track_class\":{\"aircraft\":{\"dwells\":3,\"weight\":2}}}"
+jcs_bytes = 390
+h_cfg = "c321795d9e0287afccb1e15cbb9db56a458570c49cf073d1d28af61a2a69245b"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "case D: integers as JSON numbers (rejected mapping)"
+
+[case.input]
+op = "number_mapping"
+toml_a = "[meta]\nkind = \"SCENARIO\"\nformat_version = \"1.0\"\nid = \"SCN-TV-ARC\"\nresolution = \"CONFIG\"\ntitle = \"\\uD56D\\uACF5\\uAE30\"\n\n[run]\nmaster_seed = 9007199254740993\nindex = 7\nend_us = 60_000_000\n\n[models]\nMDL-RAD-LOOKCOMB-v1 = \"NCI\"\n\n[radar_control]\npfa_lin = 1e-06\n\n[logging]\nlevel = \"L1\"\n\n[track_class.aircraft]\ndwells = 3\nweight = 2.0\n\n[alg.edf.aircraft]\nband_edges_m = [0.0, 80000.0]\n"
+toml_b = "[meta]\nkind = \"SCENARIO\"\nformat_version = \"1.0\"\nid = \"SCN-TV-ARC\"\nresolution = \"CONFIG\"\ntitle = \"\\uD56D\\uACF5\\uAE30\"\n\n[run]\nmaster_seed = 9007199254740992\nindex = 7\nend_us = 60_000_000\n\n[models]\nMDL-RAD-LOOKCOMB-v1 = \"NCI\"\n\n[radar_control]\npfa_lin = 1e-06\n\n[logging]\nlevel = \"L1\"\n\n[track_class.aircraft]\ndwells = 3\nweight = 2.0\n\n[alg.edf.aircraft]\nband_edges_m = [0.0, 80000.0]\n"
+
+[case.expected]
+jcs_equal = true
+sha256 = "5fba1ede5004965fedbab985de0bf512e8725d03526ad1cd7dd6544dd9ed1266"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

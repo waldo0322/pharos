@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: MIT
+# tests/campaigns/gate_confirm_gc1.toml -- gate confirmation GC-1: gate form and threshold (CH14 14.5.12)
+# Benchmark targets T1-T6 under plain EDF at a fixed period of 0.5, 0.75, 1 or 1.5 s (one band, k = 1),
+# six gate arms; per-target all-cause 4 % decision cells. Run-index block w = 0 (CH14 14.7.6).
+[meta]
+kind = "CAMPAIGN"
+format_version = "1.0"
+title = "Gate confirmation GC-1: gate form and threshold"
+
+[campaign]
+id = "GATE-CONFIRM-GC1"
+base = "../../scenarios/scn_blair_t1.toml"
+master_seed = 20261111
+cell_kind = "DECISION"      # F <= 4 % per target (CH11 EQ-11-045): 200 runs, undecided cells extended to 1000
+set = [ { key = "alg.edf.aircraft.band_edges_m", value = [0.0] },   # one band: the period does not depend on range
+        { key = "alg.edf.aircraft.k", value = [1] } ]
+
+[[arm]]
+name = "COMB-P99"
+set = [ { key = "models.MDL-TRK-GATE-v1", value = "COMBINED" },
+        { key = "tracker.gate.gamma", value = 11.344866730144372 } ]   # chi2_3 quantile 0.99
+[[arm]]
+name = "UNION-16"
+set = [ { key = "models.MDL-TRK-GATE-v1", value = "MODE-UNION" },
+        { key = "tracker.gate.gamma", value = 16.0 } ]                 # the defaults, stated explicitly
+[[arm]]
+name = "UNION-16-Q"
+set = [ { key = "models.MDL-TRK-GATE-v1", value = "MODE-UNION" },
+        { key = "tracker.gate.gamma", value = 16.0 },
+        { key = "track_mgmt.exist.pg", value = 0.99886601571021468 } ]  # chi2_3 CDF at 16
+[[arm]]
+name = "COMMON-16"
+set = [ { key = "models.MDL-TRK-GATE-v1", value = "COMMON-MAX" },
+        { key = "tracker.gate.gamma", value = 16.0 } ]
+[[arm]]
+name = "UNION-P99"
+set = [ { key = "models.MDL-TRK-GATE-v1", value = "MODE-UNION" },
+        { key = "tracker.gate.gamma", value = 11.344866730144372 } ]
+[[arm]]
+name = "UNION-P9999"
+set = [ { key = "models.MDL-TRK-GATE-v1", value = "MODE-UNION" },
+        { key = "tracker.gate.gamma", value = 21.107513466160214 } ]   # chi2_3 quantile 0.9999
+
+[[axis]]
+name = "target"
+keys = ["target[t].preset", "run.end_us"]     # zipped axis, as in campaigns/blair96_all.toml
+values = [ ["T1", 165_000_000], ["T2", 150_000_000], ["T3", 145_000_000],
+           ["T4", 185_000_000], ["T5", 182_000_000], ["T6", 188_000_000] ]
+
+[[axis]]
+name = "period"
+key = "alg.edf.aircraft.period_us"
+values = [ [500_000], [750_000], [1_000_000], [1_500_000] ]

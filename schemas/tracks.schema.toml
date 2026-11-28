@@ -1,0 +1,333 @@
+# SPDX-License-Identifier: MIT
+# Column table of tracks.csv (CH12 12.6.1). Normative source of the column table once code exists (CH12 12.2.5);
+# src/core/records/log_schema_table.cpp and log_columns.hpp are generated from this file by
+# tools/schema/log_schema_tool.py.
+
+[meta]
+format_version = "1.0"
+file = "tracks.csv"
+schema = "tracks"
+version = "1.0"
+row = "One row per track created during this run."
+order = "TrackId ascending, written at the end of the run (12.6.1)"
+min_level = "L1"
+
+[[column]]
+name = "run"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Run number, starting at 0."
+
+[[column]]
+name = "track_id"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Tracker's ID for this estimate."
+
+[[column]]
+name = "init_cause"
+type = "enum{CUE}"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "What started this track. CUE means it started from a cue."
+
+[[column]]
+name = "t_create_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "creation time"
+
+[[column]]
+name = "t_confirm_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Time of confirmation. Empty if the track never confirmed."
+
+[[column]]
+name = "t_end_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "end time"
+
+[[column]]
+name = "end_reason"
+type = "enum{EXISTENCE, COUNT_K, SCORE, NO_UPDATE, COVARIANCE, COVERAGE_EXIT, SHED, REJECT, INIT_FAIL, SCENARIO_END}"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Reason the track ended."
+
+[[column]]
+name = "end_status"
+type = "enum{INIT, CONFIRMED}"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Track state when it ended or reached the end of the run."
+
+[[column]]
+name = "n_looks"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "executed own looks"
+
+[[column]]
+name = "n_hits"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "detection looks"
+
+[[column]]
+name = "n_misses"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "miss looks"
+
+[[column]]
+name = "n_opp"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "opportunistic updates"
+
+[[column]]
+name = "n_cancelled"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "canceled own jobs"
+
+[[column]]
+name = "n_discarded"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "discarded own jobs"
+
+[[column]]
+name = "max_cons_miss"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "largest number of consecutive misses"
+
+[[column]]
+name = "max_interval_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Longest interval between successive executed looks on this track. Empty without an interval."
+
+[[column]]
+name = "mean_interval_us"
+type = "float64"
+unit = "µs"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Average interval between successive executed looks on this track. Empty without an interval."
+
+[[column]]
+name = "beam_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Total beam time used by this track's own looks, including switching time."
+
+[[column]]
+name = "energy_j"
+type = "float64"
+unit = "J"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "energy of the own looks"
+
+[[column]]
+name = "p_exist_end"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Final estimated probability of track existence. Empty for tracks without that estimate."
+
+[[column]]
+name = "bind_target_id"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "ID of the simulated target linked by the evaluator. Empty for an unbound track."
+
+[[column]]
+name = "track_role"
+type = "enum{PRIMARY, REDUNDANT, FALSE_TRACK, UNCONFIRMED}"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Evaluator's classification of how this track relates to a simulated target."
+
+[[column]]
+name = "t_mis_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Time a wrong association was recorded. Empty if none."
+
+[[column]]
+name = "n_swap"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Number of changes in the target assignment counted as swaps."
+
+[[column]]
+name = "target_state"
+type = "enum{FAILED, CENSORED, EXCLUDED}"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Final evaluation outcome for the target associated with this track."
+
+[[column]]
+name = "target_cause"
+type = "enum{F0, F1, F2A, F2B, F3, NONE}"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "failure cause of the bound target"
+
+[[column]]
+name = "target_sub"
+type = "string"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Detail of the linked target's evaluation outcome. Empty without a detailed reason."
+
+[[column]]
+name = "target_t_evt_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Time of the final evaluation decision for the linked target. Empty without that decision."
+
+[[column]]
+name = "rmse_pos_m"
+type = "float64"
+unit = "m"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Root mean square position error across updated own looks. Empty without samples."
+
+[[column]]
+name = "rmse_vel_mps"
+type = "float64"
+unit = "m/s"
+frame = "ENU"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Root mean square velocity error across updated own looks. Empty without samples."
+
+[[column]]
+name = "n_err"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Number of samples used for root mean square tracking error."
+
+[[column]]
+name = "class_id"
+type = "string"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Name of the class assigned to this track."

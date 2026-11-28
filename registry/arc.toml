@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: MIT
+# owner file, edited by hand (CH00 0.6.5); checked by tools/registry/verify.py
+
+[meta]
+kind = "REGISTRY"
+format_version = "1.0"
+area = "ARC"
+
+[[entry]]
+id = "INF-PERF-v1"
+version = 1
+title = "Performance probe"
+area = "ARC"
+role = "INF"
+result_impact = "NONE"
+status = "DEFERRED"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-0208"]
+default_variant = "STANDARD"
+chapter = "CH02"
+domain = "With no samples the quantile names are not written to the manifest and look_proc_count = 0, look_proc_us_sum = 0 are written. Without search jobs search_proc_us_sum = 0 and search_proc_count = 0 (CH01 1.4.2)."
+numeric = ["EQ-11-041"]
+rng = []
+validation = { tv = ["TV-ARC-009"], tst = ["TST-ARC-025"] }
+approx = "None (the measurement error of a sample follows the resolution of the monotonic clock)."
+code = ["src/core/perf/", "src/control/plugin_host/accounting.cpp"]
+equations = ["EQ-02-009", "EQ-01-001", "EQ-01-002"]
+citations = []
+
+  [[entry.variant]]
+  name = "STANDARD"
+  tag = "A"
+  implemented = false
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "logging.perf_probe"
+  meaning_en = "scope of the performance probe. OFF: no measurement. LOOK: look processing time samples (CH01 EQ-01-001) and their sum, the sum and count of search job processing times, peak working set. FULL: LOOK plus per-step times, hook times and decision times per decision kind"
+  unit = "-"
+  type = "enum{LOOK, OFF, FULL}"
+  default = "LOOK"
+  range = ""
+  tag = "A"
+  layer = "USER-PREFERENCE"
+  card = true
+  hash = false
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["INF-PERF-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH02"
+
+[[entry]]
+id = "INF-REGISTRY-v1"
+version = 1
+title = "Model registry file format, embedding, hash and code binding"
+area = "ARC"
+role = "INF"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-0202"]
+default_variant = "EMBEDDED"
+used_if = "always"
+chapter = "CH02"
+domain = "Registry files are TOML 1.0 without date-time values, inf or nan. A violation of the CH02 2.8.1 schema or a failed CH02 2.8.2 cross check fails the build."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-ARC-002", "TV-ARC-011"], tst = ["TST-ARC-014", "TST-ARC-015"] }
+approx = "none"
+code = ["tools/regtool/", "src/core/registry/", "src/core/serial/", "generated/registry_blob.cpp"]
+equations = ["EQ-02-001"]
+citations = []
+
+  [[entry.variant]]
+  name = "EMBEDDED"
+  tag = "B"
+  implemented = true
+  class = "STANDARD"

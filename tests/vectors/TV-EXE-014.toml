@@ -1,0 +1,96 @@
+[meta]
+id = "TV-EXE-014"
+format_version = "1.0"
+title = "Minimum-cost assignment by N10 Munkres"
+models = ["INF-NUM-v1"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch03/tv_misc.py"
+script_sha256 = "3f2d0c54572233eb75c2c6508cad80c33c998a120eb92b0185e209190056e88b"
+env = { python = "3.12.7", numpy = "1.26.4", scipy = "1.13.1" }
+
+[[case]]
+name = "matrix 1 (2x2)"
+
+[case.input]
+c = [
+  [1.0, 1.0],
+  [1.0, 1.0],
+]
+
+[case.expected]
+row_to_col = [0, 1]
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "matrix 2 (3x3)"
+
+[case.input]
+c = [
+  [4.0, 1.0, 3.0],
+  [2.0, 0.0, 5.0],
+  [3.0, 2.0, 2.0],
+]
+
+[case.expected]
+row_to_col = [1, 0, 2]
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "matrix 3 (3x3)"
+
+[case.input]
+c = [
+  [1.0, 2.0, 2.0],
+  [2.0, 1.0, 1.0],
+  [2.0, 1.0, 1.0],
+]
+
+[case.expected]
+row_to_col = [0, 1, 2]
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "matrix 4 (3x3)"
+
+[case.input]
+c = [
+  [0.5, 9.2100000000000009, 9.2100000000000009],
+  [9.2100000000000009, 9.2100000000000009, 0.25],
+  [9.2100000000000009, 0.75, 9.2100000000000009],
+]
+
+[case.expected]
+row_to_col = [0, 2, 1]
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "matrix 5 (3x3)"
+
+[case.input]
+c = [
+  [3.0, 3.0, 1.0],
+  [1.0, 3.0, 3.0],
+  [3.0, 1.0, 3.0],
+]
+
+[case.expected]
+row_to_col = [2, 0, 1]
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

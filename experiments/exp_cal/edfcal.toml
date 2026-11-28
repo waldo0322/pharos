@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: MIT
+# experiments/exp_cal/edfcal.toml -- inputs of the four shared static period tables (CH15 15.3.4)
+[[edfcal.table]]
+file = "presets/std_edf_cal_ladder.toml"
+world_scenario = "scenarios/scn_load_base.toml"
+set = [ { key = "models.MDL-RAD-LOOKCOMB-v1", value = "NCI" },
+        { key = "models.MDL-TGT-RCSFLUCT-v1", value = "SW3" } ]
+classes = ["aircraft"]
+design_rcs_m2 = 1.0
+target_period_us = 1000000
+
+[[edfcal.table]]
+file = "presets/std_edf_cal_ladder_t05.toml"
+world_scenario = "scenarios/scn_load_base.toml"
+set = [ { key = "models.MDL-RAD-LOOKCOMB-v1", value = "NCI" },
+        { key = "models.MDL-TGT-RCSFLUCT-v1", value = "SW3" } ]
+classes = ["aircraft"]
+design_rcs_m2 = 1.0
+target_period_us = 500000
+
+[[edfcal.table]]
+file = "presets/std_edf_cal_ladder_t2.toml"
+world_scenario = "scenarios/scn_load_base.toml"
+set = [ { key = "models.MDL-RAD-LOOKCOMB-v1", value = "NCI" },
+        { key = "models.MDL-TGT-RCSFLUCT-v1", value = "SW3" } ]
+classes = ["aircraft"]
+design_rcs_m2 = 1.0
+target_period_us = 2000000
+
+[[edfcal.table]]
+file = "presets/std_edf_cal_blair6.toml"
+world_scenario = "scenarios/scn_blair_t1.toml"
+set = [ { key = "models.MDL-RAD-LOOKCOMB-v1", value = "BLAIR-OR" },
+        { key = "models.MDL-TGT-RCSFLUCT-v1", value = "SW3" } ]
+classes = ["aircraft"]
+design_rcs_m2 = 1.0
+target_period_us = 1000000

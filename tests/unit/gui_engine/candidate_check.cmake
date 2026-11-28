@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MIT
+get_filename_component(root "${BIN}" DIRECTORY)
+string(RANDOM LENGTH 12 ALPHABET 0123456789abcdef suffix)
+set(dir "${OUT}/candidate-${suffix}")
+foreach(policy IN ITEMS EDF DM)
+  set(options)
+  if(policy STREQUAL "DM")
+    list(APPEND options --set "policy.plugins=[\"ALG-EDF-v1\",\"ALG-DM-v1\"]")
+  endif()
+  execute_process(COMMAND "${BIN}/pharos.exe" --run "${root}/scenarios/scn_load_base.toml"
+    --out "${dir}/${policy}" ${options} COMMAND_ERROR_IS_FATAL ANY)
+  file(GLOB_RECURSE marker "${dir}/${policy}/DONE")
+  get_filename_component(folder "${marker}" DIRECTORY)
+  set(options)
+  if(policy STREQUAL "DM")
+    set(options --distinct-policies)
+  endif()
+  foreach(width IN ITEMS 1280 1600)
+    execute_process(COMMAND "${BIN}/pharos_candidate_walkthrough.exe" "${folder}"
+      "${dir}/${policy}-${width}" "${width}" ${options} COMMAND_ERROR_IS_FATAL ANY)
+  endforeach()
+endforeach()

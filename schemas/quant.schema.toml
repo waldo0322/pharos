@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: MIT
+# Column table of quant.csv (CH12 12.6.6). Normative source of the column table once code exists (CH12 12.2.5);
+# src/core/records/log_schema_table.cpp and log_columns.hpp are generated from this file by
+# tools/schema/log_schema_tool.py.
+
+[meta]
+format_version = "1.0"
+file = "quant.csv"
+schema = "quant"
+version = "1.0"
+row = "One row per distinct sample value for a quantile metric, with its frequency in this run."
+order = "summary.csv QUANT row order, then value ascending (12.6.6)"
+min_level = "L0"
+
+[[column]]
+name = "run"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Run number, starting at 0."
+
+[[column]]
+name = "e"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Metric number used in summary.csv."
+
+[[column]]
+name = "value"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Observed value used to calculate this metric's quantile."
+
+[[column]]
+name = "count"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Number of times this exact sample value occurred."

@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MIT
+# presets/blair96_radar.toml
+# Validation preset: the published per-dwell decision rule of the benchmark dwell set (CH06 6.9.1, ADR-9015).
+# The model default is noncoherent integration (NCI); this preset selects the published rule BLAIR-OR.
+[meta]
+kind = "PRESET"
+format_version = "1.0"
+title = "Benchmark radar: published per-dwell decision rule"
+
+[models]
+MDL-RAD-LOOKCOMB-v1 = "BLAIR-OR"

@@ -1,0 +1,90 @@
+[meta]
+id = "TV-LOG-010"
+format_version = "1.0"
+title = "Sample campaign manifest of the TV-LOG-009 campaign"
+models = ["INF-CAMPAIGN-v1:STANDARD"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch12/tv_log.py"
+script_sha256 = "076d6da928ef4dc8945e4a353afa4d1e3ce7147961182f00c5fe6c5ac16fa015"
+env = { python = "3.12.7" }
+
+[[case]]
+name = "campaign manifest file"
+
+[case.input]
+op = "file"
+manifest = "tests/vectors/data/tv-log-010_campaign_manifest.json"
+schema = "schemas/campaign_manifest.schema.json"
+
+[case.expected]
+bytes = 3942
+sha256 = "a8992b91ce7c80365c03bced61314ae248941a673f2fe6093ddf98077da9f330"
+rewritten_sha256 = "a8992b91ce7c80365c03bced61314ae248941a673f2fe6093ddf98077da9f330"
+manifest_digest = "c304f77682314cff09ad8aa484337c0c032fedbec59b0ef4d97926b945602936"
+schema_valid = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "env.threads and env.wall_s changed"
+
+[case.input]
+op = "digest"
+manifest = "tests/vectors/data/tv-log-010_campaign_manifest.json"
+edits = [
+  { op = "set", path = "/env/threads", json = "8" },
+  { op = "set", path = "/env/wall_s", json = "12.5" },
+]
+
+[case.expected]
+manifest_digest = "c304f77682314cff09ad8aa484337c0c032fedbec59b0ef4d97926b945602936"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "stage2 with one complete cell element"
+
+[case.input]
+op = "validate"
+manifest = "tests/vectors/data/tv-log-010_campaign_manifest.json"
+schema = "schemas/campaign_manifest.schema.json"
+edits = [
+  { op = "set", path = "/stage2", json = "{\"rule\":\"EXTEND-UNDECIDED\",\"cells\":[{\"cell\":0,\"criterion\":\"POOLED\",\"decision1\":\"UNDECIDED\",\"lower\":0.05,\"upper\":0.2,\"n_stopped\":0,\"add_runs\":20}]}" },
+]
+
+[case.expected]
+schema_valid = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "stage2 cell element without criterion"
+
+[case.input]
+op = "validate"
+manifest = "tests/vectors/data/tv-log-010_campaign_manifest.json"
+schema = "schemas/campaign_manifest.schema.json"
+edits = [
+  { op = "set", path = "/stage2", json = "{\"rule\":\"EXTEND-UNDECIDED\",\"cells\":[{\"cell\":0,\"decision1\":\"UNDECIDED\",\"lower\":0.05,\"upper\":0.2,\"n_stopped\":0,\"add_runs\":20}]}" },
+]
+
+[case.expected]
+schema_valid = false
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[data]]
+path = "tests/vectors/data/tv-log-010_campaign_manifest.json"
+sha256 = "a8992b91ce7c80365c03bced61314ae248941a673f2fe6093ddf98077da9f330"
+format = "JSON"

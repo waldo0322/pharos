@@ -1,0 +1,204 @@
+[meta]
+id = "TV-GEO-023"
+format_version = "1.0"
+title = "Coverage result and reason order"
+models = ["MDL-GEO-FOV-v1"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch04/tv_geo_checks.py"
+script_sha256 = "96ec89708e560eb0e3fc35c1150736cdd7f2128625953adf131a85656327f7ca"
+env = { python = "3.12.7", mpmath = "1.3.0" }
+
+[[case]]
+name = "(100000, 70, 5)"
+
+[case.input]
+p_enu_m = [93611.680666285902, 34071.865342161022, 8715.5742747658169]
+tau_e_s = 9.3599999999999998e-05
+margin_m = 0.0
+
+[case.expected]
+inside = false
+reason = "FOV_ANGLE"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "(140000, 70, 5)"
+
+[case.input]
+p_enu_m = [131056.35293280028, 47700.611479025429, 12201.803984672144]
+tau_e_s = 9.3599999999999998e-05
+margin_m = 0.0
+
+[case.expected]
+inside = false
+reason = "FOV_ANGLE"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "(100000, 70, -1)"
+
+[case.input]
+p_enu_m = [93954.950104825926, 34196.805200122857, -1745.2406437283512]
+tau_e_s = 9.3599999999999998e-05
+margin_m = 0.0
+
+[case.expected]
+inside = false
+reason = "FOV_ANGLE"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "(140000, 0, -1)"
+
+[case.input]
+p_enu_m = [0.0, 139978.67732189476, -2443.3369012196918]
+tau_e_s = 9.3599999999999998e-05
+margin_m = 0.0
+
+[case.expected]
+inside = false
+reason = "RANGE_WINDOW"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "(100000, 0, -1)"
+
+[case.input]
+p_enu_m = [0.0, 99984.769515639127, -1745.2406437283512]
+tau_e_s = 9.3599999999999998e-05
+margin_m = 0.0
+
+[case.expected]
+inside = false
+reason = "EARTH_BLOCK"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "(100000, 0, 1)"
+
+[case.input]
+p_enu_m = [0.0, 99984.769515639127, 1745.2406437283512]
+tau_e_s = 9.3599999999999998e-05
+margin_m = 0.0
+
+[case.expected]
+inside = true
+reason = "NONE"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "(10000, 0, 5)"
+
+[case.input]
+p_enu_m = [0.0, 9961.9469809174552, 871.55742747658167]
+tau_e_s = 9.3599999999999998e-05
+margin_m = 0.0
+
+[case.expected]
+inside = false
+reason = "RANGE_WINDOW"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "ENU (0.3, 0.4, 0)"
+
+[case.input]
+p_enu_m = [0.29999999999999999, 0.40000000000000002, 0.0]
+tau_e_s = 9.3599999999999998e-05
+margin_m = 0.0
+
+[case.expected]
+inside = false
+reason = "RANGE_WINDOW"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "margin 775, r 14800"
+
+[case.input]
+p_enu_m = [0.0, 14743.681531757835, 1289.9049926653408]
+tau_e_s = 9.3599999999999998e-05
+margin_m = 775.0
+
+[case.expected]
+inside = false
+reason = "RANGE_WINDOW"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "margin 775, r 14810"
+
+[case.input]
+p_enu_m = [0.0, 14753.643478738752, 1290.7765500928174]
+tau_e_s = 9.3599999999999998e-05
+margin_m = 775.0
+
+[case.expected]
+inside = true
+reason = "NONE"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "margin 775, r 135090"
+
+[case.input]
+p_enu_m = [0.0, 134575.94176521391, 11773.869287781141]
+tau_e_s = 9.3599999999999998e-05
+margin_m = 775.0
+
+[case.expected]
+inside = true
+reason = "NONE"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "margin 775, r 135095"
+
+[case.input]
+p_enu_m = [0.0, 134580.92273870436, 11774.305066494881]
+tau_e_s = 9.3599999999999998e-05
+margin_m = 775.0
+
+[case.expected]
+inside = false
+reason = "RANGE_WINDOW"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

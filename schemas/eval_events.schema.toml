@@ -1,0 +1,183 @@
+# SPDX-License-Identifier: MIT
+# Column table of eval_events.csv (CH12 12.6.5). Normative source of the column table once code exists (CH12 12.2.5);
+# src/core/records/log_schema_table.cpp and log_columns.hpp are generated from this file by
+# tools/schema/log_schema_tool.py.
+
+[meta]
+format_version = "1.0"
+file = "eval_events.csv"
+schema = "eval_events"
+version = "1.0"
+row = "One row per evaluator decision about a simulated target."
+order = "order in which the evaluator made the events (12.6.5)"
+min_level = "L1"
+
+[[column]]
+name = "run"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Run number, starting at 0."
+
+[[column]]
+name = "t_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "time of the record (processing time)"
+
+[[column]]
+name = "t_evt_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "event time of the decision"
+
+[[column]]
+name = "kind"
+type = "enum{EVAL_COV_ENTER, EVAL_PRIMARY, EVAL_MISASSOC, EVAL_SWAP, EVAL_FAIL, EVAL_CENSOR, EVAL_EXCLUDE}"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Name of the evaluation decision recorded in this row."
+
+[[column]]
+name = "target_id"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "ID of the simulated target. On a swap, this is the previous assignment."
+
+[[column]]
+name = "track_id"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Track involved in the decision. Empty without a track, including removal of a primary assignment."
+
+[[column]]
+name = "cause"
+type = "enum{F0, F1, F2A, F2B, F3, NONE}"
+unit = "-"
+frame = "-"
+nullable = false
+since = "1.0"
+glossary = ""
+desc = "Failure category, or NONE when this event records no failure."
+
+[[column]]
+name = "sub"
+type = "string"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Detailed decision reason. Empty when the decision has no additional reason."
+
+[[column]]
+name = "sub_cov"
+type = "enum{FOV_ANGLE, RANGE_WINDOW, EARTH_BLOCK}"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Detailed coverage reason. Empty unless sub is COVERAGE."
+
+[[column]]
+name = "axes"
+type = "string"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Axes on which the tracking accuracy test failed. Empty when no axis is reported."
+
+[[column]]
+name = "dr_m"
+type = "float64"
+unit = "m"
+frame = "BE"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Estimated range minus actual range."
+
+[[column]]
+name = "db_rad"
+type = "float64"
+unit = "rad"
+frame = "BE"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Estimated bearing minus actual bearing."
+
+[[column]]
+name = "de_rad"
+type = "float64"
+unit = "rad"
+frame = "BE"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Estimated elevation minus actual elevation."
+
+[[column]]
+name = "thb_rad"
+type = "float64"
+unit = "rad"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Bearing beamwidth used for this accuracy test."
+
+[[column]]
+name = "the_rad"
+type = "float64"
+unit = "rad"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Elevation beamwidth used for this accuracy test."
+
+[[column]]
+name = "dn"
+type = "float64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "Distance from the estimate to the target on the evaluator's normalized error scale."
+
+[[column]]
+name = "swap_to"
+type = "int64"
+unit = "-"
+frame = "-"
+nullable = true
+since = "1.0"
+glossary = ""
+desc = "New target ID after an EVAL_SWAP. Empty for other events."

@@ -1,0 +1,69 @@
+[meta]
+id = "TV-GEO-010"
+format_version = "1.0"
+title = "Radii of curvature and the Gauss sphere centre in ENU"
+models = ["MDL-GEO-EARTH-v1"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch04/tv_geo_earth.py"
+script_sha256 = "efd7f37e41b4454c194f67a7312f0f1e7f3e80bb5200b2d52c952b8015422a11"
+env = { python = "3.12.7", mpmath = "1.3.0" }
+
+[[case]]
+name = "site (0, 0, 0)"
+
+[case.input]
+lat_deg = 0.0
+lon_deg = 0.0
+h_m = 0.0
+
+[case.expected]
+m_m = 6335439.3272928195
+n_m = 6378137.0
+rg_m = 6356752.3142451793
+c_enu_m = [0.0, 0.0, -6356752.3142451793]
+
+[case.tolerance]
+mode = "TOL"
+abs = 9.9999999999999995e-07
+basis = "APPROX-FN"
+
+[[case]]
+name = "site (37, 127, 50)"
+
+[case.input]
+lat_deg = 37.0
+lon_deg = 127.0
+h_m = 50.0
+
+[case.expected]
+m_m = 6358550.5202570288
+n_m = 6385883.2386531448
+rg_m = 6372202.22446201
+c_enu_m = [0.0, 0.0, -6372252.224462009]
+
+[case.tolerance]
+mode = "TOL"
+abs = 9.9999999999999995e-07
+basis = "APPROX-FN"
+
+[[case]]
+name = "site (60, 0, 0)"
+
+[case.input]
+lat_deg = 60.0
+lon_deg = 0.0
+h_m = 0.0
+
+[case.expected]
+m_m = 6383453.8572290773
+n_m = 6394209.1738478942
+rg_m = 6388829.2522753254
+c_enu_m = [0.0, 4.6566128730773926e-10, -6388829.2522753254]
+
+[case.tolerance]
+mode = "TOL"
+abs = 9.9999999999999995e-07
+basis = "APPROX-FN"

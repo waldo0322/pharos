@@ -1,0 +1,2 @@
+run,track_id,init_cause,t_create_us,t_confirm_us,t_end_us,end_reason,end_status,n_looks,n_hits,n_misses,n_opp,n_cancelled,n_discarded,max_cons_miss,max_interval_us,mean_interval_us,beam_us,energy_j,p_exist_end,bind_target_id,track_role,t_mis_us,n_swap,target_state,target_cause,target_sub,target_t_evt_us,rmse_pos_m,rmse_vel_mps,n_err,class_id
+7,1,CUE,1000000,1001000,4000000,SCENARIO_END,CONFIRMED,3,2,1,0,1,0,1,1000000,1e+06,5000,468,0.9,0,PRIMARY,,0,CENSORED,NONE,SCENARIO_END,4000000,0.75,0.5,2,aircraft

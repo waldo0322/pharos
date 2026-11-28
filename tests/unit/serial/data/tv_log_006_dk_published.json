@@ -1,0 +1,14 @@
+[
+  {
+    "name": "TEST-A",
+    "wcet_us": "1000",
+    "source": "PUBLISHED",
+    "basis": ""
+  },
+  {
+    "name": "TEST-B",
+    "wcet_us": "4000",
+    "source": "DESIGN",
+    "basis": "CH08 TV-RRM-026"
+  }
+]

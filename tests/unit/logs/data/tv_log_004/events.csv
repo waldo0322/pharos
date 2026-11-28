@@ -1,0 +1,7 @@
+run,t_us,event,qclass,source,target_id,track_id,job_id,det_id,reason,code,i1,i2,f1,f2,f3,tag
+7,0,RUN_START,,ENGINE,,,,,,,,,,,,SCN-BLAIR-T1
+7,0,TRUTH_SPAWN,1,TARGET_SIM,0,,,,,,,,1,,,AIRCRAFT
+7,1000000,TRACK_INIT,5,TRACK_MGMT,,1,,,CUE,,0,,,,,
+7,4000000,SCENARIO_END,9,ENGINE,,,,,,,1,1,,,,
+7,4000000,TRACK_DELETE,,TRACK_MGMT,,1,,,SCENARIO_END,,1,,0.9,18.25,0.0012,
+7,4000000,RUN_END,,ENGINE,,,,,OK,,,,,,,

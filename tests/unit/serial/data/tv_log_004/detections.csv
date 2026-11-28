@@ -1,0 +1,2 @@
+run,det_id,start_us,idx,look_start_us,job_id,task_kind,track_id,k_int,bin,range_m,snr_lin,r_e_lin,r_b_lin,e_rad,b_rad,sigma_e_rad,sigma_b_rad,rho_be,sigma_r_m,t_meas_us,angle_src,domain_warn,assoc,assoc_track_id,truth_provenance,truth_merged,truth_false_alarm,truth_n_contrib
+7,2,2000000,0,2000000,2,TRACK,1,1,9,61005,52.75,-0.004,0.0125,0.04952,0.16245,8e-04,0.00075,0,25.98076211353316,2000000,MONOPULSE,0,OWN,1,0,0,0,1

@@ -1,0 +1,1110 @@
+# SPDX-License-Identifier: MIT
+# owner file, edited by hand (CH00 0.6.5); checked by tools/registry/verify.py
+# structure keys of CH10 10.2.2 - 10.2.5, 10.3, 10.8.1 (CH10 10.1.7)
+
+[meta]
+format_version = "1.0"
+
+[[element]]
+path = "arm.label"
+scope = "CAMPAIGN"
+type = "string"
+unit = "-"
+default = ""
+range = ""
+len = "0-64"
+item = ["INF-CAMPAIGN-v1"]
+variants = ["*"]
+files = ["CAMPAIGN"]
+layer = "USER-PREFERENCE"
+hash = false
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "arm.name"
+scope = "CAMPAIGN"
+type = "string"
+unit = "-"
+range = ""
+pattern = "^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$"
+item = ["INF-CAMPAIGN-v1"]
+variants = ["*"]
+files = ["CAMPAIGN"]
+layer = "FILE-FORMAT"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "arm.set"
+scope = "CAMPAIGN"
+type = "set-list"
+unit = "-"
+default = []
+range = ""
+item = ["INF-CAMPAIGN-v1"]
+variants = ["*"]
+files = ["CAMPAIGN"]
+layer = "EXPERIMENT"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "axis.key"
+scope = "CAMPAIGN"
+type = "string"
+unit = "-"
+optional = true
+range = ""
+item = ["INF-CAMPAIGN-v1"]
+variants = ["*"]
+files = ["CAMPAIGN"]
+layer = "EXPERIMENT"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "axis.keys"
+scope = "CAMPAIGN"
+type = "array<string>"
+unit = "-"
+optional = true
+range = ""
+len = "2-16"
+item = ["INF-CAMPAIGN-v1"]
+variants = ["*"]
+files = ["CAMPAIGN"]
+layer = "EXPERIMENT"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "axis.name"
+scope = "CAMPAIGN"
+type = "string"
+unit = "-"
+optional = true
+range = ""
+len = "0-64"
+item = ["INF-CAMPAIGN-v1"]
+variants = ["*"]
+files = ["CAMPAIGN"]
+layer = "USER-PREFERENCE"
+hash = false
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "axis.values"
+scope = "CAMPAIGN"
+type = "array<any>"
+unit = "-"
+range = ""
+len = "1-10000"
+item = ["INF-CAMPAIGN-v1"]
+variants = ["*"]
+files = ["CAMPAIGN"]
+layer = "EXPERIMENT"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "campaign.arm_role"
+scope = "CAMPAIGN"
+type = "enum{GENERAL, POLICY}"
+unit = "-"
+default = "GENERAL"
+range = ""
+item = ["INF-CAMPAIGN-v1"]
+variants = ["*"]
+files = ["CAMPAIGN"]
+layer = "EXPERIMENT"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "campaign.base"
+scope = "CAMPAIGN"
+type = "string"
+unit = "-"
+range = ""
+item = ["INF-CAMPAIGN-v1"]
+variants = ["*"]
+files = ["CAMPAIGN"]
+layer = "EXPERIMENT"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "campaign.cell_kind"
+scope = "CAMPAIGN"
+type = "enum{DECISION, LOOK}"
+unit = "-"
+range = ""
+item = ["INF-CAMPAIGN-v1"]
+variants = ["*"]
+files = ["CAMPAIGN"]
+layer = "EXPERIMENT"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "campaign.id"
+scope = "CAMPAIGN"
+type = "string"
+unit = "-"
+range = ""
+pattern = "^[A-Za-z0-9][A-Za-z0-9-]{0,63}$"
+item = ["INF-CAMPAIGN-v1"]
+variants = ["*"]
+files = ["CAMPAIGN"]
+layer = "FILE-FORMAT"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "campaign.master_seed"
+scope = "CAMPAIGN"
+type = "int64"
+unit = "-"
+range = "[0, 9223372036854775807]"
+item = ["INF-CAMPAIGN-v1"]
+variants = ["*"]
+files = ["CAMPAIGN"]
+layer = "EXPERIMENT"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "campaign.run_index_base"
+scope = "CAMPAIGN"
+type = "int64"
+unit = "-"
+default = 0
+range = "[0, 4294967295]"
+item = ["INF-CAMPAIGN-v1"]
+variants = ["*"]
+files = ["CAMPAIGN"]
+layer = "EXPERIMENT"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "campaign.set"
+scope = "CAMPAIGN"
+type = "set-list"
+unit = "-"
+default = []
+range = ""
+item = ["INF-CAMPAIGN-v1"]
+variants = ["*"]
+files = ["CAMPAIGN"]
+layer = "EXPERIMENT"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "exclude.match"
+scope = "CAMPAIGN"
+type = "set-list"
+unit = "-"
+optional = true
+range = ""
+item = ["INF-CAMPAIGN-v1"]
+variants = ["*"]
+files = ["CAMPAIGN"]
+layer = "EXPERIMENT"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "meta.campaign.cell"
+scope = "META"
+type = "int64"
+unit = "-"
+optional = true
+range = ""
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO"]
+layer = "FILE-FORMAT"
+hash = false
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "meta.campaign.id"
+scope = "META"
+type = "string"
+unit = "-"
+optional = true
+range = ""
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO"]
+layer = "FILE-FORMAT"
+hash = false
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "meta.campaign.run"
+scope = "META"
+type = "int64"
+unit = "-"
+optional = true
+range = ""
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO"]
+layer = "FILE-FORMAT"
+hash = false
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "meta.description"
+scope = "META"
+type = "string"
+unit = "-"
+default = ""
+range = ""
+len = "0-4000"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "PRESET", "CAMPAIGN"]
+layer = "USER-PREFERENCE"
+hash = false
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "meta.format_version"
+scope = "META"
+type = "string"
+unit = "-"
+range = ""
+pattern = "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "PRESET", "CAMPAIGN"]
+layer = "FILE-FORMAT"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "meta.generator"
+scope = "META"
+type = "string"
+unit = "-"
+default = ""
+range = ""
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO"]
+layer = "FILE-FORMAT"
+hash = false
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "meta.id"
+scope = "META"
+type = "string"
+unit = "-"
+required_if = "key meta.kind = SCENARIO"
+range = ""
+pattern = "^SCN-[A-Z0-9]+(-[A-Z0-9]+)*$"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO"]
+layer = "FILE-FORMAT"
+hash = false
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "meta.kind"
+scope = "META"
+type = "enum{SCENARIO, PRESET, CAMPAIGN}"
+unit = "-"
+range = ""
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "PRESET", "CAMPAIGN"]
+layer = "FILE-FORMAT"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "meta.presets"
+scope = "META"
+type = "array<string>"
+unit = "-"
+default = []
+range = ""
+pattern = "^[a-z0-9_]+$"
+len = "0-16"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO"]
+layer = "FILE-FORMAT"
+hash = false
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "meta.purpose"
+scope = "META"
+type = "enum{EXPERIMENT, DEMO, TEST, VALIDATION}"
+unit = "-"
+default = "EXPERIMENT"
+range = ""
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO"]
+layer = "FILE-FORMAT"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "meta.resolution"
+scope = "META"
+type = "enum{NONE, CONFIG, FULL}"
+unit = "-"
+default = "NONE"
+range = ""
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO"]
+layer = "FILE-FORMAT"
+hash = false
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "meta.resolved_from"
+scope = "META"
+type = "string"
+unit = "-"
+default = ""
+range = ""
+pattern = "^([0-9a-f]{64})?$"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO"]
+layer = "FILE-FORMAT"
+hash = false
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "meta.title"
+scope = "META"
+type = "string"
+unit = "-"
+default = ""
+range = ""
+len = "0-200"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "PRESET", "CAMPAIGN"]
+layer = "USER-PREFERENCE"
+hash = false
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "pair.arms"
+scope = "CAMPAIGN"
+type = "array<string>"
+unit = "-"
+default = []
+range = ""
+item = ["INF-CAMPAIGN-v1"]
+variants = ["*"]
+files = ["CAMPAIGN"]
+layer = "EXPERIMENT"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "pair.base"
+scope = "CAMPAIGN"
+type = "string"
+unit = "-"
+range = ""
+item = ["INF-CAMPAIGN-v1"]
+variants = ["*"]
+files = ["CAMPAIGN"]
+layer = "EXPERIMENT"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "pair.hypothesis"
+scope = "CAMPAIGN"
+type = "string"
+unit = "-"
+range = ""
+pattern = "^[A-Za-z0-9][A-Za-z0-9_.:+-]{0,63}$"
+item = ["INF-CAMPAIGN-v1"]
+variants = ["*"]
+files = ["CAMPAIGN"]
+layer = "EXPERIMENT"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "pair.metrics"
+scope = "CAMPAIGN"
+type = "array<int64>"
+unit = "-"
+range = ""
+len = "1-1000"
+item = ["INF-CAMPAIGN-v1"]
+variants = ["*"]
+files = ["CAMPAIGN"]
+layer = "EXPERIMENT"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "policy.name"
+scope = "GLOBAL"
+type = "string"
+unit = "-"
+default = ""
+range = ""
+len = "0-64"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+layer = "USER-PREFERENCE"
+hash = false
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "run.end_us"
+scope = "GLOBAL"
+type = "int64"
+unit = "us"
+range = "[1, 2251799813685247]"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+layer = "SCENARIO"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "scenario.min_elev_deg"
+scope = "GLOBAL"
+type = "float64"
+unit = "deg"
+default = 0.5
+range = "[-45, 75]"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+used_if = "always"
+files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+layer = "REFERENCE"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "scenario.minsep.mode"
+scope = "GLOBAL"
+type = "enum{REDRAW, WARN, OFF}"
+unit = "-"
+default = "REDRAW"
+range = ""
+item = ["INF-CONFIG-v1", "MDL-SCN-MINSEP-v1"]
+variants = ["*"]
+files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+layer = "SCENARIO"
+class = { OFF = "EXPERIMENTAL" }
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "scenario.minsep.range_bins"
+scope = "GLOBAL"
+type = "int64"
+unit = "-"
+default = 2
+range = "[1, 10]"
+item = ["INF-CONFIG-v1", "MDL-SCN-MINSEP-v1"]
+variants = ["*"]
+files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+layer = "REFERENCE"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target.arc.alt_m"
+scope = "TARGET"
+type = "float64"
+unit = "m"
+required_if = "key kind = AIRCRAFT-ARC"
+range = "[0, 20000]"
+item = ["MDL-SCN-ARC-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "SCENARIO"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target.arc.center_bearing_deg"
+scope = "TARGET"
+type = "float64"
+unit = "deg"
+default_if = [{ when = "key kind = AIRCRAFT-ARC", value = 0.0 }]
+optional = true
+range = "[-60, 60]"
+item = ["MDL-SCN-ARC-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "SCENARIO"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target.arc.direction"
+scope = "TARGET"
+type = "enum{CW, CCW}"
+unit = "-"
+default_if = [{ when = "key kind = AIRCRAFT-ARC", value = "CW" }]
+optional = true
+range = ""
+item = ["MDL-SCN-ARC-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "SCENARIO"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target.arc.slant_range_m"
+scope = "TARGET"
+type = "float64"
+unit = "m"
+required_if = "key kind = AIRCRAFT-ARC"
+range = "(0, 200000]"
+item = ["MDL-SCN-ARC-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "SCENARIO"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target.arc.speed_mps"
+scope = "TARGET"
+type = "float64"
+unit = "mps"
+required_if = "key kind = AIRCRAFT-ARC"
+range = "(0, 1000]"
+item = ["MDL-SCN-ARC-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "SCENARIO"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target.arc.turns"
+scope = "TARGET"
+type = "turn-list"
+unit = "-"
+default_if = [{ when = "key kind = AIRCRAFT-ARC", value = [] }]
+optional = true
+range = ""
+item = ["MDL-SCN-ARC-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "SCENARIO"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target.cue_pd"
+scope = "TARGET"
+type = "float64"
+unit = "-"
+default_if = [{ when = "key cue_range_rule = PD-LEVEL", value = 0.9 }]
+optional = true
+range = "[0.5, 0.999]"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "REFERENCE"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target.cue_range_rule"
+scope = "TARGET"
+type = "enum{DECLARED, PD-LEVEL}"
+unit = "-"
+default = "PD-LEVEL"
+range = ""
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "SCENARIO"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target.id"
+scope = "TARGET"
+type = "int64"
+unit = "-"
+optional = true
+range = "[0, 4294967294]"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "FILE-FORMAT"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target.kind"
+scope = "TARGET"
+type = "enum{BLAIR-PRESET, AIRCRAFT-SEGMENTS, AIRCRAFT-RANDOM, AIRCRAFT-ARC}"
+unit = "-"
+range = ""
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "SCENARIO"
+class = { AIRCRAFT-RANDOM = "EXPERIMENTAL" }
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target.label"
+scope = "TARGET"
+type = "string"
+unit = "-"
+default = ""
+range = ""
+len = "0-64"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "USER-PREFERENCE"
+hash = false
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target.life_us"
+scope = "TARGET"
+type = "int64"
+unit = "us"
+optional = true
+range = "(0, 2251799813685247]"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "SCENARIO"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target.name"
+scope = "TARGET"
+type = "string"
+unit = "-"
+range = ""
+pattern = "^[A-Za-z][A-Za-z0-9_-]{0,31}$"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "FILE-FORMAT"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target.preset"
+scope = "TARGET"
+type = "enum{T1, T2, T3, T4, T5, T6}"
+unit = "-"
+required_if = "key kind = BLAIR-PRESET"
+range = ""
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "SCENARIO"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target.spawn_outside_ok"
+scope = "TARGET"
+type = "bool"
+unit = "-"
+default_if = [{ when = "key kind = BLAIR-PRESET or key kind = AIRCRAFT-SEGMENTS or key kind = AIRCRAFT-RANDOM or key kind = AIRCRAFT-ARC", value = false }]
+optional = true
+range = ""
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "SCENARIO"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target.spawn_us"
+scope = "TARGET"
+type = "int64"
+unit = "us"
+default = 0
+range = "[0, 2251799813685247]"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "SCENARIO"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target.track_class"
+scope = "TARGET"
+type = "string"
+unit = "-"
+default = "aircraft"
+range = ""
+pattern = "^[a-z][a-z0-9_]{0,31}$"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "SCENARIO"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target_group.alt_m"
+scope = "GROUP"
+type = "array<float64>"
+unit = "m"
+default_if = [{ when = "key kind = AIRCRAFT", value = [790.0, 4570.0] }]
+optional = true
+range = "[0, 20000]"
+len = "2-2"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "REFERENCE"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target_group.bearing_max_deg"
+scope = "GROUP"
+type = "float64"
+unit = "deg"
+required_if = "key kind = AIRCRAFT"
+range = "(0, 60]"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "SCENARIO"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target_group.count"
+scope = "GROUP"
+type = "int64"
+unit = "-"
+range = "[0, 65535]"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "EXPERIMENT"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target_group.course_spread_deg"
+scope = "GROUP"
+type = "float64"
+unit = "deg"
+required_if = "key kind = AIRCRAFT"
+range = "[0, 180]"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "SCENARIO"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target_group.kind"
+scope = "GROUP"
+type = "enum{AIRCRAFT}"
+unit = "-"
+range = ""
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "EXPERIMENT"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target_group.label"
+scope = "GROUP"
+type = "string"
+unit = "-"
+default = ""
+range = ""
+len = "0-64"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "USER-PREFERENCE"
+hash = false
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target_group.life_us"
+scope = "GROUP"
+type = "int64"
+unit = "us"
+optional = true
+range = "(0, 2251799813685247]"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "SCENARIO"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target_group.maneuver"
+scope = "GROUP"
+type = "enum{NONE, RANDOM}"
+unit = "-"
+default_if = [{ when = "key kind = AIRCRAFT", value = "NONE" }]
+optional = true
+range = ""
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "SCENARIO"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target_group.name"
+scope = "GROUP"
+type = "string"
+unit = "-"
+range = ""
+pattern = "^[A-Za-z][A-Za-z0-9_-]{0,23}$"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "FILE-FORMAT"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target_group.rcs_mean_m2"
+scope = "GROUP"
+type = "float64"
+unit = "m2"
+optional = true
+range = "[1e-6, 1e4]"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "REFERENCE"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target_group.rcs_set_m2"
+scope = "GROUP"
+type = "array<float64>"
+unit = "m2"
+default_if = [{ when = "key kind = AIRCRAFT and undeclared rcs_mean_m2", value = [4.0, 2.0, 1.5, 1.7, 1.2, 1.9] }]
+optional = true
+range = "[1e-6, 1e4]"
+len = "1-64"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "REFERENCE"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target_group.slant_range_m"
+scope = "GROUP"
+type = "array<float64>"
+unit = "m"
+required_if = "key kind = AIRCRAFT"
+range = "(0, 200000]"
+len = "2-2"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "SCENARIO"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target_group.spawn_us"
+scope = "GROUP"
+type = "array<int64>"
+unit = "us"
+range = "[0, 2251799813685247]"
+len = "2-2"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "SCENARIO"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target_group.speed_mps"
+scope = "GROUP"
+type = "array<float64>"
+unit = "mps"
+default_if = [{ when = "key kind = AIRCRAFT", value = [251.0, 457.0] }]
+optional = true
+range = "(0, 1000]"
+len = "2-2"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "REFERENCE"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target_group.track_class"
+scope = "GROUP"
+type = "string"
+unit = "-"
+default = "aircraft"
+range = ""
+pattern = "^[a-z][a-z0-9_]{0,31}$"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "EXPERIMENT"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "target_group.turn_g_set"
+scope = "GROUP"
+type = "array<float64>"
+unit = "-"
+default_if = [{ when = "key kind = AIRCRAFT and undeclared rcs_set_m2 and undeclared rcs_mean_m2", value = [3.0, 4.0, 4.0, 6.0, 7.0, 7.0] }]
+optional = true
+range = "[1, inf)"
+len = "=target_group.rcs_set_m2"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
+layer = "REFERENCE"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "track_class.*.inherit"
+scope = "CLASS"
+type = "string"
+unit = "-"
+optional = true
+range = ""
+pattern = "^[a-z][a-z0-9_]{0,31}$"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+layer = "FILE-FORMAT"
+hash = true
+since = "1.0"
+doc = "CH10"
+
+[[element]]
+path = "track_class.*.weight"
+scope = "CLASS"
+type = "float64"
+unit = "-"
+default = 1.0
+range = "(0, 100]"
+item = ["INF-CONFIG-v1"]
+variants = ["*"]
+files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+layer = "EXPERIMENT"
+hash = true
+since = "1.0"
+doc = "CH10"

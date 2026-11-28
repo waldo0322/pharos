@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: MIT
+# tests/campaigns/gate_confirm_gc1_threads.toml -- worker-count check of gate confirmation GC-1 (CH14 14.5.12)
+# gate_confirm_gc1.toml with every cell excluded except arm UNION-16 at the 1.5 s period. Excluded cells keep their
+# numbers (CH10 10.8.2), so the six remaining cells are GC-1 cells 27, 31, 35, 39, 43 and 47 with the same run
+# indices. Run once with many workers and once with --threads 1; the batch files must be byte-identical
+# (CH12 12.10.4), and their rows must equal the rows of those cells in the GC-1 batch files.
+[meta]
+kind = "CAMPAIGN"
+format_version = "1.0"
+title = "Gate confirmation GC-1, worker-count check: UNION-16 at 1.5 s"
+
+[campaign]
+id = "GATE-CONFIRM-GC1-THREADS"
+base = "../../scenarios/scn_blair_t1.toml"
+master_seed = 20261111
+cell_kind = "DECISION"
+set = [ { key = "alg.edf.aircraft.band_edges_m", value = [0.0] },
+        { key = "alg.edf.aircraft.k", value = [1] } ]
+
+[[arm]]
+name = "COMB-P99"
+set = [ { key = "models.MDL-TRK-GATE-v1", value = "COMBINED" },
+        { key = "tracker.gate.gamma", value = 11.344866730144372 } ]
+[[arm]]
+name = "UNION-16"
+set = [ { key = "models.MDL-TRK-GATE-v1", value = "MODE-UNION" },
+        { key = "tracker.gate.gamma", value = 16.0 } ]
+[[arm]]
+name = "UNION-16-Q"
+set = [ { key = "models.MDL-TRK-GATE-v1", value = "MODE-UNION" },
+        { key = "tracker.gate.gamma", value = 16.0 },
+        { key = "track_mgmt.exist.pg", value = 0.99886601571021468 } ]
+[[arm]]
+name = "COMMON-16"
+set = [ { key = "models.MDL-TRK-GATE-v1", value = "COMMON-MAX" },
+        { key = "tracker.gate.gamma", value = 16.0 } ]
+[[arm]]
+name = "UNION-P99"
+set = [ { key = "models.MDL-TRK-GATE-v1", value = "MODE-UNION" },
+        { key = "tracker.gate.gamma", value = 11.344866730144372 } ]
+[[arm]]
+name = "UNION-P9999"
+set = [ { key = "models.MDL-TRK-GATE-v1", value = "MODE-UNION" },
+        { key = "tracker.gate.gamma", value = 21.107513466160214 } ]
+
+[[axis]]
+name = "target"
+keys = ["target[t].preset", "run.end_us"]
+values = [ ["T1", 165_000_000], ["T2", 150_000_000], ["T3", 145_000_000],
+           ["T4", 185_000_000], ["T5", 182_000_000], ["T6", 188_000_000] ]
+
+[[axis]]
+name = "period"
+key = "alg.edf.aircraft.period_us"
+values = [ [500_000], [750_000], [1_000_000], [1_500_000] ]
+
+[[exclude]]
+match = [ { key = "arm", value = "COMB-P99" } ]
+[[exclude]]
+match = [ { key = "arm", value = "UNION-16-Q" } ]
+[[exclude]]
+match = [ { key = "arm", value = "COMMON-16" } ]
+[[exclude]]
+match = [ { key = "arm", value = "UNION-P99" } ]
+[[exclude]]
+match = [ { key = "arm", value = "UNION-P9999" } ]
+[[exclude]]
+match = [ { key = "alg.edf.aircraft.period_us", value = [500_000] } ]
+[[exclude]]
+match = [ { key = "alg.edf.aircraft.period_us", value = [750_000] } ]
+[[exclude]]
+match = [ { key = "alg.edf.aircraft.period_us", value = [1_000_000] } ]

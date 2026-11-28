@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT
+# campaigns/blair96_all.toml -- SCN-BLAIR-ALL: the six benchmark targets, one target per run
+[meta]
+kind = "CAMPAIGN"
+format_version = "1.0"
+title = "Benchmark targets T1-T6, one target per run"
+
+[campaign]
+id = "SCN-BLAIR-ALL"
+base = "../scenarios/scn_blair_t1.toml"
+master_seed = 1996
+cell_kind = "DECISION"      # F <= 4 % per benchmark target (CH11 EQ-11-045): 200 runs, up to 1000
+
+[[axis]]
+name = "target"
+keys = ["target[t].preset", "run.end_us"]     # zipped axis: both keys change together
+values = [ ["T1", 165_000_000], ["T2", 150_000_000], ["T3", 145_000_000],
+           ["T4", 185_000_000], ["T5", 182_000_000], ["T6", 188_000_000] ]

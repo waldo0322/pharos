@@ -1,0 +1,82 @@
+[meta]
+id = "TV-GEO-018"
+format_version = "1.0"
+title = "Degree to radian conversion"
+models = ["MDL-GEO-FRAMES-v1"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch04/tv_geo_extra.py"
+script_sha256 = "bbdbf5dbb851da6ffaadc25f3ee523d189e4af51a48ae8efd6886488aac19701"
+env = { python = "3.12.7" }
+
+[[case]]
+name = "60 deg"
+
+[case.input]
+x_deg = 60.0
+
+[case.expected]
+x_rad = 1.0471975511965976
+x_rad_hex = "0x1.0c152382d7365p+0"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "75 deg"
+
+[case.input]
+x_deg = 75.0
+
+[case.expected]
+x_rad = 1.3089969389957472
+x_rad_hex = "0x1.4f1a6c638d03fp+0"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "15 deg"
+
+[case.input]
+x_deg = 15.0
+
+[case.expected]
+x_rad = 0.26179938779914941
+x_rad_hex = "0x1.0c152382d7365p-2"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "-45 deg"
+
+[case.input]
+x_deg = -45.0
+
+[case.expected]
+x_rad = -0.78539816339744828
+x_rad_hex = "-0x1.921fb54442d18p-1"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "0.9 deg"
+
+[case.input]
+x_deg = 0.90000000000000002
+
+[case.expected]
+x_rad = 0.015707963267948967
+x_rad_hex = "0x1.015bf9217271ap-6"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

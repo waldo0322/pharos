@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MIT
+# tests/campaigns/gate_confirm_gc6_w2_c35.toml -- gate confirmation GC-6: TST-TRK-018 cell c = 35 (CH14 14.5.8, 14.5.12)
+# SCN-ARC-SINGLE (3 g and 5 g turns, CMLE-LB, default gate) with k = 3, slant range 50 km, fixed period 2 s.
+# Cells are indexed by k, range, period in this order from c = 0; one single-cell campaign per cell with run indices
+# 2 * 2^28 + 10^6 c + j, j = 0 ... 2999 (CH14 14.7.6).
+[meta]
+kind = "CAMPAIGN"
+format_version = "1.0"
+title = "Gate confirmation GC-6, TST-TRK-018 cell 35: k = 3, 50 km, 2 s"
+
+[campaign]
+id = "GATE-CONFIRM-GC6-W2-C35"
+base = "../../scenarios/scn_arc_single.toml"
+master_seed = 20261111
+run_index_base = 571870912
+cell_kind = "LOOK"          # fixed run count, no 4 % decision; F2a runs are counted (CH14 EQ-14-024)
+set = [ { key = "evaluation.stat.runs_look_metric", value = 3000 },
+        { key = "track_class.aircraft.dwells", value = 3 },
+        { key = "alg.edf.aircraft.k", value = [3] },
+        { key = "alg.edf.aircraft.period_us", value = [2_000_000] },
+        { key = "target[t1].arc.slant_range_m", value = 50_000.0 } ]

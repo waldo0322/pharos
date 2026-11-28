@@ -1,0 +1,210 @@
+[meta]
+id = "TV-EXE-002"
+format_version = "1.0"
+title = "Stream keys of every purpose code"
+models = ["INF-RNG-v1"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch03/tv_rng.py"
+script_sha256 = "ae726507a9b36606f13d8be881c82fb2c857af4cee5a0728eb41a143ed6d161b"
+env = { python = "3.12.7", numpy = "1.26.4", scipy = "1.13.1" }
+
+[[case]]
+name = "SCENARIO"
+
+[case.input]
+master = "0x0123456789abcdef"
+run = "0x0000000000000007"
+purpose = 1
+entity = "0x0000000000000003"
+index = "0x0000000000000002"
+
+[case.expected]
+key = "0x2e2725618cd910cc"
+x = ["0xb306f9060e24f3b7", "0xc7868fc5dc722e91"]
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "SCENARIO-GLOBAL"
+
+[case.input]
+master = "0x0123456789abcdef"
+run = "0x0000000000000007"
+purpose = 1
+entity = "0x0000000100000000"
+index = "0x0000000000000000"
+
+[case.expected]
+key = "0x47c5789ee008367e"
+x = ["0xf446528c8c2d9103", "0xf9c8ba328adf49f9"]
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "TRAJECTORY"
+
+[case.input]
+master = "0x0123456789abcdef"
+run = "0x0000000000000007"
+purpose = 2
+entity = "0x0000000000000003"
+index = "0x0000000000000000"
+
+[case.expected]
+key = "0x5d325f9a1e21c5a1"
+x = ["0x03d8d0788ff8cd01", "0xce5fcb044d53c860"]
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "RCS"
+
+[case.input]
+master = "0x0123456789abcdef"
+run = "0x0000000000000007"
+purpose = 3
+entity = "0x0000000000000003"
+index = "0x0000000000000029"
+
+[case.expected]
+key = "0x40e58543ae096805"
+x = ["0xcc548aba2d1b50fb", "0x1a339d3154fc1c53"]
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "RX-NOISE"
+
+[case.input]
+master = "0x0123456789abcdef"
+run = "0x0000000000000007"
+purpose = 4
+entity = "0x0000000000bc5ea8"
+index = "0x0000000000020009"
+
+[case.expected]
+key = "0xed0b4f02e9c788e4"
+x = ["0x8a3b26dd91594d7b", "0xad0e69ef1422c1e0"]
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "PHASE"
+
+[case.input]
+master = "0x0123456789abcdef"
+run = "0x0000000000000007"
+purpose = 5
+entity = "0x0000000000000003"
+index = "0x0000000000bc5ea8"
+
+[case.expected]
+key = "0xcc7179ce124a0dbb"
+x = ["0xb8f812f839d0f191", "0xb988fde858f6b650"]
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "PLUGIN"
+
+[case.input]
+master = "0x0123456789abcdef"
+run = "0x0000000000000007"
+purpose = 6
+entity = "0x0000000000000001"
+index = "0x0000000000000000"
+
+[case.expected]
+key = "0x572a307c274e0a73"
+x = ["0x674432733c9e68b5", "0x782dd8fd07d579c0"]
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "FALSE-ALARM"
+
+[case.input]
+master = "0x0123456789abcdef"
+run = "0x0000000000000007"
+purpose = 8
+entity = "0x0000000000bc5ea8"
+index = "0x0000000000000002"
+
+[case.expected]
+key = "0xd6b3b2dd1c00ae6e"
+x = ["0x1e60e165b32880a9", "0x3becfa835ad7a0e9"]
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "CUE"
+
+[case.input]
+master = "0x0123456789abcdef"
+run = "0x0000000000000007"
+purpose = 9
+entity = "0x0000000000000003"
+index = "0x0000000000000000"
+
+[case.expected]
+key = "0xd4e775bc220b268a"
+x = ["0xc2e94899d449025b", "0xdeea017e51d2cb6b"]
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "EVAL"
+
+[case.input]
+master = "0x0123456789abcdef"
+run = "0x0000000000000007"
+purpose = 10
+entity = "0x0000000000000004"
+index = "0x00000000000003e7"
+
+[case.expected]
+key = "0xf0367bf05bf0bf07"
+x = ["0x50db7c1b051b80a8", "0xe86a81a0de4b1d91"]
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "EVAL-CAMPAIGN"
+
+[case.input]
+master = "0x0123456789abcdef"
+run = "0xffffffffffffffff"
+purpose = 10
+entity = "0x0000000000000004"
+index = "0x00000000000003e7"
+
+[case.expected]
+key = "0xb304d7561809a7a1"
+x = ["0xae2cb8d6fd80f4f2", "0xf33963d5401704cf"]
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

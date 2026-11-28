@@ -1,0 +1,43 @@
+[meta]
+id = "TV-LOG-011"
+format_version = "1.0"
+title = "Per-class descriptive rows with MAINTAINED and failed targets (CH12 12.10.4)"
+models = ["INF-CAMPAIGN-v1:STANDARD"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch12/tv_log.py"
+script_sha256 = "076d6da928ef4dc8945e4a353afa4d1e3ce7147961182f00c5fe6c5ac16fa015"
+env = { python = "3.12.7" }
+
+[[case]]
+name = "one cell, two OK runs, classes aircraft and aircraft_w2"
+
+[case.input]
+arm = "EDF"
+cell_kind = "LOOK"
+sample_set = "MAINTAINED"
+runs_per_cell = 2
+intervals = false
+metrics = [
+  [1, "FAIL_FRAC", "RATIO"],
+  [8, "W_SUCCESS_SUM", "MEAN"],
+  [10, "RMSE_POS_M", "RMS"],
+]
+targets = [
+  [0, 0, "aircraft", 1.0, "CENSORED", 4, 100.0],
+  [0, 1, "aircraft", 1.0, "FAILED", 3, 900.0],
+  [0, 2, "aircraft_w2", 2.0, "CENSORED", 5, 50.0],
+  [1, 0, "aircraft", 1.0, "CENSORED", 2, 40.0],
+  [1, 1, "aircraft", 1.0, "CENSORED", 6, 60.0],
+  [1, 2, "aircraft_w2", 2.0, "FAILED", 1, 10.0],
+]
+
+[case.expected]
+batch_cells_csv = "cell,arm,row_kind,e,metric,group,form,estimate,ci_lo,ci_hi,ci_method,ci_level,n_runs,n_targets,n_samples,n_ok,n_abort,n_rejected,stage_max,decision,exploratory,search_share_low\n0,EDF,DESC,1,FAIL_FRAC,ALL,RATIO,0.3333333333333333,,,NONE,,2,6,6,2,0,0,1,,0,0\n0,EDF,DESC,8,W_SUCCESS_SUM,ALL,MEAN,2.5,,,NONE,,2,6,2,2,0,0,1,,0,0\n0,EDF,DESC,10,RMSE_POS_M,ALL,RMS,3.834824944236852,,,NONE,,2,6,17,2,0,0,1,,0,0\n0,EDF,DESC,1,FAIL_FRAC,CLASS:aircraft,RATIO,0.25,,,NONE,,2,4,4,2,0,0,1,,0,0\n0,EDF,DESC,8,W_SUCCESS_SUM,CLASS:aircraft,MEAN,1.5,,,NONE,,2,4,2,2,0,0,1,,0,0\n0,EDF,DESC,10,RMSE_POS_M,CLASS:aircraft,RMS,4.08248290463863,,,NONE,,2,4,12,2,0,0,1,,0,0\n0,EDF,DESC,1,FAIL_FRAC,CLASS:aircraft_w2,RATIO,0.5,,,NONE,,2,2,2,2,0,0,1,,0,0\n0,EDF,DESC,8,W_SUCCESS_SUM,CLASS:aircraft_w2,MEAN,1,,,NONE,,2,2,2,2,0,0,1,,0,0\n0,EDF,DESC,10,RMSE_POS_M,CLASS:aircraft_w2,RMS,3.1622776601683795,,,NONE,,2,2,5,2,0,0,1,,0,0\n"
+sha256 = "bdb81e4f4fb738581f219694839f4521f9fe8db4afb02c88c64f294e9def9224"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

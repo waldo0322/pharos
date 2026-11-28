@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT
+# Build output and local results
+/out/
+/user/
+
+# Compiler and IDE files
+.vs/
+*.obj
+*.exe
+*.lib
+*.dll
+*.pdb
+*.ilk
+*.exp
+*.idb
+*.pch
+*.ipch
+*.tlog
+__pycache__/
+*.pyc

@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: MIT
+# scenarios/scn_blair_t3.toml -- SCN-BLAIR-T3
+# Benchmark target 3 alone (one target per run); no false alarms, SOJ or RGPO (PRM-620, CH00 0.2).
+# Radar, detection, tracker and deletion keep their registry defaults, except the look combination:
+# the validation preset blair96_radar selects the published per-dwell rule BLAIR-OR (ADR-9015).
+# The plain-EDF period table of the aircraft class (k = 1) is the shared static period table std_edf_cal_blair6 (CH15 15.3.4).
+[meta]
+kind = "SCENARIO"
+format_version = "1.0"
+id = "SCN-BLAIR-T3"
+title = "Benchmark target 3, single target"
+presets = ["blair96_geometry", "blair96_radar", "std_edf_cal_blair6"]   # applied in this order, then this file
+purpose = "VALIDATION"      # benchmark report form: validation variants (BLAIR-OR, FLAT, LOS NONE) carry no exploratory mark
+
+[run]
+master_seed = 1996          # overridden by the campaign seed in campaign mode
+end_us = 145_000_000        # trajectory length of target 3 (Table 6.1)
+
+[models]
+MDL-TGT-BLAIR6-v1 = "RECON-FIG"     # registry default, written for clarity
+MDL-RRM-SEARCH-v1 = "NONE"          # single-target benchmark: no search load
+
+[policy]
+name = "EDF"
+plugins = ["ALG-EDF-v1"]   # plain EDF: static-period L1, host NP-EDF dispatch
+
+[[target]]
+name = "t"
+kind = "BLAIR-PRESET"
+preset = "T3"               # motion, mean RCS (1.5 m2) and life (145 s) come from MDL-TGT-BLAIR6-v1
+spawn_us = 0
+cue_range_rule = "DECLARED" # the registry default is PD-LEVEL
+cue_range_m = 200_000.0     # larger than any coverage range: the cue is given at spawn

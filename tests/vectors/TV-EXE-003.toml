@@ -1,0 +1,447 @@
+[meta]
+id = "TV-EXE-003"
+format_version = "1.0"
+title = "Distribution transforms of INF-RNG-v1"
+models = ["INF-RNG-v1"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch03/tv_rng.py"
+script_sha256 = "ae726507a9b36606f13d8be881c82fb2c857af4cee5a0728eb41a143ed6d161b"
+env = { python = "3.12.7", numpy = "1.26.4", scipy = "1.13.1" }
+
+[[case]]
+name = "j=0 uniform01"
+
+[case.input]
+master = "0x0000000000000001"
+run = "0x0000000000000000"
+purpose = 99
+entity = "0x0000000000000000"
+index = "0x0000000000000000"
+call = "uniform01"
+count = 4
+
+[case.expected]
+values = [0.96674610412708728, 0.26483998197340874, 0.3016783380793322, 0.2941482527904189]
+values_hex = ["0x1.eef9586985c2ap-1", "0x1.0f323654feff2p-2", "0x1.34eb2a8fd975cp-2", "0x1.2d353317a43d4p-2"]
+draws = 4
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "j=1 uniform_int"
+
+[case.input]
+master = "0x0000000000000001"
+run = "0x0000000000000000"
+purpose = 99
+entity = "0x0000000000000000"
+index = "0x0000000000000001"
+call = "uniform_int"
+count = 8
+lo = -3
+hi = 5
+
+[case.expected]
+values = [-1, 1, -1, 2, 1, -1, 0, 3]
+draws = 8
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "j=2 uniform_int"
+
+[case.input]
+master = "0x0000000000000001"
+run = "0x0000000000000000"
+purpose = 99
+entity = "0x0000000000000000"
+index = "0x0000000000000002"
+call = "uniform_int"
+count = 4
+lo = -4611686018427387904
+hi = 4611686018427387904
+
+[case.expected]
+values = [-2867313689327141495, 928631787721997978, 1896624326081321834, 4457891363660836436]
+draws = 7
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "j=3 normal"
+
+[case.input]
+master = "0x0000000000000001"
+run = "0x0000000000000000"
+purpose = 99
+entity = "0x0000000000000000"
+index = "0x0000000000000003"
+call = "normal"
+count = 4
+
+[case.expected]
+values = [-0.16987785770917643, -0.21238065814912002, -0.38149241183919402, 0.74342914048040554]
+draws = 8
+
+[case.tolerance]
+values = { mode = "TOL", rel = 1e-14, basis = "APPROX-FN" }
+draws = { mode = "EXACT", basis = "EXACT" }
+
+[[case]]
+name = "j=4 exponential"
+
+[case.input]
+master = "0x0000000000000001"
+run = "0x0000000000000000"
+purpose = 99
+entity = "0x0000000000000000"
+index = "0x0000000000000004"
+call = "exponential"
+count = 4
+
+[case.expected]
+values = [2.296834005257129, 0.36271256164885768, 1.1403598180235506, 0.90950790060960551]
+draws = 4
+
+[case.tolerance]
+values = { mode = "TOL", rel = 1e-14, basis = "APPROX-FN" }
+draws = { mode = "EXACT", basis = "EXACT" }
+
+[[case]]
+name = "j=5 gamma"
+
+[case.input]
+master = "0x0000000000000001"
+run = "0x0000000000000000"
+purpose = 99
+entity = "0x0000000000000000"
+index = "0x0000000000000005"
+call = "gamma"
+count = 4
+shape = 2.0
+
+[case.expected]
+values = [0.79382974712783705, 1.0253508193545575, 2.8328459976008875, 0.48460810769229035]
+draws = 12
+
+[case.tolerance]
+values = { mode = "TOL", rel = 1e-14, basis = "APPROX-FN" }
+draws = { mode = "EXACT", basis = "EXACT" }
+
+[[case]]
+name = "j=6 gamma"
+
+[case.input]
+master = "0x0000000000000001"
+run = "0x0000000000000000"
+purpose = 99
+entity = "0x0000000000000000"
+index = "0x0000000000000006"
+call = "gamma"
+count = 4
+shape = 0.5
+
+[case.expected]
+values = [0.33356752659794142, 0.13257274355252599, 0.026694227567532824, 0.0060167879507605354]
+draws = 22
+
+[case.tolerance]
+values = { mode = "TOL", rel = 1e-14, basis = "APPROX-FN" }
+draws = { mode = "EXACT", basis = "EXACT" }
+
+[[case]]
+name = "j=8 phase"
+
+[case.input]
+master = "0x0000000000000001"
+run = "0x0000000000000000"
+purpose = 99
+entity = "0x0000000000000000"
+index = "0x0000000000000008"
+call = "phase"
+count = 2
+
+[case.expected]
+values = [5.7851351957472055, 2.9948305314205581]
+values_hex = ["0x1.723fa7b12b0f4p+2", "0x1.7f569b5ac1bd9p+1"]
+draws = 2
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "j=9 binomial"
+
+[case.input]
+master = "0x0000000000000001"
+run = "0x0000000000000000"
+purpose = 99
+entity = "0x0000000000000000"
+index = "0x0000000000000009"
+call = "binomial"
+count = 4
+n = 445
+p = 0.01
+
+[case.expected]
+values = [3, 6, 8, 4]
+draws = 1780
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "j=10 choose_sorted"
+
+[case.input]
+master = "0x0000000000000001"
+run = "0x0000000000000000"
+purpose = 99
+entity = "0x0000000000000000"
+index = "0x000000000000000a"
+call = "choose_sorted"
+count = 1
+n = 69
+m = 3
+
+[case.expected]
+values = [19, 36, 60]
+draws = 3
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "j=11 complex_normal"
+
+[case.input]
+master = "0x0000000000000001"
+run = "0x0000000000000000"
+purpose = 99
+entity = "0x0000000000000000"
+index = "0x000000000000000b"
+call = "complex_normal"
+count = 1
+
+[case.expected]
+values = [-1.097147413538035, 1.2818877704454472]
+draws = 4
+
+[case.tolerance]
+values = { mode = "TOL", rel = 1e-14, basis = "APPROX-FN" }
+draws = { mode = "EXACT", basis = "EXACT" }
+
+[[case]]
+name = "j=13 uniform"
+
+[case.input]
+master = "0x0000000000000001"
+run = "0x0000000000000000"
+purpose = 99
+entity = "0x0000000000000000"
+index = "0x000000000000000d"
+call = "uniform"
+count = 4
+lo = -2.0
+hi = 3.0
+
+[case.expected]
+values = [-1.1506939490385153, -0.6295974451958597, -1.1965998758438738, 1.107447079264769]
+values_hex = ["-0x1.2693e0eed354ep+0", "-0x1.425a98a985d24p-1", "-0x1.32545e9525a84p+0", "0x1.1b81a6db7e2eep+0"]
+draws = 4
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "boundary uniform_int(0, 2) key 61c8864680b583eb"
+
+[case.input]
+key = "0x61c8864680b583eb"
+call = "uniform_int"
+count = 1
+lo = 0
+hi = 2
+
+[case.expected]
+values = [1]
+draws = 2
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "boundary uniform_int(0, 2) key f8364607e9c949bd"
+
+[case.input]
+key = "0xf8364607e9c949bd"
+call = "uniform_int"
+count = 1
+lo = 0
+hi = 2
+
+[case.expected]
+values = [1]
+draws = 1
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "boundary uniform_int(-3, 5) key 9cd9f015db4e58b7"
+
+[case.input]
+key = "0x9cd9f015db4e58b7"
+call = "uniform_int"
+count = 1
+lo = -3
+hi = 5
+
+[case.expected]
+values = [0]
+draws = 2
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "boundary uniform_int(-3, 5) key f4077b0dbebc73c0"
+
+[case.input]
+key = "0xf4077b0dbebc73c0"
+call = "uniform_int"
+count = 1
+lo = -3
+hi = 5
+
+[case.expected]
+values = [4]
+draws = 1
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "boundary uniform_int(0, 5) key 8692f6950ca2a279"
+
+[case.input]
+key = "0x8692f6950ca2a279"
+call = "uniform_int"
+count = 1
+lo = 0
+hi = 5
+
+[case.expected]
+values = [2]
+draws = 2
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "boundary uniform_int(0, 5) key bb7f855425049b55"
+
+[case.input]
+key = "0xbb7f855425049b55"
+call = "uniform_int"
+count = 1
+lo = 0
+hi = 5
+
+[case.expected]
+values = [4]
+draws = 1
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "boundary uniform_int(1, 6) key 8692f6950ca2a279"
+
+[case.input]
+key = "0x8692f6950ca2a279"
+call = "uniform_int"
+count = 1
+lo = 1
+hi = 6
+
+[case.expected]
+values = [3]
+draws = 2
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "boundary uniform_int(1, 6) key bb7f855425049b55"
+
+[case.input]
+key = "0xbb7f855425049b55"
+call = "uniform_int"
+count = 1
+lo = 1
+hi = 6
+
+[case.expected]
+values = [5]
+draws = 1
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "boundary uniform_int(-4611686018427387904, 4611686018427387904) key ea81f8e8c877763a"
+
+[case.input]
+key = "0xea81f8e8c877763a"
+call = "uniform_int"
+count = 1
+lo = -4611686018427387904
+hi = 4611686018427387904
+
+[case.expected]
+values = [500560562723275622]
+draws = 2
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "boundary uniform_int(-4611686018427387904, 4611686018427387904) key 0d4f88b4067761bd"
+
+[case.input]
+key = "0x0d4f88b4067761bd"
+call = "uniform_int"
+count = 1
+lo = -4611686018427387904
+hi = 4611686018427387904
+
+[case.expected]
+values = [4611686018427387903]
+draws = 1
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

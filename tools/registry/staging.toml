@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: MIT
+# Variants whose code is in the build (CH02 2.8.3). registry/<area>.toml owns `implemented`;
+# [bound] is the hand-kept list the unit test compares with it: a variant of an MDL item, a multi-variant INF item or
+# an ALG item has implemented = true exactly when it is listed here. An MDL or multi-variant INF variant is listed with
+# its row in the code binding table (src/app/bindings/model_bindings.cpp), which the startup self-check holds against
+# the result (CH02 2.8.3); an ALG variant is listed when a plug-in that runs it is registerable in the build (CH02
+# 2.7a.1; the registration symbol sim_reg_<name> of src/plugins/<name>/). Single-variant INF items need no binding and
+# are not listed: their one variant is implemented unless the chapter says otherwise.
+#
+# With this list the binding check of the build tells two cases apart:
+#   - a registry variant listed in [bound]: implemented = true, it must have exactly one binding row;
+#   - a registry variant not listed: implemented = false, "not built yet" (a run that selects it, or uses an item whose
+#     default variant it is, gets CFG_MODEL_ID; no binding row may exist).
+#
+# [bound] lists every variant of the project scope whose code is in the tree. The three variants of MDL-TRK-GATE-v1
+# (MODE-UNION, the default; COMBINED; COMMON-MAX) are built in the tracker unit (src/control/tracker/gate.*,
+# TrackerConfig::gate_form) and bound in the binding table.
+# BLAIR-CAL selects the calibrated conversion for single and combined measurements.
+# Variants without code: MDL-VV-HARNESS-v1 (TRUTH-POINT, TRUTH-OFFSET, ENGINE-LOOP). Not listed although part of the
+# code exists:
+#   MDL-EVL-LOST-v1:ANGULAR, MDL-EVL-SAMPLE-v1:POST-UPDATE: the evaluator computes both, the binding table has no
+#     row for them.
+# MDL-RRM-TIMELINE-v1:PLANNED is a planned variant without implementation in this version and is not listed.
+# The oracle item MDL-RAD-PDCALC-v1 is never in U (CH10 10.1.6a); its variant EXACT is the radar unit's test oracle
+# (tests/unit/radar/pdcalc_oracle.*, the place CH06 names as tests/oracle/pdcalc.cpp).
+
+[bound]
+"ALG-DM-v1" = ["INVERSE-DEADLINE"]
+"ALG-EDF-v1" = ["STATIC"]
+"ALG-HPEDF-v1" = ["CONTINUOUS"]
+"ALG-MWMR-v1" = ["DOC"]
+"ALG-TB-v1" = ["CAYIR2018"]
+"ALG-VKB-v1" = ["COVARIANCE", "ANALYTIC"]
+"ALG-WB-v1" = ["IMM-TRACE"]
+"ALG-WEDD-v1" = ["PERIODIC"]
+"ALG-WMDD-v1" = ["PERIODIC"]
+"MDL-EVL-ACC-v1" = ["STANDARD"]
+"MDL-EVL-ASSIGN-v1" = ["PROVENANCE"]
+"MDL-EVL-CAP-v1" = ["STANDARD"]
+"MDL-EVL-COST-v1" = ["BLAIR"]
+"MDL-EVL-FAIL-v1" = ["FIRST-EVENT"]
+"MDL-EVL-GOSPA-v1" = ["STANDARD"]
+"MDL-EVL-LOST-v1" = ["AXIS"]
+"MDL-EVL-RT-v1" = ["STANDARD"]
+"MDL-EVL-SAMPLE-v1" = ["GRID-PREDWELL-EVENT"]
+"MDL-EVL-STAT-v1" = ["STANDARD"]
+"MDL-GEO-EARTH-v1" = ["CURVED-SPHERE", "FLAT"]
+"MDL-GEO-FOV-v1" = ["BROADSIDE60"]
+"MDL-GEO-FRAMES-v1" = ["WGS84"]
+"MDL-GEO-LOS-v1" = ["SPHERICAL", "EFFECTIVE-EARTH", "NONE"]
+"MDL-PLN-PD-v1" = ["EXACT"]
+"MDL-PLN-SNR-v1" = ["LINK-R4"]
+"MDL-RAD-DETECT-v1" = ["BLAIR-IQ"]
+"MDL-RAD-DOPPLER-v1" = ["MATCHED", "RESIDUAL"]
+"MDL-RAD-DWELL-v1" = ["BLAIR"]
+"MDL-RAD-DWELLTIMING-v1" = ["SEQUENTIAL"]
+"MDL-RAD-ENERGY-v1" = ["BLAIR"]
+"MDL-RAD-FA-v1" = ["OFF", "ON"]
+"MDL-RAD-LINK-v1" = ["PUBLISHED", "EXACT"]
+"MDL-RAD-LOOKCOMB-v1" = ["NCI", "BLAIR-OR"]
+"MDL-RAD-MONOPULSE-v1" = ["BLAIR-SIGNAL", "GAUSS-249", "BLAIR-CAL"]
+"MDL-RAD-MULTITGT-v1" = ["SUPERPOSE-ALL"]
+"MDL-RAD-PATTERN-v1" = ["BLAIR-PI", "GAUSS"]
+"MDL-RAD-PDCALC-v1" = ["EXACT"]
+"MDL-RAD-RANGE-v1" = ["GATE-RELATIVE", "ABS-GRID", "SNR-GAUSS"]
+"MDL-RAD-SCANLOSS-v1" = ["BLAIR", "PROJECTED"]
+"MDL-RAD-STC-v1" = ["BLAIR"]
+"MDL-RAD-WAVEFORM-v1" = ["BLAIR8"]
+"MDL-RRM-DECOVH-v1" = ["ZERO", "HOLD-DECLARED", "RESERVE-ONLY"]
+"MDL-RRM-DISPATCH-v1" = ["NP-EDF"]
+"MDL-RRM-HOSTJOB-v1" = ["STANDARD"]
+"MDL-RRM-JOB-v1" = ["BLAIR"]
+"MDL-RRM-OVERLOAD-v1" = ["DEFER-MINREV", "SKIP", "CATCHUP"]
+"MDL-RRM-PFA-v1" = ["DECLARED"]
+"MDL-RRM-POINTING-v1" = ["LOOK-START", "REQUEST-TIME"]
+"MDL-RRM-RELOOK-v1" = ["NOMINAL", "FAST"]
+"MDL-RRM-SEARCH-v1" = ["SCHEDULED", "RESERVED", "NONE"]
+"MDL-RRM-TIMELINE-v1" = ["WORK-CONSERVING"]
+"MDL-SCN-ARC-v1" = ["STANDARD"]
+"MDL-SCN-MINSEP-v1" = ["ONE-WAY", "TWO-WAY"]
+"MDL-SCN-MIXGEN-v1" = ["BLAIR-SPEC"]
+"MDL-TGT-AIRRAND-v1" = ["MARKOV-CT", "SINGER-LAT", "WEAVE"]
+"MDL-TGT-AIRSEG-v1" = ["LATERAL", "LOADFACTOR"]
+"MDL-TGT-BLAIR6-v1" = ["RECON-FIG", "RECON-TEXT"]
+"MDL-TGT-CUE-v1" = ["SEARCH-FIRST"]
+"MDL-TGT-RCSCORR-v1" = ["INDEPENDENT", "OU-GRID"]
+"MDL-TGT-RCSFLUCT-v1" = ["SW3", "SW0", "SW1", "SW2", "SW4"]
+"MDL-TGT-RCSMEAN-v1" = ["DECLARED"]
+"MDL-TGT-TRUTHGRID-v1" = ["RK4-HERMITE5"]
+"MDL-TRK-ASSOC-v1" = ["GNN", "IPDA-PDA"]
+"MDL-TRK-CONFIRM-v1" = ["IMMEDIATE", "M-OF-N", "EXISTENCE"]
+"MDL-TRK-COVEXIT-v1" = ["PREDICTED"]
+"MDL-TRK-DELETE-v1" = ["EXISTENCE", "COUNT-K", "SCORE", "NO-UPDATE"]
+"MDL-TRK-EXIST-v1" = ["IPDA"]
+"MDL-TRK-GATE-v1" = ["MODE-UNION", "COMBINED", "COMMON-MAX"]
+"MDL-TRK-IMM-v1" = ["CV-CT", "CV-CA", "CV-CT-CA", "CV"]
+"MDL-TRK-INIT-v1" = ["CUE-LS"]
+"MDL-TRK-MEAS-v1" = ["SPHERICAL-EKF"]
+"MDL-TRK-MOTION-v1" = ["DWNA", "CWNA"]
+"MDL-TRK-PDEST-v1" = ["CMLE-LB", "MEDIAN5", "DESIGN"]

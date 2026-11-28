@@ -1,0 +1,66 @@
+[meta]
+id = "TV-SCN-005"
+format_version = "1.0"
+title = "Campaign cell indices and run IDs (EQ-10-020, EQ-10-021)"
+models = ["INF-CAMPAIGN-v1:STANDARD"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch10/tv_misc.py"
+script_sha256 = "18fa7173a1ddcf1d377f1c455c29aa597365d62e07a2a353ff5845af323e7ac4"
+env = { python = "3.12.7" }
+
+[[case]]
+name = "exp_load_ladder.toml cells and run ID"
+
+[case.input]
+op = "cells"
+campaign_file = "exp_load_ladder"
+campaign = "# SPDX-License-Identifier: MIT\n# campaigns/exp_load_ladder.toml -- example load ladder on the CH15 EXP-ALG workload\n# policies x search occupancy x number of targets; failure-fraction decision cells.\n# The standard ladder campaigns are CH15 EXP-ALG-LADDER and EXP-ALG-SCHED (CH15 15.3.7).\n# Static-period arms take their periods from the shared static period table of the base file (std_edf_cal_ladder).\n[meta]\nkind = \"CAMPAIGN\"\nformat_version = \"1.0\"\ntitle = \"Load ladder: n x rho_s x policy\"\n\n[campaign]\nid = \"LOAD-LADDER\"\narm_role = \"POLICY\"          # arms differ only in policy keys (CFG_FAIRNESS, CH01 REQ-SYS-012)\nbase = \"../scenarios/scn_load_base.toml\"\nmaster_seed = 20270601\ncell_kind = \"DECISION\"      # F decision cells: 200 runs, undecided cells extended to 1000 (CH11 EQ-11-045)\nset = [ { key = \"evaluation.cap.axis\", value = \"target_group[ac].count\" },   # capacity along n (CH11)\n        { key = \"models.MDL-RRM-DECOVH-v1\", value = \"ZERO\" } ]                # decision overhead of every standard arm (CH15 15.3.6)\n\n[[arm]]\nname = \"Static-EDF\"\nset = [ { key = \"policy.plugins\", value = [\"ALG-EDF-v1\"] } ]\n[[arm]]\nname = \"Static-WMDD\"\nset = [ { key = \"policy.plugins\", value = [\"ALG-EDF-v1\", \"ALG-WMDD-v1\"] } ]\n[[arm]]\nname = \"VKB-EDF\"\nset = [ { key = \"policy.plugins\", value = [\"ALG-VKB-v1\"] } ]\n\n[[axis]]\nname = \"rho_s\"              # nominal rho_s = 0, 0.3, 0.6; exactly 0, 0.30012, 0.60024 (EQ-08-025 with\n                            # T_f = 999 600 us from the base file, t_d = 1 ms, t_sw = 0; T_s = 3332, 1666 us)\nkeys = [\"models.MDL-RRM-SEARCH-v1\", \"search.dwells_per_frame\"]\nvalues = [ [\"NONE\", 300], [\"SCHEDULED\", 300], [\"SCHEDULED\", 600] ]\n# With NONE the search keys are inactive: they are dropped from the resolved configuration\n# (W-CFGINACTIVE), so the value 300 of the first row does not reach the run.\n\n[[axis]]\nname = \"n\"                  # SCN-LOAD-<n>\nkey = \"target_group[ac].count\"\nvalues = [50, 100, 150, 200, 250, 300, 350, 400, 450, 500]\n"
+cells = [0, 1, 47, 89]
+run_cell = 47
+run = 7
+
+[case.expected]
+n_cells = 90
+arms = ["Static-EDF", "Static-EDF", "Static-WMDD", "VKB-EDF"]
+axis_values = [
+  [
+    ["NONE", 300],
+    50,
+  ],
+  [
+    ["NONE", 300],
+    100,
+  ],
+  [
+    ["SCHEDULED", 300],
+    400,
+  ],
+  [
+    ["SCHEDULED", 600],
+    500,
+  ],
+]
+run_id = "LOAD-LADDER/c00047/r00007"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "cell 123456, run 4294967295"
+
+[case.input]
+op = "run_id"
+campaign_id = "EXP-X"
+cell = 123456
+run = 4294967295
+
+[case.expected]
+run_id = "EXP-X/c123456/r4294967295"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

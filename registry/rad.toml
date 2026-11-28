@@ -1,0 +1,1114 @@
+# SPDX-License-Identifier: MIT
+# owner file, edited by hand (CH00 0.6.5); checked by tools/registry/verify.py
+
+[meta]
+kind = "REGISTRY"
+format_version = "1.0"
+area = "RAD"
+
+[[entry]]
+id = "MDL-RAD-DETECT-v1"
+version = 1
+title = "Observed SNR per bin and threshold test"
+area = "RAD"
+role = "WORLD"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DERIVED"
+deviation = ["PRM-002", "PRM-619"]
+adr = []
+default_variant = "BLAIR-IQ"
+used_if = "always"
+chapter = "CH06"
+domain = "P_fa in [1e-12, 1e-2] (CH08 validation). In this range eta >= 4.6 = 6.6 dB > 3 dB, so a detected bin always satisfies the SNR condition of the monopulse formulas (CH06 6.8) [D]."
+numeric = ["N4"]
+rng = []
+validation = { tv = ["TV-RAD-015", "TV-RAD-016", "TV-RAD-026", "TV-RAD-027"], tst = [] }
+approx = "None (exact formulas)."
+code = ["src/world/radar/detect.cpp", "src/core/num/gammainv.cpp"]
+equations = ["EQ-06-043", "EQ-06-044"]
+citations = ["blair1996tr, eq. (2.35), p. 2-7, p. 5-1"]
+
+  [[entry.variant]]
+  name = "BLAIR-IQ"
+  source = "blair1996tr, eq. (2.35), p. 2-7, p. 5-1"
+  tag = "D"
+  implemented = true
+  class = "STANDARD"
+
+[[entry]]
+id = "MDL-RAD-DOPPLER-v1"
+version = 1
+title = "Doppler mismatch loss"
+area = "RAD"
+role = "WORLD"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "SOURCE"
+deviation = ["PRM-618"]
+adr = ["ADR-0028"]
+default_variant = "MATCHED"
+used_if = "always"
+chapter = "CH06"
+domain = "All v_r. Range-Doppler coupling from radial velocity and the range change inside a pulse are neglected (CH06 6.14)."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-RAD-014"], tst = ["TST-RAD-008"] }
+approx = "The range-Doppler coupling of the radial speed and the range change within the pulse are neglected (CH06 6.14)."
+code = ["src/world/radar/doppler.cpp"]
+equations = ["EQ-06-041"]
+citations = ["blair1996tr, p. 7-2", "mw-ambgfun"]
+
+  [[entry.variant]]
+  name = "MATCHED"
+  source = "blair1996tr, p. 7-2"
+  tag = "P"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "RESIDUAL"
+  tag = "A"
+  tags = ["A", "D"]
+  implemented = true
+  class = "EXPERIMENTAL"
+
+[[entry]]
+id = "MDL-RAD-DWELL-v1"
+version = 1
+title = "Dwell length, dwell-set size and set interval"
+area = "RAD"
+role = "WORLD"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "SOURCE"
+deviation = ["PRM-604"]
+adr = ["ADR-0021", "ADR-9014"]
+default_variant = "BLAIR"
+used_if = "always"
+chapter = "CH06"
+domain = "1 <= k <= 5; k >= 6 is E-CFG."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-RAD-006"], tst = ["TST-RAD-004"] }
+approx = "none"
+code = ["src/world/radar/dwell.cpp"]
+equations = ["EQ-06-012"]
+citations = ["blair1996tr, p. 2-1, p. 5-1, p. 6-1", "blair1998benchmark, p. 1100, p. 1110", "vankeuk1993phased, p. 191", "richards2014fundamentals, sec. 3.1.2, sec. 3.1.5"]
+
+  [[entry.variant]]
+  name = "BLAIR"
+  source = "blair1996tr, p. 2-1, p. 5-1, p. 6-1"
+  tag = "P"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "radar.dwell_time_us"
+  symbol = "t_d"
+  meaning_en = "radar time of one dwell"
+  unit = "us"
+  type = "int64"
+  default = 1000
+  range = ""
+  source = "blair1996tr, p. 2-1, p. 6-1"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-DWELL-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH06"
+
+  [[entry.param]]
+  key = "radar.max_dwells_per_look"
+  symbol = "k_max"
+  meaning_en = "upper bound on the number of dwells of one look"
+  unit = "-"
+  type = "int64"
+  default = 5
+  range = "[1, 5]"
+  source = "blair1996tr, p. 2-1, p. 5-1"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-DWELL-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH06"
+
+  [[entry.param]]
+  key = "radar.min_set_interval_us"
+  symbol = "T_min"
+  meaning_en = "lower bound on the look start interval of one track"
+  unit = "us"
+  type = "int64"
+  default = 100000
+  range = ""
+  source = "blair1996tr, p. 2-1; vankeuk1993phased, p. 191"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-DWELL-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH06"
+
+[[entry]]
+id = "MDL-RAD-DWELLTIMING-v1"
+version = 1
+title = "Truth evaluation time and measurement time tag"
+area = "RAD"
+role = "WORLD"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-606", "PRM-607"]
+adr = ["ADR-0009"]
+default_variant = "SEQUENTIAL"
+used_if = "always"
+chapter = "CH06"
+domain = "t_s >= 0. Truth lifetimes are half-open intervals, so no target is alive (EQ-06-039) at t_tr = T_end."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-RAD-006"], tst = [] }
+approx = "The truth evaluation time is the transmit time; the reflection happens at t + R/c, and the target moves at most |v| R / c in between [D]: 0.906 m at 2000 m/s and 135.87 km, 0.207 m at 457 m/s [D]. The conservative bound over the whole round trip is twice that (0.41 m at 457 m/s and 135 km). Both are far below sigma_R = 26 m. The position difference from evaluating the whole set at one instant, as the source does, is at most |v| (k - 1) t_d, 8 m at 2000 m/s and k = 5 [D]."
+code = ["src/world/radar/timing.cpp"]
+equations = ["EQ-06-013", "EQ-06-014"]
+citations = ["blair1996tr, p. 2-1, p. B-5"]
+
+  [[entry.variant]]
+  name = "SEQUENTIAL"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+[[entry]]
+id = "MDL-RAD-ENERGY-v1"
+version = 1
+title = "Dwell energy and radar time"
+area = "RAD"
+role = "WORLD"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "SOURCE"
+deviation = []
+adr = []
+default_variant = "BLAIR"
+used_if = "always"
+chapter = "CH06"
+domain = "Waveforms 1 - 8."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-RAD-003"], tst = [] }
+approx = "none"
+code = ["src/world/radar/energy.cpp"]
+equations = []
+citations = ["blair1996tr, p. 6-1"]
+
+  [[entry.variant]]
+  name = "BLAIR"
+  source = "blair1996tr, p. 6-1"
+  tag = "P"
+  implemented = true
+  class = "STANDARD"
+
+[[entry]]
+id = "MDL-RAD-FA-v1"
+version = 1
+title = "Thermal-noise false alarms"
+area = "RAD"
+role = "WORLD"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-620", "PRM-702"]
+adr = ["ADR-0017"]
+default_variant = "OFF"
+used_if = "always"
+chapter = "CH06"
+domain = "n_e >= 0. p_0 >= 0.5 is E-CFG (P_fa out of range)."
+numeric = ["N4"]
+rng = [{ purpose = 8, entity = "dwell start microsecond (NCI: first dwell of the look)", index = "dwell index i in the look (NCI: 0)", draws = "ON: binomial and choose_sorted in the order of the CH06 6.7 procedure" }]
+validation = { tv = ["TV-RAD-029", "TV-RAD-028"], tst = ["TST-VV-029"] }
+approx = "The size of the OFF approximation is in CH06 6.14."
+code = ["src/world/radar/false_alarm.cpp"]
+equations = ["EQ-06-046"]
+citations = ["blair1996tr, p. 2-5, p. 2-7"]
+
+  [[entry.variant]]
+  name = "OFF"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "ON"
+  tag = "D"
+  implemented = true
+  class = "EXPERIMENTAL"
+
+[[entry]]
+id = "MDL-RAD-LINK-v1"
+version = 1
+title = "Radar equation, post-compression SNR and K_0"
+area = "RAD"
+role = "WORLD"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "SOURCE"
+deviation = ["PRM-601", "PRM-602"]
+adr = []
+default_variant = "PUBLISHED"
+used_if = "always"
+chapter = "CH06"
+domain = "R >= 1 m, tau_e from table 2.2, sigma >= 0. R < 1 m is E-NUM; sigma = 0 gives Gamma = 0 (no signal)."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-RAD-001", "TV-RAD-002"], tst = [] }
+approx = "The two variants differ by 0.1693 dB [D]; only PUBLISHED reproduces the table within the rounding of table 2.2 of the source. Atmospheric gas absorption with range and elevation is not modelled; its size is CH06 6.14 #27."
+code = ["src/world/radar/link.cpp"]
+equations = ["EQ-06-001", "EQ-06-002", "EQ-06-003", "EQ-06-004", "EQ-06-005", "EQ-06-006", "EQ-06-007", "EQ-06-008", "EQ-06-009", "EQ-06-078"]
+citations = ["blair1996tr, eq. (2.1)–(2.8), eq. (2.26), eq. (2.28), tab. 2.1, p. 2-1–2-6"]
+
+  [[entry.variant]]
+  name = "PUBLISHED"
+  source = "blair1996tr, eq. (2.8), tab. 2.1"
+  tag = "P"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "EXACT"
+  source = "blair1996tr, tab. 2.1"
+  tag = "D"
+  tags = ["P", "D"]
+  implemented = true
+  class = "EXPERIMENTAL"
+
+  [[entry.param]]
+  key = "radar.pt_w"
+  symbol = "P_t"
+  meaning_en = "peak transmit power"
+  unit = "w"
+  type = "float64"
+  default = 1000000.0
+  range = ""
+  source = "blair1996tr, tab. 2.1"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-LINK-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH06"
+
+  [[entry.param]]
+  key = "radar.gain_lin"
+  symbol = "G_t=G_r"
+  meaning_en = "antenna gain at broadside, fully steered"
+  unit = "-"
+  type = "float64"
+  default = 4752.0
+  range = ""
+  source = "blair1996tr, tab. 2.1, eq. (2.4)"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-LINK-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH06"
+
+  [[entry.param]]
+  key = "radar.n_elem"
+  symbol = "N_x=N_y"
+  meaning_en = "number of elements along one side"
+  unit = "-"
+  type = "int64"
+  default = 55
+  range = ""
+  source = "blair1996tr, p. 2-2, eq. (2.22)"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-LINK-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH06"
+
+  [[entry.param]]
+  key = "radar.wavelength_m"
+  symbol = "lambda"
+  meaning_en = "wavelength"
+  unit = "m"
+  type = "float64"
+  default = 0.075
+  range = ""
+  source = "blair1996tr, tab. 2.1"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-LINK-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH06"
+
+  [[entry.param]]
+  key = "radar.prop_factor_lin"
+  symbol = "F_t=F_r"
+  meaning_en = "propagation factor"
+  unit = "-"
+  type = "float64"
+  default = 1.0
+  range = ""
+  source = "blair1996tr, tab. 2.1"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-LINK-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH06"
+
+  [[entry.param]]
+  key = "radar.loss_tot_lin"
+  symbol = "L_tot"
+  meaning_en = "total loss"
+  unit = "-"
+  type = "float64"
+  default = 144.5
+  range = ""
+  source = "blair1996tr, tab. 2.1"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-LINK-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH06"
+
+  [[entry.param]]
+  key = "radar.t0_k"
+  symbol = "T_0"
+  meaning_en = "reference temperature"
+  unit = "k"
+  type = "float64"
+  default = 290.0
+  range = ""
+  source = "blair1996tr, tab. 2.1"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-LINK-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH06"
+
+  [[entry.param]]
+  key = "radar.noise_figure_lin"
+  symbol = "F_n"
+  meaning_en = "receiver noise figure"
+  unit = "-"
+  type = "float64"
+  default = 2.0
+  range = ""
+  source = "blair1996tr, tab. 2.1"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-LINK-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH06"
+
+  [[entry.param]]
+  key = "radar.omega0_db"
+  symbol = "Omega_0"
+  meaning_en = "link constant (PUBLISHED; for records and checks, the code uses the hexadecimal constant)"
+  unit = "db"
+  type = "float64"
+  default = 257.6
+  range = "257.6"
+  source = "blair1996tr, eq. (2.8), p. 2-3"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-LINK-v1"]
+  variants = ["PUBLISHED"]
+  since = "1.0"
+  doc = "CH06"
+
+[[entry]]
+id = "MDL-RAD-LOOKCOMB-v1"
+version = 1
+title = "Combination of the dwells of a look and the combined measurement"
+area = "RAD"
+role = "WORLD"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-622", "PRM-516"]
+adr = ["ADR-0049", "ADR-9015"]
+default_variant = "NCI"
+used_if = "always"
+chapter = "CH06"
+domain = "1 <= k <= k_max. Every dwell uses radar.waveform.id, so the waveform inside an NCI look is always the same (CH06 6.3). An NCI look whose command fields outside key differ between dwells stops the run with E-RES (rule SENSOR_CMD) in the command check of CH06 6.13.1."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-RAD-017", "TV-RAD-025", "TV-RAD-026"], tst = [] }
+approx = "At boresight the variance of the NCI combined measurement matches Monte Carlo within the MC standard error (about 0.3%); off the beam centre BLAIR-249 underestimates the standard deviation as for a single dwell (CH06 6.8.2, 6.14 #5). The straddle loss of bin motion inside a look is CH06 6.14 #29."
+code = ["src/world/radar/look_combine.cpp"]
+equations = ["EQ-06-057", "EQ-06-058", "EQ-06-059", "EQ-06-060", "EQ-06-061"]
+citations = ["blair1996tr, p. 2-1, p. 5-1, eq. (A.53)–(A.54)", "blair1998benchmark, p. 1107, p. 1110", "shnidman2002required, eq. (1)–(7)", "barton2005universal", "richards2014fundamentals, sec. 6.3.1, sec. 6.4"]
+
+  [[entry.variant]]
+  name = "NCI"
+  source = "shnidman2002required; barton2005universal"
+  tag = "A"
+  tags = ["P", "D", "A"]
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "BLAIR-OR"
+  source = "blair1996tr, p. 2-1, p. 5-1"
+  tag = "P"
+  implemented = true
+  class = "VALIDATION"
+
+[[entry]]
+id = "MDL-RAD-MONOPULSE-v1"
+version = 1
+title = "Sum and difference channel I/Q, monopulse ratio, measured angles and angle standard deviation"
+area = "RAD"
+role = "WORLD"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-003", "PRM-007", "PRM-621", "PRM-627"]
+adr = ["ADR-0041", "ADR-0063", "ADR-9029"]
+default_variant = "BLAIR-CAL"
+used_if = "always"
+chapter = "CH06"
+domain = "EQ-06-052. An exactly zero sum amplitude raises E-NUM. BLAIR-CAL requires the reference BLAIR-PI element count and squint. A failed conversion raises RAD_MONO_CAL."
+numeric = ["EQ-06-089"]
+rng = []
+validation = { tv = ["TV-RAD-011", "TV-RAD-022", "TV-RAD-023", "TV-RAD-024"], tst = ["TST-RAD-011"] }
+approx = "BLAIR-CAL inverts the reference pattern ratio and uses a tangent beyond each calibrated edge. Finite-SNR bias and the Gaussian uncertainty approximation remain. BLAIR-SIGNAL also has linear conversion bias (CH06 6.8, 6.14 items 5 and 6)."
+code = ["src/world/radar/monopulse.cpp"]
+equations = ["EQ-06-047", "EQ-06-048", "EQ-06-052", "EQ-06-053", "EQ-06-059", "EQ-06-060", "EQ-06-084", "EQ-06-088", "EQ-06-089", "EQ-06-090", "EQ-06-091", "EQ-04-016", "EQ-04-035", "EQ-06-049", "EQ-06-050", "EQ-06-054", "EQ-06-086"]
+citations = ["blair1996tr, eq. (2.24)–(2.50), eq. (A.16), (A.67)–(A.72), p. 2-1, p. 2-6–2-12, p. A-5, p. A-12–A-13"]
+
+  [[entry.variant]]
+  name = "BLAIR-SIGNAL"
+  source = "blair1996tr, eq. (2.24)–(2.51)"
+  tag = "P"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "GAUSS-249"
+  tag = "A"
+  implemented = true
+  class = "EXPERIMENTAL"
+
+  [[entry.variant]]
+  name = "BLAIR-CAL"
+  source = "ADR-9029"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "radar.monopulse.km0_prad"
+  symbol = "k_m0"
+  meaning_en = "monopulse slope at broadside"
+  unit = "prad"
+  type = "float64"
+  default = 48.0
+  range = ""
+  source = "blair1996tr, eq. (2.47)–(2.48)"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-MONOPULSE-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH06"
+
+  [[entry.param]]
+  key = "radar.monopulse.r_max_lin"
+  symbol = "r_max"
+  meaning_en = "upper bound of the monopulse ratio input of the standard deviation formula"
+  unit = "-"
+  type = "float64"
+  default = 2.0
+  range = ""
+  source = "blair1996tr, p. 2-12"
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-MONOPULSE-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH06"
+
+  [[entry.param]]
+  key = "radar.monopulse.sigma_model"
+  meaning_en = "ratio term of the angle standard deviation estimate (beta_a of EQ-06-084); the value OFFAXIS is experimental"
+  unit = "-"
+  type = "enum{BLAIR-249, OFFAXIS}"
+  default = "BLAIR-249"
+  range = ""
+  source = "blair1996tr, eq. (2.49)–(2.50)"
+  tag = "A"
+  layer = "REFERENCE"
+  class = { OFFAXIS = "EXPERIMENTAL" }
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-MONOPULSE-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH06"
+
+[[entry]]
+id = "MDL-RAD-MULTITGT-v1"
+version = 1
+title = "Several targets in one beam and gate"
+area = "RAD"
+role = "WORLD"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-407", "PRM-616", "PRM-617", "PRM-626"]
+adr = ["ADR-0027"]
+default_variant = "SUPERPOSE-ALL"
+used_if = "always"
+chapter = "CH06"
+domain = "No limit on the number of targets; however many targets the gate holds, the number of bins is at most |J|."
+numeric = ["NONE"]
+rng = [{ purpose = 5, entity = "TargetId", index = "dwell start microsecond", draws = "1 uniform phase per dwell and target" }, { purpose = 4, entity = "dwell start microsecond", index = "2^16 i + b (EQ-03-019)", draws = "noise of each computed bin (CH06 6.5.3)" }]
+validation = { tv = ["TV-RAD-012", "TV-RAD-024"], tst = [] }
+approx = "Side-lobe detection [D] (generated by ch06_link_pattern.py, ch06_misc.py; recomputed by ch06_misc3.py, ch06_misc4.py): the two-way pointing loss L_p (EQ-06-023, relative to the beam centre) of the first principal-plane side lobe is 42.14 dB; with the default radar.pattern.norm = PUBLISHED the two-way gain Sigma^4 in that direction is -41.89 dB. For waveform 8 and a 4 m^2 target at 30 km the mean link SNR (EQ-06-007) is 44.25 dB and the mean SNR in the side-lobe direction 2.36 dB (2.11 dB with UNIT-BORESIGHT), below the 11.40 dB threshold (P_fa = 1e-6), with an SW3 single-dwell P_d of 0.00264 (0.00216); for 40 m^2 it is 12.36 dB and P_d 0.543 (12.11 dB, 0.516 with UNIT-BORESIGHT) (TV-RAD-012). Side-lobe detection therefore happens only for large-RCS targets at short range. With the first side lobe of a single uniform array factor (-13.26 dB one-way, -26.52 dB two-way) the same target would give about 17.7 dB and exceed the threshold; the sum channel of the implemented pattern is the sum of two squinted beams, so its first side lobe is lower."
+code = ["src/world/radar/multitarget.cpp"]
+equations = ["EQ-06-039", "EQ-06-040", "EQ-06-077"]
+citations = ["blair1996tr, eq. (A.1)–(A.4), p. A-3, p. 7-1", "blair1998unresolved; blair2001monopulse"]
+
+  [[entry.variant]]
+  name = "SUPERPOSE-ALL"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+[[entry]]
+id = "MDL-RAD-PATTERN-v1"
+version = 1
+title = "Sum and difference voltage patterns, pointing loss and beamwidth"
+area = "RAD"
+role = "WORLD"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "CORRECTED"
+deviation = ["PRM-608", "PRM-609", "PRM-610", "PRM-611"]
+adr = ["ADR-0063", "ADR-0061"]
+default_variant = "BLAIR-PI"
+used_if = "always"
+chapter = "CH06"
+domain = "The pointing must satisfy CH04 fov_angle_inside(cfg, b_hat, e_hat) (EQ-04-036, CH04 4.4.6), the only implementation of the test (CH04 REQ-GEO-006); without its tolerance, pointing at 75 deg elevation falls outside the field of view by binary64 rounding (CH04 4.5.1). Target arguments are not limited (side lobes included, MDL-RAD-MULTITGT-v1). A pointing command outside the field of view stops the run with E-RES (rule SENSOR_CMD) in the command check of CH06 6.13.1; the control software handles out-of-view predictions before commanding (CH08 MDL-RRM-POINTING-v1, CH04 4.5.1). With UV-EXACT |d . u| and |d . v| are always <= 1."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-RAD-007", "TV-RAD-008", "TV-RAD-009", "TV-RAD-010", "TV-RAD-011", "TV-RAD-012", "TV-RAD-037", "TV-RAD-038"], tst = [] }
+approx = "With half-wavelength element spacing the array factor has period pi in psi_2; grating lobes appear only for |sin x_t - sin x_p| = 2, which reaches visible space only at |sin x_p| = 1 (90 deg broadside angle) [D], so with a field of view of at most 60 deg no grating-lobe model is kept. The first principal-plane side lobe is at 3.51 deg from broadside, -21.07 dB one-way and -42.14 dB two-way [D] (generated by ch06_link_pattern.py), below the first side lobe of one uniform array factor (-13.26 dB one-way) because the side lobes of the two squinted beams partly cancel [D]. In directions that are side lobes in both axes the two-way value is the product of the two (-84.29 dB)."
+code = ["src/world/radar/pattern.cpp"]
+equations = ["EQ-06-015", "EQ-06-020", "EQ-06-022", "EQ-06-023", "EQ-06-027", "EQ-06-024", "EQ-06-087", "EQ-04-015", "EQ-06-026"]
+citations = ["blair1996tr, eq. (2.16)–(2.34), eq. (2.36)–(2.39), p. 2-1, p. 2-5–2-9, fig. 2.1–2.2"]
+
+  [[entry.variant]]
+  name = "BLAIR-PI"
+  source = "blair1996tr, eq. (2.16)–(2.34), p. 2-8, fig. 2.2"
+  tag = "D"
+  tags = ["P", "D"]
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "GAUSS"
+  tag = "D"
+  implemented = true
+  class = "EXPERIMENTAL"
+
+  [[entry.param]]
+  key = "radar.pattern.norm_const_lin"
+  symbol = "c_N"
+  meaning_en = "pattern normalisation constant"
+  unit = "-"
+  type = "float64"
+  default = 1.43
+  range = ""
+  source = "blair1996tr, eq. (2.16)–(2.17), p. 2-6"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-PATTERN-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH06"
+
+  [[entry.param]]
+  key = "radar.pattern.squint0_deg"
+  symbol = "theta_sq0"
+  meaning_en = "squint angle at broadside"
+  unit = "deg"
+  type = "float64"
+  default = 0.9
+  range = ""
+  source = "blair1996tr, p. 2-7"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-PATTERN-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH06"
+
+  [[entry.param]]
+  key = "radar.pattern.angle_arg"
+  meaning_en = "axis argument of the pattern; the value UV-EXACT is experimental"
+  unit = "-"
+  type = "enum{BE-SEPARABLE, UV-EXACT}"
+  default = "BE-SEPARABLE"
+  range = ""
+  source = "blair1996tr, p. 2-7"
+  tag = "P"
+  layer = "REFERENCE"
+  class = { UV-EXACT = "EXPERIMENTAL" }
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-PATTERN-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH06"
+
+  [[entry.param]]
+  key = "radar.pattern.norm"
+  meaning_en = "normalisation of the sum channel; the value UNIT-BORESIGHT is for validation"
+  unit = "-"
+  type = "enum{PUBLISHED, UNIT-BORESIGHT}"
+  default = "PUBLISHED"
+  range = ""
+  tag = "A"
+  layer = "REFERENCE"
+  class = { UNIT-BORESIGHT = "VALIDATION" }
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-PATTERN-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH06"
+
+[[entry]]
+id = "MDL-RAD-PDCALC-v1"
+version = 1
+title = "Analytic P_d and required SNR"
+area = "RAD"
+role = "INF"
+result_impact = "ORACLE"
+status = "ACTIVE"
+basis = "SOURCE"
+deviation = ["PRM-014"]
+adr = ["ADR-9006"]
+default_variant = "EXACT"
+used_if = "always"
+chapter = "CH06"
+domain = "S_bar >= 0, 1 <= k <= 5, P_fa in [1e-12, 1e-2]. Requests out of range are E-CFG (configuration) or E-NUM (during a run)."
+numeric = ["EQ-06-065", "EQ-06-068", "EQ-06-072"]
+rng = []
+validation = { tv = ["TV-RAD-016", "TV-RAD-017", "TV-RAD-018", "TV-RAD-019", "TV-RAD-020", "TV-RAD-031"], tst = [] }
+approx = "The numerical error of EXACT is at most 1e-10."
+code = ["tests/oracle/pdcalc.cpp"]
+equations = ["EQ-06-062", "EQ-06-065", "EQ-06-067", "EQ-06-066", "EQ-06-068", "EQ-06-072"]
+citations = ["shnidman2002required", "mw-detectability; mw-shnidman"]
+
+  [[entry.variant]]
+  name = "EXACT"
+  source = "shnidman2002required, eq. (2)–(7)"
+  tag = "A"
+  tags = ["P", "D", "A"]
+  implemented = true
+  class = "STANDARD"
+
+[[entry]]
+id = "MDL-RAD-RANGE-v1"
+version = 1
+title = "Range gate, bin set and range measurement"
+area = "RAD"
+role = "WORLD"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "SOURCE"
+deviation = ["PRM-612", "PRM-613", "PRM-614", "PRM-615", "PRM-625"]
+adr = ["ADR-0023", "ADR-9005"]
+default_variant = "GATE-RELATIVE"
+used_if = "always"
+chapter = "CH06"
+domain = "r_hat > 0, h_g > 0. A gate interval outside the range window (CH04 MDL-GEO-FOV-v1) is not an error: targets outside the window are already removed from the target set of MDL-RAD-MULTITGT-v1, and no false-alarm sample is drawn in bins whose centre is outside the window (MDL-RAD-FA-v1). |r_tilde / dr| >= 2^31 - 1/2 is E-NUM (rule RAD_RANGE_BIN), because the bin number of rd must fit an int32_t. With SNR-GAUSS r is always positive: |w_R| <= sqrt(106 ln 2) = 8.5717 (the largest normal()), sigma_r <= dr sqrt(1/12 + 0.01) = 0.30551 dr (f_F <= 0.1), and target ranges are at least the eclipsing range c tau_e / 2 (worst waveform 1: 202.36 m - 8.5717 x 6.874 m = 143.4 m > 0) [D]."
+numeric = ["EQ-06-036", "EQ-06-079"]
+rng = [{ purpose = 4, entity = "dwell start microsecond", index = "2^16 i + b (EQ-03-019)", draws = "SNR-GAUSS: the seventh normal w_R of the RX-NOISE stream per computed bin; GATE-RELATIVE and ABS-GRID: none" }]
+validation = { tv = ["TV-RAD-004", "TV-RAD-005", "TV-RAD-032", "TV-RAD-033", "TV-RAD-034", "TV-RAD-035", "TV-RAD-036"], tst = ["TST-RAD-017"] }
+approx = "Point targets [P] (blair1996tr, p. 7-1). No straddle loss and no leakage into neighbouring bins [P] (blair1996tr, p. 2-5); their size is in CH06 6.14. The approximations of SNR-GAUSS are CH06 6.14 #21 - #24."
+code = ["src/world/radar/range_gate.cpp"]
+equations = ["EQ-06-036", "EQ-06-037", "EQ-06-038", "EQ-06-081", "EQ-06-082", "EQ-06-083"]
+citations = ["blair1996tr, eq. (2.14)–(2.15), p. 2-1, p. 2-5", "curry2005performance, eq. (8.2), (8.5)–(8.6), tab. 8.2, p. 165–169"]
+
+  [[entry.variant]]
+  name = "GATE-RELATIVE"
+  source = "blair1996tr, eq. (2.14)–(2.15)"
+  tag = "A"
+  tags = ["P", "A"]
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "ABS-GRID"
+  tag = "A"
+  implemented = true
+  class = "EXPERIMENTAL"
+
+  [[entry.variant]]
+  name = "SNR-GAUSS"
+  source = "curry2005performance, eq. (8.5)–(8.6), p. 167–169"
+  tag = "A"
+  tags = ["P", "A"]
+  implemented = true
+  class = "VALIDATION"
+
+  [[entry.param]]
+  key = "radar.range.track_gate_half_m"
+  symbol = "h_g"
+  meaning_en = "gate half-length of track, initialisation and confirmation dwells"
+  unit = "m"
+  type = "float64"
+  default = 775.0
+  range = ""
+  source = "blair1996tr, p. 2-5, eq. (2.14)"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-RANGE-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH06"
+
+  [[entry.param]]
+  key = "radar.range.snr_k_lin"
+  symbol = "k_R"
+  meaning_en = "S/N-dependent error coefficient of SNR-GAUSS"
+  unit = "-"
+  type = "float64"
+  default = 1.0
+  range = "(0, 1]"
+  source = "curry2005performance, eq. (8.6), p. 168"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-RANGE-v1"]
+  variants = ["SNR-GAUSS"]
+  since = "1.0"
+  doc = "CH06"
+
+  [[entry.param]]
+  key = "radar.range.snr_fixed_frac_lin"
+  symbol = "f_F"
+  meaning_en = "fixed random range error of SNR-GAUSS (ratio to the range resolution dr)"
+  unit = "-"
+  type = "float64"
+  default = 0.0
+  range = "[0, 0.1]"
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-RANGE-v1"]
+  variants = ["SNR-GAUSS"]
+  since = "1.0"
+  doc = "CH06"
+
+[[entry]]
+id = "MDL-RAD-SCANLOSS-v1"
+version = 1
+title = "Scan loss"
+area = "RAD"
+role = "WORLD"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "SOURCE"
+deviation = []
+adr = []
+default_variant = "BLAIR"
+used_if = "always"
+chapter = "CH06"
+domain = "The pointing is inside the field of view. The field of view is set per axis in broadside angles, so the 3-D angle theta_0 can exceed 60 deg; the smallest cos(theta_0) inside it is 0.158494 at (b_hat, e_hat) = (+-60 deg, -45 deg) (theta_0 = 80.88 deg, [D] generated by ch06_misc2.py). Commands with cos(theta_0) <= 0 do not occur."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-RAD-013"], tst = [] }
+approx = "Element coupling and changes of the active reflection coefficient are neglected; the difference from phased.URA is 0.059 dB at 60 deg [D]."
+code = ["src/world/radar/scanloss.cpp"]
+equations = ["EQ-06-028"]
+citations = ["blair1996tr, eq. (2.16)–(2.23)", "blair1998benchmark, p. 1103", "mw-arrayscanloss", "mw-phased-ura"]
+
+  [[entry.variant]]
+  name = "BLAIR"
+  tag = "P"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.variant]]
+  name = "PROJECTED"
+  tag = "D"
+  tags = ["D", "S"]
+  implemented = true
+  class = "EXPERIMENTAL"
+
+[[entry]]
+id = "MDL-RAD-STC-v1"
+version = 1
+title = "Sensitivity time control gain"
+area = "RAD"
+role = "WORLD"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "SOURCE"
+deviation = []
+adr = []
+default_variant = "BLAIR"
+used_if = "always"
+chapter = "CH06"
+domain = "R > 0. The field-of-view rule (CH04 MDL-GEO-FOV-v1) removes targets inside the eclipsing range first."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-RAD-001"], tst = [] }
+approx = "none"
+code = ["src/world/radar/link.cpp"]
+equations = []
+citations = ["blair1996tr, eq. (2.2), p. 2-2"]
+
+  [[entry.variant]]
+  name = "BLAIR"
+  source = "blair1996tr, eq. (2.2), p. 2-2"
+  tag = "P"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "radar.stc.range_m"
+  symbol = "R_stc"
+  meaning_en = "STC reference range"
+  unit = "m"
+  type = "float64"
+  default = 30000.0
+  range = ""
+  source = "blair1996tr, eq. (2.2)"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-STC-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH06"
+
+  [[entry.param]]
+  key = "radar.stc.exponent"
+  meaning_en = "STC exponent"
+  unit = "-"
+  type = "int64"
+  default = 3
+  range = ""
+  source = "blair1996tr, eq. (2.2)"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-STC-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH06"
+
+[[entry]]
+id = "MDL-RAD-WAVEFORM-v1"
+version = 1
+title = "The eight Blair waveforms, derived values and the waveform of every dwell"
+area = "RAD"
+role = "WORLD"
+result_impact = "RESULT"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = ["PRM-603", "PRM-004"]
+adr = ["ADR-0018"]
+default_variant = "BLAIR8"
+used_if = "always"
+chapter = "CH06"
+domain = "w in {1, ..., 8} (the table rows). radar.waveform.id other than 8 is E-CFG (TV-SCN-016). An element of the three waveform-table arrays radar.waveform.tau_e_s, radar.waveform.n_sub, radar.waveform.dr_m that differs from its default is E-CFG (CH06 6.2). A commanded waveform outside 1 - 8 stops the run with E-RES (rule SENSOR_CMD) in the command check of CH06 6.13.1."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-RAD-001", "TV-RAD-003", "TV-RRM-019", "TV-SCN-016"], tst = [] }
+approx = "Mixed use of c: -0.069%."
+code = ["src/world/radar/waveform.cpp"]
+equations = []
+citations = ["blair1996tr, p. 2-3, tab. 2.2"]
+
+  [[entry.variant]]
+  name = "BLAIR8"
+  source = "blair1996tr, p. 2-3, tab. 2.2"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "radar.waveform.tau_e_s"
+  symbol = "tau_e"
+  meaning_en = "pulse length per waveform"
+  unit = "s"
+  type = "array<float64>"
+  default = [1.35e-06, 2.25e-06, 4.05e-06, 5.85e-06, 1.17e-05, 2.34e-05, 4.68e-05, 9.36e-05]
+  range = ""
+  len = "8-8"
+  source = "blair1996tr, tab. 2.2"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-WAVEFORM-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH06"
+
+  [[entry.param]]
+  key = "radar.waveform.n_sub"
+  symbol = "N_s"
+  meaning_en = "number of subpulses per waveform"
+  unit = "-"
+  type = "array<int64>"
+  default = [9, 15, 27, 39, 78, 156, 78, 156]
+  range = ""
+  len = "8-8"
+  source = "blair1996tr, tab. 2.2"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-WAVEFORM-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH06"
+
+  [[entry.param]]
+  key = "radar.waveform.dr_m"
+  symbol = "Delta r"
+  meaning_en = "range resolution (bin spacing) per waveform"
+  unit = "m"
+  type = "array<float64>"
+  default = [22.5, 22.5, 22.5, 22.5, 22.5, 22.5, 90.0, 90.0]
+  range = ""
+  len = "8-8"
+  source = "blair1996tr, tab. 2.2"
+  tag = "P"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-WAVEFORM-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH06"
+
+  [[entry.param]]
+  key = "radar.waveform.id"
+  symbol = "w"
+  meaning_en = "waveform number of every dwell"
+  unit = "-"
+  type = "int64"
+  default = 8
+  range = "8"
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-WAVEFORM-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH06"

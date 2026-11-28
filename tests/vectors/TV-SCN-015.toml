@@ -1,0 +1,55 @@
+[meta]
+id = "TV-SCN-015"
+format_version = "1.0"
+title = "Group-member redraws after spawn and minimum-separation failures (10.4.2)"
+models = ["MDL-SCN-MIXGEN-v1:BLAIR-SPEC"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch10/tv_mixgen.py"
+script_sha256 = "cbb43defb43309972d07d83458490ce3b960abc0c670ab69c5dd5d967bdc01fe"
+env = { python = "3.12.7" }
+
+[[case]]
+name = "group of 20, master seed 4242"
+
+[case.input]
+scenario = "# SPDX-License-Identifier: MIT\n# scenarios/scn_arc_single.toml -- SCN-ARC-SINGLE\n# One aircraft on a constant-slant-range arc at 90 km: a 3 g turn toward the radar,\n# then a 5 g turn away from it. Look combining and RCS fluctuation keep their registry defaults.\n[meta]\nkind = \"SCENARIO\"\nformat_version = \"1.0\"\nid = \"SCN-ARC-SINGLE\"\ntitle = \"Single aircraft on a constant-range arc (R = 90 km, k = 2, T = 1 s)\"\npurpose = \"EXPERIMENT\"\n\n[run]\nmaster_seed = 4242\nend_us = 180_000_000\n\n[models]\nMDL-RRM-SEARCH-v1 = \"NONE\"\n\n[track_class.aircraft]\ndwells = 2                  # declared k; equal to the EDF band k below (rule 11 of CFG_COMBINATION)\n\n[alg.edf.aircraft]\nband_edges_m = [0.0]\nperiod_us = [1_000_000]\nk = [2]\n\n[scenario]\nmin_elev_deg = 0.5\n\n[[target_group]]\nname = \"ac\"\nkind = \"AIRCRAFT\"\ncount = 20\nspawn_us = [0, 60000000]\nslant_range_m = [20000.0, 100000.0]\nbearing_max_deg = 60.0\nalt_m = [790.0, 4570.0]\nspeed_mps = [251.0, 457.0]\ncourse_spread_deg = 45.0\nrcs_set_m2 = [4.0, 2.0, 1.5, 1.7, 1.2, 1.9]\nmaneuver = \"NONE\"\ncue_range_rule = \"PD-LEVEL\"\ncue_pd = 0.9\n"
+members = [11, 17]
+
+[case.expected]
+track_class = [
+  "aircraft", "aircraft", "aircraft", "aircraft", "aircraft", "aircraft", "aircraft", "aircraft",
+  "aircraft", "aircraft", "aircraft", "aircraft", "aircraft", "aircraft", "aircraft", "aircraft",
+  "aircraft", "aircraft", "aircraft", "aircraft",
+]
+attempts = [
+  1, 1, 1, 1, 1, 1, 1, 1,
+  1, 1, 1, 2, 1, 1, 1, 1,
+  1, 2, 1, 1,
+]
+first_outcome = [
+  "ACCEPTED", "ACCEPTED", "ACCEPTED", "ACCEPTED", "ACCEPTED", "ACCEPTED", "ACCEPTED", "ACCEPTED",
+  "ACCEPTED", "ACCEPTED", "ACCEPTED", "SPAWN", "ACCEPTED", "ACCEPTED", "ACCEPTED", "ACCEPTED",
+  "ACCEPTED", "MINSEP", "ACCEPTED", "ACCEPTED",
+]
+minsep_conflicts = [
+  [17, 65546, 121850000],
+]
+x0_m = [-15338.437775672071, 9436.5609643647549]
+x0_m_hex = ["-0x1.df53809088144p+13", "0x1.26e47cdae286cp+13"]
+y0_m = [95382.092527270172, 25776.38676721252]
+y0_m_hex = ["0x1.749617afddff6p+16", "0x1.92c18c0cb443cp+14"]
+alt_m = [3338.5819803419149, 1666.8847580764377]
+alt_m_hex = ["0x1.a1529f953cee1p+11", "0x1.a0b89fe056cb0p+10"]
+course_deg = [137.25738010026819, 220.69495575291882]
+course_deg_hex = ["0x1.1283c75312961p+7", "0x1.b963d13d8de82p+7"]
+speed_mps = [381.68056226519553, 424.56459809255693]
+speed_mps_hex = ["0x1.7dae39541fe81p+8", "0x1.a890898026ea8p+8"]
+spawn_elev_deg = [1.5433144802455718, 3.3508918533705128]
+spawn_elev_deg_hex = ["0x1.8b16a86419148p+0", "0x1.acea063554600p+1"]
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

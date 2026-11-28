@@ -1,0 +1,167 @@
+[meta]
+id = "TV-EXE-006"
+format_version = "1.0"
+title = "SHA-256 and the record framing of INF-HASH-v2"
+models = ["INF-HASH-v2"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch03/tv_hash.py"
+script_sha256 = "f3514468ad7fcd982f940f548aa0f6505c91dcef041f5ff04f48e895c31c5c0e"
+env = { python = "3.12.7" }
+
+[[case]]
+name = "empty"
+
+[case.input]
+op = "sha256"
+text = ""
+repeat = 1
+
+[case.expected]
+sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "abc"
+
+[case.input]
+op = "sha256"
+text = "abc"
+repeat = 1
+
+[case.expected]
+sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "448 bit"
+
+[case.input]
+op = "sha256"
+text = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
+repeat = 1
+
+[case.expected]
+sha256 = "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "a x 10^6"
+
+[case.input]
+op = "sha256"
+text = "a"
+repeat = 1000000
+
+[case.expected]
+sha256 = "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "x x 55"
+
+[case.input]
+op = "sha256"
+text = "x"
+repeat = 55
+
+[case.expected]
+sha256 = "d5e285683cd4efc02d021a5c62014694958901005d6f71e89e0989fac77e4072"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "x x 56"
+
+[case.input]
+op = "sha256"
+text = "x"
+repeat = 56
+
+[case.expected]
+sha256 = "04c26261370ee7541549d16dee320c723e3fd14671e66a099afe0a377c16888e"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "x x 64"
+
+[case.input]
+op = "sha256"
+text = "x"
+repeat = 64
+
+[case.expected]
+sha256 = "7ce100971f64e7001e8fe5a51973ecdfe1ced42befe7ee8d5fd6219506b5393c"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "framing"
+
+[case.input]
+op = "framing"
+target_id = [0, 1]
+t_us = [0, 50000]
+p_m = [
+  [1000.0, -2000.5, 3000.25],
+  [0.10000000000000001, 0.20000000000000001, 0.29999999999999999],
+]
+v_mps = [
+  [-150.0, 0.0, -0.0],
+  [1e-300, -1.0000000000000001e+300, 4.9406564584124654e-324],
+]
+
+[case.expected]
+truth_len = 139
+truth_stream = "0700000074727574682f313c0000000000000000000000000000000000000000408f400000000000429fc0000000008070a7400000000000c062c0000000000000000000000000000000003c0000000100000050c30000000000009a9999999999b93f9a9999999999c93f333333333333d33f59f3f8c21f6ea5019c7500883ce437fe0100000000000000"
+h_truth = "b3b1845be5269ed27b2f30273a7050b722c1fa91f53266ec39dec30bf0e36fb1"
+h_timeline = "ecca5423d31bfdd92ed3f317c294b6f4003f099b95fa7adc260c5658331bb17b"
+h_meas = "a66e0fe889d2e318089674a2c3dbabac5c7277bd9d55792d3f16af7fe5307bbd"
+h_track = "31a2e2c3ec3339dd0a8bac2acf09b61d8b68aed51aa268281cf69e56f07ab4a7"
+h_eval = "65b1f327a2d6fab3133693d9c00fdc116966e3c19aa8c123fec8ba83941c91d0"
+h_result = "0e2ee15e5776d874f18c3f5b90e1afd8908052ee412573e7da2cf4cca3110485"
+h_result16 = "0e2ee15e5776d874"
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "-0.0 encodes as +0.0"
+
+[case.input]
+op = "negzero"
+target_id = 0
+t_us = 0
+p_m = [0.0, 0.0, 0.0]
+v_mps = [0.0, 0.0, 0.0]
+p_m_neg = [-0.0, -0.0, -0.0]
+v_mps_neg = [-0.0, 0.0, -0.0]
+
+[case.expected]
+same_bytes = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

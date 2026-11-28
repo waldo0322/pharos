@@ -1,0 +1,163 @@
+# SPDX-License-Identifier: MIT
+# owner file, edited by hand (CH00 0.6.5); checked by tools/registry/verify.py
+
+[meta]
+kind = "REGISTRY"
+format_version = "1.0"
+area = "LOG"
+
+[[entry]]
+id = "INF-LOGLEVEL-v1"
+version = 1
+title = "Log levels and file set"
+area = "LOG"
+role = "INF"
+result_impact = "NONE"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-0121"]
+default_variant = "STANDARD"
+used_if = "always"
+chapter = "CH12"
+domain = "The ranges of the parameter table."
+numeric = ["NONE"]
+rng = []
+validation = { tv = [], tst = ["TST-LOG-004", "TST-LOG-005"] }
+approx = "none"
+code = ["src/log/level.cpp"]
+equations = []
+citations = ["blair1996tr, p. B-7"]
+
+  [[entry.variant]]
+  name = "STANDARD"
+  source = "blair1996tr, p. B-7"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+  [[entry.param]]
+  key = "logging.level"
+  meaning_en = "log level"
+  unit = "-"
+  type = "enum{L1, L0, L2, L3}"
+  default = "L1"
+  range = ""
+  tag = "A"
+  layer = "USER-PREFERENCE"
+  card = true
+  hash = false
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["INF-LOGLEVEL-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH12"
+
+  [[entry.param]]
+  key = "logging.detail_runs_per_cell"
+  symbol = "n_dr"
+  meaning_en = "number of leading runs per campaign cell written at the detail level"
+  unit = "-"
+  type = "int64"
+  default = 2
+  range = "[0, 1000000]"
+  tag = "A"
+  layer = "USER-PREFERENCE"
+  card = true
+  hash = false
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["INF-LOGLEVEL-v1"]
+  variants = ["*"]
+  since = "1.0"
+  doc = "CH12"
+
+[[entry]]
+id = "INF-MANIFEST-v1"
+version = 1
+title = "Run manifest"
+area = "LOG"
+role = "INF"
+result_impact = "NONE"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-0123"]
+default_variant = "JSON-2020-12"
+used_if = "always"
+chapter = "CH12"
+domain = "Only objects that satisfy the schema of CH12 12.7.6 are written. They are validated before writing; a violation is E-IO (an implementation defect): the state becomes ABORT_IO and run.stop gets code = E-IO, rule = MANIFEST_SCHEMA and message = the first violating path (an RFC 6901 JSON Pointer; the document root is the empty string). The first violating path is that of the first failing instance in writing order (member order of 12.7.1, data-named members in UTF-16 order, array elements ascending), an instance's own keywords being checked before its members and elements; a propertyNames failure points at that member. run.stop.t_us is the earlier run.stop.t_us, else T_end when the state was OK, else -1. Values the JSON writer refuses (non-finite numbers, integers of 2^53 or more, strings that are not UTF-8) are found before the schema check, in writing order; all of them are written as null and the path is the first in writing order. A member whose name is refused (not UTF-8, or equal to an earlier name in the same object) is not written; the path points at that member for a repeated name and at the enclosing object for a name that is not UTF-8, and the schema check is skipped. The completion procedure raises no exception in this case either. manifest_digest is then recomputed by EQ-12-004 over the changed object; that manifest is written once without a second check and DONE records ABORT_IO (CH02 Algorithm 2.8). Its manifest_digest is therefore the EQ-12-004 value of its own content (REQ-LOG-018). Such a run writes no model_card.md (CH12 12.1.3)."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-LOG-002", "TV-LOG-006"], tst = ["TST-LOG-016", "TST-LOG-017", "TST-LOG-018", "TST-LOG-019"] }
+approx = "none"
+code = ["src/log/manifest.cpp", "schemas/manifest.schema.json"]
+equations = ["EQ-12-004", "EQ-12-013"]
+citations = ["json-schema-2020-12", "ietf-rfc8785", "nist-fips180-4"]
+
+  [[entry.variant]]
+  name = "JSON-2020-12"
+  source = "json-schema-2020-12"
+  tag = "B"
+  implemented = true
+  class = "STANDARD"
+
+[[entry]]
+id = "INF-MODELCARD-v1"
+version = 1
+title = "Model card generation from the manifest"
+area = "LOG"
+role = "INF"
+result_impact = "NONE"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-0124"]
+default_variant = "STANDARD"
+used_if = "always"
+chapter = "CH12"
+domain = "The manifest must satisfy the CH12 12.7.6 schema; otherwise generation is refused (exit code 2, CH02 2.4b)."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-LOG-008"], tst = ["TST-LOG-023"] }
+approx = "none"
+code = ["src/log/model_card.cpp"]
+equations = []
+citations = []
+
+  [[entry.variant]]
+  name = "STANDARD"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"
+
+[[entry]]
+id = "INF-SERIAL-v1"
+version = 1
+title = "Output syntax and number text"
+area = "LOG"
+role = "INF"
+result_impact = "NONE"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-0122"]
+default_variant = "STANDARD"
+used_if = "always"
+chapter = "CH12"
+domain = "Only finite binary64 values are written; NaN and +-Inf are E-NUM before writing (CH02 2.4b)."
+numeric = ["EQ-12-001"]
+rng = []
+validation = { tv = ["TV-LOG-001", "TV-LOG-002", "TV-LOG-004"], tst = ["TST-LOG-006", "TST-LOG-007", "TST-LOG-008", "TST-LOG-009"] }
+approx = "None. A written string read back as binary64 gives the original value bit for bit (+-0 reads as +0)."
+code = ["src/core/serial/", "src/log/csv_writer.cpp"]
+equations = ["EQ-12-001"]
+citations = ["ietf-rfc4180", "ietf-rfc8259", "ietf-rfc8785, sec. 3.2.2.2", "iso14882-2020", "cppref-to-chars"]
+
+  [[entry.variant]]
+  name = "STANDARD"
+  source = "ietf-rfc4180"
+  tag = "B"
+  implemented = true
+  class = "STANDARD"

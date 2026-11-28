@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: MIT
+# owner file, edited by hand (CH00 0.6.5); checked by tools/registry/verify.py
+
+[meta]
+kind = "REGISTRY"
+format_version = "1.0"
+area = "GUI"
+
+[[entry]]
+id = "INF-GUI-v1"
+version = 1
+title = "GUI run control, snapshots and display rules"
+area = "GUI"
+role = "INF"
+result_impact = "NONE"
+status = "ACTIVE"
+basis = "DESIGN"
+deviation = []
+adr = ["ADR-0131", "ADR-0132", "ADR-0133", "ADR-0134", "ADR-0135", "ADR-0136", "ADR-0137", "ADR-0138"]
+default_variant = "STANDARD"
+used_if = "always"
+chapter = "CH13"
+domain = "The domain of the display transforms is that of CH04 EQ-04-009. Outside it the symbol is not drawn and a screen warning is left; it is never an engine error."
+numeric = ["NONE"]
+rng = []
+validation = { tv = ["TV-GUI-001", "TV-GUI-002", "TV-GUI-003", "TV-GUI-004", "TV-GUI-005", "TV-GUI-006", "TV-GUI-007", "TV-GUI-008", "TV-GUI-009", "TV-GUI-010", "TV-GUI-011", "TV-GUI-012", "TV-GUI-013"], tst = ["TST-GUI-001", "TST-GUI-002", "TST-GUI-003", "TST-GUI-004", "TST-GUI-005", "TST-GUI-006", "TST-GUI-007", "TST-GUI-008", "TST-GUI-009", "TST-GUI-010", "TST-GUI-011", "TST-GUI-014", "TST-GUI-015", "TST-GUI-016", "TST-GUI-017", "TST-GUI-018", "TST-GUI-020", "TST-GUI-021", "TST-GUI-023", "TST-GUI-013", "TST-GUI-022", "TST-GUI-012"] }
+approx = "Error bounds of the display-only prediction and truth extrapolation (CH13 13.4.6) and of the aggregated beam timeline display (CH13 13.2.7); all only on screen."
+code = ["src/gui/", "src/app/run_observer.hpp", "src/app/engine_read_view.hpp", "src/app/run_static.hpp", "src/app/preview.cpp", "src/core/engine_read_view.hpp", "src/app/gui_observer.cpp", "src/app/gui_tap.cpp", "src/app/run_launcher.cpp"]
+equations = ["EQ-13-001", "EQ-13-002", "EQ-13-003", "EQ-13-004", "EQ-13-005", "EQ-13-006", "EQ-13-007", "EQ-13-008", "EQ-13-009", "EQ-13-010", "EQ-13-011", "EQ-13-012", "EQ-13-013", "EQ-13-014", "EQ-13-015", "EQ-13-016", "EQ-13-017", "EQ-13-018", "EQ-13-019", "EQ-13-020", "EQ-13-021", "EQ-13-022", "EQ-13-023", "EQ-13-024", "EQ-13-025", "EQ-13-026", "EQ-13-027", "EQ-13-028", "EQ-13-029", "EQ-13-030"]
+citations = ["w3c-wcag21", "imgui", "implot"]
+
+  [[entry.variant]]
+  name = "STANDARD"
+  source = "w3c-wcag21"
+  tag = "A"
+  implemented = true
+  class = "STANDARD"

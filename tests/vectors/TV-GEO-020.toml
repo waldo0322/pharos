@@ -1,0 +1,31 @@
+[meta]
+id = "TV-GEO-020"
+format_version = "1.0"
+title = "Off-axis angles of a target from the beam"
+models = ["MDL-GEO-FRAMES-v1"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch04/tv_geo_extra.py"
+script_sha256 = "bbdbf5dbb851da6ffaadc25f3ee523d189e4af51a48ae8efd6886488aac19701"
+env = { python = "3.12.7" }
+
+[[case]]
+name = "(1.0, 3.5) vs (0.2, 3.0)"
+
+[case.input]
+bt_deg = 1.0
+et_deg = 3.5
+bh_deg = 0.20000000000000001
+eh_deg = 3.0
+
+[case.expected]
+d_b_deg = 0.80000000000000004
+d_e_deg = 0.5
+gamma_deg = 0.94230508478505071
+
+[case.tolerance]
+mode = "TOL"
+abs = 1.0000000000000001e-09
+basis = "APPROX-FN"

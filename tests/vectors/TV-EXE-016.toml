@@ -1,0 +1,353 @@
+[meta]
+id = "TV-EXE-016"
+format_version = "1.0"
+title = "Moments and Kolmogorov-Smirnov checks of the distribution transforms"
+models = ["INF-RNG-v1"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch03/tv_rng.py"
+script_sha256 = "ae726507a9b36606f13d8be881c82fb2c857af4cee5a0728eb41a143ed6d161b"
+env = { python = "3.12.7", numpy = "1.26.4", scipy = "1.13.1" }
+
+[[case]]
+name = "d=1 uniform01"
+
+[case.input]
+master = "0x0000000000000001"
+run = "0x0000000000000000"
+purpose = 99
+entity = "0x0000000000000065"
+index = "0x0000000000000000"
+call = "uniform01"
+part = ""
+n = 1000000
+mu = 0.5
+sigma2 = 0.083333333333333329
+mu4 = 0.012500000000000001
+ks = true
+
+[case.expected]
+z_mean = 0.54675358635013571
+z_var = -0.56261520016466071
+moments_pass = true
+sqrtn_d = 0.66876392974279941
+ks_pass = true
+
+[case.tolerance]
+z_mean = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+z_var = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+moments_pass = { mode = "EXACT", basis = "EXACT" }
+sqrtn_d = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+ks_pass = { mode = "EXACT", basis = "EXACT" }
+
+[[case]]
+name = "d=2 uniform(-2,3)"
+
+[case.input]
+master = "0x0000000000000001"
+run = "0x0000000000000000"
+purpose = 99
+entity = "0x0000000000000066"
+index = "0x0000000000000000"
+call = "uniform"
+part = ""
+n = 1000000
+mu = 0.5
+sigma2 = 2.0833333333333335
+mu4 = 7.8125
+ks = true
+lo = -2.0
+hi = 3.0
+
+[case.expected]
+z_mean = 0.40023194565994796
+z_var = -1.8028035482464291
+moments_pass = true
+sqrtn_d = 0.88804670438705213
+ks_pass = true
+
+[case.tolerance]
+z_mean = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+z_var = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+moments_pass = { mode = "EXACT", basis = "EXACT" }
+sqrtn_d = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+ks_pass = { mode = "EXACT", basis = "EXACT" }
+
+[[case]]
+name = "d=3 uniform_int(-3,5)"
+
+[case.input]
+master = "0x0000000000000001"
+run = "0x0000000000000000"
+purpose = 99
+entity = "0x0000000000000067"
+index = "0x0000000000000000"
+call = "uniform_int"
+part = ""
+n = 1000000
+mu = 1.0
+sigma2 = 6.666666666666667
+mu4 = 78.666666666666671
+ks = false
+lo = -3
+hi = 5
+
+[case.expected]
+z_mean = -0.10379595367837657
+z_var = -0.85232428132263238
+moments_pass = true
+
+[case.tolerance]
+z_mean = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+z_var = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+moments_pass = { mode = "EXACT", basis = "EXACT" }
+
+[[case]]
+name = "d=4 normal"
+
+[case.input]
+master = "0x0000000000000001"
+run = "0x0000000000000000"
+purpose = 99
+entity = "0x0000000000000068"
+index = "0x0000000000000000"
+call = "normal"
+part = ""
+n = 1000000
+mu = 0.0
+sigma2 = 1.0
+mu4 = 3.0
+ks = true
+
+[case.expected]
+z_mean = -1.0820794587234475
+z_var = 1.8297293460664483
+moments_pass = true
+sqrtn_d = 0.80539056603429193
+ks_pass = true
+
+[case.tolerance]
+z_mean = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+z_var = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+moments_pass = { mode = "EXACT", basis = "EXACT" }
+sqrtn_d = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+ks_pass = { mode = "EXACT", basis = "EXACT" }
+
+[[case]]
+name = "d=5 complex_normal re"
+
+[case.input]
+master = "0x0000000000000001"
+run = "0x0000000000000000"
+purpose = 99
+entity = "0x0000000000000069"
+index = "0x0000000000000000"
+call = "complex_normal"
+part = "re"
+n = 1000000
+mu = 0.0
+sigma2 = 0.5
+mu4 = 0.75
+ks = true
+
+[case.expected]
+z_mean = 0.99467602925862231
+z_var = -1.0204237652802937
+moments_pass = true
+sqrtn_d = 0.78855113519454845
+ks_pass = true
+
+[case.tolerance]
+z_mean = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+z_var = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+moments_pass = { mode = "EXACT", basis = "EXACT" }
+sqrtn_d = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+ks_pass = { mode = "EXACT", basis = "EXACT" }
+
+[[case]]
+name = "d=5 complex_normal im"
+
+[case.input]
+master = "0x0000000000000001"
+run = "0x0000000000000000"
+purpose = 99
+entity = "0x0000000000000069"
+index = "0x0000000000000000"
+call = "complex_normal"
+part = "im"
+n = 1000000
+mu = 0.0
+sigma2 = 0.5
+mu4 = 0.75
+ks = true
+
+[case.expected]
+z_mean = -0.29214829405932746
+z_var = 0.57979307705295702
+moments_pass = true
+sqrtn_d = 0.77027104544513669
+ks_pass = true
+
+[case.tolerance]
+z_mean = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+z_var = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+moments_pass = { mode = "EXACT", basis = "EXACT" }
+sqrtn_d = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+ks_pass = { mode = "EXACT", basis = "EXACT" }
+
+[[case]]
+name = "d=6 exponential"
+
+[case.input]
+master = "0x0000000000000001"
+run = "0x0000000000000000"
+purpose = 99
+entity = "0x000000000000006a"
+index = "0x0000000000000000"
+call = "exponential"
+part = ""
+n = 1000000
+mu = 1.0
+sigma2 = 1.0
+mu4 = 9.0
+ks = true
+
+[case.expected]
+z_mean = -0.36041256511099018
+z_var = 1.0880429901029287
+moments_pass = true
+sqrtn_d = 0.72440380571026086
+ks_pass = true
+
+[case.tolerance]
+z_mean = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+z_var = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+moments_pass = { mode = "EXACT", basis = "EXACT" }
+sqrtn_d = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+ks_pass = { mode = "EXACT", basis = "EXACT" }
+
+[[case]]
+name = "d=7 gamma(2)"
+
+[case.input]
+master = "0x0000000000000001"
+run = "0x0000000000000000"
+purpose = 99
+entity = "0x000000000000006b"
+index = "0x0000000000000000"
+call = "gamma"
+part = ""
+n = 1000000
+mu = 2.0
+sigma2 = 2.0
+mu4 = 24.0
+ks = true
+shape = 2.0
+
+[case.expected]
+z_mean = 0.89745410683051263
+z_var = -0.19506167329792454
+moments_pass = true
+sqrtn_d = 0.80810166316730436
+ks_pass = true
+
+[case.tolerance]
+z_mean = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+z_var = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+moments_pass = { mode = "EXACT", basis = "EXACT" }
+sqrtn_d = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+ks_pass = { mode = "EXACT", basis = "EXACT" }
+
+[[case]]
+name = "d=8 gamma(0.5)"
+
+[case.input]
+master = "0x0000000000000001"
+run = "0x0000000000000000"
+purpose = 99
+entity = "0x000000000000006c"
+index = "0x0000000000000000"
+call = "gamma"
+part = ""
+n = 1000000
+mu = 0.5
+sigma2 = 0.5
+mu4 = 3.75
+ks = true
+shape = 0.5
+
+[case.expected]
+z_mean = -1.6068242844337024
+z_var = -0.45791632802188387
+moments_pass = true
+sqrtn_d = 1.2271679546176362
+ks_pass = true
+
+[case.tolerance]
+z_mean = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+z_var = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+moments_pass = { mode = "EXACT", basis = "EXACT" }
+sqrtn_d = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+ks_pass = { mode = "EXACT", basis = "EXACT" }
+
+[[case]]
+name = "d=10 phase"
+
+[case.input]
+master = "0x0000000000000001"
+run = "0x0000000000000000"
+purpose = 99
+entity = "0x000000000000006e"
+index = "0x0000000000000000"
+call = "phase"
+part = ""
+n = 1000000
+mu = 3.1415926535897931
+sigma2 = 3.2898681336964528
+mu4 = 19.481818206800483
+ks = true
+
+[case.expected]
+z_mean = -0.36084958037470177
+z_var = -1.6259888998397223
+moments_pass = true
+sqrtn_d = 0.68917177416005782
+ks_pass = true
+
+[case.tolerance]
+z_mean = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+z_var = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+moments_pass = { mode = "EXACT", basis = "EXACT" }
+sqrtn_d = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+ks_pass = { mode = "EXACT", basis = "EXACT" }
+
+[[case]]
+name = "d=11 binomial(445,0.01)"
+
+[case.input]
+master = "0x0000000000000001"
+run = "0x0000000000000000"
+purpose = 99
+entity = "0x000000000000006f"
+index = "0x0000000000000000"
+call = "binomial"
+part = ""
+n = 1000000
+mu = 4.4500000000000002
+sigma2 = 4.4055
+mu4 = 62.369104050000004
+ks = false
+trials = 445
+p = 0.01
+
+[case.expected]
+z_mean = -0.2286881359719459
+z_var = 0.96364939566787222
+moments_pass = true
+
+[case.tolerance]
+z_mean = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+z_var = { mode = "TOL", abs = 9.9999999999999995e-07, basis = "NUMERICAL" }
+moments_pass = { mode = "EXACT", basis = "EXACT" }

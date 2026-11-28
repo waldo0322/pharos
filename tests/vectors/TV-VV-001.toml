@@ -1,0 +1,212 @@
+[meta]
+id = "TV-VV-001"
+format_version = "1.0"
+title = "Tolerance primitives EQ-14-001 and EQ-14-002"
+models = ["INF-VVSTAT-v1"]
+evidence = "CLOSED-FORM"
+tag = "D"
+
+[meta.generator]
+script = "tools/python/ch14/vv_tol.py"
+script_sha256 = "8adf84ed8134252557e6f747e472ae0ce8b745a1d7e008da231c95a6fdb795e4"
+env = { python = "3.12.7" }
+
+[[case]]
+name = "d_ulp(1.0, 1.0000000000000002)"
+
+[case.input]
+op = "ULP"
+x = 1.0
+y = 1.0000000000000002
+
+[case.expected]
+d_ulp = 1
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "d_ulp(-0.0, 0.0)"
+
+[case.input]
+op = "ULP"
+x = -0.0
+y = 0.0
+
+[case.expected]
+d_ulp = 0
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "d_ulp(1.0, 1.0000000000000004)"
+
+[case.input]
+op = "ULP"
+x = 1.0
+y = 1.0000000000000004
+
+[case.expected]
+d_ulp = 2
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "d_ulp(5e-324, -5e-324)"
+
+[case.input]
+op = "ULP"
+x = 4.9406564584124654e-324
+y = -4.9406564584124654e-324
+
+[case.expected]
+d_ulp = 2
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "d_ulp(0.30000000000000004, 0.3)"
+
+[case.input]
+op = "ULP"
+x = 0.30000000000000004
+y = 0.29999999999999999
+
+[case.expected]
+d_ulp = 1
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "d_ulp(2.0, 1.9999999999999998)"
+
+[case.input]
+op = "ULP"
+x = 2.0
+y = 1.9999999999999998
+
+[case.expected]
+d_ulp = 1
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "d_ulp(1e+300, 1.0000000000000002e+300)"
+
+[case.input]
+op = "ULP"
+x = 1.0000000000000001e+300
+y = 1.0000000000000002e+300
+
+[case.expected]
+d_ulp = 1
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "pass_TOL(0.95449856, 0.9544985609)"
+
+[case.input]
+op = "TOL"
+y = 0.95449856
+y_star = 0.95449856089999996
+eps_abs = 1e-08
+eps_rel = 0.0
+
+[case.expected]
+abs_diff = 8.9999996344403144e-10
+abs_diff_hex = "0x1.eec7bc0000000p-31"
+pass = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "pass_TOL(17.3128, 17.312758487381075)"
+
+[case.input]
+op = "TOL"
+y = 17.312799999999999
+y_star = 17.312758487381075
+eps_abs = 0.0001
+eps_rel = 0.0
+
+[case.expected]
+abs_diff = 4.1512618924599565e-05
+abs_diff_hex = "0x1.5c3bab9a80000p-15"
+pass = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "pass_TOL(1.0002e-07, 1e-07)"
+
+[case.input]
+op = "TOL"
+y = 1.0002e-07
+y_star = 9.9999999999999995e-08
+eps_abs = 9.9999999999999998e-13
+eps_rel = 0.001
+
+[case.expected]
+abs_diff = 2.0000000000009444e-11
+abs_diff_hex = "0x1.5fd7fe1797000p-36"
+pass = true
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "pass_TOL(1.0011e-07, 1e-07)"
+
+[case.input]
+op = "TOL"
+y = 1.0011e-07
+y_star = 9.9999999999999995e-08
+eps_abs = 9.9999999999999998e-13
+eps_rel = 0.001
+
+[case.expected]
+abs_diff = 1.1000000000000562e-10
+abs_diff_hex = "0x1.e3c8fd606ec00p-34"
+pass = false
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"
+
+[[case]]
+name = "pass_TOL(0.9544985, 0.9544985609)"
+
+[case.input]
+op = "TOL"
+y = 0.95449850000000003
+y_star = 0.95449856089999996
+eps_abs = 1e-08
+eps_rel = 0.0
+
+[case.expected]
+abs_diff = 6.0899999931862681e-08
+abs_diff_hex = "0x1.0590421000000p-24"
+pass = false
+
+[case.tolerance]
+mode = "EXACT"
+basis = "EXACT"

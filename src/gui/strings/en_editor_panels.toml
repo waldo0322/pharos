@@ -1,0 +1,184 @@
+# SPDX-License-Identifier: MIT
+# GUI string table fragment, English: the editor screens SCENARIO, SETTINGS and POLICY of CH13 13.2.1 - 13.2.3
+# (src/gui/panels/editor). Keys follow the parameter-key regex of 00 0.6.1a; {name} is a placeholder. Configuration paths, layer tags, rule tokens, IDs, values and units are written by the code.
+
+[editor_panels.status]
+unsaved_policy = "Policy parameters (not saved yet; Save scenario to run B)"
+source_parameters_copy = "Policy parameters are read from the scenario file. Save an editable copy to change them."
+source_parameters_file = "Policy parameters are read from the scenario file. Choose that file to change them."
+no_editor = "The scenario editor is not connected to this window."
+no_document = "Open a scenario or create one from a template."
+read_only = "Read-only: these are the inputs of the open run. To edit, choose Return to editable setup in Results."
+validating = "Checking inputs…"
+not_validated = "Inputs not checked yet."
+passed = "Input checks passed."
+passed_warnings = "Inputs passed with {warnings}. See Input checks."
+failed = "Check {errors} and {warnings} in Input checks."
+
+[editor_panels.row]
+key = "Setting"
+value = "Value"
+resolved = "Source"
+revert = "Use inherited value"
+info = "Model information"
+replaces = "replaces {presets}"
+
+[editor_panels.group]
+counts = "{set} settings"
+
+[editor_panels.list]
+add = "Add"
+add_field = "Add field"
+
+[editor_panels.info]
+id = "ID"
+title = "Title"
+role = "Role"
+result_impact = "Result impact"
+basis = "Basis"
+deviation = "Model deviations"
+citations = "Citations"
+approx = "Approximation and error"
+
+[editor_panels.settings]
+filter_hint = "Filter settings"
+filter_tip = "Find a setting by name, exact path, value, source or owner (Ctrl+F)."
+only_set = "Set in this scenario"
+reference_one = "Show 1 reference setting left at its default"
+reference_many = "Show {n} reference settings left at their defaults"
+reference_tip = "Reference settings describe model assumptions. The ones this scenario does not set are hidden until you tick this."
+show_all = "Show reference settings left at their defaults"
+
+[editor_panels.class]
+title = "Track classes"
+name_hint = "new class name"
+no_parent = "None"
+parent_tip = "The new track class inherits values from the selected parent."
+add = "Add class"
+delete = "Remove class from scenario"
+bad_name = "A class name has 1 to 32 characters: a-z first, then a-z, 0-9 or _."
+
+[editor_panels.scenario]
+new_flight = "Flight model of new target"
+utilization = "Estimated utilization"
+utilization_title = "Estimated requested utilization (%; 100 % = one fully occupied beam)"
+utilization_axis = "Requested utilization (%)"
+utilization_series = "Estimated requested utilization"
+utilization_tip = "At 100 %, the requested jobs would occupy one beam continuously."
+sections = "Scenario settings"
+save = "Save"
+save_tip = "Saves to the open file. To save under another name, choose File › Save scenario as..."
+not_saved = "(not saved yet)"
+unsaved = "unsaved changes"
+standard_note = "Save edits to this supplied example as a new scenario."
+comment_note = "Saving removes comments from the saved copy."
+open = "Open"
+elements = "elements: {n}"
+name = "Name"
+kind = "Class"
+messages = "Findings"
+add = "Add"
+duplicate = "Duplicate"
+delete = "Delete"
+move_up = "Move up"
+move_down = "Move down"
+form_of = "{name} ({kind})"
+
+[editor_panels.presets]
+title = "Presets ({n})"
+note = "Later presets override earlier presets."
+name_hint = "preset name"
+add = "Add preset"
+
+[editor_panels.template]
+button = "New from template..."
+note = "Creates an unsaved copy with Recording level L3."
+none = "No supplied example was found next to the program."
+id_hint = "New scenario ID"
+id_empty = "Enter a new scenario ID."
+id_standard = "This ID belongs to a supplied example. Enter a different ID."
+id_pattern = "Start with SCN- and use uppercase letters or digits. Separate groups with a single hyphen."
+create = "Create"
+
+[editor_panels.preview]
+title = "Scenario preview"
+none = "No preview yet: fix the errors listed in Input checks."
+bars_legend = "Coverage · cues · preview time"
+show = "Show target and time"
+
+[editor_panels.dialog]
+cancel = "Cancel"
+reorder = "Reorder"
+save = "Save"
+
+[editor_panels.policy]
+owned_by = "Owned by {name}. Change or clear it in {role}."
+slot_l1 = "Observation requests (L1)"
+slot_l2 = "Job dispatch (L2)"
+slot_l3 = "Admission and resources (L3)"
+empty_l1 = "Select a request component"
+clear = "Clear component"
+name = "Policy name: {name}"
+name_set = "Saved name · {name}"
+verdict = "Compatibility checks"
+meta = "Component metadata"
+common_variants = "Shared model choices"
+alg_variants = "Algorithm variants"
+dispatch_edf = "Non-preemptive · earliest absolute deadline first"
+dispatch_dm = "Non-preemptive · shortest relative deadline first"
+dispatch_wedd = "Non-preemptive · weighted earliest due date"
+dispatch_wmdd = "Non-preemptive · weighted modified due date"
+dispatch_tb = "Non-preemptive · time-balance selection"
+dispatch_hpedf = "Non-preemptive · HiPrEDF composite rank"
+dispatch_mwmr = "Non-preemptive · maneuver-state priority"
+dispatch_classfp = "Non-preemptive · class weight first, then earliest absolute deadline"
+
+[editor_panels.meta]
+alg_id = "Algorithm ID"
+variant = "Variant"
+short_name = "Short name"
+layers = "Policy layers"
+api = "Required plug-in API"
+l2_mode = "Dispatch mode"
+requires_may_change = "Required permissions"
+decisions = "Decisions and WCET"
+counters = "Counters"
+uses_rng = "Uses random numbers"
+citations = "Citations"
+admission_release_rule = "Admission release rule"
+basis = "Basis"
+deviation = "Model deviation IDs"
+yes = "Yes"
+no = "No"
+
+[editor_tips]
+layer_one = "Policy layer 1. This required component requests jobs and supplies their scheduling parameters."
+layer_two = "Policy layer 2. This component chooses which eligible job gets the shared beam next."
+layer_three = "Policy layer 3. This optional component makes admission and resource decisions for tracks."
+empty_one = "A request component is required before launch."
+empty_two = "Non-preemptive EDF (built-in): the ready job with the earliest absolute deadline runs to completion."
+empty_three = "Default track admission. Every confirmed track is accepted when this layer has no component."
+
+[editor_meta_tips]
+api = "Identifies the required application programming interface version."
+l2_mode = "Shows the dispatch behavior declared by the layer-2 component."
+requires_may_change = "Lists the settings this component needs permission to change."
+decisions = "Declared worst-case execution time in µs. Each decision kind has a declared time bound used by the applicable scheduling-overhead model."
+counters = "Lists counters reported by this component."
+uses_rng = "Indicates whether this component uses a random-number generator."
+citations = "Lists references supplied for this implementation."
+admission_release_rule = "Identifies the admission or release rule declared by this component."
+basis = "Describes the basis for this implementation."
+deviation = "Lists documented differences from the reference implementation."
+
+[editor_info_tips]
+result_impact = "Describes the model’s effect on the recorded results."
+basis = "Shows whether a source, a measurement, or a design choice supports this model."
+deviation = "Lists documented departures from the reference model."
+citations = "Lists the sources cited for the model."
+approx = "Describes the approximation and its documented error."
+
+[editor_trial]
+copy_to_b = "Copy to B"
+saved_policy = "Use saved policy"
+same_parameters = "B's parameters are still the same as A's. Change a value in the parameter table, or choose a different policy."
