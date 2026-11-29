@@ -48,6 +48,7 @@ Scope and provenance
   completed look through the stock IMM filter of the toolbox and writes the three files to results/TRACKER-REPLAY;
   with the same MATLAB release they equal the files here byte for byte.
     paired_ratios.csv   PHAROS RMSE divided by the stock filter's RMSE on the same looks, per trajectory,
-                        with bootstrap intervals: position 0.66 to 0.95, velocity 0.55 to 0.82
+                        with 95 % bootstrap intervals; the six ratios lie between 0.66 and 0.95 (position)
+                        and between 0.55 and 0.82 (velocity)
     accuracy.csv        RMSE and NEES of both filters, per trajectory and segment
     outcomes.csv        one row per run: confirmation time, end state, number of looks

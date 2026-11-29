@@ -1,8 +1,18 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
+<p align="center"><img src="assets/pharos-banner.png" alt="PHAROS: an open phased-array radar simulator for real-time beam scheduling" width="820"></p>
+
 # PHAROS
 
 PHAROS (PHased-Array Radar Open Simulator) is a Windows C++20 benchmark for studying how real-time scheduling affects target tracking.
 A single radar beam serves one observation job at a time, and each job holds the beam until it finishes. Run different policies on the same target scenario to compare deadline misses, time between observations, and tracking failures.
+
+![Run workspace of the PHAROS GUI: plan view with beam looks, track table, and beam timeline](assets/gui-run.png)
+
+*The Run workspace during a 300-target overload scenario: the plan view with beam looks, the track table, and the beam timeline.*
+
+![Results workspace of the PHAROS GUI: tracking failures by cause, deadline-miss ratio, and the beam timeline of the whole run](assets/gui-results.png)
+
+*The Results workspace after the same run: tracking failures by cause, the deadline-miss ratio, and the beam timeline of the whole run.*
 
 ## Start with the binary package
 
@@ -72,7 +82,7 @@ The archive contains the paper tables, `run_hashes.csv`, the eligibility ledger 
 
 The [validation records](results/VALIDATION) hold the detection-model, single-target, and tracking-filter checks reported in the paper. The `README.txt` there lists the commands.
 
-The records in this repository were produced by an executable built from commit `b72fcfddc299`, an ancestor of the tagged commit. The archived `provenance.txt` names that commit and the SHA-256 of that executable. The later commits add only the records, a license text, README text, a correction to one experiment script (`tools/exp/tracker_replay.ps1`), and the program icon, so the simulator source is the same. The packaged executable of the `v1.0.0` release is built from the tagged commit and differs from the recorded one in the icon and the embedded commit identifier. It gives the same result hashes, which the spot check above verifies.
+The records in this repository were produced by an executable built from commit `b72fcfddc299`. The archived `provenance.txt` names that commit and the SHA-256 of that executable; its `source_tag` line records the tag as it stood when the campaign ran, before the tag moved to the release commit. The packaged executable of the `v1.0.0` release is built from commit `76d490fcd75d`, which adds the program icon and a contact line in the About dialog. The other later commits add only the records, a license text, README text and images, and a correction to one experiment script (`tools/exp/tracker_replay.ps1`), so the simulator source is the same in all of them. The packaged executable gives the same result hashes as the recorded one, which the spot check above verifies.
 
 ## Try your own scheduling policy
 
@@ -90,6 +100,7 @@ The second command builds the policy and prints its differences from Static+EDF 
 
 | Folder | Contents |
 |---|---|
+| `assets/` | Images shown in this README |
 | `campaigns/` | Experiment grids of policies, target counts, and repeated runs |
 | `cmake/` | Build rules for units, plug-ins, and deployment |
 | `experiments/` | Inputs for calibrating static observation periods |
@@ -125,3 +136,7 @@ PHAROS is developed by Jinsoo Park. If you use PHAROS in your work, cite the pap
 ```
 
 Report the release tag (v1.0.0) with the citation.
+
+## Contact
+
+Jinsoo Park, [waldo0322@gmail.com](mailto:waldo0322@gmail.com). Questions, bug reports, and collaboration inquiries are welcome.
