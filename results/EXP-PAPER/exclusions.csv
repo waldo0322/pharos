@@ -1,0 +1,106 @@
+campaign,kind,cell,arm,targets,run,base_cell,e,reason
+EXP-ALG-LADDER-PAPER,pair,20,VKB+EDF,100,,0,27,different L1 item or parameters; comparable=0
+EXP-ALG-LADDER-PAPER,pair,21,VKB+EDF,200,,1,27,different L1 item or parameters; comparable=0
+EXP-ALG-LADDER-PAPER,pair,22,VKB+EDF,300,,2,27,different L1 item or parameters; comparable=0
+EXP-ALG-LADDER-PAPER,pair,23,VKB+EDF,400,,3,27,different L1 item or parameters; comparable=0
+EXP-ALG-LADDER-PAPER,pair,24,VKB+EDF,500,,4,27,different L1 item or parameters; comparable=0
+EXP-ALG-LADDER-PAPER,pair,25,WB+EDF,100,,0,27,different L1 item or parameters; comparable=0
+EXP-ALG-LADDER-PAPER,pair,26,WB+EDF,200,,1,27,different L1 item or parameters; comparable=0
+EXP-ALG-LADDER-PAPER,pair,27,WB+EDF,300,,2,27,different L1 item or parameters; comparable=0
+EXP-ALG-LADDER-PAPER,pair,28,WB+EDF,400,,3,27,different L1 item or parameters; comparable=0
+EXP-ALG-LADDER-PAPER,pair,29,WB+EDF,500,,4,27,different L1 item or parameters; comparable=0
+EXP-ALG-LADDER-PAPER,measure,0,Static+EDF,100,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,measure,1,Static+EDF,200,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,measure,2,Static+EDF,300,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,measure,3,Static+EDF,400,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,measure,4,Static+EDF,500,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,measure,5,Static+WMDD,100,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,measure,6,Static+WMDD,200,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,measure,7,Static+WMDD,300,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,measure,8,Static+WMDD,400,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,measure,9,Static+WMDD,500,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,measure,10,Static+TB,100,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,measure,11,Static+TB,200,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,measure,12,Static+TB,300,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,measure,13,Static+TB,400,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,measure,14,Static+TB,500,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,measure,15,Static+HPEDF,100,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,measure,16,Static+HPEDF,200,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,measure,17,Static+HPEDF,300,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,measure,18,Static+HPEDF,400,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,measure,19,Static+HPEDF,500,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,measure,20,VKB+EDF,100,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,measure,21,VKB+EDF,200,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,measure,22,VKB+EDF,300,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,measure,23,VKB+EDF,400,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,measure,24,VKB+EDF,500,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,measure,25,WB+EDF,100,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,measure,26,WB+EDF,200,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,measure,27,WB+EDF,300,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,measure,28,WB+EDF,400,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,measure,29,WB+EDF,500,,,87,undefined cell estimate
+EXP-ALG-LADDER-PAPER,pair,5,Static+WMDD,100,,0,87,undefined paired difference
+EXP-ALG-LADDER-PAPER,pair,6,Static+WMDD,200,,1,87,undefined paired difference
+EXP-ALG-LADDER-PAPER,pair,7,Static+WMDD,300,,2,87,undefined paired difference
+EXP-ALG-LADDER-PAPER,pair,8,Static+WMDD,400,,3,87,undefined paired difference
+EXP-ALG-LADDER-PAPER,pair,9,Static+WMDD,500,,4,87,undefined paired difference
+EXP-ALG-LADDER-PAPER,pair,10,Static+TB,100,,0,87,undefined paired difference
+EXP-ALG-LADDER-PAPER,pair,11,Static+TB,200,,1,87,undefined paired difference
+EXP-ALG-LADDER-PAPER,pair,12,Static+TB,300,,2,87,undefined paired difference
+EXP-ALG-LADDER-PAPER,pair,13,Static+TB,400,,3,87,undefined paired difference
+EXP-ALG-LADDER-PAPER,pair,14,Static+TB,500,,4,87,undefined paired difference
+EXP-ALG-LADDER-PAPER,pair,15,Static+HPEDF,100,,0,87,undefined paired difference
+EXP-ALG-LADDER-PAPER,pair,16,Static+HPEDF,200,,1,87,undefined paired difference
+EXP-ALG-LADDER-PAPER,pair,17,Static+HPEDF,300,,2,87,undefined paired difference
+EXP-ALG-LADDER-PAPER,pair,18,Static+HPEDF,400,,3,87,undefined paired difference
+EXP-ALG-LADDER-PAPER,pair,19,Static+HPEDF,500,,4,87,undefined paired difference
+EXP-ALG-LADDER-PAPER,pair,20,VKB+EDF,100,,0,87,undefined paired difference
+EXP-ALG-LADDER-PAPER,pair,21,VKB+EDF,200,,1,87,undefined paired difference
+EXP-ALG-LADDER-PAPER,pair,22,VKB+EDF,300,,2,87,undefined paired difference
+EXP-ALG-LADDER-PAPER,pair,23,VKB+EDF,400,,3,87,undefined paired difference
+EXP-ALG-LADDER-PAPER,pair,24,VKB+EDF,500,,4,87,undefined paired difference
+EXP-ALG-LADDER-PAPER,pair,25,WB+EDF,100,,0,87,undefined paired difference
+EXP-ALG-LADDER-PAPER,pair,26,WB+EDF,200,,1,87,undefined paired difference
+EXP-ALG-LADDER-PAPER,pair,27,WB+EDF,300,,2,87,undefined paired difference
+EXP-ALG-LADDER-PAPER,pair,28,WB+EDF,400,,3,87,undefined paired difference
+EXP-ALG-LADDER-PAPER,pair,29,WB+EDF,500,,4,87,undefined paired difference
+EXP-ALG-SCHED-PAPER,pair,20,VKB+EDF,100,,0,27,different L1 item or parameters; comparable=0
+EXP-ALG-SCHED-PAPER,pair,21,VKB+EDF,200,,1,27,different L1 item or parameters; comparable=0
+EXP-ALG-SCHED-PAPER,pair,22,VKB+EDF,300,,2,27,different L1 item or parameters; comparable=0
+EXP-ALG-SCHED-PAPER,pair,23,VKB+EDF,400,,3,27,different L1 item or parameters; comparable=0
+EXP-ALG-SCHED-PAPER,pair,24,VKB+EDF,500,,4,27,different L1 item or parameters; comparable=0
+EXP-ALG-SCHED-PAPER,pair,25,WB+EDF,100,,0,27,different L1 item or parameters; comparable=0
+EXP-ALG-SCHED-PAPER,pair,26,WB+EDF,200,,1,27,different L1 item or parameters; comparable=0
+EXP-ALG-SCHED-PAPER,pair,27,WB+EDF,300,,2,27,different L1 item or parameters; comparable=0
+EXP-ALG-SCHED-PAPER,pair,28,WB+EDF,400,,3,27,different L1 item or parameters; comparable=0
+EXP-ALG-SCHED-PAPER,pair,29,WB+EDF,500,,4,27,different L1 item or parameters; comparable=0
+H-ALG-104,world_difference,0,Static+EDF,100,,,87,NONE undefined estimate
+H-ALG-104,world_difference,1,Static+EDF,200,,,87,NONE undefined estimate
+H-ALG-104,world_difference,2,Static+EDF,300,,,87,NONE undefined estimate
+H-ALG-104,world_difference,3,Static+EDF,400,,,87,NONE undefined estimate
+H-ALG-104,world_difference,4,Static+EDF,500,,,87,NONE undefined estimate
+H-ALG-104,world_difference,5,Static+WMDD,100,,,87,NONE undefined estimate
+H-ALG-104,world_difference,6,Static+WMDD,200,,,87,NONE undefined estimate
+H-ALG-104,world_difference,7,Static+WMDD,300,,,87,NONE undefined estimate
+H-ALG-104,world_difference,8,Static+WMDD,400,,,87,NONE undefined estimate
+H-ALG-104,world_difference,9,Static+WMDD,500,,,87,NONE undefined estimate
+H-ALG-104,world_difference,10,Static+TB,100,,,87,NONE undefined estimate
+H-ALG-104,world_difference,11,Static+TB,200,,,87,NONE undefined estimate
+H-ALG-104,world_difference,12,Static+TB,300,,,87,NONE undefined estimate
+H-ALG-104,world_difference,13,Static+TB,400,,,87,NONE undefined estimate
+H-ALG-104,world_difference,14,Static+TB,500,,,87,NONE undefined estimate
+H-ALG-104,world_difference,15,Static+HPEDF,100,,,87,NONE undefined estimate
+H-ALG-104,world_difference,16,Static+HPEDF,200,,,87,NONE undefined estimate
+H-ALG-104,world_difference,17,Static+HPEDF,300,,,87,NONE undefined estimate
+H-ALG-104,world_difference,18,Static+HPEDF,400,,,87,NONE undefined estimate
+H-ALG-104,world_difference,19,Static+HPEDF,500,,,87,NONE undefined estimate
+H-ALG-104,world_difference,20,VKB+EDF,100,,,87,NONE undefined estimate
+H-ALG-104,world_difference,21,VKB+EDF,200,,,87,NONE undefined estimate
+H-ALG-104,world_difference,22,VKB+EDF,300,,,87,NONE undefined estimate
+H-ALG-104,world_difference,23,VKB+EDF,400,,,87,NONE undefined estimate
+H-ALG-104,world_difference,24,VKB+EDF,500,,,87,NONE undefined estimate
+H-ALG-104,world_difference,25,WB+EDF,100,,,87,NONE undefined estimate
+H-ALG-104,world_difference,26,WB+EDF,200,,,87,NONE undefined estimate
+H-ALG-104,world_difference,27,WB+EDF,300,,,87,NONE undefined estimate
+H-ALG-104,world_difference,28,WB+EDF,400,,,87,NONE undefined estimate
+H-ALG-104,world_difference,29,WB+EDF,500,,,87,NONE undefined estimate

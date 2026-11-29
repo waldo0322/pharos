@@ -1,0 +1,14 @@
+source_tag: v1.0.0
+source_commit: b72fcfddc29946beeee7d0ce2377d80fca7305c4
+executable_sha256: b2f171cf567ccb0285741bcd55dacc980c55ac90a5669070e1bea104ce66ac6f
+registry_hash: 5c30dd8807dd55a1b47456c2a92757690fe80a7fdd60d6bf737218c0141d5874
+launch_log_sha256: 4efcb4201c738454f0ba3953553c346fac8cfa681167a3cf08bb9cbf4ffda3fe
+EXP-ALG-LADDER-PAPER.launch_sha256: absent
+EXP-ALG-LADDER-PAPER.campaign_path: campaigns/exp_alg_ladder_paper.toml
+EXP-ALG-LADDER-PAPER.campaign_sha256: 65ff93ad3aad77380d68226e8a38470562c42f99e18a19e10f72fca54108f83b
+EXP-ALG-LADDER-PAPER.runs: 900
+EXP-ALG-SCHED-PAPER.launch_sha256: absent
+EXP-ALG-SCHED-PAPER.campaign_path: campaigns/exp_alg_sched_paper.toml
+EXP-ALG-SCHED-PAPER.campaign_sha256: 48a103345a3fe4ab41461391450402d604e460e5c815b1d17cee2f6c2e0ce82f
+EXP-ALG-SCHED-PAPER.runs: 900
+run_hashes_sha256: 945f5baab132fcb0f0dd431aeda196849f2dee1c9a576e639f2cf5ce7c27b07d

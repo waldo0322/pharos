@@ -70,6 +70,10 @@ Compare-Object (Import-Csv results/EXP-PAPER/run_hashes.csv) (Import-Csv "$runs/
 
 The archive contains the paper tables, `run_hashes.csv`, the eligibility ledger `exclusions.csv`, and the inventory `files.csv`. The table command also writes `provenance.txt` with the source revision and the executable, input, and run-ledger hashes.
 
+The [validation records](results/VALIDATION) hold the detection-model, single-target, and tracking-filter checks reported in the paper. The `README.txt` there lists the commands.
+
+The records in this repository were produced by the packaged executable of the `v1.0.0` release. That executable was built from commit `b72fcfddc299`, the parent of the tagged commit. The tagged commit adds only the records, a license text, README text, and a correction to one experiment script (`tools/exp/tracker_replay.ps1`), so both commits hold the same simulator source. The archived `provenance.txt` names that commit and the SHA-256 of that executable.
+
 ## Try your own scheduling policy
 
 In a working copy, generate a dispatch policy from the class-weight example. Edit `key()` in `src/plugins/ext_demo/ext_demo.cpp`. The smallest key runs first. For example, return `DispatchKey{static_cast<double>(job.exec_us), 0.0}` to try shortest execution time first.
@@ -98,11 +102,12 @@ The second command builds the policy and prints its differences from Static+EDF 
 | `tests/` | Unit tests, test scenarios, and reference vectors |
 | `third_party/` | Bundled dependencies and fonts |
 | `tools/` | Build, policy authoring, and experiment scripts |
-| `results/` | Published campaign records and tables under `EXP-PAPER/` |
+| `results/` | Published campaign records and tables under `EXP-PAPER/`, validation records under `VALIDATION/` |
+| `LICENSES/` | License text for the documentation files |
 
 ## License
 
-The code and first-party data use the [MIT license](LICENSE). Bundled third-party components retain their [own licenses](THIRD_PARTY_NOTICES).
+The code and first-party data use the [MIT license](LICENSE). The documentation files marked `SPDX-License-Identifier: CC-BY-4.0`, including this README, use the [Creative Commons Attribution 4.0 International license](LICENSES/CC-BY-4.0.txt). Bundled third-party components retain their [own licenses](THIRD_PARTY_NOTICES).
 
 ## Citation
 

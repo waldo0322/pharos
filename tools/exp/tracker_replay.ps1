@@ -11,10 +11,7 @@ Push-Location $root
 try {
     if ($Stage -eq 'Build') {
         # BuildInfo.cmake uses SOURCE_COMMIT in an exported tree.
-        $meta = (Get-Content -Encoding UTF8 -LiteralPath .git).Substring(8)
-        $ref = (Get-Content -LiteralPath (Join-Path $meta HEAD)).Substring(5)
-        $common = Get-Content -LiteralPath (Join-Path $meta commondir)
-        $commit = Get-Content -LiteralPath (Join-Path (Join-Path $meta $common) $ref)
+        $commit = [string](& git rev-parse HEAD)
         if ($commit -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid source commit' }
         if (Test-Path (Join-Path $source '.git')) { throw 'Expected an exported source tree' }
         foreach ($folder in $folders) {

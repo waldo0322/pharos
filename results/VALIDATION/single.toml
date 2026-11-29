@@ -1,0 +1,41 @@
+# Single-target check: six benchmark trajectories, three policies, 30 runs per cell.
+[meta]
+kind = "CAMPAIGN"
+format_version = "1.0"
+
+[campaign]
+id = "SINGLE"
+arm_role = "POLICY"
+base = "../../scenarios/scn_blair_t1.toml"
+master_seed = 20270601
+run_index_base = 0
+cell_kind = "LOOK"
+set = [ { key = "track_class.aircraft.dwells", value = 2 }, { key = "evaluation.stat.runs_look_metric", value = 30 },
+        { key = "models.MDL-RAD-LOOKCOMB-v1", value = "BLAIR-OR" },
+        { key = "models.MDL-TGT-RCSFLUCT-v1", value = "SW3" },
+        { key = "models.MDL-RRM-DECOVH-v1", value = "ZERO" },
+        { key = "models.MDL-RRM-SEARCH-v1", value = "NONE" },
+        { key = "radar_control.policy_may_change", value = ["K", "SHED", "REJECT"] },
+        { key = "logging.level", value = "L1" },
+        { key = "logging.detail_runs_per_cell", value = 2 } ]
+
+[[arm]]
+name = "Static-EDF"
+set = [ { key = "policy.plugins", value = ["ALG-EDF-v1"] },
+        { key = "alg.edf.aircraft.band_edges_m", value = [0.0, 20000.0, 40000.0, 60000.0, 80000.0, 100000.0, 120000.0] },
+        { key = "alg.edf.aircraft.period_us", value = [1000000, 1000000, 1000000, 990000, 970000, 880000, 760000] },
+        { key = "alg.edf.aircraft.k", value = [2, 2, 2, 2, 2, 2, 2] } ]
+
+[[arm]]
+name = "VKB-EDF"
+set = [ { key = "policy.plugins", value = ["ALG-VKB-v1"] } ]
+
+[[arm]]
+name = "WB-EDF"
+set = [ { key = "policy.plugins", value = ["ALG-WB-v1"] } ]
+
+[[axis]]
+name = "target"
+keys = ["target[t].preset", "run.end_us"]
+values = [ ["T1", 165_000_000], ["T2", 150_000_000], ["T3", 145_000_000],
+           ["T4", 185_000_000], ["T5", 182_000_000], ["T6", 188_000_000] ]
