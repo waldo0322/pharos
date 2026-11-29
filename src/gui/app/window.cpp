@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "gui/app/window.hpp"
 
+#include "gui/app/gui_fonts.hpp"
+
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -82,6 +84,7 @@ bool MainWindow::create(const wchar_t* title, int logical_w, int logical_h, bool
   wc.style = CS_CLASSDC;
   wc.lpfnWndProc = wnd_proc;
   wc.hInstance = GetModuleHandleW(nullptr);
+  wc.hIcon = LoadIconW(wc.hInstance, MAKEINTRESOURCEW(kResAppIcon));  // null without the resource: the system icon
   wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512) /* IDC_ARROW */);
   wc.lpszClassName = kClassName;
   class_registered_ = RegisterClassExW(&wc) != 0;

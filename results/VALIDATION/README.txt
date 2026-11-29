@@ -2,9 +2,10 @@ Validation records of PHAROS v1.0.0
 
 Scope and provenance
   Source tag           v1.0.0
-  Source commit        b72fcfddc29946beeee7d0ce2377d80fca7305c4 (the parent of the tagged commit; same source)
+  Source commit        b72fcfddc29946beeee7d0ce2377d80fca7305c4 (an ancestor of the tagged commit; same simulator
+                       source)
   Executable SHA-256   b2f171cf567ccb0285741bcd55dacc980c55ac90a5669070e1bea104ce66ac6f
-                       (the packaged executable of the release, also named in ../EXP-PAPER/provenance.txt)
+                       (the executable that produced the campaign records, also named in ../EXP-PAPER/provenance.txt)
   Unit tests           pu_radar_tests.exe of the same build
   MATLAB               26.2.0.3386108 (R2026b), Sensor Fusion and Tracking Toolbox 26.2
   Commands             PowerShell, from the repository root; $exe and $bin point at pharos.exe and at the bin

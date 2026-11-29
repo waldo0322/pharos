@@ -981,7 +981,7 @@ class SetupWalkthrough final : public IGuiScript {
     if (step.filename == "about-repository") CHECK(opened_url_ == "https://github.com/waldo0322/pharos");
     if (step.filename == "about-copy") {
       CHECK(rendered.find("Version information copied.") != rendered.npos);
-      for (const char* expected : {"Developed by  Jinsoo Park", "Jinsoo Park, Wonyeong Lee, and Jinkyu Lee,",
+      for (const char* expected : {"Developed by  Jinsoo Park", "Contact  waldo0322@gmail.com", "Jinsoo Park, Wonyeong Lee, and Jinkyu Lee,",
           "Scheduling,\" manuscript under review, 2026.", "Report the version with the citation: PHAROS version ",
           ", build ", "https://github.com/waldo0322/pharos"})
         CHECK(clipboard_.find(expected) != std::string::npos);

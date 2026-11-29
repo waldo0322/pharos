@@ -72,7 +72,7 @@ The archive contains the paper tables, `run_hashes.csv`, the eligibility ledger 
 
 The [validation records](results/VALIDATION) hold the detection-model, single-target, and tracking-filter checks reported in the paper. The `README.txt` there lists the commands.
 
-The records in this repository were produced by the packaged executable of the `v1.0.0` release. That executable was built from commit `b72fcfddc299`, the parent of the tagged commit. The tagged commit adds only the records, a license text, README text, and a correction to one experiment script (`tools/exp/tracker_replay.ps1`), so both commits hold the same simulator source. The archived `provenance.txt` names that commit and the SHA-256 of that executable.
+The records in this repository were produced by an executable built from commit `b72fcfddc299`, an ancestor of the tagged commit. The archived `provenance.txt` names that commit and the SHA-256 of that executable. The later commits add only the records, a license text, README text, a correction to one experiment script (`tools/exp/tracker_replay.ps1`), and the program icon, so the simulator source is the same. The packaged executable of the `v1.0.0` release is built from the tagged commit and differs from the recorded one in the icon and the embedded commit identifier. It gives the same result hashes, which the spot check above verifies.
 
 ## Try your own scheduling policy
 

@@ -11,7 +11,8 @@ struct ImFont;
 
 namespace sim::gui {
 
-// RCDATA resource IDs written by cmake/units/gui_skeleton.cmake into the generated .rc file.
+// Resource IDs written by cmake/units/gui_skeleton.cmake into the generated .rc file.
+inline constexpr int kResAppIcon = 1;       // pharos.ico (ICON)
 inline constexpr int kResBaseFont = 101;    // NotoSans-Regular.ttf
 inline constexpr int kResHangulFont = 102;  // NotoSansKR-Regular.ttf
 

@@ -768,6 +768,7 @@ void ShellUi::about() {
       ImGui::TableSetupColumn("Value");
       row("Version", GUI_SPEC_VERSION); row("Build commit", hash); row("Plug-in API", api); row("License", "MIT");
       row("Developed by", "Jinsoo Park");
+      row("Contact", "waldo0322@gmail.com");
       ImGui::EndTable();
     }
     ui::subheading("Libraries");
