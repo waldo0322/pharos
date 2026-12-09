@@ -55,3 +55,15 @@ Scope and provenance
                         and between 0.55 and 0.82 (velocity)
     accuracy.csv        RMSE and NEES of both filters, per trajectory and segment
     outcomes.csv        one row per run: confirmation time, end state, number of looks
+
+4. Test output of the v1.0.1 build
+  Each file names the source commit and run date. Run the commands from the win-release build root.
+    unit_tests.txt      Catch2 prints case names, timings, and numerical checks. Run the filtered
+                        .\bin\pu_*_tests.exe commands in the file header with the compact reporter.
+    verify_vectors.txt  .\bin\pharos.exe --verify vectors and .\bin\pharos.exe --verify smoke
+                        print a verdict per item and totals for each command.
+    ctest_summary.txt   CTest lists the result and elapsed time for each of the 102 registered tests.
+                        ctest -C Release -j 1 --output-on-failure
+    paper_rehash.txt    python tools/exp/paper_rehash.py --exe $exe, from the source root, reruns 90 runs of the
+                        paper campaigns and compares policy, status, and result hash with the archive
+                        ../EXP-PAPER/run_hashes.csv.

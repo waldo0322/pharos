@@ -1,0 +1,87 @@
+PHAROS verification
+Commit: 3593e77ade47d26f40da20a1b337d8214ff97a1a
+Date: 2026-12-09
+Working directory: win-release build root
+Commands:
+  .\bin\pharos.exe --verify vectors
+  .\bin\pharos.exe --verify smoke
+
+> .\bin\pharos.exe --verify vectors
+PASS TV-ARC-001 vector: 5 cases
+PASS TV-ARC-002 vector: 4 cases
+PASS TV-ARC-003 vector: 13 cases
+NOT-RUN TV-ARC-005 vector: handled by the CTest unit tests
+PASS TV-EXE-001 vector: 6 cases
+PASS TV-EXE-002 vector: 11 cases
+PASS TV-EXE-003 vector: 22 cases
+PASS TV-EXE-004 vector: 1 cases
+NOT-RUN TV-EXE-005 vector: handled by the CTest unit tests
+PASS TV-EXE-006 vector: 9 cases
+PASS TV-EXE-007 vector: 29 cases
+PASS TV-EXE-008 vector: 5 cases
+PASS TV-EXE-009 vector: 12 cases
+PASS TV-EXE-010 vector: 4 cases
+PASS TV-EXE-011 vector: 5 cases
+PASS TV-EXE-012 vector: 1 cases
+PASS TV-EXE-013 vector: 2 cases
+PASS TV-EXE-014 vector: 5 cases
+PASS TV-EXE-015 vector: 6 cases
+PASS TV-EXE-016 vector: 11 cases
+PASS TV-GEO-001 vector: 7 cases
+PASS TV-GEO-002 vector: 7 cases
+PASS TV-GEO-003 vector: 5 cases
+PASS TV-GEO-004 vector: 10 cases
+PASS TV-GEO-005 vector: 7 cases
+PASS TV-GEO-006 vector: 4 cases
+PASS TV-GEO-007 vector: 2 cases
+PASS TV-GEO-008 vector: 2 cases
+PASS TV-GEO-009 vector: 2 cases
+PASS TV-GEO-010 vector: 3 cases
+PASS TV-GEO-011 vector: 16 cases
+PASS TV-GEO-012 vector: 8 cases
+PASS TV-GEO-013 vector: 12 cases
+PASS TV-GEO-014 vector: 8 cases
+PASS TV-GEO-015 vector: 3 cases
+PASS TV-GEO-017 vector: 4 cases
+PASS TV-GEO-018 vector: 5 cases
+PASS TV-GEO-020 vector: 1 cases
+PASS TV-GEO-021 vector: 1 cases
+PASS TV-GEO-022 vector: 3 cases
+PASS TV-GEO-023 vector: 12 cases
+PASS TV-LOG-001 vector: 31 cases
+PASS TV-LOG-002 vector: 2 cases
+PASS TV-LOG-003 vector: 21 cases
+PASS TV-LOG-004 vector: 13 cases
+PASS TV-LOG-006 vector: 12 cases
+PASS TV-LOG-007 vector: 5 cases
+PASS TV-LOG-008 vector: 3 cases
+PASS TV-LOG-009 vector: 1 cases
+PASS TV-LOG-010 vector: 4 cases
+PASS TV-LOG-011 vector: 1 cases
+PASS TV-SCN-001 vector: 4 cases
+PASS TV-SCN-002 vector: 19 cases
+PASS TV-SCN-003 vector: 1 cases
+PASS TV-SCN-004 vector: 2 cases
+PASS TV-SCN-005 vector: 2 cases
+PASS TV-SCN-006 vector: 1 cases
+PASS TV-SCN-008 vector: 14 cases
+NOT-RUN TV-SCN-009 vector: handled by the CTest unit tests
+PASS TV-SCN-010 vector: 2 cases
+PASS TV-SCN-011 vector: 4 cases
+PASS TV-SCN-012 vector: 22 cases
+PASS TV-SCN-015 vector: 1 cases
+PASS TV-SCN-016 vector: 9 cases
+NOT-RUN TV-SCN-017 vector: handled by the CTest unit tests
+PASS TV-SCN-018 vector: 61 cases
+NOT-RUN TV-VV-001 vector: handled by the CTest unit tests
+summary rows=67 pass=62 fail=0 not_run=5 skip=0
+
+> .\bin\pharos.exe --verify smoke
+PASS EQ-02-001 registry: H_reg 96b58b4bde21c08300de1043d4959414e915ba80578229222d5b7824d23cfa26
+PASS EQ-02-010 options: Release options valid
+SKIP SCN-ARC-SINGLE golden: no folder tests/golden/SCN-ARC-SINGLE
+SKIP SCN-BLAIR-T1 golden: no folder tests/golden/SCN-BLAIR-T1
+PASS TV-ARC-001 vector: 5 cases
+PASS TV-ARC-002 vector: 4 cases
+PASS TV-EXE-006 vector: 9 cases
+summary rows=7 pass=5 fail=0 not_run=0 skip=2

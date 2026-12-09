@@ -1,0 +1,503 @@
+PHAROS validation unit tests (Catch2 compact reporter)
+Commit: 3593e77ade47d26f40da20a1b337d8214ff97a1a
+Date: 2026-12-09
+Working directory: win-release build root
+Commands (PowerShell):
+  .\bin\pu_radar_tests.exe "[TV-RAD-018],[TV-RAD-031],[matlab],[pattern],[scanloss],[monopulse],[BLAIR-CAL],[TV-RAD-024],[REQ-RAD-022]" -r compact -d yes --rng-seed 1 --colour-mode none
+  .\bin\pu_radar_tests.exe "[mc]" -r compact -d yes --rng-seed 1 --colour-mode none
+  .\bin\pu_targets_tests.exe "[TV-TGT-003],[REQ-TGT-002],[bits]" -r compact -d yes --rng-seed 1 --colour-mode none
+  .\bin\pu_tracker_tests.exe "[TV-TRK-006],[TV-TRK-007],*against trk_ref.py,[gate-ref]" -r compact -d yes --rng-seed 1 --colour-mode none
+  .\bin\pu_eval_core_tests.exe "*TV-EVL-001*,*TV-EVL-002*,*TV-EVL-003*,*TV-EVL-004*,*TV-EVL-005*,*TV-EVL-017*" -r compact -d yes --rng-seed 1 --colour-mode none
+  .\bin\pu_rrm_tests.exe "*TV-RRM-*,REQ-RRM-011*" -r compact -d yes --rng-seed 1 --colour-mode none
+  .\bin\pu_runctx_tests.exe "[determinism],[TST-LOG-005],*the same result twice,[app][monopulse]" -r compact -d yes --rng-seed 1 --colour-mode none
+  .\bin\pu_gui_engine_tests.exe "[REQ-ARC-011]~[.]" -r compact -d yes --rng-seed 1 --colour-mode none
+  .\bin\pu_gui_engine_tests.exe "[REQ-ARC-011][golden]" -r compact -d yes --rng-seed 1 --colour-mode none
+  .\bin\pu_runctx_tests.exe "[long]" -r compact -d yes --rng-seed 1 --colour-mode none
+  .\bin\pu_runctx_tests.exe "[mc][TST-VV-012]" -r compact -d yes --rng-seed 1 --colour-mode none
+The ten hidden cases take 372.30 seconds together (600-second limit).
+The separate fixed-revisit sweep (TST-VV-014) tests the trend in two metrics and is outside this selection.
+The single-run determinism checks cover replay, seed, run index, observation, and logging level.
+The campaign resume and worker-count fixtures (REQ-EXE-030 and REQ-LOG-024) require simulation campaigns.
+
+> .\bin\pu_radar_tests.exe "[TV-RAD-018],[TV-RAD-031],[matlab],[pattern],[scanloss],[monopulse],[BLAIR-CAL],[TV-RAD-024],[REQ-RAD-022]" -r compact -d yes --rng-seed 1 --colour-mode none
+Filters: [TV-RAD-018],[TV-RAD-031],[matlab],[pattern],[scanloss],[monopulse],[BLAIR-CAL],[TV-RAD-024],[REQ-RAD-022]
+RNG seed: 1
+0.013 s: TV-RAD-007 Sigma, Delta_e, Delta_b and S0 (BLAIR-PI, PUBLISHED)
+0.000 s: TV-RAD-008 beamwidths (BLAIR-PI)
+0.007 s: TV-RAD-009 two-way pointing loss at broadside
+0.000 s: TV-RAD-010 one-way steering gain at 60 deg
+0.000 s: TV-RAD-011 monopulse slope (secant over +-theta_1w/2, origin)
+0.000 s: TV-RAD-012 first sidelobe, sidelobe SNR and Pd
+0.000 s: TV-RAD-013 PROJECTED scan loss cos(theta_0)
+0.003 s: TV-RAD-038 bw_table_read on the BLAIR-PI two-way table
+0.021 s: TV-RAD-018 required SNR (NCI, Pfa 1e-6)
+0.048 s: TV-RAD-031 EXACT oracle against INF-NUM-v1 N5 on the grid
+0.000 s: TV-RAD-022 angle standard deviation estimate (EQ-06-051, EQ-06-084)
+0.007 s: TV-RAD-024 two targets in one bin, noise 0 (REQ-RAD-013)
+0.000 s: REQ-RAD-020 W-MONODOMAIN and the clipped ratio, 2.5 deg off-axis, noise 0
+0.000 s: NCI EQ-06-059: both forms agree; k = 1 reduces to EQ-06-047/048/051
+0.006 s: 6.8.3 UV-EXACT example: axis factors to BE and covariance
+0.007 s: BLAIR-CAL error function, edges and conversions against the 40-digit reference
+0.004 s: BLAIR-CAL round trip x -> eta_a(x; x_p) -> x_m over the calibrated interval
+0.000 s: BLAIR-CAL is exact at zero offset off broadside; BLAIR-SIGNAL is not
+0.000 s: BLAIR-CAL conversion is strictly increasing and continuous across |eta_hat| = 2
+0.000 s: BLAIR-CAL reported sigma: EQ-06-084 with the local slope at x_m (edge slope outside)
+0.000 s: BLAIR-CAL result does not depend on the first iterate
+0.000 s: pattern derivative dV/dx_t against a difference quotient, series and closed form of the array factor
+1.141 s: BLAIR-CAL strictly increasing error function over the field of view (C++ evaluation)
+0.028 s: BLAIR-CAL removes the noise-free bias at 0.5 deg that BLAIR-SIGNAL keeps (6.8.1)
+0.000 s: BLAIR-CAL NCI combined measurement (EQ-06-059, EQ-06-060) and k = 1
+0.013 s: BLAIR-CAL through the sensor: NCI look, noise 0
+0.013 s: BLAIR-CAL through the sensor: UV-EXACT (EQ-06-053 unchanged), noise 0
+0.015 s: BLAIR-CAL false alarms use the calibrated conversion (BLAIR-OR, NCI; FA ON)
+0.000 s: element count
+0.000 s: BLAIR-CAL configuration requires the reference array shape
+0.000 s: squint
+0.000 s: BLAIR-CAL configuration requires the reference array shape
+0.000 s: pattern
+0.000 s: BLAIR-CAL configuration requires the reference array shape
+0.000 s: falling probe
+0.007 s: BLAIR-CAL conversion stops at a falling probe or a missing edge
+0.000 s: edge beyond the probe limit
+0.007 s: BLAIR-CAL conversion stops at a falling probe or a missing edge
+0.007 s: BLAIR-CAL requires a positive slope even at an exact root
+0.000 s: BLAIR-CAL rejects nonfinite measurements before edge continuation
+0.000 s: source bin
+0.000 s: BLAIR-CAL stops at the iteration limit at look end
+0.000 s: empty gate with false alarms
+0.000 s: BLAIR-CAL stops at the iteration limit at look end
+0.000 s: fixed samples under either convention
+0.078 s: BLAIR-CAL normalization through the sensor at fixed observed input
+0.000 s: nonzero signal under unit normalization
+0.054 s: BLAIR-CAL normalization through the sensor at fixed observed input
+0.000 s: source present at zero noise-free SNR
+0.000 s: BLAIR-CAL measures a cut source and a merged bin from their observed ratios
+0.000 s: two radiating sources in one bin
+0.000 s: BLAIR-CAL measures a cut source and a merged bin from their observed ratios
+0.007 s: NCI look: one decision per bin, k_int, Z, mean time tag, REQ-RAD-010 draw counts
+0.006 s: REQ-RAD-022 NCI with GAUSS-249, noise 0: mean truth angle, EQ-06-086 sigma
+tests\unit\radar\test_matlab_oracle.cpp(53): warning: 'TV-RAD-031: max |dPd| NCI 1.13687e-13, BLAIR-OR SW1/SW3 4.46509e-11, BLAIR-OR SW0/SW2/SW4 8.99281e-15 (spec: 1.2e-13, 4.5e-11, 1e-14)'
+0.027 s: TV-RAD-031 EXACT against the MATLAB grid
+tests\unit\radar\test_matlab_oracle.cpp(70): warning: 'TV-RAD-018: max |EXACT - detectability| SW0 0.113598 SW1 0.0170381 SW3 0.0134965 SW4 0.0733097 dB (spec: at most 0.114, 0.019, 0.016, 0.085, k = 1 - 5)'
+0.002 s: TV-RAD-018 required SNR against MATLAB detectability
+tests\unit\radar\test_matlab_oracle.cpp(110): warning: 'TV-RAD-017 vs MATLAB: 2.48968e-12; TV-RAD-019 vs MATLAB: BLAIR-OR 7.23033e-12, NCI 5.04818e-13 (spec 7.2e-12, 5.1e-13)'
+0.020 s: TV-RAD-017 and TV-RAD-019 against the MATLAB integral oracle
+0.000 s: TV-RAD-013 PROJECTED against phased.URA directivity
+0.000 s: TV-RAD-014 Doppler factor against the ambgfun zero-delay cut
+All tests passed (121034 assertions in 42 test cases)
+
+> .\bin\pu_radar_tests.exe "[mc]" -r compact -d yes --rng-seed 1 --colour-mode none
+Filters: [mc]
+RNG seed: 1
+tests\unit\radar\test_mc.cpp(113): warning: 'TV-RAD-023 row 0: std 0.999025 (ref 0.9996, SE 0.00116489) p 1'
+tests\unit\radar\test_mc.cpp(113): warning: 'TV-RAD-023 row 1: std 0.999161 (ref 1.0002, SE 0.00111342) p 1'
+tests\unit\radar\test_mc.cpp(113): warning: 'TV-RAD-023 row 2: std 0.998982 (ref 0.9993, SE 0.00105385) p 1'
+tests\unit\radar\test_mc.cpp(113): warning: 'TV-RAD-023 row 3: std 1.03069 (ref 1.031, SE 0.00121602) p 1'
+tests\unit\radar\test_mc.cpp(117): warning: 'TV-RAD-023 0.3 deg mean error -0.291324 mrad (ref -0.292, SE 0.00253338) p 1'
+tests\unit\radar\test_mc.cpp(122): warning: 'TV-RAD-023 bundle element p = 1'
+1.037 s: TV-RAD-023 monopulse calibration (MC, S1 bundle #6)
+tests\unit\radar\test_mc.cpp(155): warning: 'TV-RAD-025 (a) row 0: std 0.998868 (ref 0.999, SE 0.000796991) p 1'
+tests\unit\radar\test_mc.cpp(155): warning: 'TV-RAD-025 (a) row 1: std 0.99982 (ref 1, SE 0.000571654) p 1'
+tests\unit\radar\test_mc.cpp(187): warning: 'TV-RAD-025 (b) E[eta_hat]/eta_t 0.873646 (ref 0.874, SE 0.000419791) p 1'
+tests\unit\radar\test_mc.cpp(191): warning: 'TV-RAD-025 bundle element p = 1'
+7.152 s: TV-RAD-025 NCI combined angle (MC, S1 bundle #7)
+tests\unit\radar\test_mc.cpp(223): warning: 'TV-RAD-025 (a): max |EQ-06-059 form 1 - form 2| = 1.66533e-16 over 263613 detected looks'
+0.229 s: TV-RAD-025 (a) first item: the two forms of EQ-06-059 per sample
+tests\unit\radar\test_mc.cpp(261): warning: 'TV-RAD-026 case 0: rate 0.664013 (EXACT 0.665108)'
+tests\unit\radar\test_mc.cpp(261): warning: 'TV-RAD-026 case 1: rate 0.833723 (EXACT 0.83295)'
+tests\unit\radar\test_mc.cpp(261): warning: 'TV-RAD-026 case 2: rate 0.960477 (EXACT 0.960563)'
+tests\unit\radar\test_mc.cpp(261): warning: 'TV-RAD-026 case 3: rate 0.713827 (EXACT 0.714053)'
+tests\unit\radar\test_mc.cpp(261): warning: 'TV-RAD-026 case 4: rate 0.560335 (EXACT 0.559831)'
+tests\unit\radar\test_mc.cpp(265): warning: 'TV-RAD-026 EQ-14-008 p = 0.484969'
+6.644 s: TV-RAD-026 I/Q look detection rate against EXACT (MC, S1 bundle #8)
+tests\unit\radar\test_mc.cpp(288): warning: 'TV-RAD-027 single-dwell cell 0: rate 0.0010004'
+tests\unit\radar\test_mc.cpp(288): warning: 'TV-RAD-027 single-dwell cell 1: rate 0.00010018'
+tests\unit\radar\test_mc.cpp(302): warning: 'TV-RAD-027 NCI k = 3 cell: rate 0.0009988'
+tests\unit\radar\test_mc.cpp(308): warning: 'TV-RAD-027 EQ-14-008 p = 0.997207; noise mean 1.0001 p = 0.30674'
+21.568 s: TV-RAD-027 noise-only exceedance and noise mean (MC, S1 bundle #4)
+tests\unit\radar\test_mc.cpp(336): warning: 'TV-RAD-028 mean Z 20.2367 (exact 20.2332, SE 0.00242362) p 0.151022'
+0.105 s: TV-RAD-028 false-alarm magnitude law, k_t = 3 (MC, S1 bundle #5)
+tests\unit\radar\test_mc.cpp(394): warning: 'TV-RAD-035 row 1: mean -0.00101419 p 0.510975; std(sigma_r(X)) 1.00065 p 0.625843; std(sigma_hat) 1.03415 (ref 1.03367) p 1'
+tests\unit\radar\test_mc.cpp(394): warning: 'TV-RAD-035 row 2: mean -0.000586068 p 0.711212; std(sigma_r(X)) 0.999943 p 0.958303; std(sigma_hat) 1.00021 (ref 1.00089) p 1'
+tests\unit\radar\test_mc.cpp(394): warning: 'TV-RAD-035 row 3: mean -0.00228221 p 0.159945; std(sigma_r(X)) 1.00149 p 0.170297; std(sigma_hat) 1.00177 (ref 1) p 1'
+tests\unit\radar\test_mc.cpp(394): warning: 'TV-RAD-035 row 4: mean -0.000440338 p 0.819522; std(sigma_r(X)) 1.00093 p 0.490558; std(sigma_hat) 1.09109 (ref 1.08981) p 1'
+tests\unit\radar\test_mc.cpp(394): warning: 'TV-RAD-035 row 5: mean -0.00116919 p 0.446595; std(sigma_r(X)) 0.99976 p 0.826684; std(sigma_hat) 0.999663 (ref 1.00002) p 1'
+tests\unit\radar\test_mc.cpp(394): warning: 'TV-RAD-035 row 6: mean 0.000525646 p 0.797731; std(sigma_r(X)) 1.00162 p 0.277286; std(sigma_hat) 1.07492 (ref 1.07345) p 1'
+tests\unit\radar\test_mc.cpp(394): warning: 'TV-RAD-035 row 7: mean -0.000791766 p 0.631567; std(sigma_r(X)) 0.999047 p 0.415744; std(sigma_hat) 1.01113 (ref 1.01204) p 1'
+tests\unit\radar\test_mc.cpp(400): warning: 'TV-RAD-035 S3 element p = 1'
+6.110 s: TV-RAD-035 SNR-GAUSS range noise calibration (MC, S3 bundle, TST-RAD-017 (c))
+All tests passed (200016 assertions in 7 test cases)
+
+> .\bin\pu_targets_tests.exe "[TV-TGT-003],[REQ-TGT-002],[bits]" -r compact -d yes --rng-seed 1 --colour-mode none
+Filters: [TV-TGT-003],[REQ-TGT-002],[bits]
+RNG seed: 1
+TV-TGT-003 T1: max |dp| 4.033e-07 m, |dv| 4.023e-08 m/s, |da| 2.550e-06 m/s^2
+TV-TGT-003 T4: max |dp| 8.284e-06 m, |dv| 1.752e-07 m/s, |da| 1.241e-05 m/s^2
+TV-TGT-003 T5: max |dp| 3.098e-06 m, |dv| 1.971e-07 m/s, |da| 1.313e-05 m/s^2
+TV-TGT-003 T6: max |dp| 1.199e-05 m, |dv| 3.473e-07 m/s, |da| 1.392e-05 m/s^2
+0.009 s: TV-TGT-003 aircraft truth step error against an independent Dormand-Prince reference
+0.197 s: REQ-TGT-002: truth bits do not depend on query order, count or cache size
+0.024 s: RECON-FIG truth bits: SHA-256 digests of T1 - T6
+All tests passed (48 assertions in 3 test cases)
+
+> .\bin\pu_tracker_tests.exe "[TV-TRK-006],[TV-TRK-007],*against trk_ref.py,[gate-ref]" -r compact -d yes --rng-seed 1 --colour-mode none
+PRINTED-GOVERNS expected=0.179859501 actual=0.17985950077420534 diff=2.26e-10 tol=1.8e-10 half_unit=5e-10
+PRINTED-GOVERNS expected=81.769602 actual=81.769601814568517 diff=1.85e-07 tol=8.18e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=36.782267 actual=36.782267056178142 diff=5.62e-08 tol=3.68e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=80.089640 actual=80.089639672723578 diff=3.27e-07 tol=8.01e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=-147.295189 actual=-147.29518926613679 diff=2.66e-07 tol=1.47e-07 half_unit=5e-07
+PRINTED-GOVERNS expected=62.321865 actual=62.321864666476301 diff=3.34e-07 tol=6.23e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=-250.267109 actual=-250.26710948804231 diff=4.88e-07 tol=2.5e-07 half_unit=5e-07
+PRINTED-GOVERNS expected=60.790748 actual=60.790747538640105 diff=4.61e-07 tol=6.08e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=-0.342870 actual=-0.34286961529741133 diff=3.85e-07 tol=3.43e-10 half_unit=5e-07
+PRINTED-GOVERNS expected=21.733765 actual=21.733765162173757 diff=1.62e-07 tol=2.17e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=63.489619 actual=63.48961875009622 diff=2.5e-07 tol=6.35e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=29.781695 actual=29.781695245253903 diff=2.45e-07 tol=2.98e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=61.593347 actual=61.593347464271503 diff=4.64e-07 tol=6.16e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=-170.527188 actual=-170.52718762342258 diff=3.77e-07 tol=1.71e-07 half_unit=5e-07
+PRINTED-GOVERNS expected=65.164562 actual=65.16456214936025 diff=1.49e-07 tol=6.52e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=-270.037831 actual=-270.03783136534969 diff=3.65e-07 tol=2.7e-07 half_unit=5e-07
+PRINTED-GOVERNS expected=50.437957 actual=50.437957152632166 diff=1.53e-07 tol=5.04e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=0.784928 actual=0.78492770821921898 diff=2.92e-07 tol=7.85e-10 half_unit=5e-07
+PRINTED-GOVERNS expected=23.126533 actual=23.126533278852012 diff=2.79e-07 tol=2.31e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=0.044486672 actual=0.044486671854200965 diff=1.46e-10 tol=4.45e-11 half_unit=5e-10
+PRINTED-GOVERNS expected=27.121790 actual=27.121789763745021 diff=2.36e-07 tol=2.71e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=51.596599 actual=51.596598563628817 diff=4.36e-07 tol=5.16e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=-168.246940 actual=-168.24693982727081 diff=1.73e-07 tol=1.68e-07 half_unit=5e-07
+PRINTED-GOVERNS expected=64.037616 actual=64.037615766153067 diff=2.34e-07 tol=6.4e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=50.218718 actual=50.218717877029022 diff=1.23e-07 tol=5.02e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=0.703998 actual=0.70399766209237558 diff=3.38e-07 tol=7.04e-10 half_unit=5e-07
+PRINTED-GOVERNS expected=23.036633 actual=23.036632893818741 diff=1.06e-07 tol=2.3e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=64.268200 actual=64.268200304157347 diff=3.04e-07 tol=6.43e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=31.417146 actual=31.417146314881922 diff=3.15e-07 tol=3.14e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=-129.424355 actual=-129.42435484790738 diff=1.52e-07 tol=1.29e-07 half_unit=5e-07
+PRINTED-GOVERNS expected=58.925419 actual=58.92541850430905 diff=4.96e-07 tol=5.89e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=32.609023 actual=32.60902344592342 diff=4.46e-07 tol=3.26e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=4.777103 actual=4.7771031368811618 diff=1.37e-07 tol=4.78e-09 half_unit=5e-07
+PRINTED-GOVERNS expected=77.001433 actual=77.001433363217672 diff=3.63e-07 tol=7.7e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=34.521944 actual=34.521943650608847 diff=3.49e-07 tol=3.45e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=60.665722 actual=60.665721868470818 diff=1.32e-07 tol=6.07e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=-149.167112 actual=-149.16711218885561 diff=1.89e-07 tol=1.49e-07 half_unit=5e-07
+PRINTED-GOVERNS expected=-264.120661 actual=-264.12066053284605 diff=4.67e-07 tol=2.64e-07 half_unit=5e-07
+PRINTED-GOVERNS expected=17.359009 actual=17.359008746216578 diff=2.54e-07 tol=1.74e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=-5.018611 actual=-5.0186110357327651 diff=3.57e-08 tol=5.02e-09 half_unit=5e-07
+PRINTED-GOVERNS expected=23.759395 actual=23.759395163345744 diff=1.63e-07 tol=2.38e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=63.169563 actual=63.169563067628758 diff=6.76e-08 tol=6.32e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=27.904447 actual=27.904446684204974 diff=3.16e-07 tol=2.79e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=54.650890 actual=54.650889869187189 diff=1.31e-07 tol=5.47e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=28.206927 actual=28.206927152722482 diff=1.53e-07 tol=2.82e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=-264.309094 actual=-264.30909441761759 diff=4.18e-07 tol=2.64e-07 half_unit=5e-07
+PRINTED-GOVERNS expected=14.052936 actual=14.052936249649193 diff=2.5e-07 tol=1.41e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=0.436054 actual=0.43605384258367619 diff=1.57e-07 tol=4.36e-10 half_unit=5e-07
+PRINTED-GOVERNS expected=19.326039 actual=19.326039300982597 diff=3.01e-07 tol=1.93e-08 half_unit=5e-07
+PRINTED-GOVERNS expected=0.0361828 actual=0.036182812204946284 diff=1.22e-08 tol=3.62e-11 half_unit=5e-08
+PRINTED-GOVERNS expected=-264.403702 actual=-264.40370150731729 diff=4.93e-07 tol=2.64e-07 half_unit=5e-07
+PRINTED-GOVERNS expected=0.436054 actual=0.43605384258367624 diff=1.57e-07 tol=4.36e-10 half_unit=5e-07
+Filters: [TV-TRK-006],[TV-TRK-007],"*against trk_ref.py",[gate-ref]
+RNG seed: 1
+0.001 s: TV-TRK-006 IMM update sequence, ZERO-FILL
+PRINTED-GOVERNS expected=0.179858328 actual=0.1798583284270083 diff=4.27e-10 tol=1.8e-10 half_unit=5e-10
+PRINTED-GOVERNS expected=-147.292102 actual=-147.29210224260339 diff=2.43e-07 tol=1.47e-07 half_unit=5e-07
+PRINTED-GOVERNS expected=-250.268960 actual=-250.26896029467088 diff=2.95e-07 tol=2.5e-07 half_unit=5e-07
+PRINTED-GOVERNS expected=-0.342869 actual=-0.34286902362924598 diff=2.36e-08 tol=3.43e-10 half_unit=5e-07
+PRINTED-GOVERNS expected=-170.568452 actual=-170.56845237146624 diff=3.71e-07 tol=1.71e-07 half_unit=5e-07
+PRINTED-GOVERNS expected=-270.016693 actual=-270.01669342842951 diff=4.28e-07 tol=2.7e-07 half_unit=5e-07
+PRINTED-GOVERNS expected=0.784774 actual=0.78477355182588204 diff=4.48e-07 tol=7.85e-10 half_unit=5e-07
+PRINTED-GOVERNS expected=0.044515782 actual=0.044515782493684444 diff=4.94e-10 tol=4.45e-11 half_unit=5e-10
+PRINTED-GOVERNS expected=0.703833 actual=0.70383324508111822 diff=2.45e-07 tol=7.04e-10 half_unit=5e-07
+PRINTED-GOVERNS expected=-129.390825 actual=-129.3908248683382 diff=1.32e-07 tol=1.29e-07 half_unit=5e-07
+PRINTED-GOVERNS expected=4.765570 actual=4.7655696638749534 diff=3.36e-07 tol=4.77e-09 half_unit=5e-07
+PRINTED-GOVERNS expected=-149.023541 actual=-149.023541416266 diff=4.16e-07 tol=1.49e-07 half_unit=5e-07
+PRINTED-GOVERNS expected=-264.210592 actual=-264.2105924387692 diff=4.39e-07 tol=2.64e-07 half_unit=5e-07
+PRINTED-GOVERNS expected=-4.972415 actual=-4.972415169034285 diff=1.69e-07 tol=4.97e-09 half_unit=5e-07
+PRINTED-GOVERNS expected=-128.413123 actual=-128.41312258625703 diff=4.14e-07 tol=1.28e-07 half_unit=5e-07
+PRINTED-GOVERNS expected=-264.403809 actual=-264.40380869263635 diff=3.07e-07 tol=2.64e-07 half_unit=5e-07
+PRINTED-GOVERNS expected=0.440775 actual=0.44077519837808343 diff=1.98e-07 tol=4.41e-10 half_unit=5e-07
+PRINTED-GOVERNS expected=0.0457599 actual=0.045759906881626303 diff=6.88e-09 tol=4.58e-11 half_unit=5e-08
+PRINTED-GOVERNS expected=-128.032961 actual=-128.0329608285308 diff=1.71e-07 tol=1.28e-07 half_unit=5e-07
+PRINTED-GOVERNS expected=0.440775 actual=0.44077519837808343 diff=1.98e-07 tol=4.41e-10 half_unit=5e-07
+0.000 s: TV-TRK-007 IMM update sequence, AUGMENT-OWN
+0.000 s: TV-TRK-006 / TV-TRK-007 against the generator's full-precision output
+0.001 s: IMM with CV-CT-CA and CV-CA, both mixing rules, against trk_ref.py
+0.001 s: Random cases of the reference implementation on F-GATE (TST-TRK-011)
+All tests passed (4610 assertions in 5 test cases)
+
+> .\bin\pu_eval_core_tests.exe "*TV-EVL-001*,*TV-EVL-002*,*TV-EVL-003*,*TV-EVL-004*,*TV-EVL-005*,*TV-EVL-017*" -r compact -d yes --rng-seed 1 --colour-mode none
+Filters: "*TV-EVL-001*","*TV-EVL-002*","*TV-EVL-003*","*TV-EVL-004*","*TV-EVL-005*","*TV-EVL-017*"
+RNG seed: 1
+0.013 s: TV-EVL-001 MODEL and TEXT two-way beamwidths
+0.013 s: TV-EVL-002 F1 criterion cases A - I
+0.007 s: TV-EVL-002 case J: estimate within 1 m of the site
+0.000 s: C01 coverage censor at a grid exit
+0.000 s: TV-EVL-004 cause classification C01 - C15, C17, C20
+0.000 s: C02 F0 INIT_FAIL finalised at t_out
+0.000 s: TV-EVL-004 cause classification C01 - C15, C17, C20
+0.000 s: C02b provisional F0 cancelled by SHORT
+0.000 s: TV-EVL-004 cause classification C01 - C15, C17, C20
+0.000 s: C03 F0 NOT_CONFIRMED at t_ref + T_cm
+0.000 s: TV-EVL-004 cause classification C01 - C15, C17, C20
+0.000 s: C04 SHORT at the scenario end
+0.000 s: TV-EVL-004 cause classification C01 - C15, C17, C20
+0.000 s: C05 F1 at the first violating grid instant, not undone (REQ-EVL-007)
+0.000 s: TV-EVL-004 cause classification C01 - C15, C17, C20
+0.000 s: C06 F2A
+0.000 s: TV-EVL-004 cause classification C01 - C15, C17, C20
+0.000 s: C07 F2B
+0.000 s: TV-EVL-004 cause classification C01 - C15, C17, C20
+0.000 s: C08 deletion with the truth outside coverage is a censor (REQ-EVL-010)
+0.000 s: TV-EVL-004 cause classification C01 - C15, C17, C20
+0.000 s: C09 F3 SHED
+0.000 s: TV-EVL-004 cause classification C01 - C15, C17, C20
+0.000 s: C10 F3 REJECT at confirmation
+0.000 s: TV-EVL-004 cause classification C01 - C15, C17, C20
+0.000 s: C11 F1 and deletion at the same us: F1 (REQ-EVL-010)
+0.000 s: TV-EVL-004 cause classification C01 - C15, C17, C20
+0.000 s: C12 F1 with sub MISASSOC (REQ-EVL-011)
+0.000 s: TV-EVL-004 cause classification C01 - C15, C17, C20
+0.000 s: C13 COVEXIT_PRED censor
+0.000 s: TV-EVL-004 cause classification C01 - C15, C17, C20
+0.000 s: C13a GRACE h_C = 5 s: decided at the 75 s grid instant
+0.000 s: TV-EVL-004 cause classification C01 - C15, C17, C20
+0.000 s: C13b GRACE h_C = 10 s: boundary decided by END_OF_EXPOSURE
+0.000 s: TV-EVL-004 cause classification C01 - C15, C17, C20
+0.000 s: C13c GRACE h_C = 15 s
+0.000 s: TV-EVL-004 cause classification C01 - C15, C17, C20
+0.000 s: C14 NO_CUE
+0.000 s: TV-EVL-004 cause classification C01 - C15, C17, C20
+0.000 s: C15 F2B NO_UPDATE
+0.000 s: TV-EVL-004 cause classification C01 - C15, C17, C20
+0.000 s: C17 F1 at a PREUPDATE instant
+0.000 s: TV-EVL-004 cause classification C01 - C15, C17, C20
+0.000 s: C20 F1 at the scenario end: sub END, not GRID
+0.000 s: TV-EVL-004 cause classification C01 - C15, C17, C20
+0.000 s: TV-EVL-004 MISASSOC cases C12a - C12e
+0.000 s: TV-EVL-005 update-sample accuracy
+0.000 s: S1: the table, A_th = D_th = 1
+0.000 s: TV-EVL-017 swap counter (Algorithm 11.2)
+0.000 s: S2: A_th = 1, D_th = 2
+0.000 s: TV-EVL-017 swap counter (Algorithm 11.2)
+0.000 s: S3: a false track first; returning to the same target after a divergence is no swap
+0.000 s: TV-EVL-017 swap counter (Algorithm 11.2)
+0.000 s: S4: two tracks, independent counters
+0.000 s: TV-EVL-017 swap counter (Algorithm 11.2)
+0.000 s: the swap record carries the assignment before and after
+0.000 s: TV-EVL-017 swap counter (Algorithm 11.2)
+0.000 s: branch 2: the assigned target left the evaluation interval
+0.000 s: TV-EVL-017 swap counter (Algorithm 11.2)
+0.027 s: GRID-PREDWELL-EVENT: F1 at the pre-pointing instant 18 521 811 us, axis B
+0.028 s: TV-EVL-003 evaluation-instant variants and wasted resources
+0.014 s: test.eval.prepoint_off: F1 at the grid instant 18 550 000 us
+0.014 s: TV-EVL-003 evaluation-instant variants and wasted resources
+0.014 s: POST-UPDATE: no F1 after 10 s; the deletion at 25 522 811 us is F2B (EXISTENCE)
+0.014 s: TV-EVL-003 evaluation-instant variants and wasted resources
+0.013 s: W-EVLBWCLAMP and W-EVLRMIN are recorded once per track (TV-EVL-001, TV-EVL-002 J)
+All tests passed (615 assertions in 9 test cases)
+
+> .\bin\pu_rrm_tests.exe "*TV-RRM-*,REQ-RRM-011*" -r compact -d yes --rng-seed 1 --colour-mode none
+Filters: "*TV-RRM-*","REQ-RRM-011*"
+RNG seed: 1
+0.001 s: TV-RRM-001 minimum revisit clamp (EQ-08-002)
+0.000 s: TV-RRM-007 relook after a miss (EQ-08-029)
+0.000 s: TV-RRM-010 submit_plan check (EQ-08-007)
+0.000 s: TV-RRM-011 field-of-view clamp and near-site pointing (EQ-08-011, 8.3a.1)
+0.001 s: TV-RRM-012 nominal utilisation and the NP-EDF sufficient condition (EQ-08-021, EQ-08-039)
+0.000 s: TV-RRM-019 execution time, dwell times and the single waveform
+0.000 s: TV-RRM-002 case A: release and overload variants, block 0.2 s
+0.000 s: TV-RRM-002 case B: block 0.6 s, the first job starts after its deadline
+0.000 s: TV-RRM-003 NP-EDF ties and non-preemptive blocking
+0.001 s: TV-RRM-004 reserved-block fit rule and the sufficient conditions
+0.004 s: TV-RRM-015 the same overload under the three release variants
+0.000 s: TV-RRM-017 counterexample to the block-as-task condition
+0.329 s: REQ-RRM-011: dispatcher timeline equals an independent NP-EDF on random task sets
+0.000 s: TV-RRM-018 first periodic job right after confirmation (EQ-08-014)
+0.000 s: case 1
+0.000 s: TV-RRM-006 SCHEDULED search, one cell task per cell with the frame as deadline (EQ-08-024)
+0.000 s: case 2
+0.000 s: TV-RRM-006 SCHEDULED search, one cell task per cell with the frame as deadline (EQ-08-024)
+0.000 s: search looks occupy beam time only: no dwell command (8.8.1, Algorithm 8.5)
+0.000 s: TV-RRM-006 SCHEDULED search, one cell task per cell with the frame as deadline (EQ-08-024)
+0.000 s: TV-RRM-005 decision overhead, three variants (WCET 12 000 us)
+0.000 s: TV-RRM-016 decision stops split at reserved blocks
+0.000 s: TV-RRM-026 two decision reports in one call (TEST-A 1 000, TEST-B 4 000)
+0.000 s: TV-RRM-028 counters and finalize
+0.000 s: TV-RRM-014 case 1: hook order at one microsecond
+0.000 s: TV-RRM-014 case 2: look complete before track deleted, no relook for a deleted track
+0.000 s: TV-RRM-025 pending updates of two tracks in one hook
+0.000 s: (a) drop(4), drop(7) in on_track_confirmed(7)
+0.000 s: TV-RRM-027 drop and reject: allowed paths and effect times
+0.000 s: (b) drop(5) in on_look_complete after a miss (FAST relook not applied)
+0.000 s: TV-RRM-027 drop and reject: allowed paths and effect times
+0.000 s: (c) reject(7), track(7), drop(4), reject(7)
+0.000 s: TV-RRM-027 drop and reject: allowed paths and effect times
+0.000 s: TV-RRM-029 (a) pending views, k update and relook advance
+0.000 s: TV-RRM-029 (b) update_pending of k with and without K
+0.000 s: TV-RRM-029 (c) RadarView getters
+0.006 s: TV-RRM-030 validate_of at stage S2 (ALG-EXT-VCHECK-v1)
+0.000 s: TV-RRM-031 ParamDecl strings of ALG-EDF-v1
+0.000 s: TV-RRM-011 rows through the run path: W-POINTFOV only for the cut rows (REQ-RRM-010)
+0.000 s: frame boundaries: search jobs, then L2 and L3 on_frame (8.8.1, TV-RRM-006)
+All tests passed (267046 assertions in 30 test cases)
+
+> .\bin\pu_runctx_tests.exe "[determinism],[TST-LOG-005],*the same result twice,[app][monopulse]" -r compact -d yes --rng-seed 1 --colour-mode none
+Filters: [determinism],[TST-LOG-005],"*the same result twice",[app] [monopulse]
+RNG seed: 1
+0.419 s: CH03 REQ-EXE-001: the same (M, r) gives the same result; another r changes meas, not truth
+0.227 s: CH03 REQ-EXE-029, CH12 REQ-LOG-005: observer and log level do not change the result
+scn_blair_t1    L3: hash16 7871d47c35c10c54, rows looks 175 dwells 174 detections 174 updates 166 tracks 1
+0.276 s: scn_blair_t1
+0.277 s: SCN-BLAIR-T1 .. T6 and SCN-ARC-SINGLE at L3: every CSV log complete, every multi-producer row closed, the same result twice
+scn_blair_t2    L3: hash16 f4419303ba625ca4, rows looks 158 dwells 157 detections 157 updates 149 tracks 1
+0.270 s: scn_blair_t2
+0.270 s: SCN-BLAIR-T1 .. T6 and SCN-ARC-SINGLE at L3: every CSV log complete, every multi-producer row closed, the same result twice
+scn_blair_t3    L3: hash16 a994a05975edd5b5, rows looks 156 dwells 155 detections 154 updates 146 tracks 1
+0.362 s: scn_blair_t3
+0.362 s: SCN-BLAIR-T1 .. T6 and SCN-ARC-SINGLE at L3: every CSV log complete, every multi-producer row closed, the same result twice
+scn_blair_t4    L3: hash16 31786f43e333f3fb, rows looks 193 dwells 192 detections 192 updates 184 tracks 1
+0.355 s: scn_blair_t4
+0.355 s: SCN-BLAIR-T1 .. T6 and SCN-ARC-SINGLE at L3: every CSV log complete, every multi-producer row closed, the same result twice
+scn_blair_t5    L3: hash16 00323b72f0847091, rows looks 197 dwells 196 detections 193 updates 185 tracks 1
+0.301 s: scn_blair_t5
+0.301 s: SCN-BLAIR-T1 .. T6 and SCN-ARC-SINGLE at L3: every CSV log complete, every multi-producer row closed, the same result twice
+scn_blair_t6    L3: hash16 9b24d2cf8872a534, rows looks 196 dwells 195 detections 195 updates 187 tracks 1
+0.304 s: scn_blair_t6
+0.304 s: SCN-BLAIR-T1 .. T6 and SCN-ARC-SINGLE at L3: every CSV log complete, every multi-producer row closed, the same result twice
+scn_arc_single  L3: hash16 13ebe6dd2acf1938, rows looks 189 dwells 367 detections 187 updates 179 tracks 1
+0.358 s: scn_arc_single
+0.358 s: SCN-BLAIR-T1 .. T6 and SCN-ARC-SINGLE at L3: every CSV log complete, every multi-producer row closed, the same result twice
+45.305 s: Golden scenarios write the level's files and keep all result digests
+0.230 s: The log level does not change the result hash
+18.574 s: standard scenarios reproduce the calibrated and published monopulse hashes
+All tests passed (20839 assertions in 6 test cases)
+
+> .\bin\pu_gui_engine_tests.exe "[REQ-ARC-011]~[.]" -r compact -d yes --rng-seed 1 --colour-mode none
+Filters: [REQ-ARC-011] ~[.]
+RNG seed: 1
+0.406 s: REQ-ARC-011, REQ-GUI-002 / 003 / 004: SCN-BLAIR-T1 through the GUI at maximum speed equals --run
+0.215 s: REQ-ARC-011: SCN-ARC-SINGLE (k = 2, NCI) through the GUI equals --run
+All tests passed (402 assertions in 2 test cases)
+
+> .\bin\pu_gui_engine_tests.exe "[REQ-ARC-011][golden]" -r compact -d yes --rng-seed 1 --colour-mode none
+Filters: [REQ-ARC-011] [golden]
+RNG seed: 1
+223.208 s: REQ-ARC-011 golden: SCN-OVERLOAD-DEMO through the GUI equals --run
+All tests passed (76814 assertions in 1 test case)
+
+> .\bin\pu_runctx_tests.exe "[long]" -r compact -d yes --rng-seed 1 --colour-mode none
+Filters: [long]
+RNG seed: 1
+SCN-LOAD-BASE L3 180 s: wall 13.5 s, rows looks 69150 dwells 72876 detections 15138 updates 14277 tracks 100 truth 349830, hash16 7d5c0c6b53a15acb
+25.340 s: SCN-LOAD-BASE run 0 at L3 to T_end: every CSV log complete, the L1 result
+All tests passed (511 assertions in 1 test case)
+
+> .\bin\pu_runctx_tests.exe "[mc][TST-VV-012]" -r compact -d yes --rng-seed 1 --colour-mode none
+Filters: [mc] [TST-VV-012]
+RNG seed: 1
+  OR-SW3  50 km k=1  199901 / 200000 = 0.999505  expected 0.999489420  z = +0.31
+  OR-SW3  50 km k=2  199929 / 200000 = 0.999645  expected 0.999687586  z = -1.08
+  OR-SW3  50 km k=3  199941 / 200000 = 0.999705  expected 0.999760646  z = -1.61
+  OR-SW3  50 km k=4  199955 / 200000 = 0.999775  expected 0.999800363  z = -0.80
+  OR-SW3  50 km k=5  199961 / 200000 = 0.999805  expected 0.999825931  z = -0.71
+  OR-SW3  70 km k=1  198602 / 200000 = 0.993010  expected 0.992990453  z = +0.10
+  OR-SW3  70 km k=2  199128 / 200000 = 0.995640  expected 0.995636747  z = +0.02
+  OR-SW3  70 km k=3  199332 / 200000 = 0.996660  expected 0.996632260  z = +0.21
+  OR-SW3  70 km k=4  199396 / 200000 = 0.996980  expected 0.997178649  z = -1.67
+  OR-SW3  70 km k=5  199510 / 200000 = 0.997550  expected 0.997532500  z = +0.16
+  OR-SW3  90 km k=1  191013 / 200000 = 0.955065  expected 0.955597517  z = -1.16
+  OR-SW3  90 km k=2  194314 / 200000 = 0.971570  expected 0.971291086  z = +0.75
+  OR-SW3  90 km k=3  195434 / 200000 = 0.977170  expected 0.977469776  z = -0.90
+  OR-SW3  90 km k=4  196202 / 200000 = 0.981010  expected 0.980935786  z = +0.24
+  OR-SW3  90 km k=5  196643 / 200000 = 0.983215  expected 0.983211469  z = +0.01
+  OR-SW3  110 km k=1  167385 / 200000 = 0.836925  expected 0.836372820  z = +0.67
+  OR-SW3  110 km k=2  177581 / 200000 = 0.887905  expected 0.887046322  z = +1.21
+  OR-SW3  110 km k=3  181696 / 200000 = 0.908480  expected 0.908699003  z = -0.34
+  OR-SW3  110 km k=4  184405 / 200000 = 0.922025  expected 0.921343617  z = +1.13
+  OR-SW3  110 km k=5  185978 / 200000 = 0.929890  expected 0.929860479  z = +0.05
+  OR-SW3  130 km k=1  121809 / 200000 = 0.609045  expected 0.609682945  z = -0.58
+  OR-SW3  130 km k=2  141183 / 200000 = 0.705915  expected 0.704942029  z = +0.95
+  OR-SW3  130 km k=3  150402 / 200000 = 0.752010  expected 0.750983410  z = +1.06
+  OR-SW3  130 km k=4  155996 / 200000 = 0.779980  expected 0.779618090  z = +0.39
+  OR-SW3  130 km k=5  159926 / 200000 = 0.799630  expected 0.799706365  z = -0.09
+  OR-SW3  off/2 k=1  198491 / 200000 = 0.992455  expected 0.992430774  z = +0.13
+  OR-SW3  off/1 k=1      27 / 200000 = 0.000135  expected 0.000162960  z = -0.98
+  OR-SW4  50 km k=1  199907 / 200000 = 0.999535  expected 0.999489420  z = +0.90
+  OR-SW4  50 km k=2  200000 / 200000 = 1.000000  expected 0.999999739  z = +0.23
+  OR-SW4  50 km k=3  200000 / 200000 = 1.000000  expected 1.000000000  z = +0.01
+  OR-SW4  50 km k=4  200000 / 200000 = 1.000000  expected 1.000000000  z = +0.00
+  OR-SW4  50 km k=5  200000 / 200000 = 1.000000  expected 1.000000000  z = +0.00
+  OR-SW4  70 km k=1  198647 / 200000 = 0.993235  expected 0.992990453  z = +1.31
+  OR-SW4  70 km k=2  199988 / 200000 = 0.999940  expected 0.999950866  z = -0.69
+  OR-SW4  70 km k=3  200000 / 200000 = 1.000000  expected 0.999999656  z = +0.26
+  OR-SW4  70 km k=4  200000 / 200000 = 1.000000  expected 0.999999998  z = +0.02
+  OR-SW4  70 km k=5  200000 / 200000 = 1.000000  expected 1.000000000  z = +0.00
+  OR-SW4  90 km k=1  191115 / 200000 = 0.955575  expected 0.955597517  z = -0.05
+  OR-SW4  90 km k=2  199541 / 200000 = 0.997705  expected 0.998028419  z = -3.26
+  OR-SW4  90 km k=3  199974 / 200000 = 0.999870  expected 0.999912457  z = -2.03
+  OR-SW4  90 km k=4  200000 / 200000 = 1.000000  expected 0.999996113  z = +0.88
+  OR-SW4  90 km k=5  200000 / 200000 = 1.000000  expected 0.999999827  z = +0.19
+  OR-SW4  110 km k=1  167332 / 200000 = 0.836660  expected 0.836372820  z = +0.35
+  OR-SW4  110 km k=2  194713 / 200000 = 0.973565  expected 0.973226146  z = +0.94
+  OR-SW4  110 km k=3  199139 / 200000 = 0.995695  expected 0.995619070  z = +0.51
+  OR-SW4  110 km k=4  199844 / 200000 = 0.999220  expected 0.999283161  z = -1.06
+  OR-SW4  110 km k=5  199980 / 200000 = 0.999900  expected 0.999882706  z = +0.71
+  OR-SW4  130 km k=1  121793 / 200000 = 0.608965  expected 0.609682945  z = -0.66
+  OR-SW4  130 km k=2  169592 / 200000 = 0.847960  expected 0.847652597  z = +0.38
+  OR-SW4  130 km k=3  188140 / 200000 = 0.940700  expected 0.940536210  z = +0.31
+  OR-SW4  130 km k=4  195401 / 200000 = 0.977005  expected 0.976790269  z = +0.64
+  OR-SW4  130 km k=5  198216 / 200000 = 0.991080  expected 0.990940846  z = +0.66
+  NCI-SW3 50 km k=1  199901 / 200000 = 0.999505  expected 0.999489420  z = +0.31
+  NCI-SW3 50 km k=2  199963 / 200000 = 0.999815  expected 0.999835436  z = -0.71
+  NCI-SW3 50 km k=3  199979 / 200000 = 0.999895  expected 0.999913075  z = -0.87
+  NCI-SW3 50 km k=4  199991 / 200000 = 0.999955  expected 0.999944050  z = +0.65
+  NCI-SW3 50 km k=5  199991 / 200000 = 0.999955  expected 0.999959954  z = -0.35
+  NCI-SW3 70 km k=1  198597 / 200000 = 0.992985  expected 0.992990453  z = -0.03
+  NCI-SW3 70 km k=2  199540 / 200000 = 0.997700  expected 0.997667809  z = +0.30
+  NCI-SW3 70 km k=3  199780 / 200000 = 0.998900  expected 0.998754082  z = +1.85
+  NCI-SW3 70 km k=4  199856 / 200000 = 0.999280  expected 0.999193295  z = +1.37
+  NCI-SW3 70 km k=5  199873 / 200000 = 0.999365  expected 0.999420472  z = -1.03
+  NCI-SW3 90 km k=1  190927 / 200000 = 0.954635  expected 0.955597517  z = -2.09
+  NCI-SW3 90 km k=2  196839 / 200000 = 0.984195  expected 0.984138279  z = +0.20
+  NCI-SW3 90 km k=3  198266 / 200000 = 0.991330  expected 0.991304965  z = +0.12
+  NCI-SW3 90 km k=4  198843 / 200000 = 0.994215  expected 0.994293188  z = -0.46
+  NCI-SW3 90 km k=5  199158 / 200000 = 0.995790  expected 0.995865378  z = -0.53
+  NCI-SW3 110 km k=1  167089 / 200000 = 0.835445  expected 0.836372820  z = -1.12
+  NCI-SW3 110 km k=2  186792 / 200000 = 0.933960  expected 0.933739329  z = +0.40
+  NCI-SW3 110 km k=3  192479 / 200000 = 0.962395  expected 0.961919431  z = +1.11
+  NCI-SW3 110 km k=4  194773 / 200000 = 0.973865  expected 0.974366818  z = -1.42
+  NCI-SW3 110 km k=5  196182 / 200000 = 0.980910  expected 0.981130685  z = -0.73
+  NCI-SW3 130 km k=1  121855 / 200000 = 0.609275  expected 0.609682945  z = -0.37
+  NCI-SW3 130 km k=2  162179 / 200000 = 0.810895  expected 0.810509461  z = +0.44
+  NCI-SW3 130 km k=3  176535 / 200000 = 0.882675  expected 0.882814439  z = -0.19
+  NCI-SW3 130 km k=4  183538 / 200000 = 0.917690  expected 0.917874938  z = -0.30
+  NCI-SW3 130 km k=5  187754 / 200000 = 0.938770  expected 0.937967715  z = +1.49
+  NCI-SW4 50 km k=1  199891 / 200000 = 0.999455  expected 0.999489420  z = -0.68
+  NCI-SW4 50 km k=2  200000 / 200000 = 1.000000  expected 0.999999891  z = +0.15
+  NCI-SW4 50 km k=3  200000 / 200000 = 1.000000  expected 1.000000000  z = +0.00
+  NCI-SW4 50 km k=4  200000 / 200000 = 1.000000  expected 1.000000000  z = +0.00
+  NCI-SW4 50 km k=5  200000 / 200000 = 1.000000  expected 1.000000000  z = +0.00
+  NCI-SW4 70 km k=1  198609 / 200000 = 0.993045  expected 0.992990453  z = +0.29
+  NCI-SW4 70 km k=2  199998 / 200000 = 0.999990  expected 0.999978905  z = +1.08
+  NCI-SW4 70 km k=3  200000 / 200000 = 1.000000  expected 0.999999957  z = +0.09
+  NCI-SW4 70 km k=4  200000 / 200000 = 1.000000  expected 1.000000000  z = +0.00
+  NCI-SW4 70 km k=5  200000 / 200000 = 1.000000  expected 1.000000000  z = +0.00
+  NCI-SW4 90 km k=1  190950 / 200000 = 0.954750  expected 0.955597517  z = -1.84
+  NCI-SW4 90 km k=2  199819 / 200000 = 0.999095  expected 0.999095469  z = -0.01
+  NCI-SW4 90 km k=3  200000 / 200000 = 1.000000  expected 0.999987206  z = +1.60
+  NCI-SW4 90 km k=4  200000 / 200000 = 1.000000  expected 0.999999855  z = +0.17
+  NCI-SW4 90 km k=5  200000 / 200000 = 1.000000  expected 0.999999999  z = +0.02
+  NCI-SW4 110 km k=1  167502 / 200000 = 0.837510  expected 0.836372820  z = +1.37
+  NCI-SW4 110 km k=2  197268 / 200000 = 0.986340  expected 0.986215387  z = +0.48
+  NCI-SW4 110 km k=3  199832 / 200000 = 0.999160  expected 0.999168702  z = -0.14
+  NCI-SW4 110 km k=4  199989 / 200000 = 0.999945  expected 0.999959288  z = -1.00
+  NCI-SW4 110 km k=5  200000 / 200000 = 1.000000  expected 0.999998277  z = +0.59
+  NCI-SW4 130 km k=1  121664 / 200000 = 0.608320  expected 0.609682945  z = -1.25
+  NCI-SW4 130 km k=2  181509 / 200000 = 0.907545  expected 0.907786330  z = -0.37
+  NCI-SW4 130 km k=3  196665 / 200000 = 0.983325  expected 0.983613075  z = -1.01
+  NCI-SW4 130 km k=4  199517 / 200000 = 0.997585  expected 0.997580480  z = +0.04
+  NCI-SW4 130 km k=5  199940 / 200000 = 0.999700  expected 0.999687117  z = +0.33
+TST-VV-012 OR-SW3: EQ-14-008 p = 0.9186
+TST-VV-012 OR-SW4: EQ-14-008 p = 0.6344
+TST-VV-012 NCI-SW3: EQ-14-008 p = 0.7102
+TST-VV-012 NCI-SW4: EQ-14-008 p = 0.9761
+TST-VV-012 look independence: chi^2_3 p = 0.8452
+80.547 s: TST-VV-012 harness look P_d vs TV-VV-005, 14.5.2 sample sizes
+All tests passed (32 assertions in 1 test case)

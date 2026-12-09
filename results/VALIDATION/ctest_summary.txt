@@ -1,0 +1,112 @@
+PHAROS CTest summary
+Commit: 3593e77ade47d26f40da20a1b337d8214ff97a1a
+Date: 2026-12-09
+Working directory: win-release build root of a clean clone (VS 2022 x64 developer shell)
+Command: ctest -C Release -j 1 --output-on-failure
+Scope: all 102 registered tests.
+
+  1/102 Test   #1: pu_base_tests .......................   Passed    2.77 sec
+  2/102 Test   #2: pu_base_alloc_tests .................   Passed    0.73 sec
+  3/102 Test   #3: pu_num_tests ........................   Passed    2.03 sec
+  4/102 Test   #4: pu_geo_tests ........................   Passed    0.80 sec
+  5/102 Test   #5: pu_geo_records ......................   Passed    0.05 sec
+  6/102 Test   #6: pu_kernel_tests .....................   Passed    0.62 sec
+  7/102 Test   #7: pu_serial_tests .....................   Passed    1.24 sec
+  8/102 Test   #8: pu_records_tests ....................   Passed    0.15 sec
+  9/102 Test   #9: pu_records_firewall .................   Passed    0.41 sec
+ 10/102 Test  #10: pu_registry_tests ...................   Passed    1.51 sec
+ 11/102 Test  #11: pu_registry_gen_schema_check ........   Passed    0.27 sec
+ 12/102 Test  #12: pu_registry_verify_owners ...........   Passed    0.20 sec
+ 13/102 Test  #13: pu_config_tests .....................   Passed    1.24 sec
+ 14/102 Test  #14: pu_platform_tests ...................   Passed    1.43 sec
+ 15/102 Test  #15: pu_services_tests ...................   Passed    3.44 sec
+ 16/102 Test  #16: pu_targets_tests ....................   Passed    2.18 sec
+ 17/102 Test  #17: pu_radar_tests ......................   Passed    2.95 sec
+ 18/102 Test  #18: pu_radar_tests_mc ...................   Passed   41.86 sec
+ 19/102 Test  #19: pu_radar_alloc_tests ................   Passed    0.54 sec
+ 20/102 Test  #20: pu_tracker_tests ....................   Passed    1.37 sec
+ 21/102 Test  #21: pu_tracker_alloc_tests ..............   Passed    0.67 sec
+ 22/102 Test  #22: pu_tracker_th_tests .................   Passed    0.48 sec
+ 23/102 Test  #23: pu_rrm_tests ........................   Passed    0.97 sec
+ 24/102 Test  #24: pu_plugin_route_tests ...............   Passed    0.53 sec
+ 25/102 Test  #25: pu_plugin_table_gen .................   Passed    0.21 sec
+ 26/102 Test  #26: pu_plugin_table_duplicate ...........   Passed    0.03 sec
+ 27/102 Test  #27: pu_plugin_table_bad_alg_id ..........   Passed    0.59 sec
+ 28/102 Test  #28: pu_plugin_table_bad_api_major .......   Passed    0.59 sec
+ 29/102 Test  #29: pu_plugin_table_bad_same_literal ....   Passed    0.63 sec
+ 30/102 Test  #30: pu_plugin_table_bad_undeclared_id ...   Passed    0.60 sec
+ 31/102 Test  #31: pu_plugin_include_host ..............   Passed    0.27 sec
+ 32/102 Test  #32: pu_plugin_include_oracle ............   Passed    0.27 sec
+ 33/102 Test  #33: pu_policies_l2_tests ................   Passed    1.05 sec
+ 34/102 Test  #34: pu_policies_l1_tests ................   Passed    0.80 sec
+ 35/102 Test  #35: pu_logs_tests .......................   Passed    6.18 sec
+ 36/102 Test  #36: pu_log_schema_and_guide_check .......   Passed    0.19 sec
+ 37/102 Test  #37: pu_manifest_tests ...................   Passed    1.18 sec
+ 38/102 Test  #38: pu_manifest_build_info_options ......   Passed    1.33 sec
+ 39/102 Test  #39: pu_eval_core_tests ..................   Passed    1.53 sec
+ 40/102 Test  #40: pu_eval_stats_tests .................   Passed    0.79 sec
+ 41/102 Test  #41: pu_eval_stats_vvstat_tests ..........   Passed    1.12 sec
+ 42/102 Test  #42: pu_scenario_tests ...................   Passed    4.11 sec
+ 43/102 Test  #43: pu_runctx_tests .....................   Passed  109.08 sec
+ 44/102 Test  #44: pu_runctx_tests_mc ..................   Passed   85.96 sec
+ 45/102 Test  #45: pu_runctx_tests_long ................   Passed   24.06 sec
+ 46/102 Test  #46: pu_campaign_tests ...................   Passed   20.65 sec
+ 47/102 Test  #47: pu_exp_edfcal_tests .................   Passed   11.28 sec
+ 48/102 Test  #48: pu_exp_gate_confirm_tests ...........   Passed    3.04 sec
+ 49/102 Test  #49: pu_exp_mono_compare_tests ...........   Passed    0.63 sec
+ 50/102 Test  #50: pu_exp_campaign_check_tests .........   Passed    7.01 sec
+ 51/102 Test  #51: pu_exp_paper_tables_tests ...........   Passed    4.95 sec
+ 52/102 Test  #52: pu_exp_paper_rehash_tests ...........   Passed    1.65 sec
+ 53/102 Test  #53: pu_tv_pipeline_tests ................   Passed    3.32 sec
+ 54/102 Test  #54: pu_gui_skeleton_tests ...............   Passed    2.52 sec
+ 55/102 Test  #55: pu_gui_shell_tests ..................   Passed    3.79 sec
+ 56/102 Test  #56: pharos_gui_selftest .................   Passed    3.40 sec
+ 57/102 Test  #57: pu_gui_display_tests ................   Passed    0.99 sec
+ 58/102 Test  #58: pu_gui_editor_core_tests ............   Passed    8.06 sec
+ 59/102 Test  #59: pu_gui_replay_tests .................   Passed    4.11 sec
+ 60/102 Test  #60: pu_gui_geo_tests ....................   Passed    0.22 sec
+ 61/102 Test  #61: pu_gui_panel_gantt_tests ............   Passed    0.56 sec
+ 62/102 Test  #62: pu_gui_gantt_visual .................   Passed    3.77 sec
+ 63/102 Test  #63: pu_gui_panel_tracks_tests ...........   Passed    0.88 sec
+ 64/102 Test  #64: pu_gui_panel_events_tests ...........   Passed    0.82 sec
+ 65/102 Test  #65: pu_gui_panel_target_detail_tests ....   Passed    0.85 sec
+ 66/102 Test  #66: gui_detail_visual ...................   Passed    1.14 sec
+ 67/102 Test  #67: pu_gui_panel_run_control_tests ......   Passed    1.99 sec
+ 68/102 Test  #68: pu_gui_runctl_visual ................   Passed    4.74 sec
+ 69/102 Test  #69: pu_gui_panel_resources_tests ........   Passed    2.42 sec
+ 70/102 Test  #70: pu_gui_resources_visual .............   Passed    3.43 sec
+ 71/102 Test  #71: pu_gui_editor_panels_tests ..........   Passed    1.23 sec
+ 72/102 Test  #72: pu_gui_panel_settings_tests .........   Passed    1.53 sec
+ 73/102 Test  #73: pu_gui_panel_scenario_tests .........   Passed    1.32 sec
+ 74/102 Test  #74: pu_gui_panel_policy_tests ...........   Passed    0.99 sec
+ 75/102 Test  #75: pu_gui_panel_compare_tests ..........   Passed    3.07 sec
+ 76/102 Test  #76: gui_compare_visual ..................   Passed    1.29 sec
+ 77/102 Test  #77: pu_gui_panel_results_tests ..........   Passed    1.48 sec
+ 78/102 Test  #78: pu_gui_panel_manifest_tests .........   Passed    0.74 sec
+ 79/102 Test  #79: pu_gui_panel_model_card_tests .......   Passed    0.62 sec
+ 80/102 Test  #80: pu_gui_engine_tests .................   Passed    5.88 sec
+ 81/102 Test  #81: pu_gui_engine_selftest ..............   Passed   11.49 sec
+ 82/102 Test  #82: pu_gui_integrate_selftest ...........   Passed   16.06 sec
+ 83/102 Test  #83: pu_gui_integrate_compact ............   Passed   16.13 sec
+ 84/102 Test  #84: pu_cli_tests ........................   Passed   24.17 sec
+ 85/102 Test  #85: pu_policy_pattern ...................   Passed    1.48 sec
+ 86/102 Test  #86: pu_policy_config ....................   Passed    1.20 sec
+ 87/102 Test  #87: pu_policy_campaign ..................   Passed   12.61 sec
+ 88/102 Test  #88: pu_smoke_tests ......................   Passed    0.52 sec
+ 89/102 Test  #89: plugin_example_dispatch .............   Passed    0.02 sec
+ 90/102 Test  #90: plugin_example_equal_weights ........   Passed   10.46 sec
+ 91/102 Test  #91: plugin_policy_files .................   Passed   24.63 sec
+ 92/102 Test  #92: pu_registry_staging_tests ...........   Passed   16.05 sec
+ 93/102 Test  #93: pu_runctx_th_tests ..................   Passed   28.82 sec
+ 94/102 Test  #94: pu_tv_pipeline_th_tests .............   Passed    0.63 sec
+ 95/102 Test  #95: gui_geo_visual ......................   Passed    1.24 sec
+ 96/102 Test  #96: gui_tables_visual ...................   Passed    3.13 sec
+ 97/102 Test  #97: pu_gui_editor_panels_visual .........   Passed   47.12 sec
+ 98/102 Test  #98: gui_results_visual ..................   Passed    0.61 sec
+ 99/102 Test  #99: pu_gui_candidate_walkthrough ........   Passed   58.77 sec
+100/102 Test #100: pu_gui_workspace_walkthrough ........   Passed  262.90 sec
+101/102 Test #101: pu_gui_policy_rerun .................   Passed   47.32 sec
+102/102 Test #102: pu_gui_three_scenes .................   Passed    5.54 sec
+
+100% tests passed, 0 tests failed out of 102
+Total Test time (real) = 1014.46 sec

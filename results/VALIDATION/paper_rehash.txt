@@ -1,0 +1,12 @@
+PHAROS paper hash check
+Commit: 3593e77ade47d26f40da20a1b337d8214ff97a1a
+Date: 2026-12-09
+Working directory: source root of a clean clone; $exe is bin\pharos.exe of its win-release build
+Command: python tools/exp/paper_rehash.py --exe $exe
+Archive: results/EXP-PAPER/run_hashes.csv (records of the v1.0.0 build)
+cell30 reruns all 30 runs of the 100-target Static+EDF cell with search disabled.
+run0 reruns run index 0 of each of the 60 cells of both campaigns.
+A run matches when its policy, status, and full SHA-256 result hash equal the archived row.
+
+cell30: matched=30 mismatched=0 missing=0 total=30
+run0: matched=60 mismatched=0 missing=0 total=60
