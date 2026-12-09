@@ -8,7 +8,7 @@ tag = "D"
 
 [meta.generator]
 script = "tools/python/ch12/tv_log.py"
-script_sha256 = "076d6da928ef4dc8945e4a353afa4d1e3ce7147961182f00c5fe6c5ac16fa015"
+script_sha256 = "12a5c52eb1b5acfbc97c8027586f9868d206686e548c41f370b3d7256fbdd6ee"
 env = { python = "3.12.7" }
 
 [[case]]

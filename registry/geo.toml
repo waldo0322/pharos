@@ -23,7 +23,7 @@ chapter = "CH04"
 domain = "The site key ranges of the MDL-GEO-FRAMES-v1 parameter table. Local basis: |k x u| >= 1e-3, else E-NUM (GEO_BASIS_POLE). Aircraft grid nodes with sphere height h_G < 0 are rejected by CH05 with E-CFG at resolution (CH05 5.1a.4, ADR-0055)."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-GEO-010", "TV-GEO-015", "TV-GEO-021", "TV-GEO-022"], tst = ["TST-GEO-008", "TST-GEO-009", "TST-GEO-010", "TST-GEO-011"] }
+validation = { tv = ["TV-GEO-010", "TV-GEO-015", "TV-GEO-021", "TV-GEO-022"], tst = [] }
 approx = "The table of CH04 4.2.5. The height error of the curvature-sphere approximation is at most 4.83 m within 135 km of the site [D]; it is roughly proportional to 1/M - 1/N, largest at latitude 0 deg and smaller at higher latitudes [D]."
 code = ["include/pharos/geo.hpp", "src/core/geo/geo_internal.hpp", "src/core/geo/earth.cpp"]
 equations = ["EQ-04-021", "EQ-04-022", "EQ-04-023", "EQ-04-024", "EQ-04-025", "EQ-04-026", "EQ-04-027"]
@@ -61,7 +61,7 @@ chapter = "CH04"
 domain = "A position with r < 1 m gives (false, RANGE_WINDOW) (CH04 4.5.3). tau_e < t_d. The range window is empty only when the margin m_r exceeds (R_max - R_min) / 2; within the range [0, 5000] m of track_mgmt.coverage_range_margin_m even the narrowest window (waveform 8, width 121 835.7 m, limit m_r = 60 917.827 m) is not empty [D]."
 numeric = ["N12", "EQ-04-009"]
 rng = []
-validation = { tv = ["TV-GEO-013", "TV-GEO-014", "TV-GEO-023"], tst = ["TST-GEO-014", "TST-GEO-015", "TST-GEO-016"] }
+validation = { tv = ["TV-GEO-013", "TV-GEO-014", "TV-GEO-023"], tst = ["TST-GEO-014", "TST-GEO-015"] }
 approx = "Partial eclipsing (only part of the echo received) counts as not received (ADR-0021). Target motion during 1 ms is neglected (v t_d: 4.7 m at 4 734 m/s) [D]."
 code = ["include/pharos/geo.hpp", "src/core/geo/geo_internal.hpp", "src/core/geo/coverage.cpp"]
 equations = ["EQ-04-036", "EQ-04-037", "EQ-04-038"]
@@ -132,7 +132,7 @@ chapter = "CH04"
 domain = "LLA to ECEF: h in [-1e5, 1e8] m, else E-NUM (GEO_LLA_HEIGHT). ECEF to LLA: r_V > 0, else E-NUM (GEO_ECEF_CORE, EQ-04-004). ENU to BE: r >= 1 m, else E-NUM (GEO_R_MIN). UV to BE: arg >= 1e-12 (w >= 1e-6), else E-NUM (GEO_UV_EDGE). Jacobians: CH04 4.4.5."
 numeric = ["N8", "N12", "EQ-04-004", "EQ-04-011"]
 rng = []
-validation = { tv = ["TV-GEO-001", "TV-GEO-002", "TV-GEO-003", "TV-GEO-004", "TV-GEO-005", "TV-GEO-006", "TV-GEO-007", "TV-GEO-008", "TV-GEO-009", "TV-GEO-017", "TV-GEO-018", "TV-GEO-020"], tst = ["TST-GEO-001", "TST-GEO-002", "TST-GEO-003", "TST-GEO-004", "TST-GEO-005", "TST-GEO-006", "TST-GEO-007"] }
+validation = { tv = ["TV-GEO-001", "TV-GEO-002", "TV-GEO-003", "TV-GEO-004", "TV-GEO-005", "TV-GEO-006", "TV-GEO-007", "TV-GEO-008", "TV-GEO-009", "TV-GEO-017", "TV-GEO-018", "TV-GEO-020"], tst = ["TST-GEO-001", "TST-GEO-002", "TST-GEO-003", "TST-GEO-004", "TST-GEO-005", "TST-GEO-007"] }
 approx = "The transformations are exact. Binary64 rounding error is about 4e-9 m for an LLA - ECEF round trip (CH04 4.1.3) and of order 1e-11 m for ENU - BE [D] (TV-GEO-002, TV-GEO-004)."
 code = ["include/pharos/geo.hpp", "src/core/geo/geo_internal.hpp", "src/core/geo/errors.hpp", "src/core/geo/frames.cpp", "include/pharos/geo_types.hpp"]
 equations = ["EQ-04-001", "EQ-04-002", "EQ-04-003", "EQ-04-004", "EQ-04-005", "EQ-04-006", "EQ-04-007", "EQ-04-008", "EQ-04-009", "EQ-04-010", "EQ-04-011", "EQ-04-012", "EQ-04-013", "EQ-04-014", "EQ-04-015", "EQ-04-016", "EQ-04-017", "EQ-04-018", "EQ-04-019", "EQ-04-020", "EQ-04-031", "EQ-04-032", "EQ-04-033", "EQ-04-035"]
@@ -149,7 +149,7 @@ citations = ["nima2000wgs84, tab. 3.1", "blair1996tr, p. 1-4, p. 2-5, p. 2-7, p.
   [[entry.param]]
   key = "site.lat_deg"
   symbol = "varphi_s"
-  meaning_en = "geodetic latitude of the array phase centre"
+  meaning_en = "geodetic latitude of the array phase center"
   unit = "deg"
   type = "float64"
   default = 0.0
@@ -168,7 +168,7 @@ citations = ["nima2000wgs84, tab. 3.1", "blair1996tr, p. 1-4, p. 2-5, p. 2-7, p.
   [[entry.param]]
   key = "site.lon_deg"
   symbol = "lambda_s"
-  meaning_en = "longitude of the array phase centre"
+  meaning_en = "longitude of the array phase center"
   unit = "deg"
   type = "float64"
   default = 0.0
@@ -187,7 +187,7 @@ citations = ["nima2000wgs84, tab. 3.1", "blair1996tr, p. 1-4, p. 2-5, p. 2-7, p.
   [[entry.param]]
   key = "site.height_m"
   symbol = "h_s"
-  meaning_en = "ellipsoid height of the array phase centre"
+  meaning_en = "ellipsoid height of the array phase center"
   unit = "m"
   type = "float64"
   default = 0.0
@@ -260,7 +260,7 @@ chapter = "CH04"
 domain = "The horizon angle is computed only for h_G >= 0; for h_G < 0 the result is false. The site height is h_s >= 0 (MDL-GEO-FRAMES-v1 parameter table). horizon_angle_rad with h < 0 is E-NUM (GEO_HORIZON_H)."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-GEO-011", "TV-GEO-012"], tst = ["TST-GEO-012", "TST-GEO-013"] }
+validation = { tv = ["TV-GEO-011", "TV-GEO-012"], tst = ["TST-GEO-012"] }
 approx = "No terrain, multipath or ducting. The height error of the reference sphere is bounded by the table of CH04 4.2.5; the central-angle error near the decision boundary is at binary64 rounding level (1e-15 rad) [D]."
 code = ["include/pharos/geo.hpp", "src/core/geo/los.cpp"]
 equations = ["EQ-04-028", "EQ-04-029", "EQ-04-030"]

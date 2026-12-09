@@ -4,7 +4,7 @@
 # unit has its own static library and its own Catch2 test executable, Catch2 comes from a
 # prebuilt install, and build trees are out/build/_units/<tag>/<preset>.
 cmake_minimum_required(VERSION 3.25)
-project(pharos LANGUAGES C CXX)
+project(pharos VERSION 1.0.1 LANGUAGES C CXX)
 if(MSVC AND CMAKE_GENERATOR STREQUAL "Ninja" AND PHAROS_CL_INCLUDE_PREFIX)
   set(CMAKE_CL_SHOWINCLUDES_PREFIX "${PHAROS_CL_INCLUDE_PREFIX} ")
 endif()

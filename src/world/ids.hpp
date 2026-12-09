@@ -4,7 +4,7 @@
 #endif
 #pragma once
 // src/world/ids.hpp (sim_world). The only declaration of TargetId (CH02 2.3.1, 2.4.2; CH05 5.1.1).
-// SPDX on line 1 (appendix F EQ-F-007), the firewall guard of CH02 2.3.1 right after it.
+// The SPDX identifier occupies line 1. The firewall guard (CH02 2.3.1) follows it immediately.
 
 #include <cstdint>
 

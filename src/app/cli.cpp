@@ -405,7 +405,7 @@ int cmd_validate(const CommandLine& cmd, const Process& p) {
     // 2.5.3: --seed on a campaign file is rejected once the file kind is known.
     if (const GivenOption* seed = cmd.find(Option::kSeed)) {
       return command_error(p, std::string(rule_token(Rule::kNotApplicable)), seed->arg,
-                           "--seed does not apply to a campaign file; its seed comes from the campaign (CH10 10.8)");
+                           "--seed does not apply to a campaign file. The campaign supplies the seed.");
     }
     return cmd_validate_campaign(cmd, p, file);
   }
@@ -447,7 +447,7 @@ int cmd_model_card(const CommandLine& cmd, const Process& p) {
   if (!read_file(dir / "manifest.json", bytes)) {
     std::error_code ec;
     if (fs::is_regular_file(dir / "campaign_manifest.json", ec))
-      return not_built(p, cmd.command_arg, "--model-card of a campaign folder (CH12 12.9.2)");
+      return not_built(p, cmd.command_arg, "--model-card of a campaign folder");
     return command_error(p, "MODELCARD_INPUT", cmd.command_arg, "the folder holds no readable manifest.json");
   }
   std::string schema_error;
@@ -507,6 +507,8 @@ const char* const kUsage[] = {
     "  --validate <scenario_or_campaign_file>               validation messages of stages S0 - S3",
     "  --model-card <run_dir>                               model_card.md and model_card.tex",
     "  --verify [smoke|vectors|golden|all]                  built-in verification bundle (default smoke)",
+    "                                                       Golden cases are skipped when their fixtures are absent.",
+    "                                                       This release ships none.",
     "  --list models|plugins                                registry entries, plug-ins",
     "  --version                                            version lines",
     "  --help                                               this text",
@@ -514,7 +516,7 @@ const char* const kUsage[] = {
     "options:",
     "  --set <path>=<text>          configuration layer L5 (--run, --campaign, --validate; repeatable)",
     "  --allow-unknown-keys         unknown keys become W-CFGUNKNOWN (--run, --campaign, --validate)",
-    "  --seed <M>                   master seed, 0 to 9223372036854775807 (--run, --validate)",
+    "  --seed <M>                   master seed, 0 to 9223372036854775807 (--run, --validate with a scenario file)",
     "  --run-index <r>              run number, 0 to 4294967295 (--run)",
     "  --out <DIR>                  output root, made when missing",
     "  --threads <N>                campaign workers, 1 to 256 (--campaign)",
@@ -525,7 +527,7 @@ const char* const kUsage[] = {
     "Options take their value as the next argument; --name=value is not accepted. A string value of --set is a",
     "TOML literal string inside double quotes, for example --set \"logging.level='L3'\".",
     "Exit codes: 0 success, 1 internal error, 2 configuration or command-line error or a rejected run,",
-    "3 a stopped run, 4 a failed verification, 5 interrupted (CH02 EQ-02-003).",
+    "3 a stopped run, 4 a failed verification, 5 interrupted.",
 };
 
 // =====================================================================================================================
@@ -880,7 +882,8 @@ ParseResult parse_command_line(std::span<const std::string> args) {
       i += 2;
       continue;
     }
-    return fail(Rule::kUnknownOption, n, "argument #" + std::to_string(n) + " is not a command or an option of CH02 2.5.3");
+    return fail(Rule::kUnknownOption, n,
+                "argument #" + std::to_string(n) + " is not a command or an option. See pharos.exe --help.");
   }
 
   if (commands.empty()) {

@@ -449,7 +449,7 @@ TEST_CASE("7.9.4 BLAIR-OR hit look with a first-dwell miss: censored sample", "[
 // ---------------------------------------------------------------------------------------------------------------
 // TV-TRK-026 through the manager: the 7.10.3 order and the boundaries.
 // ---------------------------------------------------------------------------------------------------------------
-TEST_CASE("TV-TRK-026 deletion rules applied by the manager", "[tracker][manager][TV-TRK-026]") {
+TEST_CASE("TV-TRK-026 deletion rules applied by the manager", "[tracker][manager][TV-TRK-026][TST-TRK-022]") {
   {  // COUNT-K at LOOK_END, on the K-th miss
     TrackerConfig cfg = tt::two_look_init();
     cfg.delete_rule = DeleteRule::COUNT_K;
@@ -536,7 +536,7 @@ TEST_CASE("TV-TRK-026 deletion rules applied by the manager", "[tracker][manager
 // ---------------------------------------------------------------------------------------------------------------
 // TV-TRK-024 through the manager (7.7.4, 7.7.5, 7.6.6).
 // ---------------------------------------------------------------------------------------------------------------
-TEST_CASE("TV-TRK-024 M-OF-N and EXISTENCE confirmation through the manager", "[tracker][manager][TV-TRK-024]") {
+TEST_CASE("TV-TRK-024 M-OF-N and EXISTENCE confirmation through the manager", "[tracker][manager][TV-TRK-024][TST-TRK-016]") {
   {
     TrackerConfig cfg = tt::two_look_init();
     cfg.confirm = ConfirmVariant::M_OF_N;
@@ -1075,7 +1075,7 @@ TEST_CASE("EQ-07-058 sigma_ang of a TRACK_DELETE record uses the clipped broadsi
 // the records keep d2_c, the deciding mode goes with d2_g into the update record, the IMM update uses every mode.
 // ---------------------------------------------------------------------------------------------------------------
 TEST_CASE("MDL-TRK-GATE-v1 forms through the manager: a detection between the combined and the mode gates",
-          "[tracker][manager][MDL-TRK-GATE-v1]") {
+          "[tracker][manager][MDL-TRK-GATE-v1][TST-TRK-011]") {
   // The bearing offset of a detection that is outside the combined gate (d2_c > 16) and inside the MODE-UNION and
   // COMMON-MAX gates. The track state is the same for every form: the INIT looks gate on one prediction.
   double db_found = std::numeric_limits<double>::quiet_NaN();

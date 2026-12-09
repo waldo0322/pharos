@@ -121,7 +121,7 @@ TEST_CASE("REQ-RAD-002 0.5 Gamma^2 equals the link SNR of the RCS sample", "[rad
   CHECK(amplitude_gamma(amplitude_const_k0(LinkVariant::PUBLISHED), 93.6e-6, 0.0, 1e5, RadarReference{}) == 0.0);
 }
 
-TEST_CASE("TV-RAD-003 waveform derived columns", "[radar][waveform][TV-RAD-003]") {
+TEST_CASE("TV-RAD-003 waveform derived columns", "[radar][waveform][TV-RAD-003][TST-RAD-004]") {
   // Table values of 6.3 as printed (rounded): tau_s ns, B MHz, sigma_R m, energy J, blind m, rx upper m.
   const double ts[8] = {150, 150, 150, 150, 150, 150, 600, 600};
   const double br[8] = {6.6667, 6.6667, 6.6667, 6.6667, 6.6667, 6.6667, 1.6667, 1.6667};
@@ -165,7 +165,7 @@ TEST_CASE("TV-RAD-006 truth evaluation times and time tags", "[radar][timing][TV
   }
 }
 
-TEST_CASE("REQ-RAD-003 a look takes k x 1000 us whatever the waveform", "[radar][timing][REQ-RAD-003]") {
+TEST_CASE("REQ-RAD-003 a look takes k x 1000 us whatever the waveform", "[radar][timing][REQ-RAD-003][TST-RAD-004]") {
   for (int w = 1; w <= 8; ++w) {
     (void)waveform(w);
     for (int k = 1; k <= 5; ++k) CHECK(look_end_us(5000000, k, kDwellTimeUs) - 5000000 == Time{1000} * k);

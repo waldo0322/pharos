@@ -122,7 +122,7 @@ TEST_CASE("TV-RAD-010 one-way steering gain at 60 deg", "[radar][pattern][TV-RAD
   CHECK(blair_pi().pointing_loss_db(c) == 0.0);  // target at the beam centre
 }
 
-TEST_CASE("TV-RAD-011 monopulse slope (secant over +-theta_1w/2, origin)", "[radar][pattern][TV-RAD-011]") {
+TEST_CASE("TV-RAD-011 monopulse slope (secant over +-theta_1w/2, origin)", "[radar][pattern][TV-RAD-011][TST-RAD-011]") {
   const double xp[4] = {0.0, 20.0, 40.0, 60.0};
   const double sec[4] = {47.9307, 45.0396, 36.7148, 23.9618};
   const double kap = pattern_kappa(PatternVariant::BLAIR_PI);

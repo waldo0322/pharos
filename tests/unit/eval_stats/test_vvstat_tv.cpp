@@ -23,7 +23,7 @@ bool rel_ok(double got, double want, double rel) { return std::fabs(got - want) 
 bool printed(double got, double shown, double half_unit) { return std::fabs(got - shown) <= half_unit; }
 }  // namespace
 
-TEST_CASE("TV-VV-007 EQ-14-009 exact binomial p-values", "[vvstat][TV-VV-007]") {
+TEST_CASE("TV-VV-007 EQ-14-009 exact binomial p-values", "[vvstat][TV-VV-007][TST-VV-005]") {
   struct R {
     std::int64_t x, n;
     double p0, want, shown, half;
@@ -40,7 +40,7 @@ TEST_CASE("TV-VV-007 EQ-14-009 exact binomial p-values", "[vvstat][TV-VV-007]") 
   }
 }
 
-TEST_CASE("TV-VV-007 EQ-14-010, EQ-14-011, EQ-14-030 and the chi-square(1) transform", "[vvstat][TV-VV-007]") {
+TEST_CASE("TV-VV-007 EQ-14-010, EQ-14-011, EQ-14-030 and the chi-square(1) transform", "[vvstat][TV-VV-007][TST-VV-005]") {
   const vv::Chi2Test v1 = vv::variance_test(1.0021, 400000, 1.0);
   CHECK(rel_ok(v1.stat, 401680.75979559, 1e-12));
   CHECK(printed(v1.stat, 401680.76, 0.005));
@@ -100,7 +100,7 @@ TEST_CASE("EQ-14-030 merges a category below 5 expected into its smaller neighbo
   CHECK_THROWS_AS(vv::multinomial(oc, pc), vv::VvError);
 }
 
-TEST_CASE("TV-VV-008 EQ-14-008 multi-cell goodness of fit", "[vvstat][TV-VV-008]") {
+TEST_CASE("TV-VV-008 EQ-14-008 multi-cell goodness of fit", "[vvstat][TV-VV-008][TST-VV-005]") {
   const std::vector<vv::BinCell> pass{{181876, 200000, 0.909518}, {168571, 200000, 0.842239},
                                       {153310, 200000, 0.766008}, {199999, 200000, 0.999994},
                                       {199991, 200000, 0.999963}};
@@ -137,7 +137,7 @@ TEST_CASE("TV-VV-008 EQ-14-008 multi-cell goodness of fit", "[vvstat][TV-VV-008]
   CHECK(vv::multicell(sure).p == 0.0);
 }
 
-TEST_CASE("TV-VV-009 bundle decision and Holm thresholds", "[vvstat][TV-VV-009]") {
+TEST_CASE("TV-VV-009 bundle decision and Holm thresholds", "[vvstat][TV-VV-009][TST-VV-005]") {
   const std::vector<vv::BundleItem> items{
       {"T1", 0.0004, 0.0002}, {"T2", 0.0019, 0.41}, {"T3", 0.0122, std::nullopt},
       {"T4", 0.23, std::nullopt}, {"T5", 0.0011, 0.0087}, {"T6", 0.65, std::nullopt}};
@@ -162,7 +162,7 @@ TEST_CASE("TV-VV-009 bundle decision and Holm thresholds", "[vvstat][TV-VV-009]"
   CHECK_THROWS_AS(vv::bundle_decide(missing), vv::VvError);
 }
 
-TEST_CASE("TV-VV-010 sample sizes and minimum detectable deviations", "[vvstat][TV-VV-010]") {
+TEST_CASE("TV-VV-010 sample sizes and minimum detectable deviations", "[vvstat][TV-VV-010][TST-VV-005]") {
   struct N {
     std::int64_t m;
     double p, delta;
@@ -190,7 +190,7 @@ TEST_CASE("TV-VV-010 sample sizes and minimum detectable deviations", "[vvstat][
   CHECK(rel_ok(vv::sd_min_detectable(400000, false), 0.005315, 1e-4));
 }
 
-TEST_CASE("TV-VV-011 Jonckheere-Terpstra statistic and permutation p-values", "[vvstat][TV-VV-011]") {
+TEST_CASE("TV-VV-011 Jonckheere-Terpstra statistic and permutation p-values", "[vvstat][TV-VV-011][TST-VV-005]") {
   const std::vector<std::vector<double>> c1{{12.1, 11.4, 13.0, 12.7, 11.9}, {13.5, 12.9, 14.2, 13.1, 13.8},
                                             {15.0, 14.1, 14.4, 16.2, 15.5}, {15.9, 17.3, 16.6, 15.5, 18.0}};
   const std::vector<std::vector<double>> c2{{1, 2, 2, 3}, {2, 3, 3, 4}, {3, 4, 5, 5}};
@@ -266,7 +266,7 @@ TEST_CASE("TV-VV-016 two-stage rule part and the S1 bundle #20 examples (14.6.6)
   CHECK(vv::binom_upper_tail(1117, 20000, 0.05) > 1e-4);
 }
 
-TEST_CASE("TV-VV-018 paired equivalence (EQ-14-032)", "[vvstat][TV-VV-018]") {
+TEST_CASE("TV-VV-018 paired equivalence (EQ-14-032)", "[vvstat][TV-VV-018][TST-VV-005]") {
   // Delta_m = max(kappa s_P, delta_floor), kappa = 0.25, delta_floor = 0.005 for ratio metrics.
   CHECK(vv::equiv_margin(0.0, vv::kDeltaFloorRatio) == 0.005);
   CHECK(vv::equiv_margin(0.1, vv::kDeltaFloorRatio) == 0.025);

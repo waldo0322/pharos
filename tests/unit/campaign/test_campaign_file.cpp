@@ -50,7 +50,7 @@ std::string cell_text(const cp::CampaignFile& f, std::int64_t cell) {
 
 }  // namespace
 
-TEST_CASE("TV-SCN-005: cells and run IDs of exp_load_ladder.toml (EQ-10-020, EQ-10-021)", "[campaign][tv]") {
+TEST_CASE("TV-SCN-005: cells and run IDs of exp_load_ladder.toml (EQ-10-020, EQ-10-021)", "[campaign][tv][TST-SCN-021]") {
   const cp::CampaignFile f = read_ok(ctest::repo_root() / "campaigns" / "exp_load_ladder.toml");
   CHECK(f.id == "LOAD-LADDER");
   REQUIRE(f.arms.size() == 3);
@@ -79,7 +79,7 @@ TEST_CASE("TV-SCN-005: cells and run IDs of exp_load_ladder.toml (EQ-10-020, EQ-
   CHECK(value_text(v[5].value) == "400");
 }
 
-TEST_CASE("TST-SCN-021: [[exclude]] removes cells and keeps every cell number (REQ-SCN-021)", "[campaign]") {
+TEST_CASE("TST-SCN-021: [[exclude]] removes cells and keeps every cell number (REQ-SCN-021)", "[campaign][TST-SCN-021]") {
   const path dir = ctest::fresh("exclude");
   const std::string text = R"([meta]
 kind = "CAMPAIGN"
@@ -226,7 +226,7 @@ TEST_CASE("CH10 10.8.1: N_c above 1 000 000 is refused without forming the produ
   CHECK(cp::kMaxCells == 1'000'000);
 }
 
-TEST_CASE("Detail runs and run numbers of both stages (CH10 10.8.3, CH12 12.1a.2)", "[campaign]") {
+TEST_CASE("Detail runs and run numbers of both stages (CH10 10.8.3, CH12 12.1a.2)", "[campaign][TST-LOG-004]") {
   CHECK(cp::stage1_run(100, 0) == 100);
   CHECK(cp::stage2_run(100, 200, 0) == 300);   // stage 2 continues after N1 (REQ-SCN-023: r0 + 200)
   // n_dr counts stage-1 indices j = r - r0, not run numbers; stage-2 runs are never detail runs. run_one passes the

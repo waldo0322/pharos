@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
-// Pilot self-test of the application shell: a fixed sequence of user events through ShellCore with the fake run source
+// The hidden-window shell self-test drives a fixed sequence of user events through ShellCore with the fake run source
 // (open, validate, start, x10, pause, step event, step look, select, truth, resume, capture a frame, stop,
-// close, open again, start into an existing folder, overwrite, maximum speed to SCENARIO_END, exit), then machine
-// checks of the state sequence, the screens, the snapshots, the record stores, the strings and the session file.
-// It stands in for --gui-script until the script runner (13.3b.9) exists.
+// close, open again, start into an existing folder, overwrite, maximum speed to SCENARIO_END, exit). It checks
+// the state sequence, screens, snapshots, record stores, strings and session file.
 #pragma once
 
 #include <cstdint>

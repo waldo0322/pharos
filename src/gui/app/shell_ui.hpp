@@ -3,6 +3,7 @@
 #pragma once
 
 #include <array>
+#include <deque>
 #include <memory>
 #include <map>
 #include <vector>
@@ -122,7 +123,7 @@ class ShellUi : public WorkspaceNavigation {
   Panel& panel_adapter(int slot, ScreenId screen, std::string* instance = nullptr);
   bool has_retained_side(const Location& destination) const;
   ViewModel panel_view() const;
-  mutable LiveViewBuilder retained_builder_;
+  mutable std::deque<LiveViewBuilder> retained_builders_;  // Nested map requests share the frame, each with its own wedges.
   std::string pane_id(int slot) const;
   void panel(int slot, ScreenId id, const char* title = nullptr, bool preview = false);
   bool begin_pane(int slot, const char* title);

@@ -90,7 +90,7 @@ chapter = "CH12"
 domain = "Only objects that satisfy the schema of CH12 12.7.6 are written. They are validated before writing; a violation is E-IO (an implementation defect): the state becomes ABORT_IO and run.stop gets code = E-IO, rule = MANIFEST_SCHEMA and message = the first violating path (an RFC 6901 JSON Pointer; the document root is the empty string). The first violating path is that of the first failing instance in writing order (member order of 12.7.1, data-named members in UTF-16 order, array elements ascending), an instance's own keywords being checked before its members and elements; a propertyNames failure points at that member. run.stop.t_us is the earlier run.stop.t_us, else T_end when the state was OK, else -1. Values the JSON writer refuses (non-finite numbers, integers of 2^53 or more, strings that are not UTF-8) are found before the schema check, in writing order; all of them are written as null and the path is the first in writing order. A member whose name is refused (not UTF-8, or equal to an earlier name in the same object) is not written; the path points at that member for a repeated name and at the enclosing object for a name that is not UTF-8, and the schema check is skipped. The completion procedure raises no exception in this case either. manifest_digest is then recomputed by EQ-12-004 over the changed object; that manifest is written once without a second check and DONE records ABORT_IO (CH02 Algorithm 2.8). Its manifest_digest is therefore the EQ-12-004 value of its own content (REQ-LOG-018). Such a run writes no model_card.md (CH12 12.1.3)."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-LOG-002", "TV-LOG-006"], tst = ["TST-LOG-016", "TST-LOG-017", "TST-LOG-018", "TST-LOG-019"] }
+validation = { tv = ["TV-LOG-002", "TV-LOG-006"], tst = ["TST-LOG-019"] }
 approx = "none"
 code = ["src/log/manifest.cpp", "schemas/manifest.schema.json"]
 equations = ["EQ-12-004", "EQ-12-013"]
@@ -120,7 +120,7 @@ chapter = "CH12"
 domain = "The manifest must satisfy the CH12 12.7.6 schema; otherwise generation is refused (exit code 2, CH02 2.4b)."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-LOG-008"], tst = ["TST-LOG-023"] }
+validation = { tv = ["TV-LOG-008"], tst = [] }
 approx = "none"
 code = ["src/log/model_card.cpp"]
 equations = []
@@ -149,7 +149,7 @@ chapter = "CH12"
 domain = "Only finite binary64 values are written; NaN and +-Inf are E-NUM before writing (CH02 2.4b)."
 numeric = ["EQ-12-001"]
 rng = []
-validation = { tv = ["TV-LOG-001", "TV-LOG-002", "TV-LOG-004"], tst = ["TST-LOG-006", "TST-LOG-007", "TST-LOG-008", "TST-LOG-009"] }
+validation = { tv = ["TV-LOG-001", "TV-LOG-002", "TV-LOG-004"], tst = ["TST-LOG-007"] }
 approx = "None. A written string read back as binary64 gives the original value bit for bit (+-0 reads as +0)."
 code = ["src/core/serial/", "src/log/csv_writer.cpp"]
 equations = ["EQ-12-001"]

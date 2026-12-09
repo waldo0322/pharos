@@ -118,7 +118,7 @@ inline RecordLabel record_label(std::string_view key, const RunStatic* run = nul
   }
   static constexpr RecordLabel labels[]{
       {"Outcome", "Outcome", "The evaluator decides an outcome when a scoring condition is met or evaluation ends."},
-      {"run", "Run number", "Run number, starting at 0."},
+      {"run", "Run number", "Run index. Single runs use --run-index (default 0). Campaigns start at campaign.run_index_base."},
       {"idx", "Dwell number", "Dwell: one transmit-receive interval of a look."},
       {"look_start_us", "Look start", "Start time of the first dwell in the look."},
       {"waveform", "Waveform", "Number identifying the radar waveform used for this dwell."},
@@ -281,9 +281,9 @@ inline RecordLabel record_label(std::string_view key, const RunStatic* run = nul
       {"sub", "Detailed reason", "Detailed decision reason. Empty when the decision has no additional reason."},
       {"sub_cov", "Coverage detail", "Detailed coverage reason. Empty unless the detailed reason is coverage."},
       {"axes", "Failed axes", "Axes on which the tracking accuracy test failed. Empty when no axis is reported."},
-      {"dr_m", "Range error", "Estimated range minus actual range."},
-      {"db_rad", "Bearing error", "Estimated bearing minus actual bearing."},
-      {"de_rad", "Elevation error", "Estimated elevation minus actual elevation."},
+      {"dr_m", "Range error", "Actual range minus estimated range."},
+      {"db_rad", "Bearing error", "Actual bearing minus estimated bearing, wrapped to (-pi, pi]."},
+      {"de_rad", "Elevation error", "Actual elevation minus estimated elevation."},
       {"thb_rad", "Bearing beamwidth", "Bearing beamwidth used for this accuracy test."},
       {"the_rad", "Elevation beamwidth", "Elevation beamwidth used for this accuracy test."},
       {"dn", "Normalized error distance", "Distance from the estimate to the target on the evaluator's normalized error scale."},
@@ -352,6 +352,7 @@ inline RecordLabel record_label(std::string_view key, const RunStatic* run = nul
 struct InspectedRecord {
   std::string title, outcome;
   Time inspected = 0;
+  std::int64_t restamped_wall_us = -1;  // ViewModel::wall_us of the frame that last set inspected to the display time
   TrackId track = 0;
   std::optional<std::int64_t> aircraft;
   std::vector<InspectionField> fields;

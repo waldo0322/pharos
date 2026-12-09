@@ -13,7 +13,7 @@
 
 using sim::num::Status;
 
-TEST_CASE("TV-EVL-007 Clopper-Pearson limits, abs 1e-10", "[num][N13][TV-EVL-007]") {
+TEST_CASE("TV-EVL-007 Clopper-Pearson limits, abs 1e-10", "[num][N13][TV-EVL-007][TST-EVL-017]") {
   struct Row {
     std::int64_t x, n;
     double a, u, l;
@@ -39,7 +39,7 @@ TEST_CASE("TV-EVL-007 Clopper-Pearson limits, abs 1e-10", "[num][N13][TV-EVL-007
   }
 }
 
-TEST_CASE("TV-EVL-007 decision thresholds and other quoted CP values", "[num][N13]") {
+TEST_CASE("TV-EVL-007 decision thresholds and other quoted CP values", "[num][N13][TST-EVL-017]") {
   // largest x with U <= 0.04 and smallest x with L > 0.04 (the decision thresholds of TV-EVL-007)
   struct Th {
     std::int64_t n;
@@ -93,7 +93,7 @@ TEST_CASE("N13: an empty decision cell has U_a(0,0) = 1 and L_a(0,0) = 0", "[num
   }
 }
 
-TEST_CASE("TV-EVL-010 t quantiles, rel 1e-9", "[num][N14][TV-EVL-010]") {
+TEST_CASE("TV-EVL-010 t quantiles, rel 1e-9", "[num][N14][TV-EVL-010][TST-EVL-020]") {
   struct Row {
     std::int64_t df;
     double q, t;

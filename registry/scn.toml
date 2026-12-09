@@ -23,7 +23,7 @@ chapter = "CH10"
 domain = "The table of CH10 10.8.1 and the rules CFG_CAMPAIGN, CFG_CAMPAIGN_CONFLICT, CFG_FAIRNESS, CFG_CAMPDUP (CH10 10.5.2)."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-SCN-005"], tst = ["TST-SCN-021", "TST-SCN-022", "TST-SCN-023", "TST-SCN-024", "TST-SCN-025"] }
+validation = { tv = ["TV-SCN-005"], tst = ["TST-SCN-021"] }
 approx = "none"
 code = ["src/app/campaign.cpp"]
 equations = ["EQ-10-020", "EQ-10-021", "EQ-10-022"]
@@ -52,7 +52,7 @@ chapter = "CH10"
 domain = "The rule list of CH10 10.5.2. Out-of-range input is rejected with E-CFG before the run."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-SCN-001", "TV-SCN-002", "TV-SCN-003", "TV-SCN-012", "TV-SCN-016", "TV-SCN-017", "TV-SCN-018"], tst = ["TST-SCN-001", "TST-SCN-002", "TST-SCN-003", "TST-SCN-004", "TST-SCN-005", "TST-SCN-006", "TST-SCN-007", "TST-SCN-008", "TST-SCN-017"] }
+validation = { tv = ["TV-SCN-001", "TV-SCN-002", "TV-SCN-003", "TV-SCN-012", "TV-SCN-016", "TV-SCN-017", "TV-SCN-018"], tst = ["TST-SCN-002", "TST-SCN-005", "TST-SCN-006", "TST-SCN-008"] }
 approx = "None. Re-reading a resolved file gives every real bit for bit (CH10 10.1.8)."
 code = ["src/core/config/", "schemas/config.schema.toml"]
 equations = ["EQ-10-001", "EQ-10-002", "EQ-10-003", "EQ-10-004", "EQ-10-005", "EQ-10-006", "EQ-10-007"]
@@ -83,7 +83,7 @@ domain = "R_a > |h_a - h_s| and cos(psi_a) in (-1, 1)."
 numeric = ["NONE"]
 rng = []
 validation = { tv = ["TV-SCN-011"], tst = ["TST-SCN-014"] }
-approx = "Rise and fall ramps of a turn are asymmetric (tau_r != tau_f), so after a 360 deg turn the position is slightly off the pre-turn point and the slant range drifts slightly from R_a afterwards; the TV values of CH10 10.3.4 give the size [D]."
+approx = "Rise and fall ramps of a turn are asymmetric (tau_r != tau_f), so after a 360 deg turn the position is slightly off the pre-turn point and the slant range drifts slightly from R_a afterward; the TV values of CH10 10.3.4 give the size [D]."
 code = ["src/world/scenario/arc.cpp"]
 equations = ["EQ-10-008", "EQ-10-009", "EQ-10-010", "EQ-10-011", "EQ-10-012"]
 citations = []
@@ -147,7 +147,7 @@ chapter = "CH10"
 domain = "The table of CH10 10.3.7 and the SCN_* rules of CH10 10.5.2."
 numeric = ["EQ-04-038"]
 rng = [{ purpose = 1, entity = "TargetId of the member", index = "parameter index j (CH10 10.4.1)", draws = "uniform01 for the first value and each redraw of one parameter" }]
-validation = { tv = ["TV-SCN-009", "TV-SCN-010", "TV-SCN-015"], tst = ["TST-SCN-011", "TST-SCN-012", "TST-SCN-013"] }
+validation = { tv = ["TV-SCN-009", "TV-SCN-010", "TV-SCN-015"], tst = ["TST-SCN-011"] }
 approx = "Samples that pass the acceptance checks follow the declared distribution conditioned on acceptance; the mean number of attempts per group is written to the manifest."
 code = ["src/world/scenario/generator.cpp"]
 equations = ["EQ-10-014", "EQ-10-015", "EQ-05-063", "EQ-04-038", "EQ-10-017"]

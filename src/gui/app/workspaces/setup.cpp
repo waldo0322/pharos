@@ -45,7 +45,7 @@ const char* page_tip(P page) {
     case P::Overview: return "Review the effective inputs and the workload planned for this experiment.";
     case P::Audit: return "Find effective values and their sources across all Setup editors.";
     case P::Flights: return "Edit individually authored targets and groups that generate targets.";
-    case P::Search: return "Configure search jobs and the initial cues that start a search.";
+    case P::Search: return "Configure search jobs and the cues that initiate tracks.";
     case P::Details: return "Edit scenario identity, source details and constraints.";
     case P::Presets: return "Inspect and order input presets. Later presets take precedence.";
     case P::Policy: return "Choose scheduling components and inspect their parameters and permissions.";
@@ -372,7 +372,7 @@ void ShellUi::run_preferences() {
   ImGui::SetNextWindowSize({std::min(ImGui::GetMainViewport()->WorkSize.x * .85f,43 * ImGui::GetFontSize()),0},ImGuiCond_Appearing);
   if (sim::gui::ui::begin_dialog(preferences, true)) {
     sim::gui::ui::label_control("Output destination");
-    tip("Used until PHAROS closes.");
+    tip("PHAROS saves this folder in the session file.");
     const float browse_width = ImGui::CalcTextSize("Browse...").x + 2 * ImGui::GetStyle().FramePadding.x;
     ImGui::SetNextItemWidth(-browse_width - ImGui::GetStyle().ItemSpacing.x);
     editor_panels::input_text("##root","Output destination",ui.root);
@@ -381,7 +381,7 @@ void ShellUi::run_preferences() {
     if (ImGui::Button("Browse...") && !script_mode_)
       if (auto p = pick_shell_path(hwnd_, core_, ShellPicker::OutputFolder, std::filesystem::u8path(editor::full_output_path(ui.root)))) ui.root = *p;
     pace_choice(ui.speed);
-    ImGui::TextWrapped("Starting speed applies to the next successful run. Output destination and Start paused are kept until PHAROS closes.");
+    ImGui::TextWrapped("Starting speed applies to the next successful run. PHAROS saves Output destination and Start paused for future sessions.");
     pause_checkbox(ui.paused);
     const int action = sim::gui::ui::dialog_actions({{"Apply", !ui.root.empty(), ui.root.empty() ? "Enter an output destination." : "Apply these preferences."}, {"Cancel"}});
     if (action == 0 && core_.set_out_root(ui.root)) {

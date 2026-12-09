@@ -25,13 +25,6 @@ foreach(_d IN ITEMS registry presets scenarios campaigns schemas tests/vectors t
     list(APPEND _stage_cmds COMMAND "${CMAKE_COMMAND}" -E copy_directory_if_different "${_stage_src}/${_d}" "${_d}")
   endif()
 endforeach()
-foreach(_f IN ITEMS tools/repro/rerun.ps1)
-  if(EXISTS "${CMAKE_SOURCE_DIR}/${_f}")
-    get_filename_component(_f_dir "${_f}" DIRECTORY)
-    list(APPEND _stage_cmds COMMAND "${CMAKE_COMMAND}" -E make_directory "${_f_dir}"
-                            COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_stage_src}/${_f}" "${_f}")
-  endif()
-endforeach()
 add_custom_target(sim_stage ALL
   ${_stage_cmds}
   COMMAND "${CMAKE_COMMAND}" -E make_directory gui

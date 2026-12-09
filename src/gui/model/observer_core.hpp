@@ -37,7 +37,7 @@ struct FinishedLook {          // view.last_finished_look() after a LOOK_END que
 struct ObserverConfig {
   std::int64_t speed_pm = 1000;        // the status-bar speed at Start
   std::int64_t max_lag_us = 250000;    // L_max = gui.pacing.max_lag_us
-  std::int64_t snapshot_period_us = 16667;  // P_snap = gui.snapshot_period_us
+  std::int64_t snapshot_period_us = 4000;   // P_snap = gui.snapshot_period_us
   bool start_paused = false;           // gui.pacing.start_paused
   bool compute_checksum = true;        // test hooks; the fake source always computes it
   std::int64_t timer_res_us = 1000;    // gui_timer_res_us (13.3b.1, U-10): what the session thread achieved

@@ -151,7 +151,7 @@ gate_unknown = "Comparability unknown"
 build = "Build differences"
 
 [compare.view]
-both = "Show in both rows"
+both = "Show for A and B"
 timeline = "Beam timeline"
 map = "Plan view (PPI)"
 tracks = "Tracks"
@@ -234,9 +234,8 @@ unknown = "At least one side lacks a recorded world fingerprint."
 [compare.tip.view]
 timeline = "Show the recorded beam schedule for each run."
 map = "Show the recorded tracks in each run’s own map view."
-tracks = "Show the track list for each run with independent filters and selection."
-all = "Show a beam timeline, track map, and track list in each row."
-both = "Choose the same type of view for both rows. Each view keeps its own settings and selection."
+tracks = "Show both track lists with shared filters and columns."
+both = "Choose the beam timeline, plan view, or track list for both runs."
 held = "This recording has reached its end. The shared clock continues for the longer recording."
 search = "Search metric names or reporting groups."
 

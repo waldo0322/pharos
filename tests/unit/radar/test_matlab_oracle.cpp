@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// The MATLAB oracle parts of the CH06 vectors, against the outputs of the oracle scripts tools/matlab/ch06/
-// (tv_rad_matlab_data.hpp): TV-RAD-013 (phased.URA), TV-RAD-014 (ambgfun), TV-RAD-017, TV-RAD-018 (detectability),
+// The CH06 tests use tv_rad_matlab_data.hpp for reference values from external MATLAB R2026b scripts.
+// The vectors cover TV-RAD-013 (phased.URA), TV-RAD-014 (ambgfun), TV-RAD-017, TV-RAD-018 (detectability),
 // TV-RAD-019 (integral), TV-RAD-031 (ncx2cdf / marcumq / integral grid).
 #include <cmath>
 
@@ -124,7 +124,7 @@ TEST_CASE("TV-RAD-013 PROJECTED against phased.URA directivity", "[radar][scanlo
   }
 }
 
-TEST_CASE("TV-RAD-014 Doppler factor against the ambgfun zero-delay cut", "[radar][doppler][matlab][TV-RAD-014]") {
+TEST_CASE("TV-RAD-014 Doppler factor against the ambgfun zero-delay cut", "[radar][doppler][matlab][TV-RAD-014][TST-RAD-008]") {
   const double tau = waveform(8).tau_e_s;
   for (const auto& a : tvmat::kAmb) {
     const double fd = a[0];

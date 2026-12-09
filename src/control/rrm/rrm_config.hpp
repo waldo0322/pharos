@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // src/control/rrm/rrm_config.hpp (sim_control, internal). Resolved parameters of the resource manager: the CH08
 // parameter tables (8.2.5, 8.3.7, 8.6.6, 8.8.4, 8.10, 8.12) and the CH06 MDL-RAD-DWELL-v1 / waveform values the
-// chapter reads. Defaults are the registry defaults; keys without a default are filled by the run assembly.
+// chapter reads. The run assembly fills these fields from the resolved configuration.
 #pragma once
 
 #include <cstdint>
@@ -55,7 +55,7 @@ struct RrmConfig {
 };
 
 // The E-CFG combinations of CH08 8.16.3 that only depend on this configuration (and the domains of the keys this unit
-// reads), plus the PLANNED + HOLD-DECLARED row kept with PLANNED (planned work). Returns the reason text of
+// reads), including the HOLD-DECLARED combination for the unimplemented PLANNED variant. Returns the reason text of
 // the first rule that fails, or nullopt. SPEC-GAP: CH10 owns the configuration checks and their message templates;
 // the texts here are pilot choices.
 std::optional<std::string> check_config(const RrmConfig& c);

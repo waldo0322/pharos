@@ -70,7 +70,7 @@ void apply(Value& doc, std::string_view op, std::string_view path, const Value& 
 
 }  // namespace
 
-TEST_CASE("TST-ARC-018 style: same verdict as jsonschema 4.23.0 on 240 variants", "[serial][schema][TST-ARC-018]") {
+TEST_CASE("TST-ARC-018 style: same verdict as jsonschema 4.23.0 on 240 variants", "[serial][schema]") {
   const std::map<std::string, std::string> schema_of = {
       {"tv_log_006_manifest.json", "manifest.schema.json"},
       {"tv_log_010_campaign_manifest.json", "campaign_manifest.schema.json"}};

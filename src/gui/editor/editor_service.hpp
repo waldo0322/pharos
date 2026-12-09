@@ -85,7 +85,7 @@ class EditorService final : public IEditorService {
   std::string file_path() const override;
   std::filesystem::path changed_file() const { return watch_.changed_file(); }
   StartRequest start_request(UserEventArgs::StartChoice choice, const std::string& other_root) const override;
-  const PreviewData* preview() const override;
+  std::shared_ptr<const PreviewData> preview() const override;
   std::span<const ValidationMessage> validation_messages() const override { return messages_; }
 
   // Setup selection belongs to the open document. Run overrides have independent scope.

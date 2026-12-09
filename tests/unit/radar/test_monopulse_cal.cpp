@@ -76,7 +76,7 @@ std::vector<double> grid_pointings() {
 
 }  // namespace
 
-TEST_CASE("BLAIR-CAL error function, edges and conversions against the 40-digit reference", "[radar][monopulse][BLAIR-CAL]") {
+TEST_CASE("BLAIR-CAL error function, edges and conversions against the 40-digit reference", "[radar][monopulse][BLAIR-CAL][TST-RAD-011]") {
   double max_dx = 0.0;
   double max_rel_k = 0.0;
   for (const tvcal::Pointing& p : tvcal::kPointings) {
@@ -107,7 +107,7 @@ TEST_CASE("BLAIR-CAL error function, edges and conversions against the 40-digit 
   CHECK(max_dx <= 1e-12);
 }
 
-TEST_CASE("BLAIR-CAL round trip x -> eta_a(x; x_p) -> x_m over the calibrated interval", "[radar][monopulse][BLAIR-CAL]") {
+TEST_CASE("BLAIR-CAL round trip x -> eta_a(x; x_p) -> x_m over the calibrated interval", "[radar][monopulse][BLAIR-CAL][TST-RAD-011]") {
   double worst = 0.0;
   for (const double xp : grid_pointings()) {
     const CalPoint lo = cal_axis(blair_pi(), xp, -2.0);
@@ -138,7 +138,7 @@ TEST_CASE("BLAIR-CAL round trip x -> eta_a(x; x_p) -> x_m over the calibrated in
   CHECK(worst <= 1e-12);
 }
 
-TEST_CASE("BLAIR-CAL is exact at zero offset off broadside; BLAIR-SIGNAL is not", "[radar][monopulse][BLAIR-CAL]") {
+TEST_CASE("BLAIR-CAL is exact at zero offset off broadside; BLAIR-SIGNAL is not", "[radar][monopulse][BLAIR-CAL][TST-RAD-011]") {
   for (const double xp_deg : {20.0, 40.0, 60.0}) {
     const double xp = deg(xp_deg);
     INFO("x_p = " << xp_deg << " deg");

@@ -136,15 +136,15 @@ void check_windows(const pl::detail::Registration& reg, bool maneuvering = false
 }
 }  // namespace
 
-TEST_CASE("VKB first window after deferred admission", "[vkb][admission-fix]") {
+TEST_CASE("VKB first window after deferred admission", "[vkb][admission]") {
   check_windows(sim_reg_vkb);
 }
 
-TEST_CASE("WB first window after deferred admission", "[wb][admission-fix]") {
+TEST_CASE("WB first window after deferred admission", "[wb][admission]") {
   check_windows(sim_reg_wb);
 }
 
-TEST_CASE("MWMR first window after deferred admission", "[mwmr][admission-fix]") {
+TEST_CASE("MWMR first window after deferred admission", "[mwmr][admission]") {
   for (const bool maneuvering : {false, true}) {
     CAPTURE(maneuvering);
     check_windows(sim_reg_mwmr, maneuvering);

@@ -2,18 +2,15 @@
 #include "gui/model/record_store.hpp"
 
 #include <algorithm>
+#include <utility>
 
 namespace sim::gui {
-
-namespace {
-constexpr std::size_t kInitialRows = 1024;
-}
 
 void RecordStore::reset(Ring ring, std::size_t cap_rows) {
   ring_ = ring;
   cap_ = cap_rows;
-  buf_.clear();
-  seqs_.clear();
+  pages_.clear();
+  capacity_ = 0;
   start_ = 0;
   size_ = 0;
   last_seq_ = 0;
@@ -29,36 +26,33 @@ std::optional<std::int64_t> RecordStore::first_time() const noexcept {
   return cell_as_int(c);
 }
 
+// One more page. The store grows only before a row has been dropped (start_ == 0), so the new page follows the kept
+// rows in order.
 void RecordStore::grow() {
-  const std::size_t old_rows = capacity_rows();
-  std::size_t rows = old_rows == 0 ? kInitialRows : old_rows * 2;
-  if (cap_ != 0) rows = std::min(rows, cap_);
-  const auto cols = static_cast<std::size_t>(columns());
-  std::vector<Cell> nb(rows * cols);
-  std::vector<std::uint64_t> ns(rows);
-  for (std::size_t i = 0; i < size_; ++i) {
-    std::copy_n(row(i), cols, nb.data() + i * cols);
-    ns[i] = seq(i);
-  }
-  buf_.swap(nb);
-  seqs_.swap(ns);
-  start_ = 0;
+  std::size_t rows = kPageRows;
+  if (cap_ != 0) rows = std::min(rows, cap_ - capacity_);
+  Page page;
+  page.cells.resize(rows * static_cast<std::size_t>(columns()));
+  page.seqs.resize(rows);
+  pages_.push_back(std::move(page));
+  capacity_ += rows;
 }
 
 void RecordStore::append(std::uint64_t s, const Cell* cells) {
-  if (size_ == capacity_rows() && (cap_ == 0 || capacity_rows() < cap_)) grow();
+  if (size_ == capacity_ && (cap_ == 0 || capacity_ < cap_)) grow();
   const auto cols = static_cast<std::size_t>(columns());
   std::size_t at = 0;
-  if (size_ < capacity_rows()) {
+  if (size_ < capacity_) {
     at = slot(size_);
     ++size_;
   } else {  // at the cap: the oldest row goes
     at = start_;
-    start_ = (start_ + 1) % capacity_rows();
+    start_ = (start_ + 1) % capacity_;
     ++dropped_;
   }
-  std::copy_n(cells, cols, buf_.data() + at * cols);
-  seqs_[at] = s;
+  Page& page = pages_[at / kPageRows];
+  std::copy_n(cells, cols, page.cells.data() + (at % kPageRows) * cols);
+  page.seqs[at % kPageRows] = s;
   last_seq_ = s;
   ++received_;
 }

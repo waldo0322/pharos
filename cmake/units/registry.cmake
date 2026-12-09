@@ -91,7 +91,11 @@ cmake_language(DEFER CALL _pilot_registry_staging_tests)
 #     pu_registry_verify             verify.py: every check, including the manifest blocks of CH12
 #     pu_registry_selftest           selftest.py: positive and negative cases in a copy under the temporary folder
 option(PILOT_REGISTRY_PY "Register the Python checks of the registry (code-side inputs)" ON)
-option(PILOT_REGISTRY_DOCS "Register the registry checks that read docs (document group)" OFF)
+option(PILOT_REGISTRY_DOCS "Register checks that read the full maintainer specification" OFF)
+if(PILOT_REGISTRY_DOCS AND (NOT EXISTS "${CMAKE_SOURCE_DIR}/docs/B_glossary.md" OR
+                            IS_DIRECTORY "${CMAKE_SOURCE_DIR}/docs/B_glossary.md"))
+  message(FATAL_ERROR "PILOT_REGISTRY_DOCS=ON requires the full maintainer specification (docs/B_glossary.md)")
+endif()
 if(PILOT_REGISTRY_DOCS AND NOT PILOT_REGISTRY_PY)
   message(FATAL_ERROR "PILOT_REGISTRY_DOCS=ON needs PILOT_REGISTRY_PY=ON")
 endif()

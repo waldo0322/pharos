@@ -21,7 +21,7 @@ using namespace sim;
 using namespace sim::control;
 using tt::near_printed;
 
-TEST_CASE("TV-TRK-018 least-squares initialisation", "[tracker][TV-TRK-018]") {
+TEST_CASE("TV-TRK-018 least-squares initialisation", "[tracker][TV-TRK-018][TST-TRK-015]") {
   const tt::FakeRadar radar;
   const geo::Site& site = radar.geo().site;
   std::vector<LsFix> fixes(4);
@@ -77,7 +77,7 @@ TEST_CASE("TV-TRK-018 least-squares initialisation", "[tracker][TV-TRK-018]") {
 }
 
 TEST_CASE("TV-TRK-018 least-squares initialisation with n_init = 8 fixes within init_max_looks = 12 looks",
-          "[tracker][TV-TRK-018]") {
+          "[tracker][TV-TRK-018][TST-TRK-015]") {
   // The cue and the n_init = 8 fixes of an ACQUIRE at the defaults (7.7.3, 7.7.4). Look n (1 - 12) has t_s = 500 +
   // 100 000 (n - 1) us, the 0.1 s minimum spacing. Looks 1 - 3 are the fixes of the four-fix case above; the other
   // measurements are the target of that case, p0 = (30 000, 94 000, 3 000) m at t = 0 and v = (-200, -150, 0) m/s,
@@ -144,7 +144,7 @@ TEST_CASE("TV-TRK-018 least-squares initialisation with n_init = 8 fixes within 
   }
 }
 
-TEST_CASE("TV-TRK-024 ACQUIRE and M-OF-N patterns", "[tracker][TV-TRK-024]") {
+TEST_CASE("TV-TRK-024 ACQUIRE and M-OF-N patterns", "[tracker][TV-TRK-024][TST-TRK-015][TST-TRK-016]") {
   struct P {
     const char* pattern;
     int end_look;
@@ -194,7 +194,7 @@ TEST_CASE("TV-TRK-024 ACQUIRE and M-OF-N patterns", "[tracker][TV-TRK-024]") {
   }
 }
 
-TEST_CASE("TV-TRK-024 ACQUIRE patterns at the defaults n_init = 8, init_max_looks = 12", "[tracker][TV-TRK-024]") {
+TEST_CASE("TV-TRK-024 ACQUIRE patterns at the defaults n_init = 8, init_max_looks = 12", "[tracker][TV-TRK-024][TST-TRK-015]") {
   // The defaults of track_mgmt.n_init and track_mgmt.init_max_looks (7.7.4 table) are those of TrackerConfig.
   const TrackerConfig def{};
   REQUIRE(def.n_init == 8);
@@ -252,7 +252,7 @@ TEST_CASE("TV-TRK-024 ACQUIRE patterns at the defaults n_init = 8, init_max_look
   for (int k = 8; k < 12; ++k) CHECK(fail_at[k] == 0);
 }
 
-TEST_CASE("TV-TRK-024 EXISTENCE confirmation", "[tracker][TV-TRK-024]") {
+TEST_CASE("TV-TRK-024 EXISTENCE confirmation", "[tracker][TV-TRK-024][TST-TRK-016]") {
   const ExistParams ep{5e-4, 0.1};
   const double q = 0.9 * 0.99;
   struct Ev {
@@ -315,7 +315,7 @@ TEST_CASE("TV-TRK-024 EXISTENCE confirmation", "[tracker][TV-TRK-024]") {
   }
 }
 
-TEST_CASE("EQ-07-004 cue beam spacing: clipped broadside angles b and e - e_b (7.0.1, 7.2.3)", "[tracker][TST-TRK-006]") {
+TEST_CASE("EQ-07-004 cue beam spacing: clipped broadside angles b and e - e_b (7.0.1, 7.2.3)", "[tracker]") {
   tt::FakeRadar radar;
   radar.bw_by_angle = true;   // one-way beamwidth base * (1 + x) at the angle argument x
   const TrackerConfig cfg{};

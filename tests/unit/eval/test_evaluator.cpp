@@ -193,7 +193,7 @@ const rec::EvalMetricRec& metric_row(const SummaryOut& s, std::uint32_t e) {
 
 }  // namespace
 
-TEST_CASE("TV-EVL-003 evaluation-instant variants and wasted resources", "[TV][EVL][evaluator]") {
+TEST_CASE("TV-EVL-003 evaluation-instant variants and wasted resources", "[TV][EVL][evaluator][TST-EVL-004]") {
   SECTION("GRID-PREDWELL-EVENT: F1 at the pre-pointing instant 18 521 811 us, axis B") {
     for (const PointingVariant pv : {PointingVariant::LOOK_START, PointingVariant::REQUEST_TIME}) {
       CAPTURE(static_cast<int>(pv));
@@ -411,7 +411,7 @@ TEST_CASE("TV-EVL-013 case 5: the T_end grid instant does not enter the GOSPA me
   CHECK(*metric_row(ev.summary(), 59).y == 4.0);   // four confirmed tracks without a binding: false tracks
 }
 
-TEST_CASE("W-EVLBWCLAMP and W-EVLRMIN are recorded once per track (TV-EVL-001, TV-EVL-002 J)", "[TV][EVL][evaluator]") {
+TEST_CASE("W-EVLBWCLAMP and W-EVLRMIN are recorded once per track (TV-EVL-001, TV-EVL-002 J)", "[TV][EVL][evaluator][TST-EVL-005][TST-EVL-006]") {
   evt::FakeTargets tg;
   tg.t.push_back(evt::FakeTarget{0, world::Lifetime{0, 10'000'000}, [](Time) { return evt::be2enu(60000, 59, 15); }});
   evt::FakePredict pr;

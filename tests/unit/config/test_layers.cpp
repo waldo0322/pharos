@@ -58,7 +58,7 @@ Case tv003() {
 
 }  // namespace
 
-TEST_CASE("TV-SCN-003: registry < preset < scenario < campaign cell < --set", "[config][layers][TV-SCN-003]") {
+TEST_CASE("TV-SCN-003: registry < preset < scenario < campaign cell < --set", "[config][layers][TV-SCN-003][TST-SCN-002]") {
   const Run r = resolve(tv003());
   INFO(r.lines());
   REQUIRE(r.result.config.has_value());
@@ -74,7 +74,7 @@ TEST_CASE("TV-SCN-003: registry < preset < scenario < campaign cell < --set", "[
   CHECK(c.find("track_class.aircraft.v_min_mps")->as_float() == 251.0);
 }
 
-TEST_CASE("each layer stops at its own place in the order", "[config][layers][TV-SCN-003]") {
+TEST_CASE("each layer stops at its own place in the order", "[config][layers][TV-SCN-003][TST-SCN-002]") {
   Case only_preset = tv003();
   only_preset.cell.reset();
   only_preset.set_list.clear();

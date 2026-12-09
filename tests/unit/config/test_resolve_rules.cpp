@@ -255,7 +255,7 @@ TEST_CASE("[models] given as one table by --set is judged like the file table (C
   CHECK(number.count("CFG_TYPE") == 1);
 }
 
-TEST_CASE("layers 4 and 5 are read with the program's format version (CH10 10.1.10)", "[config][s1]") {
+TEST_CASE("layers 4 and 5 are read with the program's format version (CH10 10.1.10)", "[config][s1][TST-SCN-008]") {
   // a test schema whose tracker.gate.gamma exists since 1.1: newer than a 1.0 file; --set is judged against the program
   // format (kFormatMinor = 0, so the --set is refused as well)
   std::string text;

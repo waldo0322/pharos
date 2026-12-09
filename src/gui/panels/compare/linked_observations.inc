@@ -359,7 +359,7 @@ void LinkedObservations::map(PanelContext& ctx, CompareSession& pair, Side side,
   const auto p = ImGui::GetCursorScreenPos();
   const auto avail = ImGui::GetContentRegionAvail();
   const ImVec2 size{std::max(20.f, avail.x), std::max(40.f, avail.y - ImGui::GetTextLineHeightWithSpacing() -
-                                            gv::legend_height(avail.x, ctx.scale))};
+                                            gv::legend_height(avail.x, ctx.scale, gv::GeoScreen::PPI, ctx.str))};
   const gv::Canvas canvas{p.x, p.y, size.x, size.y};
   if (v.fit && side == Side::A) {
     // Both rows use the union of the two complete coverage sectors, including the radar.

@@ -318,13 +318,15 @@ void harness_l1_request(pl::L1Context& ctx, TrackId id) {   // 8.16.1 harness L1
   (void)ctx.request_look(r);
 }
 
-std::span<const pl::detail::Registration* const> registrations() { return kTable; }
+PluginTable registrations() { return kTable; }
 
-const pl::detail::Registration* registration(std::string_view alg_id) {
-  for (const pl::detail::Registration* r : kTable)
+static const pl::detail::Registration* find_registration(PluginTable table, std::string_view alg_id) {
+  for (const pl::detail::Registration* r : table)
     if (r->alg_id == alg_id) return r;
   return nullptr;
 }
+
+const pl::detail::Registration* registration(std::string_view alg_id) { return find_registration(kTable, alg_id); }
 
 std::shared_ptr<Params> edf_params(const std::string& cls, std::vector<double> edges, std::vector<std::int64_t> periods,
                                    std::vector<std::int64_t> k, std::int64_t dwells) {
@@ -354,7 +356,9 @@ RunSpec default_spec(Time t_end) {
 
 // ---------------------------------------------------------------------------------------------- harness
 
-Harness::Harness(RunSpec spec) : spec_(std::move(spec)) {
+Harness::Harness(RunSpec spec) : Harness(std::move(spec), registrations()) {}
+
+Harness::Harness(RunSpec spec, PluginTable table) : spec_(std::move(spec)) {
   g_h = this;
   if (spec_.bus != nullptr) {
     if (spec_.tap == nullptr) null_tap_ = std::make_unique<NullTap>();
@@ -394,7 +398,7 @@ Harness::Harness(RunSpec spec) : spec_(std::move(spec)) {
   std::vector<ph::PluginSpec> plugins;
   for (const std::string& id : spec_.plugins) {
     ph::PluginSpec p;
-    p.reg = registration(id);
+    p.reg = find_registration(table, id);
     if (p.reg == nullptr) throw std::invalid_argument("test: unknown ALG ID " + id);
     const auto it = spec_.params.find(id);
     p.params = it == spec_.params.end() ? nullptr : it->second.get();

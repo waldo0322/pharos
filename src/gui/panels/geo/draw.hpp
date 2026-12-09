@@ -98,7 +98,7 @@ void readout_tooltip(const Readout& r, const Strings& str, Theme theme, const Ru
 std::vector<std::string> note_lines(const GeoScene& scene, const LayerSet& layers, GeoScreen s, bool has_bw,
                                     const Strings& str);
 // Reserve the maximum number of legend rows for this width before drawing a map.
-float legend_height(float width, float scale);
+float legend_height(float width, float scale, GeoScreen screen, const Strings& strings);
 void draw_legend(const GeoScene& scene, const LayerSet& layers, GeoScreen screen, bool analyst,
                  const DrawStyle& style, const Strings& strings, const Box& visible, double range, const RadarStatic& radar);
 
@@ -118,6 +118,7 @@ struct ScreenState {
   bool copy_analyst = false;
   std::string copy;  // Recorded payload of the last explicitly selected mark.
   std::uint64_t copied_revision = 0;
+  std::int64_t status_wall_us = 0;  // ViewModel::wall_us of the previous map_status call
 
   // Start of a frame: re-seed on a new apply moment (returns true then) and take the run's beamwidth tables.
   bool sync(const ViewModel& vm);

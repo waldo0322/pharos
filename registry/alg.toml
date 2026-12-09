@@ -281,7 +281,7 @@ citations = ["li2020task, sec. 2, eq. (1)–(6), sec. 3.2, tab. 1, sec. 5.1, tab
 [[entry]]
 id = "ALG-MWMR-v1"
 version = 1
-title = "Manoeuvre-state revisit and priority dispatch"
+title = "Maneuver-state revisit and priority dispatch"
 area = "ALG"
 role = "CONTROL"
 result_impact = "RESULT"
@@ -296,8 +296,8 @@ chapter = "CH09"
 domain = "maneuver_mode = CT needs a CT mode in the IMM mode set and NON-CV a CV mode; otherwise E-CFG before the run (CFG_COMBINATION, CH10 10.5.2 combination rule 19)."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-ALG-017"], tst = ["TST-ALG-016"] }
-approx = "CH09 9.9.3."
+validation = { tv = ["TV-ALG-017"], tst = [] }
+approx = "None (a rule definition item). The 20 Hz task slots of the source are not used: MWMR selects among the eligible jobs whenever the host dispatches, search aging counts waiting time in steps of 50 000 us (the default, one 20 Hz slot) instead of slots in which a track job is selected, and confirmation looks follow the host job rules [A]."
 code = ["src/plugins/mwmr/mwmr.cpp"]
 equations = ["EQ-09-056", "EQ-09-057", "EQ-09-058"]
 citations = ["mw-managed-radar-example"]
@@ -371,7 +371,7 @@ citations = ["mw-managed-radar-example"]
   [[entry.param]]
   key = "alg.mwmr.revisit_man_us"
   symbol = "T_man"
-  meaning_en = "revisit interval of manoeuvring tracks (4 Hz)"
+  meaning_en = "revisit interval of maneuvering tracks (4 Hz)"
   unit = "us"
   type = "int64"
   default = 250000
@@ -392,7 +392,7 @@ citations = ["mw-managed-radar-example"]
   [[entry.param]]
   key = "alg.mwmr.revisit_non_us"
   symbol = "T_non"
-  meaning_en = "revisit interval of non-manoeuvring tracks (0.8 Hz)"
+  meaning_en = "revisit interval of non-maneuvering tracks (0.8 Hz)"
   unit = "us"
   type = "int64"
   default = 1250000
@@ -413,7 +413,7 @@ citations = ["mw-managed-radar-example"]
   [[entry.param]]
   key = "alg.mwmr.maneuver_prob_th"
   symbol = "pi_th"
-  meaning_en = "manoeuvre decision threshold"
+  meaning_en = "maneuver decision threshold"
   unit = "-"
   type = "float64"
   default = 0.6
@@ -433,7 +433,7 @@ citations = ["mw-managed-radar-example"]
 
   [[entry.param]]
   key = "alg.mwmr.maneuver_mode"
-  meaning_en = "definition of the manoeuvre probability"
+  meaning_en = "definition of the maneuver probability"
   unit = "-"
   type = "enum{CT, NON-CV}"
   default = "CT"
@@ -475,7 +475,7 @@ citations = ["mw-managed-radar-example"]
   [[entry.param]]
   key = "alg.mwmr.prio_confirm"
   symbol = "p_conf"
-  meaning_en = "confirmation and initialisation priority"
+  meaning_en = "confirmation and initialization priority"
   unit = "-"
   type = "float64"
   default = 3000.0
@@ -496,7 +496,7 @@ citations = ["mw-managed-radar-example"]
   [[entry.param]]
   key = "alg.mwmr.prio_track_man"
   symbol = "p_man"
-  meaning_en = "priority of manoeuvring tracks"
+  meaning_en = "priority of maneuvering tracks"
   unit = "-"
   type = "float64"
   default = 2500.0
@@ -517,7 +517,7 @@ citations = ["mw-managed-radar-example"]
   [[entry.param]]
   key = "alg.mwmr.prio_track_non"
   symbol = "p_non"
-  meaning_en = "priority of non-manoeuvring tracks"
+  meaning_en = "priority of non-maneuvering tracks"
   unit = "-"
   type = "float64"
   default = 1500.0
@@ -579,7 +579,7 @@ citations = ["mw-managed-radar-example"]
   [[entry.param]]
   key = "alg.mwmr.age_step_us"
   symbol = "Delta_age"
-  meaning_en = "time of one search ageing step"
+  meaning_en = "time of one search aging step"
   unit = "us"
   type = "int64"
   default = 50000
@@ -614,7 +614,7 @@ chapter = "CH09"
 domain = "The set-point periods form a harmonic set (strictly increasing, each element an integer multiple of the one before). R_i > 0, v_i >= 0, a_i >= 0. With ALG-QRAM-v1 in policy.plugins every used class (CH10 10.2.4) needs alg.qram.<class>.gamma, kt_s and kr_m, else CFG_REQUIRED."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-ALG-011", "TV-ALG-013", "TV-ALG-014", "TV-ALG-015"], tst = ["TST-ALG-012"] }
+validation = { tv = ["TV-ALG-011", "TV-ALG-013", "TV-ALG-014", "TV-ALG-015"], tst = [] }
 approx = "The source says its error formulas are not claimed to be exact [P] (ghosh2004integrated, app. A); this item uses them only as a planning model, and performance is measured by the common evaluator."
 code = ["src/plugins/qram/"]
 equations = ["EQ-09-030", "EQ-09-031", "EQ-09-032", "EQ-09-033", "EQ-09-034", "EQ-09-035", "EQ-09-036", "EQ-09-037", "EQ-09-038", "EQ-09-040", "EQ-09-041", "EQ-09-042", "EQ-09-043", "EQ-09-044"]
@@ -914,7 +914,7 @@ chapter = "CH09"
 domain = "Jobs from L1 have d - r > 0."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-ALG-016"], tst = ["TST-ALG-015"] }
+validation = { tv = ["TV-ALG-016"], tst = [] }
 approx = "none"
 code = ["src/plugins/tb/tb.cpp"]
 equations = ["EQ-09-053", "EQ-09-054", "EQ-09-055"]
@@ -1002,8 +1002,8 @@ chapter = "CH09"
 domain = "V_0 > 0 and T_rev,min <= T_rev,max. When a predicted broadside angle at a future time during root finding leaves the domain of the beamwidth table (+-60 deg, CH06 6.4.5), the beamwidth is computed with that axis angle clipped at 60 deg (ADR-0098); the end of the track is decided separately by the coverage exit rule (CH07 7.11). With ANALYTIC, r <= 0 or a NaN T_A makes the plug-in throw, and the host stops the run with E-PLG (exception in a hook, rule PLUGIN_EXCEPTION, CH08 8.6b); the plug-in API has no path for a plug-in to raise E-NUM itself."
 numeric = ["N7", "EQ-03-041"]
 rng = []
-validation = { tv = ["TV-ALG-008", "TV-ALG-009", "TV-ALG-018"], tst = ["TST-ALG-013"] }
-approx = "The difference between the BE normalisation and the u, v space of the source (CH09 9.6.2); the resolution of the revisit interval is 1 us."
+validation = { tv = ["TV-ALG-008", "TV-ALG-009", "TV-ALG-018"], tst = [] }
+approx = "The difference between the BE normalization and the u, v space of the source (CH09 9.6.2); the resolution of the revisit interval is 1 us."
 code = ["src/plugins/vkb/vkb.cpp"]
 equations = ["EQ-09-045", "EQ-09-046", "EQ-09-047", "EQ-09-048", "EQ-09-049", "EQ-09-001", "EQ-09-002"]
 citations = ["vankeuk1993phased, eq. (1), (10), (19), (21), p. 186–193", "cox2025split"]
@@ -1239,8 +1239,8 @@ chapter = "CH09"
 domain = "lambda_WB,0 > 0 and lambda_adj > 0. Measurement records follow the rules of CH09 9.7.2."
 numeric = ["N7"]
 rng = []
-validation = { tv = ["TV-ALG-010"], tst = ["TST-ALG-014"] }
-approx = "CH09 9.7.3."
+validation = { tv = ["TV-ALG-010"], tst = [] }
+approx = "The threshold keeps the measurement covariance approximation of the source, with trace sigma_R^2 + R^2 (sigma_B^2 + sigma_E^2) [P] (watson1994tracking, eq. (4.6), p. 162); the first-order trace for a local horizontal bearing has cos^2 E sigma_B^2 in place of sigma_B^2, so for sigma_B = sigma_E the threshold is larger by a factor that approaches 2 / (1 + cos^2 E) as the angle terms dominate, 1.015 at 10 deg and 1.874 at 75 deg elevation [D]. The predicted covariance is the combined IMM prediction of the tracker, evaluated directly instead of through the polynomial expansion of the source and with mode probabilities predicted over the interval where the source uses the current ones, which differs during maneuver transitions [D]; the resolution of the revisit interval is 1 us."
 code = ["src/plugins/wb/wb.cpp"]
 equations = ["EQ-09-050", "EQ-09-051", "EQ-09-052", "EQ-09-046"]
 citations = ["watson1994tracking, sec. 4, sec. 7.2, eq. (4.1)–(4.11), p. 162, p. 164", "watson1993revisit"]
@@ -1314,7 +1314,7 @@ citations = ["watson1994tracking, sec. 4, sec. 7.2, eq. (4.1)–(4.11), p. 162, 
   [[entry.param]]
   key = "alg.wb.lambda"
   symbol = "lambda_WB,0"
-  meaning_en = "variance reduction factor (non-manoeuvring)"
+  meaning_en = "variance reduction factor (non-maneuvering)"
   unit = "-"
   type = "float64"
   default = 1.0
@@ -1353,7 +1353,7 @@ citations = ["watson1994tracking, sec. 4, sec. 7.2, eq. (4.1)–(4.11), p. 162, 
   [[entry.param]]
   key = "alg.wb.lambda_adj"
   symbol = "lambda_adj"
-  meaning_en = "factor when a manoeuvre is estimated"
+  meaning_en = "factor when a maneuver is estimated"
   unit = "-"
   type = "float64"
   default = 0.5
@@ -1519,11 +1519,11 @@ result_impact = "RESULT"
 status = "ACTIVE"
 basis = "DESIGN"
 deviation = []
-adr = ["ADR-9020"]
+adr = ["EXT:rule"]
 default_variant = "STANDARD"
 used_if = "plugin ALG-EXT-CLASSFP-v1"
 layers = ["L2"]
-chapter = "APPG"
+chapter = "EXT"
 domain = "job weights in (0, 100]; every key is finite"
 numeric = ["NONE"]
 rng = []
@@ -1535,7 +1535,7 @@ citations = []
 
   [[entry.variant]]
   name = "STANDARD"
-  source = "ADR-9020"
+  source = "EXT:rule"
   tag = "A"
   implemented = true
   class = "STANDARD"

@@ -5,6 +5,7 @@
 
 #include <filesystem>
 #include <string>
+#include <string_view>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -12,6 +13,40 @@
 #include "tv/tv_file.hpp"
 
 namespace tvt {
+
+// Acceptance tests that use each vector's executable binding.
+inline std::string acceptance_tags(std::string_view id) {
+  struct Row { std::string_view vector_id; const char* tags; };
+  static constexpr Row rows[] = {
+      {"TV-EXE-004", "[TST-EXE-005]"},
+      {"TV-EXE-005", "[TST-EXE-006]"},
+      {"TV-GEO-001", "[TST-GEO-002]"},
+      {"TV-GEO-002", "[TST-GEO-003]"},
+      {"TV-GEO-003", "[TST-GEO-004]"},
+      {"TV-GEO-004", "[TST-GEO-005]"},
+      {"TV-GEO-011", "[TST-GEO-012]"},
+      {"TV-GEO-012", "[TST-GEO-012]"},
+      {"TV-GEO-013", "[TST-GEO-014]"},
+      {"TV-GEO-014", "[TST-GEO-015]"},
+      {"TV-GEO-017", "[TST-GEO-005]"},
+      {"TV-GEO-018", "[TST-GEO-007]"},
+      {"TV-LOG-001", "[TST-LOG-007]"},
+      {"TV-SCN-001", "[TST-SCN-005]"},
+      {"TV-SCN-002", "[TST-SCN-005][TST-SCN-006]"},
+      {"TV-SCN-003", "[TST-SCN-002]"},
+      {"TV-SCN-005", "[TST-SCN-021]"},
+      {"TV-SCN-009", "[TST-SCN-011]"},
+      {"TV-SCN-010", "[TST-SCN-016]"},
+      {"TV-SCN-011", "[TST-SCN-014]"},
+      {"TV-SCN-012", "[TST-SCN-008]"},
+      {"TV-SCN-015", "[TST-SCN-011]"},
+      {"TV-SCN-016", "[TST-SCN-002]"},
+      {"TV-VV-001", "[TST-VV-005]"},
+  };
+  for (const Row& row : rows)
+    if (row.vector_id == id) return row.tags;
+  return {};
+}
 
 // tests/vectors of the source tree, from this header's own path (__FILE__ is UTF-8 under /utf-8, so the non-ASCII
 // tree path survives through char8_t). No environment variable (CH01 REQ-SYS-077).

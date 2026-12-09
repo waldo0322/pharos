@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
-// tests/unit/radar/tv_rad_matlab_data.hpp. GENERATED from the outputs of the MATLAB R2026b oracle scripts
-// tools/matlab/ch06/ch06_oracle_grid.m, ch06_oracle.m and ch06_oracle_amb.m (run unchanged with matlab -batch on this
-// machine, MATLAB 26.2.0.3386108). Decimal values as printed by the scripts (%.15g, %.12f, %.6f).
+// The external scripts ch06_oracle_grid.m, ch06_oracle.m and ch06_oracle_amb.m generate the checked-in reference
+// values with MATLAB R2026b (26.2.0.3386108). Decimal values use the scripts' output formats (%.15g, %.12f, %.6f).
 // Filtered for the scope of CH06 (k <= 5, P_fa per decision, no approximation variants): the k = 6 rows
 // of the TV-RAD-031 grid and of the detectability table, the k = 6 row and the PER-LOOK column of the TV-RAD-017
 // table, and the shnidman / albersheim tables of TV-RAD-021 are left out. No value was recomputed.

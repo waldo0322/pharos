@@ -9,7 +9,7 @@ area = "TGT"
 [[entry]]
 id = "MDL-TGT-AIRRAND-v1"
 version = 1
-title = "Random aircraft manoeuvre generator"
+title = "Random aircraft maneuver generator"
 area = "TGT"
 role = "WORLD"
 result_impact = "RESULT"
@@ -757,7 +757,7 @@ domain = "The conditions and combination rules of CH05 5.8.2. Values out of rang
 numeric = ["NONE"]
 rng = [{ purpose = 3, entity = "TargetId", index = "illumination count", draws = "INDEPENDENT: one gamma(K) per call (scan type) or k (pulse type)" }, { purpose = 3, entity = "TargetId", index = "correlation grid index n", draws = "OU-GRID (experimental): K complex_normal (2K normal) per grid cell" }]
 validation = { tv = ["TV-TGT-028", "TV-TGT-030", "TV-TGT-031"], tst = [] }
-approx = "The grid-cell quantisation of OU-GRID (experimental, CH05 5.8.2); the change of fluctuation correlation with aspect angle is not modelled."
+approx = "The grid-cell quantization of OU-GRID (experimental, CH05 5.8.2); the change of fluctuation correlation with aspect angle is not modeled."
 code = ["src/world/target/rcs_fluct.cpp"]
 equations = ["EQ-05-053", "EQ-05-054", "EQ-05-055", "EQ-05-056", "EQ-05-057", "EQ-05-058"]
 citations = ["vankeuk1993phased, eq. (6), p. 187, p. 190, p. 193"]
@@ -919,7 +919,7 @@ domain = "h is an internal constant, a positive integer number of microseconds."
 numeric = ["N7", "N9", "EQ-05-003", "EQ-05-004"]
 rng = []
 validation = { tv = ["TV-TGT-001", "TV-TGT-003", "TV-TGT-005"], tst = [] }
-approx = "The table of EQ-05-008."
+approx = "Fixed-step RK4 with fifth-order Hermite interpolation at the aircraft step of 50 000 us. Against a Dormand-Prince reference at 3 000 random times on each of the reconstructed Blair targets T1, T4, T5 and T6 the maximum difference is 1.22e-5 m in position, 3.45e-7 m/s in velocity and 1.45e-5 m/s^2 in acceleration; the test bounds are 1e-4 m, 1e-5 m/s and 1e-4 m/s^2 [D] (TV-TGT-003)."
 code = ["src/world/target/truth_grid.cpp"]
 equations = ["EQ-05-002", "EQ-05-003", "EQ-05-004", "EQ-05-005", "EQ-05-006", "EQ-05-008"]
 citations = []

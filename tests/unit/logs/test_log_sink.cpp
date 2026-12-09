@@ -242,7 +242,7 @@ TEST_CASE("sink: emit_run_metrics checks the row set, the open rows and the sums
   }
 }
 
-TEST_CASE("sink: the stream hashes do not depend on the log level (REQ-LOG-005)", "[logs][sink]") {
+TEST_CASE("sink: the stream hashes do not depend on the log level (REQ-LOG-005)", "[logs][sink][TST-LOG-005]") {
   std::string hashes[3];
   const LogLevel levels[3] = {LogLevel::L0, LogLevel::L1, LogLevel::L3};
   for (int i = 0; i < 3; ++i) {

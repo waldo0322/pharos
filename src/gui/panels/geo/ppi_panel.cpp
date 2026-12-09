@@ -169,7 +169,7 @@ void PpiPanel::draw(PanelContext& ctx) {
                                                         ctx.str);
 
   const ImVec2 avail = ImGui::GetContentRegionAvail();
-  const ImVec2 size(std::max(avail.x, 64.0f), std::max(avail.y - geoview::legend_height(avail.x, ctx.scale), 64.0f));
+  const ImVec2 size(std::max(avail.x, 64.0f), std::max(avail.y - geoview::legend_height(avail.x, ctx.scale, gv::GeoScreen::PPI, ctx.str), 64.0f));
   const ImVec2 p0 = ImGui::GetCursorScreenPos();
   ImGui::InvisibleButton("##ppi_canvas", size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
   const bool hovered = ImGui::IsItemHovered();

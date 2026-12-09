@@ -46,10 +46,7 @@ function Check([bool]$ok, [string]$what) {
 
 try {
   $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-  $notices = @('LICENSE', 'THIRD_PARTY_NOTICES')
-  if (Test-Path -LiteralPath (Join-Path $repo 'docs/LICENSE') -PathType Leaf) {
-    $notices += 'docs/LICENSE'
-  }
+  $notices = @('LICENSE', 'THIRD_PARTY_NOTICES', 'LICENSES/CC-BY-4.0.txt')
   foreach ($notice in $notices) {
     $copy = Join-Path $tmp $notice
     $matches = (Test-Path -LiteralPath $copy -PathType Leaf) -and

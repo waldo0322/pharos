@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
-// Fake run source: an engine-thread stand-in that drives ObserverCore exactly as run_one and the kernel will
-// (Algorithm 13.1 call points: on_run_start, before_instant, at_step for a queue item and a dispatch, after_instant,
+// The fake run source drives ObserverCore at the same call points as run_one and the kernel
+// (Algorithm 13.1: on_run_start, before_instant, at_step for a queue item and a dispatch, after_instant,
 // on_run_ending, perf) over a small synthetic world: targets on straight range / bearing paths, one track per target
 // (INIT ACQUIRE -> CONFIRMING -> CONFIRMED, one deleted), periodic track jobs served by EDF on one beam, search dwells
 // in the gaps, occupancy bins, and GUI tap rows for DWELL, LOOK, EVENT, TRUTH and OCC. The snapshots it publishes
-// follow the 13.3b.4 contract, so the shell and the screens can be built and tested before the engine exists.
-// Pilot only; not part of the product (it is not the GuiObserver and computes nothing a run would compute).
+// follow the 13.3b.4 contract and supply the demo GUI and the shell self-test.
 #pragma once
 
 #include <cstdint>

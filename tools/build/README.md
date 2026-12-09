@@ -55,7 +55,7 @@ The build directory is `out\build\_units\<Tag>\<Preset>`. Give concurrent builds
 | `-Define "NAME=VALUE,NAME2=VALUE2"` | Set CMake cache entries for this build directory. |
 | `-Incremental` | Skip configuration when the build paths, unit list, and compiler include prefix match the cache and no new definitions are supplied. |
 
-CMake enables the registry's Python checks by default (`PILOT_REGISTRY_PY=ON`). They check the configuration schema and registry ownership. Use `-Define "Python3_EXECUTABLE=<path>"` to select an interpreter or `-Define "PILOT_REGISTRY_PY=OFF"` to skip these checks. Leave `PILOT_REGISTRY_DOCS` at its default of `OFF`. Its tests need design documents omitted from this release.
+CMake enables the registry's Python checks by default (`PILOT_REGISTRY_PY=ON`). They check the configuration schema and registry ownership. Use `-Define "Python3_EXECUTABLE=<path>"` to select an interpreter or `-Define "PILOT_REGISTRY_PY=OFF"` to skip these checks. `PILOT_REGISTRY_DOCS` defaults to `OFF`. Enabling it requires the complete maintainer specification with the flat file `docs/B_glossary.md`.
 
 An engine build records the commit, exact tag if present, and dirty flag in `generated/build_info.hpp` under the build directory. An exported tree can supply the commit and tag on separate lines in `SOURCE_COMMIT`. Run `pharos.exe` with `--version` to see the recorded values.
 
@@ -79,7 +79,7 @@ ctest --test-dir out\build\_units\all\win-release --output-on-failure
 | `pu_tv_pipeline_th_tests` | The scenario generator's candidate groups against [TV-SCN-009.toml](../../tests/vectors/TV-SCN-009.toml). |
 | [`pu_exp_edfcal_tests`](../../tools/exp/test_edf_calibrate.py) | The shared calibration presets used by the standard scenarios. |
 
-The public configuration skips [`pu_tv_emitter_field_counts`](../../tools/vv/test_tvlib.py) because it reads tables from the design documents.
+CTest registers [`pu_tv_emitter_field_counts`](../../tools/vv/test_tvlib.py) when `PILOT_REGISTRY_DOCS=ON` and Python 3.11 or later can import NumPy, SciPy and mpmath. The test reads the maintainer chapter tables. The default configuration checks the committed vectors.
 
 ## Executables
 
@@ -104,6 +104,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\build\bundle_check.ps1
 
 The bundle contains `bin\pharos.exe`, staged data, an empty `gui\` folder, the license, third-party notices, and a `README.txt`. The bundle script warns if staged data differ from the source tree. It rejects an executable that contains the path to the repository or user profile.
 
+Use `-BuildDir <directory>` to package a staged build outside the default build tree. For a release, rebuild after tagging the commit. Create the Windows x64 zip from the checked bundle using the tag reported by its executable.
+
+```powershell
+$bundle = (Resolve-Path 'out/bundle/release').Path
+$version = ConvertFrom-StringData ((& "$bundle/bin/pharos.exe" --version) -join "`n")
+$tag = $version.'tool.code.tag'
+if ($tag -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$' -or $version.'tool.code.dirty' -ne 'false') { throw 'Rebuild the clean release tag.' }
+$zip = Join-Path (Split-Path $bundle) "pharos-$($tag.Substring(1))-windows-x64.zip"
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[System.IO.Compression.ZipFile]::CreateFromDirectory($bundle, $zip)
+```
+
 The check script copies the bundle to a temporary folder, validates and runs the Blair T1 scenario, and compares its result hash with the prefix in `-ExpectHash`. It runs `--verify` from another working directory and removes the temporary copy. To include the hidden-window GUI test, pass `-GuiSelfTest` to `bundle.ps1` when creating the bundle. Pass `-OpenWindow` to `bundle_check.ps1` to also check that the main GUI opens and saves its settings.
 
 To check the engine directly from the repository root, use a fresh output folder for the run.
@@ -113,6 +125,6 @@ To check the engine directly from the repository root, use a fresh output folder
 .\out\build\_units\all\win-release\bin\pharos.exe --run scenarios\scn_blair_t1.toml --out out\run1
 ```
 
-Validation exits with code 0. It prints a cell summary and 34 minimum-separation warnings, then `summary cells=1 errors=0 warnings=34`.
+Validation exits with code 0. It prints a cell summary and any minimum-separation warnings, then reports the warning count in `summary cells=1 errors=0 warnings=<count>`.
 
 Blair T1 defaults to seed 1996 and run index 0. Its `out\run1\SCN-BLAIR-T1\s1996-r00000\DONE` file records `status=OK` and `result_hash=9acb09f497ca5bad205c66f414ab8d3b8bfba034e6b9ac362f87c8ad87d01a36`.

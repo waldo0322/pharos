@@ -156,7 +156,7 @@ void ScopePanel::draw(PanelContext& ctx) {
   }
 
   const ImVec2 avail = ImGui::GetContentRegionAvail();
-  const ImVec2 size(std::max(avail.x, 64.0f), std::max(avail.y - geoview::legend_height(avail.x, ctx.scale), 64.0f));
+  const ImVec2 size(std::max(avail.x, 64.0f), std::max(avail.y - geoview::legend_height(avail.x, ctx.scale, s, ctx.str), 64.0f));
   const auto drawn = [&](Layer l) { return layer_drawn(st_.layers, l, s, vm.truth_shown); };
   ImPlot::PushStyleColor(ImPlotCol_PlotBg, im_color(display::plot_background(ds.theme)));
   const char* x_label = ctx.str.tr("geo.axis.b_deg");

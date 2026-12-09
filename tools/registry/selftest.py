@@ -86,7 +86,7 @@ PINNED = [
     ("check 9: 'Variants:' lines with a variant table below", 17), ("check 10: condition rows", 14),
     ("check 10: condition rows: keys", 25), ("check 10: used_if rows", 14), ("check 11: ParamDecl rows", 8),
     ("check 12: per-value classes", 21), ("check 12: defining rows read", 22),
-    ("check 15: owner identifiers looked up in docs", 1077),
+    ("check 15: owner identifiers looked up in docs", 1076),
     ("check 15: PRM identifiers looked up in docs/E_source_deviations.md", 110),
     ("check 16: ACTIVE entries checked for citations or adr", 92),
     ("check 17: parameters with a default and evidence tags", 183),
@@ -3160,6 +3160,8 @@ def work_folder(w):
     fake = os.path.join(w.outside, "tree_without_tools")
     for sub in ("registry", "schemas", "docs", os.path.join("tools", "registry")):
         os.makedirs(os.path.join(fake, sub))
+    with open(os.path.join(fake, "docs", "B_glossary.md"), "wb") as marker:
+        marker.write(b"# Glossary\n")
     base = os.path.join(w.outside, "work_of_the_stopped_run")
     code, out, err = selftest_run("--tree", fake, "--work", base)
     w.check(case, code == 2 and any("SETUP ERROR" in ln and "gen.py" in ln for ln in err.split("\n")),
@@ -3199,9 +3201,11 @@ def protected_folder(tree, base, resolve=os.path.realpath):
 
 
 def check_tree(tree):
-    for sub in ("registry", "schemas", "docs", "tools/registry"):
+    for sub in ("registry", "schemas", "tools/registry"):
         if not os.path.isdir(os.path.join(tree, *sub.split("/"))):
             raise SetupError("%s has no folder %s" % (tree, sub))
+    if not os.path.isfile(os.path.join(tree, "docs", "B_glossary.md")):
+        raise SetupError("Registry self-tests require the full maintainer specification.")
 
 
 def make_top(tree, work):

@@ -44,7 +44,7 @@ class ArchivedInputs final : public sim::gui::IEditorService {
   sim::gui::StartRequest start_request(Args::StartChoice choice, const std::string& root) const override {
     return editor_.start_request(choice, root);
   }
-  const sim::gui::PreviewData* preview() const override { return nullptr; }
+  std::shared_ptr<const sim::gui::PreviewData> preview() const override { return {}; }
   std::string config_hash() const override { return record().config_hash; }
   bool has_policy_override() const override { return components_ == b_.components; }
   std::vector<std::string> effective_components() const override { return components_; }

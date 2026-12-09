@@ -41,7 +41,7 @@ std::vector<std::string> expected(std::string_view layer) {
 }  // namespace
 
 TEST_CASE("REQ-GUI-049: the three slots of the screen list the ACTIVE registered items of their layer",
-          "[gui_editor_panels][policy][TST-GUI-023][REQ-GUI-049]") {
+          "[gui_editor_panels][policy][REQ-GUI-049]") {
   ed::EditorService e(editor_config());
   std::int64_t w = 0;
   open_settled(e, scenario_file("scn_arc_single"), w);
@@ -65,7 +65,7 @@ TEST_CASE("REQ-GUI-049: the three slots of the screen list the ACTIVE registered
 }
 
 TEST_CASE("13.2.3: choosing ALG-MWMR-v1 in a slot fills and locks L1 and L2; clearing its slot frees them",
-          "[gui_editor_panels][policy][TST-GUI-023]") {
+          "[gui_editor_panels][policy]") {
   ed::EditorService e(editor_config());
   std::int64_t w = 0;
   open_settled(e, scenario_file("scn_arc_single"), w);
@@ -97,7 +97,7 @@ TEST_CASE("13.2.3: choosing ALG-MWMR-v1 in a slot fills and locks L1 and L2; cle
 }
 
 TEST_CASE("TV-SCN-017 #1 through the POLICY screen: L1 ALG-EDF-v1 + L3 test plug-in, saved, validates",
-          "[gui_editor_panels][policy][TST-GUI-023][TV-SCN-017][REQ-GUI-049]") {
+          "[gui_editor_panels][policy][TV-SCN-017][REQ-GUI-049]") {
   const fs::path dir = scratch("tv_scn_017_screen");
   std::string base = read_text(scenario_file("scn_arc_single"));
   base += "\n[radar_control]\npolicy_may_change = [\"K\", \"SHED\", \"REJECT\"]\n";

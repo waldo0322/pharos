@@ -665,8 +665,8 @@ StartRequest EditorService::start_request(UserEventArgs::StartChoice choice, con
   return r;
 }
 
-const PreviewData* EditorService::preview() const {
-  return last_ != nullptr && last_->preview ? &*last_->preview : nullptr;
+std::shared_ptr<const PreviewData> EditorService::preview() const {
+  return last_ && last_->preview ? std::shared_ptr<const PreviewData>(last_, &*last_->preview) : nullptr;
 }
 
 std::string EditorService::config_hash() const {

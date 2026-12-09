@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # Maintaining the registry
 
-Edit the file that owns the value. Run the commands below from the repository root with Python 3.11 or later. They use only the standard library. The other checks, including `--only docs`, full verification and the self-test, need the design specification, which is published separately.
+Edit the file that owns the value. Run the commands below from the repository root with Python 3.11 or later. They use only the standard library. Public checkouts support schema generation and owner checks. Table generation, full document verification and the self-test require the complete maintainer specification, identified by the flat file `docs/B_glossary.md`.
 
 | Owner file | What to edit |
 |---|---|
@@ -9,7 +9,7 @@ Edit the file that owns the value. Run the commands below from the repository ro
 | `schemas/structure.toml` | Configuration structure keys |
 | `schemas/manifest.schema.json`, `schemas/campaign_manifest.schema.json` | Run and campaign manifest formats. Copy each changed schema into the corresponding CH12 JSON block byte for byte. |
 
-`gen.py` derives `schemas/config.schema.toml` and the machine cells of marked tables in `docs` from the owners. Chapter authors place parameter rows and write their explanations.
+`gen.py` derives `schemas/config.schema.toml` from the owners. With the complete maintainer specification, it also generates the machine cells of marked tables in the flat chapter files. Chapter authors place parameter rows and write their explanations.
 
 ## Commands
 
@@ -19,11 +19,11 @@ python -I -B tools/registry/verify.py --tree . --only owners
 python -I -B tools/registry/verify.py --tree . --release --only owners
 ```
 
-All three tools require `--tree <root>`. Use `-h` or `--help` for usage. With `--check`, `gen.py` writes nothing and prints `DIFFERS` for each file that would change. Omit `--check` to regenerate. Select one output group with `--only schema` or `--only docs`. Use `--prune` for an obsolete index or item row whose prose or note you intend to discard.
+All three tools require `--tree <root>`. Use `-h` or `--help` for usage. With `--check`, `gen.py` writes nothing and prints `DIFFERS` for each file that would change. Omit `--check` to regenerate. Use `--only schema` for the configuration schema or `--only docs` for the maintainer tables. Use `--prune` for an obsolete index or item row whose prose or note you intend to discard.
 
 `gen.py` stages changed outputs beside their destinations. It compares their bytes with the first read when staging and again immediately before replacement. It refuses read-only outputs and checks each path within the tree for symbolic links and junctions before staging. Replacing a hard-linked file preserves the bytes at its other names. The generator prints `wrote <path>` for each replacement. A second identical run is silent.
 
-`verify.py` runs all checks by default. `--only owners` checks owner field shapes and runs checks 4, 13, 16 and 17 without reading documents. `--release` requires an empty document exclusion list, even with `--only owners`. Every check is fatal. Output includes `DIFF` for disagreements, `STRUCTURE` for input or structure errors, `NOTE` for scope information, then counts and the result.
+`verify.py` runs all checks by default with the complete maintainer specification. `--only owners` checks owner field shapes and runs checks 4, 13, 16 and 17 without reading documents. `--release` requires an empty document exclusion list, even with `--only owners`. Every check is fatal. Output includes `DIFF` for disagreements, `STRUCTURE` for input or structure errors, `NOTE` for scope information, then counts and the result.
 
 | Exit | `gen.py` | `verify.py` | `selftest.py` |
 |---|---|---|---|
@@ -52,7 +52,7 @@ A committed `schemas/config.schema.toml` is unreadable as generated output if it
 12. Every defining Meaning cell for a key with per-value classes identifies each non-`STANDARD` value and its class. The value and its class word occur in the same clause with no intervening negation. Parentheses and the periods in `e.g.` and `i.e.` do not end a clause.
 13. A parameter or variant with `tags` has the weakest listed tag as its scalar `tag`.
 14. Chapter overview rows agree with the owner on Role, Result impact, Status and Default variant wherever those columns appear. Across the overview tables, each chapter lists each in-scope, non-extension entry of that chapter exactly once.
-15. References in `equations`, `numeric`, `validation.tv`, `validation.tst` and `adr` resolve in `docs`. EQ, TV, TST and REQ identifiers occur outside HTML comments. Each ADR starts a heading in appendix D. Each `deviation` entry has a PRM definition in appendix E. This includes extension entries except their `EXT:<label>` decision labels. Code paths and other arrays are outside the lookup.
+15. References in `equations`, `numeric`, `validation.tv`, `validation.tst` and `adr` resolve in the maintainer specification. EQ, TV, TST and REQ identifiers occur outside HTML comments. Each ADR starts a heading in appendix D. Each `deviation` entry has a PRM definition in appendix E. An extension can also define its `TST-ALG-9xx` in its registration test. Its `EXT:<label>` decision labels refer to its own README. Code paths and other arrays are outside the lookup.
 16. Each `ACTIVE` entry has a nonblank citation or a valid decision reference. Every `adr` element must be `ADR-<digits>`, or `EXT:<label>` for an `ALG-EXT-` entry. A malformed element is a disagreement at any status. The run manifest writer also checks label ownership after schema validation. An `EXT:<label>` on any other ID gives `ABORT_IO` with `MANIFEST_SCHEMA` at the offending array element (CH12 §12.7.6).
 17. A registry parameter with a default and evidence tags has at least one tag beyond `U` and `B`.
 
@@ -80,18 +80,18 @@ Edit the owner to change a machine cell. The first `<br>`, `<br/>` or `<br />` i
 
 Each item section must have exactly one Role / Result impact / Status declaration line. The section ends at the next entry heading or heading of equal or higher level. It may have multiple Variants declarations. In a defining Meaning cell, put each non-`STANDARD` value in backticks, followed by its class word (`experimental` or `validation`) in the same clause. Keep other backticked text out of the space between the value and its class word.
 
-For example, `registry/rad.toml` declares `BLAIR-CAL` as the standard default and `BLAIR-SIGNAL` as a supported standard alternative. The generator owns the variant names, class marks and counts in `docs/registry_index.md`. The text after `<br>` describes the calibrated variant and points to ADR-9029. An entry-level decision or approximation applies to every variant on the model card. CH06's open item 13 records the missing variant-specific metadata. The calibrated conversion tests are listed in CH06 §6.15.1.
+For example, `registry/rad.toml` declares `BLAIR-CAL` as the standard default and `BLAIR-SIGNAL` as a supported standard alternative. In the maintainer specification, the generator owns the variant names, class marks and counts in `docs/registry_index.md`. The text after `<br>` describes the calibrated variant and points to ADR-9029. An entry-level decision or approximation applies to every variant on the model card. CH06's open item 13 records the missing variant-specific metadata. CH06 §6.15.1 lists the calibrated conversion tests.
 The selected variant and class are recorded independently of those shared fields. The registry entry lists PRM-627. The current tree lacks `registry/deviations.toml`, so the manifest’s `deviations_run` is empty even for the calibrated default (CH12 §12.7.2).
 
 ## Self-test
 
-`selftest.py` runs both tools in temporary copies. It creates its work folder under the system temporary directory or under `--work <folder>`. Either parent must be outside the tree's `registry/`, `schemas/` and `docs/`. Another drive is allowed. The folder is removed on exit unless you pass `--keep`.
+`selftest.py` runs both tools on temporary copies of the owners, schemas and full maintainer specification. It creates its work folder under the system temporary directory or under `--work <folder>`. Either parent must be outside the tree's `registry/`, `schemas/` and `docs/`. Another drive is allowed. The folder is removed on exit unless you pass `--keep`.
 
 A run takes a few minutes. The suite has 1337 checks. On the recorded system it reported `1337 checks, 0 failed` and one `SKIP` for the other-drive case. A skipped case is outside the check total. Case names start with the rule area. If the description already begins with that area, it stands alone. Otherwise the name prefixes the description with the area and `: `, as in `condition table: optional flag of a condition row`. The row-set check rebuilds shortened key-index, item and count tables and compares their complete row sets. Some cases require a separate diagnostic for each affected field. The committed-schema cases check the exit and reason in full and owner/schema-only modes.
 
 ## Common edits
 
-- **Change an owner value.** Regenerate, compare with `--check` and run the verifier. Update affected counts and case inputs in `tools/registry/selftest.py`, then run the self-test. Its `PINNED` counts include 31 tag lists, 1075 owner identifier lookups, 110 deviation lookups, 91 ACTIVE entries and 183 parameters with a default and evidence tags. `OWNER_FORMS` selects the eight counts also checked in owner-only mode.
+- **Change an owner value.** Regenerate, compare with `--check` and run the verifier. Update affected counts and case inputs in `tools/registry/selftest.py`, then run the self-test. Its `PINNED` table records the expected counts. `OWNER_FORMS` selects the counts that also apply in owner-only mode.
 - **Add a parameter.** Declare it in the area file, or in `schemas/structure.toml` for a structure key. For a public parameter, add its row to a parameter table in the chapter named by `doc`. An externally defined extension uses `doc = "EXT"` and documents the parameter in its plug-in `README.md`. For a shared row, all keys must render the same machine cells. Regenerate and verify. Public registry parameters with a nonempty `files` list also appear in the key index.
 - **Add an extension.** Add the `ALG-EXT-` entry and its parameters to `registry/alg.toml` in your copy. Give an ACTIVE entry a citation or decision record. Regenerate and verify. Extension parameters enter the schema and the owner checks. Public index rows and document counts exclude extensions. Check 15 still resolves their references and deviation identifiers.
 - **Change a condition or ParamDecl table.** CH10 §10.1.6a explains exactly the in-scope keys in `COND_TABLE_KEYS` in `tools/registry/verify.py`. A short name after the first key in a row replaces the last part of that key's path. Compare `default`, `default_if`, `required_if` and `optional` for every key. When adding or removing keys, edit the set in the same change. For either TV-RRM-031 table, edit its key set in `PARAMDECL_TABLES` in the same file. The self-test pins 14 condition rows covering 25 pinned keys and 8 ParamDecl rows.
@@ -107,4 +107,4 @@ The prose checks recognize the documented forms. A deliberately misleading sente
 
 ## Build options
 
-For the registry unit, `PILOT_REGISTRY_PY=ON` (default) enables the schema comparison and owner verification. `PILOT_REGISTRY_DOCS=ON` (default OFF) adds the document comparison, full verification and self-test. It requires `PILOT_REGISTRY_PY=ON`. The three additional registry checks are registered in `cmake/units/registry.cmake`. These checks leave the source tree untouched. See [the build instructions](../build/README.md) for interpreter selection and the `-Define` switch.
+For the registry unit, `PILOT_REGISTRY_PY=ON` (default) enables the schema comparison and owner verification. `PILOT_REGISTRY_DOCS=ON` (default OFF) adds the document comparison, full verification and self-test. It requires `PILOT_REGISTRY_PY=ON` and the complete maintainer specification. The three additional registry checks are registered in `cmake/units/registry.cmake`. These checks leave the source tree untouched. See [the build instructions](../build/README.md) for interpreter selection and the `-Define` switch.

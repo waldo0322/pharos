@@ -878,7 +878,7 @@ void ComparePanel::summary_tab(PanelContext& ctx, const CompareReport& r) {
     ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthFixed, copy_width);
     ImGui::TableNextColumn();
     ui::status_slot(copy_feedback_.empty() ? note : copy_feedback_);
-    ImGui::SetItemTooltip("Analyst view adds accuracy and revisit measurements. For percentages, B − A is in percentage points.");
+    ImGui::SetItemTooltip("At a glance shows four summary metrics. Open All metrics for revisit measurements and use Analyst view there for position errors. For percentages, B − A is in percentage points.");
     ImGui::TableNextColumn();
     copy_button(ctx);
     ImGui::EndTable();

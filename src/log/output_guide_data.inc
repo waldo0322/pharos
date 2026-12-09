@@ -64,7 +64,7 @@
  "  comparable [none] 1 if this comparison satisfies the campaign's ranking criteria, otherwise 0.\n"},
 {"batch_runs.csv", "One run-level metric or count in one campaign cell (one configuration).",
  "  cell [none] Campaign cell number.\n"
- "  run [none] Run number, starting at 0.\n"
+ "  run [none] Run index. Single runs use --run-index (default 0). Campaigns start at campaign.run_index_base.\n"
  "  stage [none] Sampling stage that produced the run (1 or 2).\n"
  "  status [none] Final run status.\n"
  "  exploratory [none] 1 if this run is marked exploratory in its manifest, otherwise 0.\n"
@@ -92,7 +92,7 @@
 {"config.resolved.toml", "The complete configuration used for this run after defaults and overrides.",
  ""},
 {"detections.csv", "One row per sensor detection and its tracker assignment.",
- "  run [none] Run number, starting at 0.\n"
+ "  run [none] Run index. Single runs use --run-index (default 0). Campaigns start at campaign.run_index_base.\n"
  "  det_id [none] Sensor detection ID.\n"
  "  start_us [microseconds] start of the detection dwell (NCI: first dwell of the look)\n"
  "  idx [none] index of the detection dwell in the look\n"
@@ -122,7 +122,7 @@
  "  truth_false_alarm [none] 1 if the sensor detected noise with no contributing target, otherwise 0.\n"
  "  truth_n_contrib [none] number of contributing targets of the bin\n"},
 {"dwells.csv", "One row per target considered during a dwell. A dwell with no target still has one row.",
- "  run [none] Run number, starting at 0.\n"
+ "  run [none] Run index. Single runs use --run-index (default 0). Campaigns start at campaign.run_index_base.\n"
  "  start_us [microseconds] Time this dwell began.\n"
  "  end_us [microseconds] Time this dwell finished.\n"
  "  idx [none] Position of this dwell within the look, starting at zero.\n"
@@ -170,7 +170,7 @@
  "\n"
  "All truth_ fields are empty when n_rows is zero. A bound target outside the gate has only its ID, binding, gate result, evaluation time and available geometry. Geometry is empty if the target is no longer alive or its range is below one meter. Detection details require a detection in its bin.\n"},
 {"eval_events.csv", "One row per evaluator decision about a simulated target.",
- "  run [none] Run number, starting at 0.\n"
+ "  run [none] Run index. Single runs use --run-index (default 0). Campaigns start at campaign.run_index_base.\n"
  "  t_us [microseconds] time of the record (processing time)\n"
  "  t_evt_us [microseconds] event time of the decision\n"
  "  kind [none] Name of the evaluation decision recorded in this row.\n"
@@ -180,9 +180,9 @@
  "  sub [none] Detailed decision reason. Empty when the decision has no additional reason.\n"
  "  sub_cov [none] Detailed coverage reason. Empty unless sub is COVERAGE.\n"
  "  axes [none] Axes on which the tracking accuracy test failed. Empty when no axis is reported.\n"
- "  dr_m [meters] Estimated range minus actual range.\n"
- "  db_rad [radians] Estimated bearing minus actual bearing.\n"
- "  de_rad [radians] Estimated elevation minus actual elevation.\n"
+ "  dr_m [meters] Actual range minus estimated range.\n"
+ "  db_rad [radians] Actual bearing minus estimated bearing, wrapped to (-pi, pi].\n"
+ "  de_rad [radians] Actual elevation minus estimated elevation.\n"
  "  thb_rad [radians] Bearing beamwidth used for this accuracy test.\n"
  "  the_rad [radians] Elevation beamwidth used for this accuracy test.\n"
  "  dn [none] Distance from the estimate to the target on the evaluator's normalized error scale.\n"
@@ -190,7 +190,7 @@
  "\n"
  "Range and normalized distance require an error test. Angle errors and beamwidths also require an estimate at least one meter from the radar.\n"},
 {"events.csv", "One row per simulation event, in recording order. The recording level determines which events are saved.",
- "  run [none] Run number, starting at 0.\n"
+ "  run [none] Run index. Single runs use --run-index (default 0). Campaigns start at campaign.run_index_base.\n"
  "  t_us [microseconds] Simulated time when the event was recorded.\n"
  "  event [none] Event name. Use this to look up the payload below.\n"
  "  qclass [none] Processing order for queued events at the same time. Empty for events recorded outside the queue.\n"
@@ -262,7 +262,7 @@
  "  PDEST_UPDATE  i1 counts samples in the estimation window, i2 counts fit iterations, f1 is estimated reference signal-to-noise ratio and f2 its lower bound (both decibels).\n"
  "  TRACK_ADMISSION  reason is DEFER, ADMIT, AUTO_ADMIT or REJECT for track_id. i1 is the L3 owner index. On DEFER, i2 is the absolute admission limit in microseconds.\n"},
 {"gospa.csv", "One row per grid time comparing confirmed tracks with targets in evaluation coverage.",
- "  run [none] Run number, starting at 0.\n"
+ "  run [none] Run index. Single runs use --run-index (default 0). Campaigns start at campaign.run_index_base.\n"
  "  t_us [microseconds] Time of this evaluation sample.\n"
  "  gospa_m [meters] Overall distance score combining location error, missed targets and false tracks.\n"
  "  loc_m [meters] Contribution from position differences between matched tracks and targets.\n"
@@ -272,7 +272,7 @@
  "  n_truth [none] Number of simulated targets in the evaluation interval.\n"
  "  n_assigned [none] Number of matched track–target pairs.\n"},
 {"grid_err.csv", "One row per target at each sample time on the evaluation accuracy grid.",
- "  run [none] Run number, starting at 0.\n"
+ "  run [none] Run index. Single runs use --run-index (default 0). Campaigns start at campaign.run_index_base.\n"
  "  target_id [none] ID of the simulated target.\n"
  "  t_us [microseconds] Time of this evaluation sample.\n"
  "  t_rel_us [microseconds] Elapsed time since the target entered its evaluation interval.\n"
@@ -281,7 +281,7 @@
  "  e2_vel_m2ps2 [(meters per second) squared] Squared magnitude of the difference between the estimated and actual velocities.\n"
  "  e2_acc_m2ps4 [(meters per second squared) squared] Squared difference between estimated and actual acceleration.\n"},
 {"looks.csv", "One row per scheduled job, including its outcome or waiting state at run end.",
- "  run [none] Run number, starting at 0.\n"
+ "  run [none] Run index. Single runs use --run-index (default 0). Campaigns start at campaign.run_index_base.\n"
  "  job_id [none] Scheduling job ID.\n"
  "  task_kind [none] Purpose of this job, such as search or track confirmation.\n"
  "  track_id [none] target track; empty for a search job\n"
@@ -415,7 +415,7 @@
 {"model_card.md", "A readable account of the models and settings used for this run. Optional export (model_card.tex): The same account in LaTeX, ready for a paper appendix.",
  ""},
 {"quant.csv", "One row per distinct sample value for a quantile metric, with its frequency in this run.",
- "  run [none] Run number, starting at 0.\n"
+ "  run [none] Run index. Single runs use --run-index (default 0). Campaigns start at campaign.run_index_base.\n"
  "  e [none] Metric number used in summary.csv.\n"
  "  value [metric-specific] Observed value used to calculate this metric's quantile.\n"
  "  count [none] Number of times this exact sample value occurred.\n"
@@ -424,7 +424,7 @@
 {"scenario.resolved.toml", "The scenario used for this run after random choices were resolved.",
  ""},
 {"summary.csv", "One row per metric or count for a run and group.",
- "  run [none] Run number, starting at 0.\n"
+ "  run [none] Run index. Single runs use --run-index (default 0). Campaigns start at campaign.run_index_base.\n"
  "  status [none] Final run status. A rejected run has only the header.\n"
  "  result_hash16 [none] First 16 hexadecimal digits of the result hash in DONE, repeated on each data row.\n"
  "  e [none] Metric number. Empty for a COUNT row.\n"
@@ -444,7 +444,7 @@
  "  0,OK,9acb09f497ca5bad,1,FAIL_FRAC,ALL,RATIO,0,1,,0,1\n"
  "Run 0 evaluated one target (b). Zero failed (a), so its failure fraction (value) is 0. One target contributed (n). The empty field between 1 and 0 is y, unused for ratios.\n"},
 {"targets.csv", "One row per simulated target, with its evaluation outcome and accumulated measurements.",
- "  run [none] Run number, starting at 0.\n"
+ "  run [none] Run index. Single runs use --run-index (default 0). Campaigns start at campaign.run_index_base.\n"
  "  target_id [none] ID of the simulated target.\n"
  "  class [none] Physical target class; written as AIRCRAFT in this file.\n"
  "  class_id [none] Scenario class assigned to this target.\n"
@@ -525,7 +525,7 @@
  "  sum_lambda_man_us [microseconds] Total detection delay across maneuver onsets the estimator detected.\n"
  "  n_norow [none] Number of sampled looks whose first dwell had no row for this target.\n"},
 {"tracks.csv", "One row per track created during this run.",
- "  run [none] Run number, starting at 0.\n"
+ "  run [none] Run index. Single runs use --run-index (default 0). Campaigns start at campaign.run_index_base.\n"
  "  track_id [none] Tracker's ID for this estimate.\n"
  "  init_cause [none] What started this track. CUE means it started from a cue.\n"
  "  t_create_us [microseconds] creation time\n"
@@ -560,7 +560,7 @@
  "\n"
  "The target_ outcome fields require a bound target. They are empty when the track has no such target or the evaluator has no corresponding decision detail.\n"},
 {"truth.csv", "One row per live target at each 20 Hz sample time, with its simulated state.",
- "  run [none] Run number, starting at 0.\n"
+ "  run [none] Run index. Single runs use --run-index (default 0). Campaigns start at campaign.run_index_base.\n"
  "  t_us [microseconds] Simulation grid time, spaced 50,000 microseconds apart.\n"
  "  target_id [none] ID of the simulated target.\n"
  "  p_e_m [meters] position east\n"
@@ -578,7 +578,7 @@
  "  in_cov [none] 1 if the target is inside the modeled radar coverage, otherwise 0.\n"
  "  rcs_mean_m2 [square meters] Mean radar cross section at this time.\n"},
 {"updates.csv", "One row per track estimate updated from sensor measurements.",
- "  run [none] Run number, starting at 0.\n"
+ "  run [none] Run index. Single runs use --run-index (default 0). Campaigns start at campaign.run_index_base.\n"
  "  t_us [microseconds] LOOK_END time at which the update was processed\n"
  "  track_id [none] ID of the track updated by these detections.\n"
  "  job_id [none] ID of the scheduling job that produced the detections.\n"

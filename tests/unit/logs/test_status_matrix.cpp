@@ -55,7 +55,7 @@ std::string status_name(RunStatus s) {
 }  // namespace
 
 TEST_CASE("level matrix: file sets, events and warnings per level, truth grid, WARN_COUNT (CH12 12.1a, 12.3.2)",
-          "[logs][matrix]") {
+          "[logs][matrix][TST-LOG-004]") {
   // The sequence written into every run: each producer event once, a warning of class i mod 14 after it.
   struct Item {
     bool warning;

@@ -113,6 +113,48 @@ TEST_CASE("store cap: the oldest rows go first and the store start time moves", 
   CHECK(st.missed() == 0);
 }
 
+TEST_CASE("a store that grows leaves the rows it holds in place", "[gui_shell][store]") {
+  RecordStore st;
+  st.reset(Ring::EVENT, 0);
+  std::vector<Cell> row(17, kEmptyCell);
+  row[1] = cell_int(10);
+  st.append(1, row.data());
+  const Cell* first = st.row(0);
+  for (std::uint64_t s = 2; s <= 70000; ++s) {
+    row[1] = cell_int(static_cast<std::int64_t>(s) * 10);
+    st.append(s, row.data());
+  }
+  CHECK(st.row(0) == first);
+  REQUIRE(st.size() == 70000);
+  bool same = true;
+  for (std::size_t i = 0; i < st.size(); ++i) {
+    same = same && st.seq(i) == i + 1 && st.row(i)[1] == cell_int(static_cast<std::int64_t>(i + 1) * 10);
+  }
+  CHECK(same);
+  CHECK(st.dropped() == 0);
+}
+
+TEST_CASE("store cap inside a page: every kept row after the store has wrapped", "[gui_shell][store]") {
+  for (const std::size_t cap : {1u, 1023u, 1024u, 1025u, 2500u, 4096u}) {
+    RecordStore st;
+    st.reset(Ring::EVENT, cap);
+    std::vector<Cell> row(17, kEmptyCell);
+    const std::uint64_t n = 3 * cap + 7;
+    for (std::uint64_t s = 1; s <= n; ++s) {
+      row[1] = cell_int(static_cast<std::int64_t>(s) * 10);
+      st.append(s, row.data());
+    }
+    REQUIRE(st.size() == cap);
+    CHECK(st.dropped() == n - cap);
+    bool same = true;
+    for (std::size_t i = 0; i < cap; ++i) {
+      const std::uint64_t s = n - cap + 1 + i;
+      same = same && st.seq(i) == s && st.row(i)[1] == cell_int(static_cast<std::int64_t>(s) * 10);
+    }
+    CHECK(same);
+  }
+}
+
 TEST_CASE("string table: increments, a_str, unknown index shown as ?", "[gui_shell][store]") {
   TapStrings tap;
   CHECK(tap.intern("TRACK_INIT") == 1);

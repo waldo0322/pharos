@@ -41,7 +41,8 @@ if ($Define -notmatch 'PILOT_CATCH2_PREFIX') {
     throw 'Catch2 is missing from out\_deps\catch2. Complete "Catch2 (once per clone)" in tools/build/README.md and retry.'
   }
   if (Select-String -LiteralPath $catch2 -SimpleMatch '"4" STREQUAL ""' -Quiet) {
-    throw 'out\_deps\catch2 holds a 32-bit Catch2. Delete out\_deps and repeat "Catch2 (once per clone)" in tools/build/README.md from an x64 developer PowerShell for VS 2022.'
+    throw ('out\_deps\catch2 holds a 32-bit Catch2. Remove out\_deps\catch2 and out\_deps\_catch2_build. ' +
+           'Repeat "Catch2 (once per clone)" in tools/build/README.md from an x64 developer PowerShell for VS 2022.')
   }
 }
 

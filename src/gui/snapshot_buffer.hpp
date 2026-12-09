@@ -31,8 +31,7 @@ class TripleIndex {
   }
   // FRESH still set: the reader has not taken the last publication. Algorithm 13.5 skips a
   // PERIODIC publish in that case.
-  // PILOT-GAP: Algorithm 2.5b has no writer-side query of FRESH although Algorithm 13.5 needs one;
-  // this accessor is the smallest addition (a load, no effect on the protocol).
+  // The writer checks FRESH with an acquire load that leaves the buffer state intact.
   bool unread() const noexcept { return (state_.load(std::memory_order_acquire) & kFresh) != 0u; }
 
   // Reader side (render thread only). acquire() = poll() then, if it returned true, take().

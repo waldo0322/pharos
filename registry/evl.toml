@@ -23,7 +23,7 @@ chapter = "CH11"
 domain = "A covariance that is not positive definite skips the NEES of that sample and records W-NEESPD (Cholesky failure, INF-NUM-v1 N1), once per track and posterior-estimate time (the metric samples and the looks.csv columns use the same posterior estimate)."
 numeric = ["N1"]
 rng = []
-validation = { tv = ["TV-EVL-005", "TV-EVL-006", "TV-EVL-020", "TV-EVL-028"], tst = ["TST-EVL-013", "TST-EVL-014"] }
+validation = { tv = ["TV-EVL-005", "TV-EVL-006", "TV-EVL-020", "TV-EVL-028"], tst = ["TST-EVL-013"] }
 approx = "None (definitions)."
 code = ["src/eval/accuracy.cpp"]
 equations = ["EQ-11-019", "EQ-11-020", "EQ-11-021", "EQ-11-022", "EQ-11-023", "EQ-11-052", "EQ-11-053"]
@@ -59,7 +59,7 @@ citations = ["blair1996tr, p. 1-2, p. 6-2, tab. 6.1, p. B-6, p. B-7", "barshalom
   [[entry.param]]
   key = "evaluation.acc.maneuver_thr_mps2"
   symbol = "a_th"
-  meaning_en = "manoeuvre flag thresholds"
+  meaning_en = "maneuver flag thresholds"
   unit = "mps2"
   type = "array<float64>"
   default = [5.0, 1.0]
@@ -81,7 +81,7 @@ citations = ["blair1996tr, p. 1-2, p. 6-2, tab. 6.1, p. B-6, p. B-7", "barshalom
   [[entry.param]]
   key = "evaluation.acc.maneuver_hold_us"
   symbol = "h_M"
-  meaning_en = "hold time of the manoeuvre flag; an experimental key"
+  meaning_en = "hold time of the maneuver flag; an experimental key"
   unit = "us"
   type = "int64"
   default = 0
@@ -115,7 +115,7 @@ chapter = "CH11"
 domain = "Detections with provenance NONE (false alarms) belong to no target. Grid times without any confirmed track skip the swap count."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-EVL-004", "TV-EVL-017"], tst = ["TST-EVL-011", "TST-EVL-012"] }
+validation = { tv = ["TV-EVL-004", "TV-EVL-017"], tst = [] }
 approx = "None (a decision rule)."
 code = ["src/eval/assignment.cpp"]
 equations = ["EQ-11-003", "EQ-11-004", "EQ-11-005", "EQ-11-013"]
@@ -205,7 +205,7 @@ numeric = ["NONE"]
 rng = []
 validation = { tv = ["TV-EVL-009", "TV-EVL-016", "TV-EVL-019"], tst = ["TST-EVL-015", "TST-EVL-016"] }
 approx = "none"
-code = ["src/eval/capacity.cpp"]
+code = ["src/eval/summary.cpp", "src/eval/accuracy.cpp", "src/eval/stats/capacity.cpp"]
 equations = ["EQ-11-024", "EQ-11-025", "EQ-11-026", "EQ-11-027", "EQ-11-028", "EQ-11-054"]
 citations = ["blair1996tr, p. 6-1, p. 1-2", "labreuche2020multicriteria, sec. 2, p. 7", "berger1982multiparameter"]
 
@@ -293,7 +293,7 @@ numeric = ["NONE"]
 rng = []
 validation = { tv = ["TV-EVL-014"], tst = ["TST-EVL-023"] }
 approx = "none"
-code = ["src/eval/cost.cpp"]
+code = ["src/eval/accuracy.cpp"]
 equations = ["EQ-11-034", "EQ-11-035", "EQ-11-036", "EQ-11-037"]
 citations = ["blair1996tr, p. 6-1, eq. (6.1)–(6.2), p. 1-2, tab. 6.1"]
 
@@ -379,9 +379,9 @@ chapter = "CH11"
 domain = "At most 10 report times. Event times are integer microseconds and survival times are (t - t_in,i) / 1e6 s (INF-TIME-v1)."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-EVL-003", "TV-EVL-004", "TV-EVL-011", "TV-EVL-016", "TV-EVL-021"], tst = ["TST-EVL-008", "TST-EVL-009", "TST-EVL-010", "TST-EVL-021", "TST-EVL-029"] }
-approx = "Failure times are quantised to the decision times (CH11 11.3). The survival estimate has no approximation (definitions)."
-code = ["src/eval/failure.cpp", "src/eval/survival.cpp"]
+validation = { tv = ["TV-EVL-003", "TV-EVL-004", "TV-EVL-011", "TV-EVL-016", "TV-EVL-021"], tst = ["TST-EVL-010", "TST-EVL-021"] }
+approx = "Failure times are quantized to the decision times (CH11 11.3). The survival estimate has no approximation (definitions)."
+code = ["src/eval/judge.cpp", "src/eval/evaluator.cpp", "src/eval/stats/survival.cpp"]
 equations = ["EQ-11-001", "EQ-11-002", "EQ-11-056", "EQ-11-014", "EQ-11-015", "EQ-11-016", "EQ-11-017", "EQ-11-018"]
 citations = ["blair1996tr, p. 6-1, p. 2-5 eq. (2.14), p. B-6", "kaplan1958nonparametric", "aalen1978empirical"]
 
@@ -509,9 +509,9 @@ chapter = "CH11"
 domain = "c_G > 0. GOSPA of two empty sets is 0."
 numeric = ["N10"]
 rng = []
-validation = { tv = ["TV-EVL-013"], tst = ["TST-EVL-022"] }
+validation = { tv = ["TV-EVL-013"], tst = [] }
 approx = "None (the decomposition into connected components is exact)."
-code = ["src/eval/gospa.cpp"]
+code = ["src/eval/assignment.cpp"]
 equations = ["EQ-11-038", "EQ-11-039"]
 citations = ["rahmathullah2017gospa", "mw-trackgospametric"]
 
@@ -674,7 +674,7 @@ chapter = "CH11"
 domain = "Job times are integer microseconds. A ratio whose denominator is 0 is not given (an empty value and a sample count of 0 are recorded)."
 numeric = ["EQ-11-041"]
 rng = []
-validation = { tv = ["TV-EVL-015", "TV-EVL-018", "TV-EVL-022", "TV-EVL-023", "TV-EVL-024", "TV-EVL-026"], tst = ["TST-EVL-024"] }
+validation = { tv = ["TV-EVL-015", "TV-EVL-018", "TV-EVL-022", "TV-EVL-023", "TV-EVL-024", "TV-EVL-026"], tst = [] }
 approx = "none"
 code = ["src/eval/realtime.cpp"]
 equations = ["EQ-11-029", "EQ-11-030", "EQ-11-031", "EQ-11-032", "EQ-11-033", "EQ-11-055", "EQ-11-057"]
@@ -718,12 +718,12 @@ adr = ["ADR-0025"]
 default_variant = "GRID-PREDWELL-EVENT"
 used_if = "always"
 chapter = "CH11"
-domain = "A target is judged only from the confirmation of its primary track until its judgement ends."
+domain = "A target is judged only from the confirmation of its primary track until its judgment ends."
 numeric = ["N1", "N3", "EQ-07-027"]
 rng = []
 validation = { tv = ["TV-EVL-003"], tst = ["TST-EVL-004"] }
-approx = "Loss times are quantised to the decision times: when the error stays above the threshold until the next decision time after crossing it, the recorded time is at most Delta_E late [D]. Every update of the primary track is preceded by a decision (the judgement just before pointing for its own TRACK look, PREUPDATE for updates from other looks), so an update never hides an excess. An excess caused by target motion alone that returns between decision times is not recorded [D]. Decisions at times earlier than the processing time (PREUPDATE, UPDATE) are dropped when a grid decision within the look length (at most k t_d) closes the target first, so the recorded time is then at most k t_d late [D]."
-code = ["src/eval/sampling.cpp"]
+approx = "Loss times are quantized to the decision times: when the error stays above the threshold until the next decision time after crossing it, the recorded time is at most Delta_E late [D]. Every update of the primary track is preceded by a decision (the judgment just before pointing for its own TRACK look, PREUPDATE for updates from other looks), so an update never hides an excess. An excess caused by target motion alone that returns between decision times is not recorded [D]. Decisions at times earlier than the processing time (PREUPDATE, UPDATE) are dropped when a grid decision within the look length (at most k t_d) closes the target first, so the recorded time is then at most k t_d late [D]."
+code = ["src/eval/evaluator.cpp", "src/eval/judge.cpp"]
 equations = ["EQ-11-006", "EQ-11-007", "EQ-11-008", "EQ-07-027", "EQ-07-031"]
 citations = ["blair1996tr, p. 2-1, p. B-5", "blair1996tr, fig. 1.2, p. 1-3", "blair1996tr, p. 1-4, fn. 5"]
 
@@ -757,7 +757,7 @@ chapter = "CH11"
 domain = "At least R = 2 runs per cell (paired comparison and t intervals); with R = 1 only the point estimate is given. A bootstrap replicate with a zero ratio denominator is neither set to 0 nor redrawn: it is left out and the remaining count N'_boot replaces N_boot in the rank rule of EQ-11-043. When the share of left-out replicates exceeds evaluation.stat.bootundef_max_frac (1%), no interval is given and W-BOOTUNDEF is recorded [A]; so also when a rank computed with N'_boot during the run is below 1 or above N'_boot. Other undefined replicates (for example without a KM median) are left out by the same rule."
 numeric = ["EQ-11-042", "EQ-11-047"]
 rng = [{ purpose = 10, entity = "metric index e (CH11 11.10.10)", index = "replicate b = 1 .. N_boot", draws = "R uniform_int(0, R - 1) per replicate; run field 2^64 - 1" }]
-validation = { tv = ["TV-EVL-007", "TV-EVL-008", "TV-EVL-010", "TV-EVL-011", "TV-EVL-012", "TV-EVL-025", "TV-EVL-027"], tst = ["TST-EVL-017", "TST-EVL-018", "TST-EVL-019", "TST-EVL-020", "TST-EVL-025", "TST-EVL-026"] }
+validation = { tv = ["TV-EVL-007", "TV-EVL-008", "TV-EVL-010", "TV-EVL-011", "TV-EVL-012", "TV-EVL-025", "TV-EVL-027"], tst = ["TST-EVL-017", "TST-EVL-020"] }
 approx = "Bootstrap percentile intervals are approximate. The failure-ratio decision of multi-target cells is kept no narrower than the independence Clopper-Pearson upper bound and the design-effect-reduced Clopper-Pearson upper bound (EQ-11-044)."
 code = ["src/eval/stats/"]
 equations = ["EQ-11-040", "EQ-11-041", "EQ-11-042", "EQ-11-043", "EQ-11-044", "EQ-11-045", "EQ-11-046", "EQ-11-047", "EQ-11-048", "EQ-11-050"]

@@ -356,7 +356,7 @@ std::string h_cfg_jcs(std::string_view toml) {
 
 }  // namespace
 
-TEST_CASE("TV-SCN-001: H_cfg = SHA256(JCS(J(C \\ X))) (EQ-10-003)", "[serial][TV-SCN-001]") {
+TEST_CASE("TV-SCN-001: H_cfg = SHA256(JCS(J(C \\ X))) (EQ-10-003)", "[serial][TV-SCN-001][TST-SCN-005]") {
   const std::string expected =
       "{\"alg\":{\"edf\":{\"aircraft\":{\"band_edges_m\":[0],\"k\":[\"2\"],\"period_us\":[\"1000000\"]}}},\"meta\":"
       "{\"format_version\":\"1.0\",\"kind\":\"SCENARIO\"},\"models\":{\"MDL-RAD-LOOKCOMB-v1\":\"NCI\",\"MDL-RRM-SEARCH-v1\":"

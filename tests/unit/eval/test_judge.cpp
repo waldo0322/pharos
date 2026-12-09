@@ -205,7 +205,7 @@ constexpr auto RW = rec::CovReason::RANGE_WINDOW;
 
 }  // namespace
 
-TEST_CASE("TV-EVL-004 cause classification C01 - C15, C17, C20", "[TV][EVL][judge]") {
+TEST_CASE("TV-EVL-004 cause classification C01 - C15, C17, C20", "[TV][EVL][judge][TST-EVL-010]") {
   using JS = JudgeState;
   using C = rec::Cause;
   using S = rec::Sub;

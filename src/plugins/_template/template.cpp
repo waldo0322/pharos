@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-// src/plugins/_template/template.cpp -- template of an extension plugin (CH02 2.7a.5, Appendix G)
+// src/plugins/_template/template.cpp -- extension policy template (CH02 2.7a.5)
 // Implement the selected hooks below and describe their rule in this folder's README.md.
-// Appendix G G.4 is a complete L2 example; G.4a covers L1 requests, L3 actions, parameters, decision kinds and counters.
+// src/plugins/ext_classfp/ contains a complete L2 example.
 // Determinism contract (CH02 2.7.3): no global mutable state, threads, clocks, file or network I/O, environment
 // reads, <random> or std::rand; random numbers only from ctx.rng(index).
 #include <cstdint>
@@ -65,9 +65,9 @@ class TemplatePolicy final : public IPlugin, public IRevisitPolicy, public IDisp
 
 // @begin L1
   IRevisitPolicy* l1() override { return this; }
-  // L1 revisit (CH08 8.6a.1, Appendix G G.4a.1): the first request_look of a track in on_track_confirmed, the next
-  // one in on_look_complete (and in on_job_discarded under the overload variant SKIP). Without a request the track
-  // gets no look.
+  // Request the first look in on_track_confirmed and the next in on_look_complete (CH08 8.6a.1).
+  // Use on_job_discarded to replace an unstarted tracking job that expires while the track is visible.
+  // A latest_start_us limit can expire a job under any overload variant.
   void on_track_confirmed(L1Context&, const TrackView&) override {}
   void on_look_complete(L1Context&, const LookOutcome&, const JobView&) override {}
   void on_job_discarded(L1Context&, const JobView&) override {}
@@ -86,8 +86,8 @@ class TemplatePolicy final : public IPlugin, public IRevisitPolicy, public IDisp
 // @end
 // @begin L3
   IAdmissionPolicy* l3() override { return this; }
-  // L3 admission (CH08 8.6a.1, Appendix G G.4a.2): reject only inside on_track_confirmed of that track; drop needs
-  // SHED and reject needs REJECT in requires_may_change_of.
+  // Reject a track only in its on_track_confirmed callback (CH08 8.6a.1).
+  // Declare SHED in requires_may_change_of for drops and REJECT for rejections.
   void on_track_confirmed(L3Context&, const TrackView&) override {}
   void on_look_complete(L3Context&, const LookOutcome&, const JobView&) override {}
   void on_frame(L3Context&, std::uint64_t) override {}
@@ -109,7 +109,7 @@ class TemplatePolicy final : public IPlugin, public IRevisitPolicy, public IDisp
       .l2_mode = L2Mode::KEY,
 // @end
       .requires_may_change = 0,
-      .decision_kinds = {},  // DecisionKindDecl{name, wcet_us} per decision kind (CH08 8.13, Appendix G G.4a.4)
+      .decision_kinds = {},  // Each decision kind declares its name and worst-case execution time in microseconds (CH08 8.13).
       .counters = {},        // CounterDecl{name, integer} per counter
       .params = {},          // copies of the registry parameters in canonical notation, key byte order (CH08 8.6.4)
       .citations = {},       // bibliography keys of the registry entry's citations

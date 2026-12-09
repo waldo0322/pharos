@@ -206,7 +206,7 @@ scn::ArcSpec tv011_arc(double r_a) {
 
 }  // namespace
 
-TEST_CASE("TV-SCN-011: arc expansion values (Algorithm 10.3)", "[scenario][tv]") {
+TEST_CASE("TV-SCN-011: arc expansion values (Algorithm 10.3)", "[scenario][tv][TST-SCN-014]") {
   const scn::ArcExpansion ex =
       scn::expand_arc(tv011_arc(90000.0), site0(), sim::geo::EarthVariant::CurvedSphere, 0.0, target::AircraftModelParams{}, 180000000);
   INFO((ex.errors.empty() ? std::string() : ex.errors.front()));
@@ -277,7 +277,7 @@ ArcProps arc_props(const scntest::Result& r, double r_a, std::int64_t t_off1, st
 
 }  // namespace
 
-TEST_CASE("TV-SCN-011: arc trajectory properties through stage S3 (90 km, 125 km)", "[scenario][tv]") {
+TEST_CASE("TV-SCN-011: arc trajectory properties through stage S3 (90 km, 125 km)", "[scenario][tv][TST-SCN-014]") {
   scntest::Case c90;
   const scntest::Result r90 = scntest::resolve(c90);
   INFO(r90.lines());

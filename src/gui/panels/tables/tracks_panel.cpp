@@ -74,6 +74,7 @@ void TracksPanel::refresh_track(PanelContext& ctx, RunInspection& state) {
     absent.track = id;
     absent.slot = state.selected ? state.selected->slot : 2;
     absent.inspected = vm.t_disp_us;
+    absent.restamped_wall_us = vm.wall_us;
     absent.outcome = "No track measurements at this time.";
     state.selected = std::move(absent);
     state.pinned_is_current = false;
@@ -87,6 +88,7 @@ void TracksPanel::refresh_track(PanelContext& ctx, RunInspection& state) {
   if (row.ended) record.outcome = "Ended";
   record.slot = state.selected ? state.selected->slot : 2;
   record.inspected = vm.t_disp_us;
+  record.restamped_wall_us = vm.wall_us;
   if (vm.truth_shown) record.aircraft = row.target_id;
   const StringTable empty;
   const auto& strings = vm.stores ? vm.stores->strings : empty;

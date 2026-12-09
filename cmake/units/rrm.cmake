@@ -60,6 +60,7 @@ pilot_unit(rrm
     tests/unit/rrm/test_manager.cpp
     tests/unit/rrm/test_interfaces.cpp
     tests/unit/rrm/test_rows.cpp
+    tests/plugin/examples/test_examples.cpp
   DEPS
     base num geo kernel records services config)
 target_compile_definitions(pu_rrm PRIVATE SIM_CONTROL_TU)
@@ -70,6 +71,13 @@ include("${CMAKE_SOURCE_DIR}/cmake/SimPlugins.cmake")
 sim_add_plugin(NAME edf ALG_ID ALG-EDF-v1 SOURCES edf.cpp edf.hpp)
 target_link_libraries(pu_rrm_tests PRIVATE sim_plugin_edf)
 target_include_directories(pu_rrm_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests")
+
+# The policy guide examples link only into the harness tests.
+sim_plugin_object(pu_example_l1 ALG_ID ALG-EXT-DEMO-L1-v1 SYMBOL sim_reg_demo_l1
+                  SOURCES tests/plugin/examples/two_rate.cpp)
+sim_plugin_object(pu_example_l3 ALG_ID ALG-EXT-DEMO-L3-v1 SYMBOL sim_reg_demo_l3
+                  SOURCES tests/plugin/examples/track_cap.cpp)
+target_link_libraries(pu_rrm_tests PRIVATE pu_example_l1 pu_example_l3)
 
 # The plug-in template, compiled like a plug-in of sim_add_plugin but under a test symbol and outside SIM_PLUGIN_LIST:
 # it has no registry entry and never enters the registration table of sim_app.

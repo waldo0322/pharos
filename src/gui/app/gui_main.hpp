@@ -25,9 +25,7 @@ class ShellCore;
 class ShellUi;
 struct Session;
 
-// A script that drives the shell in a hidden window, one frame at a time (never shown, never takes the focus): the
-// shell's self-test and the engine self-test of unit gui_engine. It stands in for --gui-script (13.3b.9) until the
-// script runner exists.
+// The shell and engine self-tests use this interface to drive the shell one frame at a time in a hidden window.
 class IGuiScript {
  public:
   virtual ~IGuiScript() = default;

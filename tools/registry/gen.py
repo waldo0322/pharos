@@ -54,8 +54,9 @@ DOCS_REL = D.DOCS_REL
 def build_docs(tree, owners, prune=False, merge=None):
     """New text of every document: (list of (relative path, old bytes, new bytes, changes), generator)."""
     docs_dir = R.rel_path(tree, DOCS_REL)
-    if not os.path.isdir(docs_dir):
-        raise R.InputError("%s does not exist; use --only schema for a tree without the documents" % DOCS_REL)
+    if not os.path.isfile(os.path.join(docs_dir, "B_glossary.md")):
+        raise R.InputError("Document generation requires the full maintainer specification. "
+                           "Use --only schema in a public checkout.")
     scope = R.load_doc_scope(tree, owners)
     gen = D.Generator(owners, scope, prune=prune, merge=merge)
     out = []

@@ -370,7 +370,7 @@ double independence_p(const std::vector<LookOut>& o, std::int64_t pairs) {
 
 }  // namespace
 
-TEST_CASE("TV-VV-005: harness P_d table from MDL-RAD-PDCALC-v1:EXACT at EQ-14-007's S_h (14.5.2)", "[app][vv][TV-VV-005]") {
+TEST_CASE("TV-VV-005: harness P_d table from MDL-RAD-PDCALC-v1:EXACT at EQ-14-007's S_h (14.5.2)", "[app][vv][TV-VV-005][TST-VV-012]") {
   const wr::AntennaPattern pat(wr::PatternVariant::BLAIR_PI, wr::AngleArg::BE_SEPARABLE, wr::PatternNorm::PUBLISHED,
                                harness_geo().site);
   double max_db = 0.0, max_pd = 0.0;

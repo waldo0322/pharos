@@ -72,7 +72,7 @@ double bonferroni(const std::vector<double>& p) {
 
 }  // namespace
 
-TEST_CASE("TV-RAD-023 monopulse calibration (MC, S1 bundle #6)", "[.][mc][radar][TV-RAD-023]") {
+TEST_CASE("TV-RAD-023 monopulse calibration (MC, S1 bundle #6)", "[.][mc][radar][TV-RAD-023][TST-RAD-011]") {
   RadarConfig cfg{};
   cfg.monopulse = MonopulseVariant::BLAIR_SIGNAL;
   cfg.combine = Combine::BLAIR_OR;  // single dwells, k = 1
@@ -337,7 +337,7 @@ TEST_CASE("TV-RAD-028 false-alarm magnitude law, k_t = 3 (MC, S1 bundle #5)", "[
   CHECK(b.p > kAlphaF);
 }
 
-TEST_CASE("TV-RAD-035 SNR-GAUSS range noise calibration (MC, S3 bundle, TST-RAD-017 (c))", "[.][mc][radar][TV-RAD-035]") {
+TEST_CASE("TV-RAD-035 SNR-GAUSS range noise calibration (MC, S3 bundle, TST-RAD-017 (c))", "[.][mc][radar][TV-RAD-035][TST-RAD-017]") {
   struct Row { RcsFluctVariant fl; Combine comb; int k; double x; double sd_hat; };
   const Row rows[7] = {
       {RcsFluctVariant::SW0, Combine::BLAIR_OR, 1, lin(13.0), 1.033670},

@@ -230,6 +230,52 @@ TEST_CASE("REQ-RAD-029 results do not depend on when the sensor and the truth ar
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+TEST_CASE("A three-dwell SW0 look uses the target's declared mean RCS", "[radar][sensor][TST-TGT-020]") {
+  namespace tg = sim::world::target;
+  tg::TargetSimConfig cfg{};
+  cfg.geo = radartest::make_geo();
+  cfg.t_scn_end_us = 3'000'000;
+  cfg.cue.tau_e_s = waveform(8).tau_e_s;
+  cfg.cue.dr_m = waveform(8).dr_m;
+  cfg.cue.mode = tg::BeamSpacingMode::DECLARED;
+  cfg.cue.spacing_rad = 0.0387;
+  tg::AircraftTargetSpec spec{};
+  spec.id = 4;
+  spec.motion.init = {.y0_m = 80'000.0, .alt_m = 5'000.0, .speed_mps = 200.0};
+  spec.rcs.declared_m2 = 2.75;
+  spec.cue_range_m = 100'000.0;
+  tg::Findings findings;
+  const tg::TargetSim targets(cfg, {spec}, findings);
+  REQUIRE_FALSE(tg::has_error(findings));
+
+  RadarSensorSetup setup{};
+  setup.geo = cfg.geo;
+  tg::RcsFluctParams params{};
+  params.fluct = RcsFluctVariant::SW0;
+  tg::RcsSampler rcs(params, setup.master, setup.run);
+  radartest::RecordLog bus;
+  RadarSensor sensor(setup, targets, rcs, bus);
+  LookSpec look{};
+  look.k = 3;
+  const auto aim = sim::geo::enu_to_rbe(cfg.geo.site, targets.query_enu(spec.id, look.t_s).p_enu_m);
+  look.r_hat = aim.range_m;
+  look.b_hat = aim.b_rad;
+  look.e_hat = aim.e_rad;
+  const auto expected = std::bit_cast<std::uint64_t>(spec.rcs.declared_m2);
+  CHECK(std::bit_cast<std::uint64_t>(targets.query(spec.id, look.t_s).rcs_mean_m2) == expected);
+  LookReturn ret;
+  TruthSidecar side;
+  radartest::run_look(sensor, look, ret, side);
+  REQUIRE(side.rows.size() == 3);
+  for (int i = 0; i < look.k; ++i) {
+    const auto& row = side.rows[static_cast<std::size_t>(i)];
+    CHECK(row.target == spec.id);
+    CHECK(row.key.idx == i);
+    CHECK(row.t_truth_us == look.t_s + i * look.t_d);
+    CHECK(std::bit_cast<std::uint64_t>(row.rcs_m2) == expected);
+  }
+}
+
 TEST_CASE("6.13.1 obs_snr_lin: the bin of every row is computed, so every row has its observed SNR",
           "[radar][sensor]") {
   // A far-sidelobe target alone in its bin is computed like any other (SUPERPOSE-ALL); BLAIR-OR and NCI.

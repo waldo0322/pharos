@@ -187,7 +187,7 @@ TEST_CASE("CH07 7.6.2: the MAHAL-LOGDET term when a determinant product or the q
   CHECK(logdet_ratio(diag(2.0, 3.0, 5.0), one) == std::log(900.0));
 }
 
-TEST_CASE("REQ-TRK-012 GNN total cost equals exhaustive search", "[tracker][TST-TRK-012]") {
+TEST_CASE("REQ-TRK-012 GNN total cost equals exhaustive search", "[tracker]") {
   // CH14 14.3.6 (c) gives 10 000 matrices of 1-8 x 1-8; 2000 matrices of 1-6 x 1-6 keep the run short here.
   rng::Stream s(rng::derive_key(12, 0, rng::Purpose::Test, 7012, 0));
   const double g3 = 11.3448667301;

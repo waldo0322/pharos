@@ -92,7 +92,7 @@ TEST_CASE("require_finite: E-NUM NONFINITE with the site name and the index of t
   }
 }
 
-TEST_CASE("Catch table of CH02 Algorithm 2.3: one row per exception type", "[kernel][failure]") {
+TEST_CASE("Catch table of CH02 Algorithm 2.3: one row per exception type", "[kernel][failure][TST-GEO-003]") {
   SECTION("RunAbort keeps its class, time, rule, message and source") {
     const StopRecord r = stop_of_throw(
         [] { abort_run_from(Source::PLUGIN, ErrorClass::PLG, 1500000, "PLUGIN_ERROR", "plugin {}", 2); }, 1500000);

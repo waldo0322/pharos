@@ -155,7 +155,7 @@ class ModelRules {
   }
 
   // ---------------------------------------------------------------------------------------- W-QRAMK
-  // Planned work: ALG-QRAM-v1 is DEFERRED, so it is never in U in this version.
+  // ALG-QRAM-v1 is DEFERRED in the embedded registry, so it cannot appear in U.
   void qram_k() {
     if (!used("ALG-QRAM-v1")) return;
     const TomlValue* k = at("alg.qram.k_set");
@@ -166,8 +166,7 @@ class ModelRules {
 
   // ---------------------------------------------------------------------------------------- CFG_COMBINATION
   void combinations() {
-    // 12, planned work: MDL-RRM-TIMELINE-v1:PLANNED has no implementation in this version
-    // (CFG_MODEL_ID), so these rows do not fire.
+    // Rule 12 applies to PLANNED. The embedded registry marks it unimplemented, so CFG_MODEL_ID takes precedence.
     if (variant("MDL-RRM-TIMELINE-v1") == "PLANNED") {
       if (variant("MDL-RRM-DECOVH-v1") == "HOLD-DECLARED") {
         combo("MDL-RRM-TIMELINE-v1", "PLANNED cannot be combined with MDL-RRM-DECOVH-v1:HOLD-DECLARED");

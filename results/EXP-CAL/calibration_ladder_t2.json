@@ -1,0 +1,41 @@
+{
+  "table_file": "presets/std_edf_cal_ladder_t2.toml",
+  "table_sha256": "5dbbc216a76b7bb1f677706215bfcb1b3961b8e0050511a0575d032eeb203cde",
+  "world_scenario": "scenarios/scn_load_base.toml",
+  "world_scenario_sha256": "d3dc562ed304ca7e5e3af293416ff3c5d33695263f18e6fd669d04aee8017915",
+  "set": [
+    {
+      "key": "models.MDL-RAD-LOOKCOMB-v1",
+      "value": "NCI"
+    },
+    {
+      "key": "models.MDL-TGT-RCSFLUCT-v1",
+      "value": "SW3"
+    }
+  ],
+  "waveform": 8,
+  "classes": [
+    {
+      "class": "aircraft",
+      "k": 2
+    }
+  ],
+  "edfcal": {
+    "band_edges_m": [
+      0,
+      20000,
+      40000,
+      60000,
+      80000,
+      1e+05,
+      120000
+    ]
+  },
+  "edfcal_sha256": "8ccb9de4a0b0581d5406c7194463f088c0b9e36c30b8458a292f04331527cf81",
+  "design_rcs_m2": 1,
+  "target_period_us": 2000000,
+  "tool": {
+    "code_tag": null,
+    "code_commit": "c7ba8ffd85c676324f0ccfc157f46c04ef3dda0a"
+  }
+}

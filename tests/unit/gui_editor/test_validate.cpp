@@ -94,7 +94,7 @@ void append(std::string& s, std::string_view t) { s.append(t); }
 }  // namespace
 
 TEST_CASE("REQ-GUI-008, 036, 037 on the TV-SCN-012 inputs: S0 rows fail the open, the rest validate as --validate",
-          "[gui_editor][validate][TST-GUI-005][TV-SCN-012]") {
+          "[gui_editor][validate][TV-SCN-012]") {
   // CH10 TV-SCN-012 rows; stages from the 10.5.2 rule table (S0 for the TOML-level rules), paths from the rows' keys.
   using R = std::vector<Want>;
   using S = cfg::Stage;
@@ -197,7 +197,7 @@ TEST_CASE("REQ-GUI-008, 036, 037 on the TV-SCN-012 inputs: S0 rows fail the open
 }
 
 TEST_CASE("Algorithm 13.3: H_in at VALIDATION_DONE(saved), Start check, file watch (REQ-GUI-035)",
-          "[gui_editor][validate][TST-GUI-005][REQ-GUI-035]") {
+          "[gui_editor][validate][REQ-GUI-035]") {
   const fs::path root = own_root("hin");
   const fs::path file = root / "scenarios" / "s.toml";
   write_text(file, read_text(scenario_file("scn_blair_t1")));
@@ -239,7 +239,7 @@ TEST_CASE("Algorithm 13.3: H_in at VALIDATION_DONE(saved), Start check, file wat
 }
 
 TEST_CASE("Algorithm 13.3: dirty, unsaved positions, save conditions, own save raises nothing",
-          "[gui_editor][validate][TST-GUI-005]") {
+          "[gui_editor][validate]") {
   const fs::path root = own_root("dirty");
   const fs::path file = root / "scenarios" / "s.toml";
   std::string text = read_text(scenario_file("scn_arc_single"));
@@ -494,7 +494,7 @@ TEST_CASE("the layer of each validated value and no preview without stage S3", "
 }
 
 TEST_CASE("ValidationLoop: debounce from the last request, cancel of the running job, latest result only",
-          "[gui_editor][validate][TST-GUI-005]") {
+          "[gui_editor][validate]") {
   std::atomic<int> ran{0};
   std::atomic<int> entered{0};
   std::atomic<int> cancelled{0};
@@ -709,7 +709,7 @@ TEST_CASE("an unsaved edit of a writable scenario finishes its validation, with 
 }
 
 TEST_CASE("TV-GUI-005 Q8 with the real editor: NEW, SAVE to another folder, SAVE same path, SAVE other path, seed",
-          "[gui_editor][validate][TST-GUI-005][TV-GUI-005]") {
+          "[gui_editor][validate][TV-GUI-005]") {
   const fs::path a = scratch("q8_a");
   const fs::path b = scratch("q8_b");
   write_text(a / "template.toml", read_text(scenario_file("scn_arc_single")));
@@ -740,7 +740,7 @@ TEST_CASE("TV-GUI-005 Q8 with the real editor: NEW, SAVE to another folder, SAVE
 }
 
 TEST_CASE("TV-GUI-005 Q1 and Q2 editor rows with the real editor: Start checks H_in (REQ-GUI-035)",
-          "[gui_editor][validate][TST-GUI-005][TV-GUI-005][REQ-GUI-035]") {
+          "[gui_editor][validate][TV-GUI-005][REQ-GUI-035]") {
   const fs::path root = own_root("q2");
   const fs::path file = root / "scenarios" / "q2.toml";
   std::string text = read_text(scenario_file("scn_blair_t1"));

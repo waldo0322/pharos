@@ -18,7 +18,7 @@ struct GuiParams {
   std::int64_t pacing_speed_permille = 1000;  // gui.pacing.speed_permille: seeds the status-bar speed only
   std::int64_t pacing_max_lag_us = 250000;    // L_max
   bool pacing_start_paused = false;
-  std::int64_t snapshot_period_us = 16667;    // P_snap
+  std::int64_t snapshot_period_us = 4000;     // P_snap; a 60 Hz frame rarely repeats a display time
   std::int64_t dwell_ring_size = 8192;
   std::int64_t dwell_truth_ring_size = 16384;
   std::int64_t look_ring_size = 8192;

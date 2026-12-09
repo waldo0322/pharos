@@ -28,7 +28,7 @@ struct Uvw {  // direction cosines on the FACE axes: right, up, normal (EQ-04-01
 };
 
 struct Site {  // built once at run start by make_site from the MDL-GEO-FRAMES-v1 keys
-  Lla lla;             // phase-centre geodetic coordinates (phi_s, lambda_s, h_s)
+  Lla lla;             // phase-center geodetic coordinates (phi_s, lambda_s, h_s)
   Vec<3> p_ecef_m;     // P_s (EQ-04-003 at height h_s)
   Mat<3, 3> r_en;      // R_EN, ECEF -> ENU (EQ-04-005); rows east, north, up in ECEF
   Mat<3, 3> r_fe;      // R_FE, ENU -> FACE (EQ-04-013); rows x_f, y_f, z_f in ENU

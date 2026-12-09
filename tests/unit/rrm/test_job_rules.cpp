@@ -63,7 +63,7 @@ TEST_CASE("TV-RRM-001 minimum revisit clamp (EQ-08-002)", "[rrm][tv]") {
   }
 }
 
-TEST_CASE("TV-RRM-007 relook after a miss (EQ-08-029)", "[rrm][tv]") {
+TEST_CASE("TV-RRM-007 relook after a miss (EQ-08-029)", "[rrm][tv][TST-RRM-017]") {
   struct Row { rrm::RelookVariant v; int i; bool pending; Time r, d; rrm::RelookAction act; Time r_out, d_out; };
   using A = rrm::RelookAction;
   using V = rrm::RelookVariant;
@@ -156,7 +156,7 @@ TEST_CASE("TV-RRM-010 submit_plan check (EQ-08-007)", "[rrm][tv]") {
   }
 }
 
-TEST_CASE("TV-RRM-011 field-of-view clamp and near-site pointing (EQ-08-011, 8.3a.1)", "[rrm][tv]") {
+TEST_CASE("TV-RRM-011 field-of-view clamp and near-site pointing (EQ-08-011, 8.3a.1)", "[rrm][tv][TST-RRM-007]") {
   const sim::geo::GeoConfig geo = test_geo();
   struct Row { double b, e, bc, ec; bool clamped; };
   const std::vector<Row> rows = {{10, 20, 10, 20, false}, {65, 20, 60, 20, true}, {-70, 80, -60, 75, true},

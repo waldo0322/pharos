@@ -219,7 +219,7 @@ TEST_CASE("A policy parameter copy keeps the effective composition and cannot re
 }
 
 TEST_CASE("TST-GUI-002 at model level: NEW from template, one EDIT_VALUE, SAVE; the saved file resolves as the GUI "
-          "validated it", "[gui_editor][TST-GUI-002][REQ-GUI-003]") {
+          "validated it", "[gui_editor][REQ-GUI-003]") {
   struct Row {
     int n;
     std::string_view tmpl;

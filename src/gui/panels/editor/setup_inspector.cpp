@@ -707,7 +707,7 @@ class LaunchOptions final : public Panel {
     if (ctx.portion == PanelContext::Portion::RunSettings) {
       const std::string root(ctx.vm.out_root);
       ui::label_control("Output destination");
-      tooltip_last_item("Used for runs started in this session. Kept until PHAROS closes.");
+      tooltip_last_item("PHAROS saves this folder in the session file.");
       const auto full_root = ed::full_output_path(root);
       const auto browse_width = ImGui::CalcTextSize("Browse...").x + ImGui::CalcTextSize("Copy path").x
           + 4 * ImGui::GetStyle().FramePadding.x + ImGui::GetStyle().ItemSpacing.x;

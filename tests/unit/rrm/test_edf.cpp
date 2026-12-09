@@ -16,7 +16,7 @@ using sim::control::rrm::JobRecord;
 using sim::control::rrm::kNoTime;
 using sim::plugins::edf::EdfPlugin;
 
-TEST_CASE("TV-ALG-001 (a) ALG-EDF-v1 band selection (EQ-09-004)", "[edf][tv]") {
+TEST_CASE("TV-ALG-001 (a) ALG-EDF-v1 band selection (EQ-09-004)", "[edf][tv][TST-ALG-006]") {
   const std::vector<double> edges{0.0, 80000.0};
   const std::vector<Time> period{1000000, 500000};
   const std::vector<int> k{1, 2};
@@ -29,7 +29,7 @@ TEST_CASE("TV-ALG-001 (a) ALG-EDF-v1 band selection (EQ-09-004)", "[edf][tv]") {
   }
 }
 
-TEST_CASE("TV-ALG-001 (b) ALG-EDF-v1 releases with DEFER-MINREV (EQ-09-001, EQ-08-015)", "[edf][tv]") {
+TEST_CASE("TV-ALG-001 (b) ALG-EDF-v1 releases with DEFER-MINREV (EQ-09-001, EQ-08-015)", "[edf][tv][TST-ALG-006]") {
   // s_ref = 5 000 000, T = 250 000, k = 2 (k_decl 2), start delays s - r = 10 000, 200 000, 0, 290 000.
   // The delays are made with PLANNED: a SELECT L2 that never selects fixes each EDF job at r + delay in on_beam_idle.
   RunSpec s = default_spec(7000000);

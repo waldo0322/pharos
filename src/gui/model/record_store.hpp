@@ -27,8 +27,14 @@ class RecordStore {
   Ring ring() const noexcept { return ring_; }
   int columns() const noexcept { return kRingColumns[ring_index(ring_)]; }
   std::size_t size() const noexcept { return size_; }        // rows kept, oldest first
-  const Cell* row(std::size_t i) const noexcept { return buf_.data() + slot(i) * static_cast<std::size_t>(columns()); }
-  std::uint64_t seq(std::size_t i) const noexcept { return seqs_[slot(i)]; }
+  const Cell* row(std::size_t i) const noexcept {
+    const std::size_t s = slot(i);
+    return pages_[s / kPageRows].cells.data() + (s % kPageRows) * static_cast<std::size_t>(columns());
+  }
+  std::uint64_t seq(std::size_t i) const noexcept {
+    const std::size_t s = slot(i);
+    return pages_[s / kPageRows].seqs[s % kPageRows];
+  }
   // Time column (kRingTimeColumn) of the oldest kept row: the "store start time" of 13.3b.6 (OCC: the bin number).
   std::optional<std::int64_t> first_time() const noexcept;
 
@@ -44,14 +50,19 @@ class RecordStore {
   void append(std::uint64_t seq, const Cell* cells);
 
  private:
-  std::size_t slot(std::size_t i) const noexcept { return (start_ + i) % capacity_rows(); }
-  std::size_t capacity_rows() const noexcept { return seqs_.size(); }
+  // Rows are kept in pages that never move, so a store that grows copies nothing it already holds.
+  static constexpr std::size_t kPageRows = 1024;
+  struct Page {
+    std::vector<Cell> cells;          // kPageRows rows; fewer in the last page of a capped store
+    std::vector<std::uint64_t> seqs;  // one sequence number per row
+  };
+  std::size_t slot(std::size_t i) const noexcept { return (start_ + i) % capacity_; }
   void grow();
 
   Ring ring_ = Ring::DWELL;
   std::size_t cap_ = 0;
-  std::vector<Cell> buf_;
-  std::vector<std::uint64_t> seqs_;
+  std::vector<Page> pages_;
+  std::size_t capacity_ = 0;  // rows the pages hold
   std::size_t start_ = 0;
   std::size_t size_ = 0;
   std::uint64_t last_seq_ = 0;

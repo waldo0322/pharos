@@ -70,7 +70,7 @@ std::vector<st::DecisionRun> single_target_cell(std::int64_t ok_runs, std::int64
 
 }  // namespace
 
-TEST_CASE("TV-EVL-007 Clopper-Pearson limits (REQ-EVL-017)", "[eval_stats][TV-EVL-007]") {
+TEST_CASE("TV-EVL-007 Clopper-Pearson limits (REQ-EVL-017)", "[eval_stats][TV-EVL-007][TST-EVL-017]") {
   for (const CpRow& r : kCp) {
     INFO("x = " << r.x << ", n = " << r.n << ", a = " << r.a);
     const double u = st::cp_upper(r.x, r.n, r.a);

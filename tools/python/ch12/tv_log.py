@@ -8,13 +8,13 @@ Every sample value is data in this file. The script reads no other input (no cha
 vector file) and uses the Python standard library only. It writes
   <out_dir>/tests/vectors/TV-LOG-nnn.toml   (CH14 14.1.6 vector files)
   <out_dir>/tv_log_blocks.md                (the tables and text blocks quoted in CH12)
-Repository location: tools/python/ch12/tv_log.py. Independent check: tools/python/ch12/check_tv_log.py.
+Repository location: tools/python/ch12/tv_log.py.
 The Korean table headings and sample texts of the blocks are written as Unicode escapes (appendix F F.10.4 rule 2).
 """
 import hashlib, math, os, struct, sys
 from decimal import Decimal
 
-# --------------------------------------------------------------------------- serialisation (CH12 12.2)
+# --------------------------------------------------------------------------- serialization (CH12 12.2)
 
 def sha(b):
     return hashlib.sha256(b if isinstance(b, bytes) else b.encode('utf-8')).hexdigest()
@@ -302,7 +302,7 @@ def stream_bytes(name, recs):
 
 Z3 = [0.0, 0.0, 0.0]
 # Waveform 8 tracking gate of the sample (CH06 6.6, EQ-06-011, EQ-06-038): bin spacing 90 m, gate half length 775 m,
-# GATE-RELATIVE gives J = rd[775/90] = 9 and 2J + 1 = 19 bins; a target at the gate centre (j = 0) has bin index b = J.
+# GATE-RELATIVE gives J = rd[775/90] = 9 and 2J + 1 = 19 bins; a target at the gate center (j = 0) has bin index b = J.
 DR_W8 = 90.0
 GATE_J_W8 = int(math.floor(775.0 / DR_W8 + 0.5))
 N_BINS_GATE_W8 = 2 * GATE_J_W8 + 1

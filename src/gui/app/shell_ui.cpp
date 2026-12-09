@@ -39,7 +39,7 @@ std::size_t idx(ScreenId id) { return static_cast<std::size_t>(id); }
 
 void scale_plot_style(float s) {
   ImPlotStyle ps;  // defaults; colours follow the Dear ImGui style
-  // PILOT-GAP (as in the skeleton): 13.1.5 defines one screen scale; ImPlot paddings and sizes follow it too.
+  // ImPlot sizes and padding follow the same screen scale as the GUI (13.1.5).
   ps.PlotDefaultSize = ImVec2(ps.PlotDefaultSize.x * s, ps.PlotDefaultSize.y * s);
   ps.PlotMinSize = ImVec2(ps.PlotMinSize.x * s, ps.PlotMinSize.y * s);
   ps.MajorTickLen = ImVec2(ps.MajorTickLen.x * s, ps.MajorTickLen.y * s);
@@ -97,6 +97,7 @@ bool ShellUi::screen_available(ScreenId id, GuiState state) const {
 }
 
 void ShellUi::draw(unsigned dpi) {
+  retained_builders_.clear();
   report_ = FrameReport{};
   if (!pending_save_path_.empty() && core_.file_path() == pending_save_path_ && !core_.has_unsaved_edits()) {
     last_save_directory_ = std::filesystem::u8path(pending_save_path_).parent_path();
@@ -750,6 +751,7 @@ void ShellUi::about() {
     const auto& str = core_.strings();
     ui::subheading(str.tr("app.title"));
     ImGui::TextUnformatted("Phased-Array Radar Open Simulator");
+    const std::string program_version(build_info::kProgramVersion);
     const auto commit = build_info::kCodeCommit;
     const std::string hash = commit.find_first_not_of('0') == commit.npos ? "Unavailable" : std::string(commit.substr(0,12));
     const auto api = std::to_string(SIM_PLUGIN_API_MAJOR) + "." + std::to_string(SIM_PLUGIN_API_MINOR);
@@ -766,7 +768,7 @@ void ShellUi::about() {
     if (ImGui::BeginTable("##about", 2, ImGuiTableFlags_SizingFixedFit)) {
       ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthFixed, std::max(ImGui::CalcTextSize("Build commit").x, ImGui::CalcTextSize("Developed by").x));
       ImGui::TableSetupColumn("Value");
-      row("Version", GUI_SPEC_VERSION); row("Build commit", hash); row("Plug-in API", api); row("License", "MIT");
+      row("Version", program_version); row("Build commit", hash); row("Plug-in API", api); row("License", "MIT");
       row("Developed by", "Jinsoo Park");
       row("Contact", "waldo0322@gmail.com");
       ImGui::EndTable();
@@ -780,7 +782,7 @@ void ShellUi::about() {
     }
     ui::subheading("Citation");
     const std::string citation = R"(Jinsoo Park, Wonyeong Lee, and Jinkyu Lee, "PHAROS: Phased-Array Radar Open Simulator for Real-Time Beam Scheduling," manuscript under review, 2026.)";
-    const auto citation_version = std::string("Report the version with the citation: PHAROS version ") + GUI_SPEC_VERSION + ", build " + hash + ".";
+    const auto citation_version = "Report the version with the citation: PHAROS version " + program_version + ", build " + hash + ".";
     ImGui::TextWrapped("%s", citation.c_str());
     ImGui::TextWrapped("%s", citation_version.c_str());
     const char* repository = "https://github.com/waldo0322/pharos";

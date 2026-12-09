@@ -107,7 +107,7 @@ std::string boundary_form(double x) {
 
 }  // namespace
 
-TEST_CASE("TV-LOG-001: CSV and JSON text (EQ-12-001), TOML text (12.2.4), JCS text (12.7.3)", "[serial][TV-LOG-001]") {
+TEST_CASE("TV-LOG-001: CSV and JSON text (EQ-12-001), TOML text (12.2.4), JCS text (12.7.3)", "[serial][TV-LOG-001][TST-LOG-007]") {
   for (const Tv001Row& row : kTvLog001) {
     const double x = from_bits(row.bits);
     INFO("bits " << std::hex << row.bits);
@@ -162,7 +162,7 @@ volatile double g_g0 = 9.80665;  // 7 g0 must be the binary64 product, not a fol
 }  // namespace
 
 TEST_CASE("TV-SCN-002: JCS number, to_chars shortest text and resolved TOML text (15 of 16 rows)",
-          "[serial][TV-SCN-002]") {
+          "[serial][TV-SCN-002][TST-SCN-006]") {
   const double seven_g0 = 7 * g_g0;
   const Tv002Row rows[] = {
       {0.1, "0.1", "0.1", "0.1"},

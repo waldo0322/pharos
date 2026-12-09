@@ -129,7 +129,7 @@ void EdfPlugin::on_look_complete(plugin::L1Context& ctx, const LookOutcome& o, c
   request_next(ctx, o.track_id, o.view_after.range_upd_m);
 }
 
-void EdfPlugin::on_job_discarded(plugin::L1Context& ctx, const plugin::JobView& job) {   // SKIP only
+void EdfPlugin::on_job_discarded(plugin::L1Context& ctx, const plugin::JobView& job) {   // An unstarted tracking job expires.
   const TrackView* v = ctx.track(job.track);
   if (v == nullptr) return;   // the host calls this hook only for visible tracks
   request_next(ctx, job.track, v->range_upd_m);
@@ -142,8 +142,7 @@ void EdfPlugin::request_next(plugin::L1Context& ctx, TrackId id, double range_m)
   if (it == tracks_.end()) return;   // not a track of this plugin (cannot happen: L1 sees every visible track)
   const TrackState& s = it->second;
   const ClassTable& t = table_of(s.cls);
-  // EQ-09-004 at every request (9.2.1). This is the one value EACH-LOOK of alg.edf.band_eval, an internal rule now
-  // (CH12 12.7.7 calls it an internal constant; no configuration key, no other value).
+  // Choose the range band at each request.
   const std::size_t b = band_of(t.edges, range_m);
   plugin::LookRequest req;
   req.track = id;

@@ -48,9 +48,8 @@ ImFont* build_screen_font(const FontBlob& base, const FontBlob& hangul) {
   kr_cfg.FontDataOwnedByAtlas = false;
   kr_cfg.MergeMode = true;
   ImFormatString(kr_cfg.Name, IM_ARRAYSIZE(kr_cfg.Name), "%s", "NotoSansKR-Regular");
-  // PILOT-GAP: 13.1.5 gives the Hangul font only the Hangul ranges, but the pinned base font
-  // (Noto Sans 2.015) has no U+2190-U+2193, U+2248, U+221E, U+2264, U+2265. The Hangul font is
-  // merged without an exclusion list so that it supplies those eight code points.
+  // Merging the Hangul font without exclusions supplies eight symbols missing from Noto Sans 2.015
+  // (U+2190-U+2193, U+2248, U+221E, U+2264 and U+2265).
   if (atlas->AddFontFromMemoryTTF(hangul.data, hangul.size, size_px, &kr_cfg) == nullptr) return nullptr;
   return font;
 }

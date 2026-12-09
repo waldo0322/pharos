@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 """tv_emit.py -- CH10 test vectors as tests/vectors/<TV ID>.toml (CH14 14.1.6).
-Now: TV-SCN-001 .. 006, 008 .. 012, 015 .. 018. TV-SCN-007 is not written: CH10 marks its reference values as
+Writes TV-SCN-001 .. 006, 008 .. 012, 015 .. 018. TV-SCN-007 is not written: CH10 marks its reference values as
 pending (open item U-14); this emitter stops when that mark is gone, so that the vector is added then.
 
 The generators tv_cfg.py, tv_validate.py, tv_misc.py, tv_cue.py, tv_mixgen.py and tv_arc.py are imported; a main()
@@ -370,12 +370,12 @@ def id_ranges(text):
     return out
 
 
-ID_BEARINGS_DEG = (-30.0, 0.0, 30.0)   # arc centres of the explicit targets of a TV-SCN-004 scenario
+ID_BEARINGS_DEG = (-30.0, 0.0, 30.0)   # arc centers of the explicit targets of a TV-SCN-004 scenario
 
 
 def ids_scenario(em, base, group, explicit, counts):
     """A TV-SCN-004 scenario: the 10.7.6 base file with `explicit` copies of its arc target (names t1, t2, ..., arc
-    centres ID_BEARINGS_DEG, no declared id, so S2 gives them their file index) and one aircraft group with the
+    centers ID_BEARINGS_DEG, no declared id, so S2 gives them their file index) and one aircraft group with the
     fields `group` per count (group_scenario). CH10 10.3.6 gives only the counts."""
     target = base[base.index("[[target]]"):]
     s = group_scenario(em, base, 1101, [("g%d" % g, n, group) for g, n in enumerate(counts)])
@@ -980,7 +980,7 @@ def em_scn_017(em, doc):
     tv = em.tv("TV-SCN-017", "Layer rules of policy.plugins (CFG_PLUGIN)", MODELS, "CLOSED-FORM", "D", EMIT)
     for row in rows:
         n = int(row[0])
-        if n == 5:   # ALG-QRAM-v1 is after the first paper and non-normative for v1 (the row says so)
+        if n == 5:   # ALG-QRAM-v1 is deferred in v1 (the row is marked non-normative for v1)
             if "non-normative for v1" not in row[2]:
                 raise tvlib.TvError("TV-SCN-017 #5: the row is no longer marked non-normative")
             continue

@@ -160,7 +160,7 @@ TEST_CASE("W-POINTRMIN carries the processing time; t_p is its field (CH03 3.2.1
 // ----------------------------------------------------------------------------------------- host jobs
 
 TEST_CASE("host jobs: release, deadline and dwell count of INIT / CONFIRM jobs (REQ-RRM-031, EQ-08-030)",
-          "[rrm]") {
+          "[rrm][TST-RRM-018]") {
   SECTION("first host look at TRACK_INIT, the next one T_min after its start") {
     RunSpec s = default_spec(1500000);
     s.rrm.init_dwells = 2;
@@ -281,7 +281,7 @@ TEST_CASE("end of the run: a look ending at T_end, a job 1 us too late, blocks a
 
 // ---------------------------------------------------------------------------------------- pointing
 
-TEST_CASE("pointing variants through the run path (EQ-08-008, EQ-08-010, REQ-RRM-009)", "[rrm]") {
+TEST_CASE("pointing variants through the run path (EQ-08-008, EQ-08-010, REQ-RRM-009)", "[rrm][TST-RRM-007]") {
   TrackSpec moving{.id = 1, .t_conf = 0, .range_m = 50000.0, .bearing_rad = 0.1};
   moving.elev_rad = sim::geo::deg_to_rad(15.0) + 0.05;
   moving.vel = sim::Vec<3>{{100.0, -50.0, 20.0}};
@@ -328,7 +328,7 @@ TEST_CASE("pointing variants through the run path (EQ-08-008, EQ-08-010, REQ-RRM
 }
 
 TEST_CASE("TV-RRM-011 rows through the run path: W-POINTFOV only for the cut rows (REQ-RRM-010)",
-          "[rrm][tv]") {
+          "[rrm][tv][TST-RRM-007]") {
   struct R { double b, e, bc, ec; bool cut; };
   const std::vector<R> rows = {{10, 20, 10, 20, false}, {65, 20, 60, 20, true}, {-70, 80, -60, 75, true},
                                {30, -50, 30, -45, true}, {0, 75, 0, 75, false}};
@@ -509,7 +509,7 @@ TEST_CASE("update_pending: RELEASED back to PENDING, stale release items (Algori
 }
 
 TEST_CASE("relook through the resource manager: FAST creation, SKIP advance (8.11, EQ-08-029)",
-          "[rrm]") {
+          "[rrm][TST-RRM-017]") {
   SECTION("FAST, k_decl = 2, three misses from a look at 0: new jobs (t_rl, t_rl + T_min), t_rl = s_q + T_min") {
     RunSpec s = default_spec(700000);
     s.rrm.relook = rrm::RelookVariant::FAST;
@@ -686,7 +686,7 @@ TEST_CASE("STRICT in init and in finalize; set_timer range (8.6a.1, 8.6b)", "[rr
   }
 }
 
-TEST_CASE("request_look: the first failing check in table order (8.6a.1)", "[rrm]") {
+TEST_CASE("request_look: the first failing check in table order (8.6a.1)", "[rrm][TST-RRM-002]") {
   RunSpec s = default_spec(300000);
   s.host.error_mode = ph::ErrorMode::LENIENT;
   s.host.may_change = 0;   // K not permitted

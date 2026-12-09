@@ -68,7 +68,7 @@ TEST_CASE("TV-EVL-012 run bootstrap: indices, replicates and percentile limits (
   CHECK(b95.hi == 0.15);   // 9500th
 }
 
-TEST_CASE("TV-EVL-012 paired bootstrap difference and r_AB (REQ-EVL-020)", "[eval_stats][TV-EVL-012]") {
+TEST_CASE("TV-EVL-012 paired bootstrap difference and r_AB (REQ-EVL-020)", "[eval_stats][TV-EVL-012][TST-EVL-020]") {
   // The spec names A = policy B, B = policy A: the difference is F_B - F_A.
   std::vector<st::CellRun> a;
   std::vector<st::CellRun> b;

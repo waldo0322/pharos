@@ -470,7 +470,7 @@ gui::StartRequest start_request(const std::string& tag, std::int64_t speed) {
 }  // namespace
 
 TEST_CASE("REQ-GUI-011 / TV-GUI-004 on the engine: under a scripted clock no instant starts before H(w) reaches it",
-          "[gui_engine][live][REQ-GUI-011][TV-GUI-004]") {
+          "[gui_engine][live][REQ-GUI-011][TV-GUI-004][TST-GUI-008]") {
   const apptest::RunOut run = apptest::run(apptest::Case{.scenario = "scn_blair_t1", .tag = "t1_run_pacing", .observe = false});
   for (const std::int64_t speed : {std::int64_t{100}, std::int64_t{1000}, std::int64_t{3000}, std::int64_t{10'000}}) {
     INFO("S_pm " << speed);
@@ -499,7 +499,7 @@ TEST_CASE("REQ-GUI-011 / TV-GUI-004 on the engine: under a scripted clock no ins
 }
 
 TEST_CASE("REQ-GUI-012, REQ-GUI-041: a slow scripted clock re-anchors only above L_max; Lambda_drop goes to env.perf",
-          "[gui_engine][live][REQ-GUI-012]") {
+          "[gui_engine][live][REQ-GUI-012][TST-GUI-008]") {
   const apptest::RunOut run = apptest::run(apptest::Case{.scenario = "scn_blair_t1", .tag = "t1_run_lag", .observe = false});
   // with 2 ms per instant SCN-BLAIR-T1 never lags at x1; 60 ms per instant (about 23 instants per
   // simulated second) makes the engine fall behind, so the re-anchoring rule is exercised.

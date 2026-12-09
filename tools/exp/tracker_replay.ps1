@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Replay the six benchmark targets from the repository root.
-param([ValidateSet('Build','Runs','Replay')][string]$Stage = 'Replay')
+param(
+    [ValidateSet('Build','Runs','Replay')][string]$Stage = 'Replay',
+    [string]$MatlabExe = (Join-Path $env:ProgramFiles 'MATLAB/R2026b/bin/matlab.exe')
+)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $work = Join-Path $root 'out/tracker_replay'
@@ -38,8 +41,7 @@ try {
         }
     } else {
         & (Join-Path $PSScriptRoot 'tracker_replay_extract.ps1')
-        $matlab = Join-Path $env:ProgramFiles 'MATLAB/R2026b/bin/matlab.exe'
-        & $matlab -wait -batch "addpath('tools/exp'); tracker_replay"
+        & $MatlabExe -wait -batch "addpath('tools/exp'); tracker_replay"
         if ($LASTEXITCODE -ne 0) { throw "MATLAB exit $LASTEXITCODE" }
     }
 } finally {

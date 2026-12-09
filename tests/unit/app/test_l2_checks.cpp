@@ -115,13 +115,13 @@ double load_max(const RunOut& r) {
 
 }  // namespace
 
-TEST_CASE("TST-SYS-004 (a): DwellCommand pointing = predict_state again at t_p, bit for bit", "[app][l2][TST-SYS-004]") {
+TEST_CASE("TST-SYS-004 (a): DwellCommand pointing = predict_state again at t_p, bit for bit", "[app][l2][TST-RRM-007]") {
   SECTION("SCN-BLAIR-T1 (BLAIR-OR, k = 1)") { check_pointing(apptest::blair_t1()); }
   SECTION("SCN-ARC-SINGLE (NCI, k = 2)") { check_pointing(arc_l3()); }
 }
 
 TEST_CASE("TST-SYS-004 (b), 14.5.5: L_p and G_sc recomputed from the L3 dwells.csv within 1e-9 dB (EQ-14-031)",
-          "[app][l2][TST-SYS-004][TST-LOG-012]") {
+          "[app][l2]") {
   SECTION("SCN-ARC-SINGLE run 0, the golden single-target run") {
     const RunOut& r = arc_l3();
     REQUIRE(r.result.status == sim::log::RunStatus::OK);
@@ -152,7 +152,7 @@ TEST_CASE("TST-SYS-004 (b), 14.5.5: L_p and G_sc recomputed from the L3 dwells.c
   }
 }
 
-TEST_CASE("CH12 REQ-LOG-012: dwells.csv records the threshold decision and the beam-switch offset", "[app][l2][TST-LOG-012]") {
+TEST_CASE("CH12 REQ-LOG-012: dwells.csv records the threshold decision and the beam-switch offset", "[app][l2]") {
   SECTION("BLAIR-OR: truth_obs_snr_lin > threshold_lin exactly where truth_bin_det = 1") {
     const RunOut& r = blair_t1_l3();
     REQUIRE(r.result.status == sim::log::RunStatus::OK);
@@ -195,7 +195,7 @@ TEST_CASE("CH12 REQ-LOG-012: dwells.csv records the threshold decision and the b
   }
 }
 
-TEST_CASE("TST-RRM-001 (a): consecutive look starts of a track are >= 100 000 us apart", "[app][l2][TST-RRM-001]") {
+TEST_CASE("TST-RRM-001 (a): consecutive look starts of a track are >= 100 000 us apart", "[app][l2]") {
   SECTION("SCN-BLAIR-T1") { check_min_interval(apptest::blair_t1()); }
   SECTION("SCN-ARC-SINGLE") { check_min_interval(arc_l3()); }
 }

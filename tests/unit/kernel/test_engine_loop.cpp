@@ -241,7 +241,7 @@ const std::vector<Row> kTv005 = {
 
 }  // namespace
 
-TEST_CASE("TV-EXE-005 one-instant loop and idle hook", "[kernel][loop][TV-EXE-005]") {
+TEST_CASE("TV-EXE-005 one-instant loop and idle hook", "[kernel][loop][TV-EXE-005][TST-EXE-006]") {
   LoopStub s(2000000, 0, 1000);
   kt::RecordingObserver obs;
   Engine eng(kDefaultLimits, s, &obs);
@@ -297,7 +297,7 @@ TEST_CASE("TV-EXE-005 one-instant loop and idle hook", "[kernel][loop][TV-EXE-00
   CHECK(obs.before.back() == 2000000);
 }
 
-TEST_CASE("TV-EXE-005 record does not depend on the observer", "[kernel][loop][TV-EXE-005]") {
+TEST_CASE("TV-EXE-005 record does not depend on the observer", "[kernel][loop][TV-EXE-005][TST-EXE-006]") {
   LoopStub a(2000000, 0, 1000);
   Engine ea(kDefaultLimits, a, nullptr);
   seed_tv005(a, ea);

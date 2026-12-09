@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
-// tests/unit/registry/builtin_entries.hpp: the built-in entries of a registry. A user's copy of the tree may append
-// extension entries (ALG-EXT-, CH02 2.7a.5, appendix G G.4.5); the public index and its counts (registry_index.md
-// section 13) leave them out, and so do the tests that pin those counts.
+// The public index and its built-in counts (registry_index.md section 13) exclude ALG-EXT- entries (CH02 2.7a.5).
+// These tests count the same set of entries.
 #pragma once
 
 #include <cstddef>

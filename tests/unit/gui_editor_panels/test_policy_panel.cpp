@@ -79,7 +79,7 @@ TEST_CASE("POLICY draws over the slots of the document in every editor state (13
 }
 
 TEST_CASE("POLICY in RUNNING: a click sweep changes nothing (REQ-GUI-006); Ctrl+C copies the selected layer owner",
-          "[gui_editor_panels][policy_panel][TST-GUI-005]") {
+          "[gui_editor_panels][policy_panel]") {
   Screen s;
   s.vm.state = GuiState::RUNNING;
   for (int i = 0; i < 2; ++i) s.draw();

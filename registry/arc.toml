@@ -22,9 +22,9 @@ chapter = "CH02"
 domain = "With no samples the quantile names are not written to the manifest and look_proc_count = 0, look_proc_us_sum = 0 are written. Without search jobs search_proc_us_sum = 0 and search_proc_count = 0 (CH01 1.4.2)."
 numeric = ["EQ-11-041"]
 rng = []
-validation = { tv = ["TV-ARC-009"], tst = ["TST-ARC-025"] }
+validation = { tv = ["TV-ARC-009"], tst = [] }
 approx = "None (the measurement error of a sample follows the resolution of the monotonic clock)."
-code = ["src/core/perf/", "src/control/plugin_host/accounting.cpp"]
+code = ["src/control/plugin_host/accounting.cpp"]
 equations = ["EQ-02-009", "EQ-01-001", "EQ-01-002"]
 citations = []
 
@@ -69,7 +69,7 @@ chapter = "CH02"
 domain = "Registry files are TOML 1.0 without date-time values, inf or nan. A violation of the CH02 2.8.1 schema or a failed CH02 2.8.2 cross check fails the build."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-ARC-002", "TV-ARC-011"], tst = ["TST-ARC-014", "TST-ARC-015"] }
+validation = { tv = ["TV-ARC-002", "TV-ARC-011"], tst = [] }
 approx = "none"
 code = ["tools/regtool/", "src/core/registry/", "src/core/serial/", "generated/registry_blob.cpp"]
 equations = ["EQ-02-001"]

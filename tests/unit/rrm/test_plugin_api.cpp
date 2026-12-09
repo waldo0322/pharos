@@ -189,7 +189,7 @@ TEST_CASE("TV-RRM-014 case 2: look complete before track deleted, no relook for 
   CHECK(h.count("RELOOK_ADVANCE") + h.count("RELOOK_CREATE") == 0);
 }
 
-TEST_CASE("TV-RRM-025 pending updates of two tracks in one hook", "[rrm][tv]") {
+TEST_CASE("TV-RRM-025 pending updates of two tracks in one hook", "[rrm][tv][TST-RRM-025]") {
   RunSpec s = default_spec(200000);
   s.tracks = {{.id = 1, .t_conf = 0}, {.id = 2, .t_conf = 0}, {.id = 3, .t_conf = 0}};
   s.script.l1_confirmed = [](pl::L1Context& ctx, const sim::TrackView& v) {
@@ -234,7 +234,7 @@ TEST_CASE("TV-RRM-025 pending updates of two tracks in one hook", "[rrm][tv]") {
   CHECK(track_jobs == 4);
 }
 
-TEST_CASE("TV-RRM-027 drop and reject: allowed paths and effect times", "[rrm][tv]") {
+TEST_CASE("TV-RRM-027 drop and reject: allowed paths and effect times", "[rrm][tv][TST-RRM-025]") {
   const std::vector<std::string> plugins = {"ALG-EXT-TL1-v1", "ALG-EXT-TL2-v1", "ALG-EXT-TL3-v1"};
   SECTION("(a) drop(4), drop(7) in on_track_confirmed(7)") {
     RunSpec s = default_spec(2100000);
@@ -320,7 +320,7 @@ TEST_CASE("TV-RRM-027 drop and reject: allowed paths and effect times", "[rrm][t
   }
 }
 
-TEST_CASE("TV-RRM-029 (a) pending views, k update and relook advance", "[rrm][tv]") {
+TEST_CASE("TV-RRM-029 (a) pending views, k update and relook advance", "[rrm][tv][TST-RRM-025]") {
   RunSpec s = default_spec(200000);
   s.rrm.relook = rrm::RelookVariant::FAST;
   s.tracks = {{.id = 1, .t_conf = 0}};
@@ -365,7 +365,7 @@ TEST_CASE("TV-RRM-029 (a) pending views, k update and relook advance", "[rrm][tv
   CHECK(h.job(2).end_us == 103000);
 }
 
-TEST_CASE("TV-RRM-029 (b) update_pending of k with and without K", "[rrm][tv]") {
+TEST_CASE("TV-RRM-029 (b) update_pending of k with and without K", "[rrm][tv][TST-RRM-025]") {
   for (const bool allowed : {true, false}) {
     RunSpec s = default_spec(400000);
     s.host.may_change = allowed ? mask({pl::MayChange::K}) : pl::MayChangeMask{0};
@@ -398,7 +398,7 @@ TEST_CASE("TV-RRM-029 (b) update_pending of k with and without K", "[rrm][tv]") 
   }
 }
 
-TEST_CASE("TV-RRM-029 (c) RadarView getters", "[rrm][tv]") {
+TEST_CASE("TV-RRM-029 (c) RadarView getters", "[rrm][tv][TST-RRM-025]") {
   using DVar = rrm::DecisionOverheadVariant;
   struct Case { DVar dv; rrm::RelookVariant rl; rrm::TimelineVariant tl; rrm::OverloadVariant ov; pl::MayChangeMask mc;
                 Time tsw; int kinit; int e_dv, e_rl, e_tl, e_ov, e_mc; Time e_host; };
@@ -433,7 +433,7 @@ TEST_CASE("TV-RRM-029 (c) RadarView getters", "[rrm][tv]") {
   }
 }
 
-TEST_CASE("TV-RRM-030 validate_of at stage S2 (ALG-EXT-VCHECK-v1)", "[rrm][tv]") {
+TEST_CASE("TV-RRM-030 validate_of at stage S2 (ALG-EXT-VCHECK-v1)", "[rrm][tv][TST-RRM-026]") {
   struct Case { std::int64_t a, b; std::vector<std::pair<std::string, std::string>> msgs; };
   const std::string id = "ALG-EXT-VCHECK-v1";
   const std::vector<Case> cases = {
@@ -475,7 +475,7 @@ TEST_CASE("TV-RRM-031 ParamDecl strings of ALG-EDF-v1", "[rrm][tv]") {
   CHECK(row(1) == std::vector<std::string>{"k", "array<int64>", "", "", "[1, 5]", "CLASS"});
 }
 
-TEST_CASE("Action rules: J1, J2, layer and phase, STRICT and LENIENT, select contract, may_change", "[rrm]") {
+TEST_CASE("Action rules: J1, J2, layer and phase, STRICT and LENIENT, select contract, may_change", "[rrm][TST-RRM-002]") {
   SECTION("REQ-RRM-002 / -003: pending exists, k = -1, 6, 7 out of range (LENIENT)") {
     {
       RunSpec s = default_spec(300000);

@@ -794,7 +794,7 @@ TEST_CASE("EQ-11-002: the earliest confirmation uses the resolved radar.min_set_
 }
 
 TEST_CASE("EQ-11-020: the evaluator's pointing loss is the sensor's, also with other pattern parameters",
-          "[app]") {
+          "[app][TST-EVL-013]") {
   CHECK(units_of({}).eval.pattern_params.n_elem == 55);
   CHECK(units_of({"radar.n_elem=53", "models.MDL-RAD-MONOPULSE-v1=\"BLAIR-SIGNAL\""}).eval.pattern_params.n_elem == 53);
   // Every own TRACK look of the primary track of T1 has the target in the gate of its one dwell: the evaluator's

@@ -41,7 +41,38 @@ def author(tree, args, expected=None, shell=False):
         assert proc.returncode == 0, proc.stdout
 
 
+def check_public_layouts(tree):
+    guide = {"user_guide.md": b"# User guide\n"}
+    chapters = {"spec/08_resource_management.md": b"# Resource management\nExample: TST-ALG-901\n",
+                "spec/B_glossary.md": b"# Glossary\n"}
+    guides = {**guide, "model_guide.md": b"# Model guide\n", "policy_guide.md": b"# Policy guide\n",
+              "validation.md": b"# Validation\n"}
+    reference = None
+    for layout in ({}, guide, chapters, {**guides, **chapters}, {"policy_guide.md": b"Example: TST-ALG-901\n"}):
+        docs = tree / "docs"
+        for name, data in layout.items():
+            path = docs / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        before = inventory(tree)
+        author(tree, ["-Name", "layout"])
+        after = inventory(tree)
+        docs_before = {name: digest for name, digest in before.items() if name.startswith("docs/")}
+        if reference is None:
+            reference = after
+            entry = tomllib.loads((tree / "registry/alg.toml").read_text("utf-8"))["entry"][-1]
+            assert entry["id"] == "ALG-EXT-LAYOUT-v1" and entry["validation"]["tst"] == ["TST-ALG-901"]
+        assert after == {**reference, **docs_before}, f"Policy files or docs differ for {list(layout)}"
+        author(tree, ["-Remove", "layout"])
+        assert inventory(tree) == before, f"Removal changes files for {list(layout)}"
+        if layout:
+            shutil.rmtree(docs)
+
+
 def files(tree, with_docs):
+    """Check policy file creation, refusal, editing, and removal. [TST-SYS-011]"""
+    if with_docs and not (ROOT / "docs/B_glossary.md").is_file():
+        raise SystemExit("files-docs requires the full maintainer specification.")
     for folder in ("tools/plugin", "tools/registry", "src/plugins/_template", "src/plugins/ext_classfp",
                    "src/plugins/edf", "registry", "schemas"):
         shutil.copytree(ROOT / folder, tree / folder, ignore=shutil.ignore_patterns("__pycache__"))
@@ -126,13 +157,16 @@ def files(tree, with_docs):
     extra.parent.rmdir()
     assert inventory(tree) == before, "Add/edit/remove changed the starting tree"
     if not with_docs:
+        check_public_layouts(tree)
         return
     # A valid owner edit causes regeneration; a bad reference fails only the subsequent verifier.
     owner = tree / "registry/alg.toml"
     pristine = owner.read_bytes()
-    owner.write_bytes(pristine.replace(b'adr = ["ADR-9020"]', b'adr = ["ADR-999999"]'))
+    undefined_adr = pristine.replace(b'adr = ["EXT:rule"]', b'adr = ["ADR-9999"]', 1)
+    assert undefined_adr != pristine
+    owner.write_bytes(undefined_adr)
     assert not (tree / "out").exists()
-    author(tree, ["-Name", "refused"], "Registry verify.py failed")
+    author(tree, ["-Name", "refused"], "ADR-9999 begins no heading")
     owner.write_bytes(pristine)
     doc = tree / "docs/registry_index.md"
     doc.write_bytes(doc.read_bytes().replace(b"<!-- registry:", b"<!-- registry:invalid-", 1))
@@ -140,6 +174,7 @@ def files(tree, with_docs):
 
 
 def equivalence(tree, exe):
+    """Check result hashes for the two dispatch policies. [TST-SYS-011]"""
     arms = {"baseline": [EDF], "candidate": [EDF, "ALG-EXT-CLASSFP-v1"]}
     scenario = ROOT / "scenarios/scn_load_base.toml"
     validate(exe, scenario, arms)

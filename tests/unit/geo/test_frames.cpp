@@ -47,7 +47,7 @@ TEST_CASE("EQ-04-001, EQ-04-012: derived constants", "[geo][frames]") {
   CHECK(std::fabs(np - pole) <= 1e-8);
 }
 
-TEST_CASE("TV-GEO-017: azimuth wrap EQ-04-011, bit exact", "[geo][frames][tv]") {
+TEST_CASE("TV-GEO-017: azimuth wrap EQ-04-011, bit exact", "[geo][frames][tv][TST-GEO-005]") {
   const double pi = sim::constants::PI;
   CHECK(bits(geo::wrap_pi(pi)) == bits(3.141592653589793));
   CHECK(bits(geo::wrap_pi(-pi)) == bits(3.141592653589793));
@@ -59,7 +59,7 @@ TEST_CASE("TV-GEO-017: azimuth wrap EQ-04-011, bit exact", "[geo][frames][tv]") 
   CHECK(bits(geo::wrap_pi(std::nextafter(-pi, 0.0))) == bits(std::nextafter(-pi, 0.0)));
 }
 
-TEST_CASE("TV-GEO-018: deg -> rad EQ-04-012, bit exact", "[geo][frames][tv]") {
+TEST_CASE("TV-GEO-018: deg -> rad EQ-04-012, bit exact", "[geo][frames][tv][TST-GEO-007]") {
   CHECK(bits(geo::deg_to_rad(60.0)) == bits(1.0471975511965976));
   CHECK(bits(geo::deg_to_rad(75.0)) == bits(1.3089969389957472));
   CHECK(bits(geo::deg_to_rad(15.0)) == bits(0.2617993877991494));
@@ -70,7 +70,7 @@ TEST_CASE("TV-GEO-018: deg -> rad EQ-04-012, bit exact", "[geo][frames][tv]") {
   CHECK(geo::rad_to_deg(geo::deg_to_rad(60.0)) == std::nextafter(60.0, 0.0));
 }
 
-TEST_CASE("TV-GEO-001: LLA -> ECEF EQ-04-003", "[geo][frames][tv]") {
+TEST_CASE("TV-GEO-001: LLA -> ECEF EQ-04-003", "[geo][frames][tv][TST-GEO-002]") {
   struct Row {
     double lat, lon, h, x, y, z;
   };
@@ -92,7 +92,7 @@ TEST_CASE("TV-GEO-001: LLA -> ECEF EQ-04-003", "[geo][frames][tv]") {
   }
 }
 
-TEST_CASE("TV-GEO-002: ECEF -> LLA EQ-04-004 (Vermeille)", "[geo][frames][tv]") {
+TEST_CASE("TV-GEO-002: ECEF -> LLA EQ-04-004 (Vermeille)", "[geo][frames][tv][TST-GEO-003]") {
   struct Row {
     double x, y, z, lat_deg, lon_deg, h;
   };
@@ -125,7 +125,7 @@ TEST_CASE("TV-GEO-002: ECEF -> LLA EQ-04-004 (Vermeille)", "[geo][frames][tv]") 
     }
 }
 
-TEST_CASE("TV-GEO-002 extra (1), REQ-GEO-003 (2): 2e5-point LLA-ECEF-LLA round trip", "[geo][frames][tv]") {
+TEST_CASE("TV-GEO-002 extra (1), REQ-GEO-003 (2): 2e5-point LLA-ECEF-LLA round trip", "[geo][frames][tv][TST-GEO-003]") {
   const geotest::RoundTrip rt = geotest::lla_round_trip();
   // [D] first point of the CH04 4.1.3 sample stream
   CHECK(bits(rt.phi0) == bits(0.5425945320813668));
@@ -140,7 +140,7 @@ TEST_CASE("TV-GEO-002 extra (1), REQ-GEO-003 (2): 2e5-point LLA-ECEF-LLA round t
   CHECK(rt.max_dlon <= 1e-6);
 }
 
-TEST_CASE("TV-GEO-003, REQ-GEO-004: ECEF <-> ENU EQ-04-005 - 007", "[geo][frames][tv]") {
+TEST_CASE("TV-GEO-003, REQ-GEO-004: ECEF <-> ENU EQ-04-005 - 007", "[geo][frames][tv][TST-GEO-004]") {
   const geo::Site s37 = geotest::site_deg(37.0, 127.0, 50.0);
   // the site itself
   CHECK(abs_close(s37.p_ecef_m.v[0], -3069276.507568, 1e-6));
@@ -192,7 +192,7 @@ TEST_CASE("TV-GEO-003, REQ-GEO-004: ECEF <-> ENU EQ-04-005 - 007", "[geo][frames
   for (int i = 0; i < 3; ++i) CHECK(abs_close(pe.v[i], want_enu[i], 1e-6));
 }
 
-TEST_CASE("REQ-GEO-001: R_EN and R_FE are right-handed rotations", "[geo][frames]") {
+TEST_CASE("REQ-GEO-001: R_EN and R_FE are right-handed rotations", "[geo][frames][TST-GEO-001]") {
   // grid of REQ-GEO-001: lat -85..85, lon -175..180, face azimuth -175..180 deg, 5 deg steps
   double worst_det = 0.0, worst_cross = 0.0;
   auto check_rot = [&](const sim::Mat<3, 3>& m) {
@@ -216,7 +216,7 @@ TEST_CASE("REQ-GEO-001: R_EN and R_FE are right-handed rotations", "[geo][frames
     for (int j = 0; j < 3; ++j) CHECK(flat_face.r_fe.m[i][j] == (i == j ? 1.0 : 0.0));
 }
 
-TEST_CASE("TV-GEO-004: ENU <-> BE EQ-04-009 - 011", "[geo][frames][tv]") {
+TEST_CASE("TV-GEO-004: ENU <-> BE EQ-04-009 - 011", "[geo][frames][tv][TST-GEO-005]") {
   struct Row {
     double x, y, z, af_deg, r, b, e;
   };

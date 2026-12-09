@@ -167,7 +167,7 @@ bool endpoint_candidate(GateForm form, const RangePred& comb, std::span<const Ra
 
 }  // namespace
 
-TEST_CASE("TV-TRK-029, -030, -031 prediction, S and the EQ-07-033 intervals of F-GATE", "[tracker][TV-TRK-029]") {
+TEST_CASE("TV-TRK-029, -030, -031 prediction, S and the EQ-07-033 intervals of F-GATE", "[tracker][TV-TRK-029][TST-TRK-011]") {
   const tt::FakeRadar radar;
   const GatePred gp = fgate_prediction(radar.geo().site);
   CHECK(tv_near(gp.pr.cbar[0], "0.9425381301894", 1e-9));
@@ -241,7 +241,7 @@ TEST_CASE("TV-TRK-029, -030, -031 prediction, S and the EQ-07-033 intervals of F
   for (const GateForm f : kForms) CHECK(!pass(f, r_lo));
 }
 
-TEST_CASE("TV-TRK-029, -030, -031 statistics and decisions of the three forms", "[tracker][TV-TRK-029][TV-TRK-030][TV-TRK-031]") {
+TEST_CASE("TV-TRK-029, -030, -031 statistics and decisions of the three forms", "[tracker][TV-TRK-029][TV-TRK-030][TV-TRK-031][TST-TRK-011]") {
   const tt::FakeRadar radar;
   const geo::Site& site = radar.geo().site;
   const GatePred gp = fgate_prediction(site);
@@ -319,7 +319,7 @@ TEST_CASE("TV-TRK-029, -030, -031 statistics and decisions of the three forms", 
   CHECK(!(b6.d2_g <= 11.344866730144372));
 }
 
-TEST_CASE("TV-TRK-032 decision rules of the forms: ties, the boundary and three modes", "[tracker][TV-TRK-032]") {
+TEST_CASE("TV-TRK-032 decision rules of the forms: ties, the boundary and three modes", "[tracker][TV-TRK-032][TST-TRK-011]") {
   struct Mode {
     double zhat[3];
     Mat<3, 3> s;
@@ -415,7 +415,7 @@ TEST_CASE("TV-TRK-032 decision rules of the forms: ties, the boundary and three 
   CHECK(z5 == 50004.00000000001);   // the printed input is the binary64 value next above 50004
 }
 
-TEST_CASE("TV-TRK-033 assignment cost under a mode-conditioned gate", "[tracker][TV-TRK-033]") {
+TEST_CASE("TV-TRK-033 assignment cost under a mode-conditioned gate", "[tracker][TV-TRK-033][TST-TRK-011]") {
   const Mat<3, 3> r = diag3(26.0 * 26.0, 1.5e-3 * 1.5e-3, 1.5e-3 * 1.5e-3);
   const Vec<3> z{{100010.0, 0.3036, 0.0505}};
   const auto plus_r = [&](double a, double b, double c) { return linalg::add(diag3(a, b, c), r); };
@@ -498,7 +498,7 @@ TEST_CASE("TV-TRK-033 assignment cost under a mode-conditioned gate", "[tracker]
   CHECK(same_bits(logdet_ratio(a.l_g, l_r), logdet_ratio(a.mode[1].l, l_r)));
 }
 
-TEST_CASE("Random cases of the reference implementation on F-GATE (TST-TRK-011)", "[tracker][TV-TRK-029][gate-ref]") {
+TEST_CASE("Random cases of the reference implementation on F-GATE (TST-TRK-011)", "[tracker][TV-TRK-029][gate-ref][TST-TRK-011]") {
   const tt::FakeRadar radar;
   const GatePred gp = fgate_prediction(radar.geo().site);
   int n_union_pass = 0;

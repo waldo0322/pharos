@@ -10,7 +10,7 @@ INF-CONFIG-v1): CH10 rules of the values the tool reads, from `set` and from the
 world_scenario. EQ-15-039 at far edges where R^4 or G_stc underflows, and the E-NUM of inputs without a finite design
 SNR. The commit named by the committed records holds the generator. Also the numeric pieces the tool computes itself:
 CH12 TV-LOG-001 (numeric text), CH03 TV-EXE-008 (eta_k), TV-EXE-009 (NCI) and TV-EXE-010 (BLAIR-OR).
-Expected values are those of docs. Exit code 0 when every test passes.
+Expected values come from the test fixtures and committed calibration files. Exit code 0 when every test passes.
 """
 import contextlib
 import csv
@@ -38,8 +38,7 @@ _spec.loader.exec_module(ec)
 ROOT = ec.REPO_ROOT
 SETTINGS = ROOT / "experiments" / "exp_cal" / "edfcal.toml"
 published_records = unittest.skipUnless(
-    os.environ.get("PHAROS_SOURCE_ONLY") != "1" and (ROOT / "results" / "EXP-CAL").is_dir(),
-    "published calibration records require results/ and the optional document checks")
+    (ROOT / "results" / "EXP-CAL").is_dir(), "published calibration records require results/EXP-CAL")
 
 # TV-EXP-015 (CH15 15.3.4): design range (m), design SNR (dB), NCI k = 2 P, ladder / ladder_t05 / ladder_t2 T,
 # BLAIR-OR k = 1 P, blair6 T.

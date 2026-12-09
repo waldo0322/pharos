@@ -20,7 +20,7 @@ frame = "-"
 nullable = false
 since = "1.0"
 glossary = ""
-desc = "Run number, starting at 0."
+desc = "Run index. Single runs use --run-index (default 0). Campaigns start at campaign.run_index_base."
 
 [[column]]
 name = "job_id"

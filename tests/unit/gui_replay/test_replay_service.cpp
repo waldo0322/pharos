@@ -173,7 +173,7 @@ TEST_CASE("replay service: open failures, the compare refusal, close while index
   CHECK(svc.last_error() == utf8(d) + "\nThis folder has no DONE file to confirm that the run finished. Choose a finished run folder.");
   CHECK(svc.progress().phase == ReplayPhase::CLOSED);
   CHECK_FALSE(svc.open_pair(utf8(d), utf8(d)));
-  CHECK(svc.last_error() == "Comparing two runs is not available in this build.");
+  CHECK(svc.last_error() == "Open the two runs in the Compare workspace.");
   for (int i = 0; i < 5; ++i) {  // the worker is cancelled and joined
     REQUIRE(svc.open_run(utf8(golden("svc_cancel"))));
     svc.close();

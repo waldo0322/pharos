@@ -68,7 +68,7 @@ TEST_CASE("TV-LOG-002: config.hash and config.hash_result_keys of the printed in
   CHECK(lg::result_keys_hash(seed, k0) != kResultKeysHash);
 }
 
-TEST_CASE("EQ-12-013: K_0 from the embedded schema keeps M and r and drops the logging keys", "[manifest][TV-LOG-002]") {
+TEST_CASE("EQ-12-013: K_0 from the embedded schema keeps M and r and drops the logging keys", "[manifest][TV-LOG-002][TST-LOG-005]") {
   std::string err;
   const std::optional<sim::core::config::Schema> schema = sim::core::config::Schema::load_embedded(&err);
   INFO(err);

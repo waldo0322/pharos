@@ -9,6 +9,7 @@
 #include <atomic>
 #include <filesystem>
 #include <fstream>
+#include <format>
 #include <functional>
 #include <map>
 #include <string>
@@ -21,6 +22,7 @@
 #include "app/campaign.hpp"
 #include "core/serial/json.hpp"
 #include "support/output_guide_check.hpp"
+#include "support/run_log_files.hpp"
 #include "unit/campaign/campaign_test_util.hpp"
 
 namespace cp = sim::app::campaign;
@@ -113,6 +115,42 @@ values = [ ["T1", 30_000_000], ["T5", 30_000_000] ]
 )";
 
 }  // namespace
+
+TEST_CASE("Campaign detail runs write the L3 file set at both run-index bases", "[campaign][run][TST-LOG-004]") {
+  for (int base : {0, 100}) {
+    CAPTURE(base);
+    const path dir = ctest::fresh("detail_files_" + std::to_string(base));
+    const path file = ctest::write_campaign(dir, "detail.toml", R"([meta]
+kind = "CAMPAIGN"
+format_version = "1.0"
+[campaign]
+id = "LOG-LEVELS"
+base = "@BASE@"
+master_seed = 1996
+cell_kind = "LOOK"
+run_index_base = )" + std::to_string(base) + R"(
+set = [ { key = "evaluation.stat.runs_look_metric", value = 10 },
+        { key = "logging.level", value = "L1" },
+        { key = "logging.detail_runs_per_cell", value = 2 } ]
+[[axis]]
+key = "run.end_us"
+values = [2_000_000, 3_000_000]
+)");
+    const Run r = campaign(file, dir, 1);
+    INFO(dump(r.err));
+    REQUIRE(r.outcome.exit_code == 0);
+    REQUIRE(r.outcome.aggregated);
+    REQUIRE(r.outcome.planned.size() == 20);
+    for (const char* cell : {"c00000", "c00001"}) {
+      for (int j = 0; j < 10; ++j) {
+        CAPTURE(cell, j);
+        const path folder = dir / "LOG-LEVELS" / cell / std::format("r{:05}", base + j);
+        REQUIRE(text_of(manifest_of_run(folder), {"run", "status"}) == "OK");
+        log_test::check_run_files(folder, j < 2 ? 3 : 1);
+      }
+    }
+  }
+}
 
 TEST_CASE("campaigns/blair96_all.toml end to end with 10 + 2 runs per cell (SCN-BLAIR-ALL)", "[campaign][run]") {
   const path out = ctest::fresh("blair_all");

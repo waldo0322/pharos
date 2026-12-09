@@ -37,7 +37,7 @@ PdEstSample sample(const tt::FakeRadar& radar, double r, int k_st, double eta, s
 
 }  // namespace
 
-TEST_CASE("TV-TRK-012 single-dwell statistic (SW3)", "[tracker][TV-TRK-012]") {
+TEST_CASE("TV-TRK-012 single-dwell statistic (SW3)", "[tracker][TV-TRK-012][TST-TRK-021]") {
   std::vector<double> work;
   const double rbar = std::pow(10.0, 1.73);
   CHECK(tt::rel(rbar, 53.70317963703) <= 1e-12);
@@ -53,7 +53,7 @@ TEST_CASE("TV-TRK-012 single-dwell statistic (SW3)", "[tracker][TV-TRK-012]") {
   CHECK(tt::rel(1.0 - g18.value, 0.9544985609) <= 1e-10);
 }
 
-TEST_CASE("TV-TRK-013 statistic distributions", "[tracker][TV-TRK-013]") {
+TEST_CASE("TV-TRK-013 statistic distributions", "[tracker][TV-TRK-013][TST-TRK-021]") {
   struct Row {
     PdFluct fl;
     int k;
@@ -112,7 +112,7 @@ TEST_CASE("TV-TRK-014 planning detection probability (EXACT through N5)", "[trac
   CHECK(sw3.pd(s, 0, kEta1, LookCombine::NCI).status == num::Status::OutOfDomain);
 }
 
-TEST_CASE("TV-TRK-015 CMLE-LB estimates", "[tracker][TV-TRK-015]") {
+TEST_CASE("TV-TRK-015 CMLE-LB estimates", "[tracker][TV-TRK-015][TST-TRK-021]") {
   const tt::FakeRadar radar;
   TrackerConfig cfg{};
   const PlanPd plan(cfg.fluct);
@@ -235,7 +235,7 @@ TEST_CASE("TV-TRK-015 CMLE-LB estimates", "[tracker][TV-TRK-015]") {
   }
 }
 
-TEST_CASE("TV-TRK-016 MEDIAN5", "[tracker][TV-TRK-016]") {
+TEST_CASE("TV-TRK-016 MEDIAN5", "[tracker][TV-TRK-016][TST-TRK-021]") {
   const tt::FakeRadar radar;
   TrackerConfig cfg{};
   cfg.pdest = PdEstVariant::MEDIAN5;
@@ -363,7 +363,7 @@ TEST_CASE("EQ-07-048 with scan gain and scan loss", "[tracker][TV-TRK-017]") {
   CHECK(tt::rel(snr_scale(radar, 6, 140000.0, 0.1, 0.2), 0.015512683965504281) <= 1e-12);
 }
 
-TEST_CASE("TV-TRK-025 P_D window and freeze rule", "[tracker][TV-TRK-025]") {
+TEST_CASE("TV-TRK-025 P_D window and freeze rule", "[tracker][TV-TRK-025][TST-TRK-020]") {
   const tt::FakeRadar radar;
   TrackerConfig cfg{};
   const PlanPd plan(cfg.fluct);

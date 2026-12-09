@@ -329,7 +329,7 @@ TEST_CASE("CH03 REQ-EXE-001: the same (M, r) gives the same result; another r ch
   CHECK(d.stream_digest("truth") == a.stream_digest("truth"));
 }
 
-TEST_CASE("CH03 REQ-EXE-029, CH12 REQ-LOG-005: observer and log level do not change the result", "[app][determinism]") {
+TEST_CASE("CH03 REQ-EXE-029, CH12 REQ-LOG-005: observer and log level do not change the result", "[app][determinism][TST-LOG-005]") {
   const RunOut& a = apptest::blair_t1();
   REQUIRE(a.result.status == sim::log::RunStatus::OK);
   // Headless: no observer, no tap, no probe.

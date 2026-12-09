@@ -38,7 +38,7 @@ std::vector<std::string> expected(const reg::Registry& r, cfg::RegistrationTable
 
 }  // namespace
 
-TEST_CASE("REQ-GUI-049: each slot lists the ACTIVE registered ALG items of that layer", "[gui_editor][policy][TST-GUI-023]") {
+TEST_CASE("REQ-GUI-049: each slot lists the ACTIVE registered ALG items of that layer", "[gui_editor][policy]") {
   const PolicyModel m(test_registry(), test_plugins());
   CHECK(ids(m, Slot::L1) == expected(test_registry(), test_plugins(), "L1"));
   CHECK(ids(m, Slot::L2) == expected(test_registry(), test_plugins(), "L2"));
@@ -55,7 +55,7 @@ TEST_CASE("REQ-GUI-049: each slot lists the ACTIVE registered ALG items of that 
   CHECK(m.item("ALG-VKB-v1") == nullptr);
 }
 
-TEST_CASE("13.2.3: a multi-layer item fills and locks its slots; clearing frees them", "[gui_editor][policy][TST-GUI-023]") {
+TEST_CASE("13.2.3: a multi-layer item fills and locks its slots; clearing frees them", "[gui_editor][policy]") {
   PolicyModel m(test_registry(), test_plugins());
   REQUIRE(m.choose(Slot::L1, "ALG-EDF-v1"));
   REQUIRE(m.choose(Slot::L2, "ALG-WMDD-v1"));
@@ -95,7 +95,7 @@ TEST_CASE("CH08 8.6.2 names: host dispatch is EDF, equal neighbours once, no emp
 }
 
 TEST_CASE("REQ-GUI-049: L1 ALG-EDF-v1 + L3 test plug-in saved into the TV-SCN-017 base input validates (TV-SCN-017 #1)",
-          "[gui_editor][policy][TST-GUI-023][TV-SCN-017]") {
+          "[gui_editor][policy][TV-SCN-017]") {
   const fs::path dir = scratch("tst_gui_023_policy");
   std::string base = read_text(scenario_file("scn_arc_single"));
   base += "\n[radar_control]\npolicy_may_change = [\"K\", \"SHED\", \"REJECT\"]\n";

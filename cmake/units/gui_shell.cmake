@@ -93,7 +93,6 @@ add_library(pu_gui_shell_app STATIC
   src/gui/app/self_test.cpp
   src/gui/app/gui_main.cpp)
 include("${CMAKE_SOURCE_DIR}/cmake/BuildInfo.cmake")
-set_property(SOURCE src/gui/app/shell_ui.cpp APPEND PROPERTY COMPILE_DEFINITIONS "GUI_SPEC_VERSION=\"${PHAROS_SPEC_VERSION}\"")
 add_dependencies(pu_gui_shell_app pharos_build_info)
 target_include_directories(pu_gui_shell_app PRIVATE "${CMAKE_BINARY_DIR}")
 target_link_libraries(pu_gui_shell_app PUBLIC pu_gui_shell pu_gui_skeleton_imgui windowscodecs ole32 shell32)

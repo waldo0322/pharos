@@ -582,7 +582,7 @@ TEST_CASE("policy.order: the default is the order of the layer interfaces", "[rr
   }
   CHECK(hb.host().explicit_order() == b.host.order);
   CHECK(ha.host().explicit_order().empty());
-  // The layer order itself, as v1.0.0 delivers it.
+  // The default layer order at track confirmation and deletion.
   const std::vector<std::string> at = calls_at(ha, 2000000);
   const std::vector<std::string> want = {"L3 on_track_confirmed 7", "L1 on_track_confirmed 7",
                                          "EVAL check_at_termination 3", "L1 on_track_deleted 3",
@@ -1392,7 +1392,7 @@ TEST_CASE("policy interface: world permissions and the order of the checks", "[r
   }
 }
 
-TEST_CASE("EDF shifts its SKIP window at the old deadline", "[rrm][policy][admission-fix]") {
+TEST_CASE("EDF shifts its SKIP window at the old deadline", "[rrm][policy][admission]") {
   RunSpec s = default_spec(202000);
   s.rrm.overload = rrm::OverloadVariant::SKIP;
   s.plugins = {"ALG-EDF-v1", "ALG-EXT-TU-v1"};
@@ -1420,7 +1420,7 @@ TEST_CASE("EDF shifts its SKIP window at the old deadline", "[rrm][policy][admis
   CHECK(h.count("DEADLINE_MISS") == 0);
 }
 
-TEST_CASE("A deferred admission survives a drop in the admitting callback", "[rrm][policy][admission-fix]") {
+TEST_CASE("A deferred admission survives a drop in the admitting callback", "[rrm][policy][admission]") {
   for (const auto mode : {ph::ErrorMode::STRICT, ph::ErrorMode::LENIENT}) {
     CAPTURE(static_cast<int>(mode));
     RunSpec s = default_spec(20000);
@@ -1478,7 +1478,7 @@ TEST_CASE("A deferred admission survives a drop in the admitting callback", "[rr
   }
 }
 
-TEST_CASE("Batched admissions preserve order and refresh each pending look", "[rrm][policy][admission-fix]") {
+TEST_CASE("Batched admissions preserve order and refresh each pending look", "[rrm][policy][admission]") {
   RunSpec s = default_spec(10000);
   s.plugins = {"ALG-EXT-TU-v1", "ALG-EXT-TU2-v1"};
   s.tracks = {{.id = 3, .t_conf = 30}, {.id = 8, .t_conf = 80}, {.id = 5, .t_conf = 50}};
@@ -1532,7 +1532,7 @@ class EventRowSink final : public sim::core::IRecordSink {
 };
 }  // namespace
 
-TEST_CASE("Deferred deletion emits a hook row only for a subscribed owner", "[rrm][policy][admission-fix]") {
+TEST_CASE("Deferred deletion emits a hook row only for a subscribed owner", "[rrm][policy][admission]") {
   for (const bool subscribed : {false, true}) {
     CAPTURE(subscribed);
     RunSpec s = default_spec(5000);
@@ -1598,7 +1598,7 @@ void require_timer_abort(Harness& h) {
 struct DiagnosticWriteFailure {};
 }  // namespace
 
-TEST_CASE("Timer chains allow 64 links and identify the hook refusing link 65", "[rrm][policy][admission-fix]") {
+TEST_CASE("Timer chains allow 64 links and identify the hook refusing link 65", "[rrm][policy][admission]") {
   enum class End { At64, Timer, Deletion };
   for (const End end : {End::At64, End::Timer, End::Deletion}) {
     CAPTURE(static_cast<int>(end));
@@ -1642,7 +1642,7 @@ TEST_CASE("Timer chains allow 64 links and identify the hook refusing link 65", 
   }
 }
 
-TEST_CASE("65 sibling zero-delay timers all run", "[rrm][policy][admission-fix]") {
+TEST_CASE("65 sibling zero-delay timers all run", "[rrm][policy][admission]") {
   RunSpec s = timer_boundary_spec();
   std::vector<std::uint64_t> requested, delivered;
   s.script.pol.confirmed = [&](pl::PolicyContext& ctx, const sim::TrackView&) {
@@ -1662,7 +1662,7 @@ TEST_CASE("65 sibling zero-delay timers all run", "[rrm][policy][admission-fix]"
   CHECK(h.count("PLUGIN_ERROR") == 0);
 }
 
-TEST_CASE("Timer overflow stays fatal when writing the diagnostic throws", "[rrm][policy][admission-fix]") {
+TEST_CASE("Timer overflow stays fatal when writing the diagnostic throws", "[rrm][policy][admission]") {
   for (const auto mode : {ph::ErrorMode::STRICT, ph::ErrorMode::LENIENT}) {
     CAPTURE(static_cast<int>(mode));
     EventRowSink sink;
@@ -1690,7 +1690,7 @@ TEST_CASE("Timer overflow stays fatal when writing the diagnostic throws", "[rrm
   }
 }
 
-TEST_CASE("Shedding skips the later LOOK_END subscriber and clears stock EDF state", "[rrm][policy][admission-fix]") {
+TEST_CASE("Shedding skips the later LOOK_END subscriber and clears stock EDF state", "[rrm][policy][admission]") {
   RunSpec s = default_spec(300000);
   s.plugins = {"ALG-EDF-v1", "ALG-EXT-TU-v1", "ALG-EXT-TU2-v1"};
   s.params["ALG-EDF-v1"] = edf_params("c1", {0.0}, {kT}, {1});

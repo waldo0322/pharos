@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
-// What the shell gives the screens beyond the snapshot since the GUI units were joined: the
-// run folder and output root of the view model, the RUN-CONTROL facts (ViewModel::run), session.out_root as the root
-// of every Start and of the existing-folder question, seek_time, the replay clock behind the status-bar speed and the
-// 13.3.1 apply moment of a replayed run, the comment question before SAVE, and the wedge list of 13.2.5.
+// The shell exposes the run folder, output root and RUN-CONTROL facts in the view model, including the demo services
+// flag in ViewModel::run. These tests cover session.out_root for Start and the existing-folder question, seek_time,
+// the replay clock behind the status-bar speed, the 13.3.1 apply moment of a replayed run, the comment question
+// before SAVE, and the wedge list of 13.2.5.
 #include <catch2/catch_test_macros.hpp>
 
 #include <chrono>
+#include <filesystem>
+#include <fstream>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -13,8 +15,10 @@
 #include <thread>
 #include <vector>
 
-#include "gui/model/demo_services.hpp"
+#include "imgui.h"
+#include "gui/app/shell_ui.hpp"
 #include "gui/app/workspaces/workspace.hpp"
+#include "gui/model/demo_services.hpp"
 #include "gui/model/run_info.hpp"
 #include "gui/model/shell_core.hpp"
 
@@ -93,7 +97,11 @@ class CommentedEditor final : public IEditorService {
   void record_h_in() override { demo_.record_h_in(); }
   void restart_validation() override { demo_.restart_validation(); }
   bool has_unsaved_edits() const override { return demo_.has_unsaved_edits(); }
-  void close() override { demo_.close(); }
+  void close() override {
+    demo_.close();
+    messages.clear();
+    preview_data.reset();
+  }
   bool can_next_seed() const override { return demo_.can_next_seed(); }
   bool can_next_run() const override { return demo_.can_next_run(); }
   void next_seed() override { demo_.next_seed(); }
@@ -103,7 +111,7 @@ class CommentedEditor final : public IEditorService {
   ScenarioIdentity identity() const override { return demo_.identity(); }
   std::string file_path() const override { return demo_.file_path(); }
   StartRequest start_request(Choice c, const std::string& root) const override { return demo_.start_request(c, root); }
-  const PreviewData* preview() const override { return demo_.preview(); }
+  std::shared_ptr<const PreviewData> preview() const override { return preview_data; }
   std::span<const ValidationMessage> validation_messages() const override { return messages; }
   bool comment_question_due(const UserEventArgs&) const override { return !answered; }
   void answer_comment_question() override { answered = true; }
@@ -111,6 +119,7 @@ class CommentedEditor final : public IEditorService {
   DemoEditor demo_;
   bool answered = false;
   int saves = 0;
+  std::shared_ptr<PreviewData> preview_data;
   std::vector<ValidationMessage> messages{{"W-HIGHLOAD", "CFG_HIGHLOAD", "registry", "-", "-", "load above 1"}};
 };
 
@@ -159,6 +168,37 @@ using DemoRig = Rig<DemoEditor, RecordingReplay>;
 
 }  // namespace
 
+TEST_CASE("Nested retained map requests keep their wedge storage", "[gui_shell][integrate]") {
+  DemoRig r;
+  r.open_ready();
+  REQUIRE(r.core->set_out_root("workspace_layout_test/retained_maps"));
+  r.run_to_finished();
+  const auto* outcome = r.core->session().outcome();
+  REQUIRE(outcome);
+  const auto folder = std::filesystem::path(outcome->run_folder);
+  std::filesystem::create_directories(folder);
+  std::ofstream(folder / "manifest.json") << R"({"results":{"result_hash":")"
+      << result_hash_hex(outcome->result) << R"("}})";
+  UserEventArgs pair;
+  pair.path = outcome->run_folder;
+  pair.path2 = "candidate";
+  r.core->raise(GuiEvent::OPEN_PAIR, pair);
+  REQUIRE(r.until_state(GuiState::COMPARE));
+  r.frame();
+
+  std::unique_ptr<ImGuiContext, decltype(&ImGui::DestroyContext)> context(ImGui::CreateContext(), ImGui::DestroyContext);
+  ImGui::GetIO().IniFilename = nullptr;
+  ShellUi ui(*r.core, nullptr, true, false);
+  ui.open_side(Evidence::Baseline, Workspace::Run, false);
+  const auto outer = ui.frame();
+  REQUIRE_FALSE(outer.view.wedges.empty());
+  const auto address = reinterpret_cast<std::uintptr_t>(outer.view.wedges.data());
+  const auto inner = ui.frame();
+  REQUIRE(inner.view.wedges.size() == outer.view.wedges.size());
+  REQUIRE(reinterpret_cast<std::uintptr_t>(inner.view.wedges.data()) != address);
+  CHECK(outer.view.wedges.back().t_us == inner.view.wedges.back().t_us);
+}
+
 TEST_CASE("ViewModel: run folder in FINISHED, out_root, the RUN-CONTROL facts", "[gui_shell][integrate]") {
   DemoRig r;
   r.frame();
@@ -180,6 +220,22 @@ TEST_CASE("ViewModel: run folder in FINISHED, out_root, the RUN-CONTROL facts", 
   r.core->raise(GuiEvent::BACK_TO_EDIT, {});
   REQUIRE(r.until_state(GuiState::READY));
   CHECK(r.core->view().run_folder.empty());  // only FINISHED, ABORTED, REPLAY and COMPARE name a run folder
+}
+
+// A screen changes session.out_root while a frame is drawn (RUN-CONTROL, the existing-folder question) and later code
+// of the same frame reads the view model, so the view keeps the text it was built with.
+TEST_CASE("ViewModel::out_root stays readable when the session value changes", "[gui_shell][integrate]") {
+  DemoRig r;
+  r.open_ready();
+  const std::string before(r.core->view().out_root);
+  REQUIRE_FALSE(before.empty());
+  CHECK(before == r.core->session_file().out_root);
+  REQUIRE(r.core->view().out_root.data() != r.core->session_file().out_root.data());
+  const std::string changed = "D:/an/output/root/longer/than/the/small/string/buffer";
+  REQUIRE(r.core->set_out_root(changed));
+  CHECK(r.core->view().out_root == before);  // until the next build_view()
+  r.frame();
+  CHECK(r.core->view().out_root == changed);
 }
 
 TEST_CASE("session.out_root: set_out_root in the 13.3.1 states, the root of every Start and of the other-root answer",
@@ -264,6 +320,19 @@ TEST_CASE("An editor validation completed during replay is delivered when Setup 
   r.core->raise(GuiEvent::CLOSE, {});
   r.frame();
   REQUIRE(r.until_state(GuiState::READY));
+}
+
+TEST_CASE("Comparison setup keeps a queued close at the end of the frame", "[gui_shell][integrate]") {
+  DemoRig r;
+  r.open_ready();
+  r.run_to_finished();
+  r.core->begin_frame(r.clock.now_us());
+  r.core->raise(GuiEvent::CLOSE, {});
+  r.core->change_policy_for_comparison();
+  REQUIRE(r.core->session().snapshot());
+  CHECK(r.core->state() == GuiState::FINISHED);
+  r.core->end_frame();
+  CHECK(r.core->state() == GuiState::EMPTY);
 }
 
 TEST_CASE("13.3.1: OPEN_RUN applies the run's gui.* once the replay index is ready; a refused open says why",
@@ -353,6 +422,36 @@ TEST_CASE("13.3.7: SAVE over a commented file asks first; the answer saves once,
   CHECK(save_steps() == 2);
 }
 
+TEST_CASE("A confirmed close keeps the displayed editor evidence until the next frame", "[gui_shell][integrate]") {
+  Rig<CommentedEditor, RecordingReplay> r;
+  r.open_ready();
+  r.editor.preview_data = std::make_shared<PreviewData>();
+  r.editor.preview_data->load_estimated = true;
+  r.core->raise(GuiEvent::EDIT_VALUE, {});
+  r.frame();
+  r.core->raise(GuiEvent::CLOSE, {});
+  r.frame();
+  REQUIRE(r.core->dialog());
+  r.core->begin_frame(r.clock.now_us());
+  const auto view = r.core->view();
+  REQUIRE(view.preview);
+  REQUIRE(view.validation.size() == 1);
+  const bool separate_messages = view.validation.data() != r.editor.messages.data();
+  const bool borrows_preview = view.preview == r.editor.preview_data.get();
+  std::weak_ptr<const PreviewData> preview = r.editor.preview_data;
+  r.core->answer_dialog(true);
+  REQUIRE(r.core->state() == GuiState::EMPTY);
+  CHECK(separate_messages);
+  REQUIRE_FALSE((borrows_preview && preview.expired()));
+  if (separate_messages) CHECK(view.validation.front().rule == "CFG_HIGHLOAD");
+  CHECK(view.preview->load_estimated);
+  r.core->end_frame();
+  r.frame();
+  CHECK(r.core->view().validation.empty());
+  CHECK_FALSE(r.core->view().preview);
+  CHECK(preview.expired());
+}
+
 TEST_CASE("13.2.5 wedges: the last gui.ppi.wedge_count dwells, also while the store holds fewer",
           "[gui_shell][integrate][13.2.5]") {
   RecordStores stores;
@@ -393,7 +492,7 @@ TEST_CASE("13.2.5 wedges: the last gui.ppi.wedge_count dwells, also while the st
   CHECK(vm.wedges.back().t_us == 6000);
 }
 
-TEST_CASE("the demo services are stand-ins; the notice line says so", "[gui_shell][integrate]") {
+TEST_CASE("the shell propagates the demo services flag to the run view", "[gui_shell][integrate]") {
   DemoServices demo(0, "out");
   CHECK(demo.stand_ins());
   SteadyWallClock clock;

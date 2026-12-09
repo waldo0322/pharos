@@ -20,7 +20,7 @@ st::SurvivalSample ev(double s, std::uint8_t cause) { return {static_cast<std::i
 st::SurvivalSample cens(double s) { return {static_cast<std::int64_t>(s * 1e6), false, 0}; }
 }  // namespace
 
-TEST_CASE("TV-EVL-011 Kaplan-Meier and Aalen-Johansen", "[eval_stats][TV-EVL-011]") {
+TEST_CASE("TV-EVL-011 Kaplan-Meier and Aalen-Johansen", "[eval_stats][TV-EVL-011][TST-EVL-021]") {
   const std::vector<st::SurvivalSample> s{ev(12.0, kF1),  ev(30.5, kF2b), cens(30.5),    ev(45.0, kF1), ev(45.0, kF3),
                                           cens(60.0),     ev(75.25, kF2a), cens(90.0),   ev(120.0, kF1), cens(150.0)};
   const std::vector<st::KmStep> k = st::kaplan_meier(s);

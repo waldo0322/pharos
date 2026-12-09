@@ -122,7 +122,7 @@ TEST_CASE("A selected run override keeps its exact value when the pointer moves"
 }
 
 TEST_CASE("REQ-GUI-029: every embedded schema element gets the input of its 13.2.2 type row and one screen",
-          "[gui_editor_panels][widgets][TST-GUI-023][REQ-GUI-029]") {
+          "[gui_editor_panels][widgets][REQ-GUI-029]") {
   ed::EditorService e(editor_config());
   std::int64_t w = 0;
   open_settled(e, scenario_file("scn_arc_single"), w);
@@ -189,7 +189,7 @@ TEST_CASE("REQ-GUI-029: every embedded schema element gets the input of its 13.2
 }
 
 TEST_CASE("REQ-GUI-029 default view: EXPERIMENT-layer keys, file keys and message keys; Show all unlocks REFERENCE",
-          "[gui_editor_panels][widgets][TST-GUI-023][REQ-GUI-029]") {
+          "[gui_editor_panels][widgets][REQ-GUI-029]") {
   // TV-SCN-012 #8 on SCN-ARC-SINGLE: radar_control.pfa_lin = 1 is set by the file and named by its CFG_RANGE message.
   std::int64_t w = 0;
   const fs::path root = own_root("default_view");
@@ -362,7 +362,7 @@ TEST_CASE("Typed values survive a disappearing editor and invalid text keeps the
   }
 }
 
-TEST_CASE("REQ-GUI-006: screen edits are queued only in EDIT and READY", "[gui_editor_panels][widgets][TST-GUI-005]") {
+TEST_CASE("REQ-GUI-006: screen edits are queued only in EDIT and READY", "[gui_editor_panels][widgets]") {
   ed::EditorService e(editor_config());
   std::int64_t w = 0;
   open_settled(e, scenario_file("scn_arc_single"), w);

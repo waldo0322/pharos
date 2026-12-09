@@ -34,7 +34,7 @@ using namespace sim;
 using namespace sim::control;
 using tt::near_printed;
 
-TEST_CASE("TV-TRK-001 gate threshold, its probability mass, lower thresholds and Delta_l", "[tracker][TV-TRK-001]") {
+TEST_CASE("TV-TRK-001 gate threshold, its probability mass, lower thresholds and Delta_l", "[tracker][TV-TRK-001][TST-TRK-011]") {
   // The default threshold gamma_3 = tracker.gate.gamma = 16 is exact in binary64 (0x1.0000000000000p+4) and the run uses
   // the key value as it is (REQ-TRK-011): the manager's threshold has the bits of the key value, also for other values.
   const TrackerConfig def{};
@@ -166,7 +166,7 @@ TEST_CASE("TV-TRK-003, -005, -017, -022 to 17 digits", "[tracker][TV-TRK-003][TV
   }
 }
 
-TEST_CASE("EQ-07-016 class noise sizes (aircraft defaults)", "[tracker][TST-TRK-007]") {
+TEST_CASE("EQ-07-016 class noise sizes (aircraft defaults)", "[tracker]") {
   // The operations are exact or correctly rounded (sqrt), so the bits are compared.
   const ClassParams c{};
   const ClassNoise n = class_noise(c);
@@ -182,7 +182,7 @@ TEST_CASE("EQ-07-016 class noise sizes (aircraft defaults)", "[tracker][TST-TRK-
   CHECK(class_noise(lon).sigma_a == 35.696744822856402);
 }
 
-TEST_CASE("TV-TRK-002 mode transition matrices", "[tracker][TV-TRK-002]") {
+TEST_CASE("TV-TRK-002 mode transition matrices", "[tracker][TV-TRK-002][TST-TRK-009]") {
   ImmModel m{};
   m.n = 2;
   m.sojourn_s = {30.0, 10.0, 0.0};
@@ -328,7 +328,7 @@ TEST_CASE("TV-TRK-005 measurement function and Jacobian", "[tracker][TV-TRK-005]
   CHECK(err <= 1e-11);
 }
 
-TEST_CASE("REQ-TRK-005 / REQ-TRK-006 measurement covariances", "[tracker][TST-TRK-005][TST-TRK-006]") {
+TEST_CASE("REQ-TRK-005 / REQ-TRK-006 measurement covariances", "[tracker]") {
   const double sr = 25.98076211353316;
   const double sb = 1.4805e-3;
   const double se = 2.1e-3;
@@ -454,7 +454,7 @@ TEST_CASE("TV-TRK-020 coverage exit boundary cases", "[tracker][TV-TRK-020]") {
   }
 }
 
-TEST_CASE("REQ-TRK-001 / REQ-TRK-025 no world header, no truth identifiers (TST-TRK-001 scan)", "[tracker][TST-TRK-001]") {
+TEST_CASE("REQ-TRK-001 / REQ-TRK-025 no world header, no truth identifiers (TST-TRK-001 scan)", "[tracker]") {
   // The pilot tree is located from this file's path (non-ASCII folder names: through char8_t).
   const std::string here = __FILE__;
   const std::u8string u8(here.begin(), here.end());

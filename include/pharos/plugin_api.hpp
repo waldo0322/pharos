@@ -114,7 +114,7 @@ class RadarView {                                     // read-only radar and wor
  public:
   virtual ~RadarView() = default;
   virtual Time dwell_us() const = 0;                  // t_d
-  virtual int max_dwells_per_look() const = 0;        // k_max = 5
+  virtual int max_dwells_per_look() const = 0;        // radar.max_dwells_per_look, from 1 to 5
   virtual Time min_revisit_us() const = 0;            // T_min
   virtual Time beam_switch_us() const = 0;            // t_sw
   virtual std::span<const WaveformInfo> waveforms() const = 0;   // Blair tab. 2.2, 8 entries
@@ -282,8 +282,7 @@ class IAdmissionPolicy {                              // L3
 // L1, L2 and L3 are roles: what a plug-in decides (revisit requests, dispatch order, admission and shedding). A
 // plug-in that implements IPolicy receives every event it subscribes to through one interface and one context, and
 // that context offers the actions of all roles the plug-in owns in every hook. Which logic runs at which event, and in
-// which order, is the choice of the plug-in. The layer interfaces above stay as they are; the host calls them in the
-// order and with the permissions it always used.
+// which order, is the choice of the plug-in. Each layer interface receives the context and permissions of its layer.
 enum class PolicyEvent : std::uint8_t {               // bits of PluginMeta::events
   TRACK_CONFIRMED = 1,   // a track was confirmed; the L3 owner decides its admission here (admit, reject, defer)
   LOOK_END = 2,          // a look of any kind ended (TRACK, INIT, CONFIRM, SEARCH), before the next dispatch
@@ -398,7 +397,7 @@ struct PluginMeta {                   // fields marked (init) are final after in
   std::span<const std::string_view> citations;   // bib keys (C_references.bib) of the registry entry's citations:
                                                  // the part before the first comma (no locator), registry order, each once
   bool uses_rng;
-  bool reads_class_meta;              // true if the policy reads TrackView.cls (class id, weight, manoeuvre bound)
+  bool reads_class_meta;              // true if the policy reads TrackView.cls (class id, weight, maneuver bound)
   std::string_view admission_release_rule;   // L3 admission test: when the utilization of a deleted task is
                                              // returned (8.15.4); "" without such a test; printable ASCII,
                                              // at most 200 bytes

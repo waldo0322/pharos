@@ -226,7 +226,7 @@ TEST_CASE("BLAIR-PRESET life_us is at most the table length (CH10 10.3.2)", "[co
   CHECK(target0(*ok.result.config).find("life_us")->as_int() == 100000000);
 }
 
-TEST_CASE("the canonical writer (CH10 10.1.8, REQ-SCN-006)", "[config][files][writer]") {
+TEST_CASE("the canonical writer (CH10 10.1.8, REQ-SCN-006)", "[config][files][writer][TST-SCN-006]") {
   const Run r = resolve(Case{});
   REQUIRE(r.result.config);
   const std::string text = config_text(*r.result.config);
@@ -258,7 +258,7 @@ TEST_CASE("the canonical writer (CH10 10.1.8, REQ-SCN-006)", "[config][files][wr
   CHECK(config_text(*resolve(Case{}).result.config) == text);
 }
 
-TEST_CASE("re-reading config.resolved.toml gives the same C, hashes and bytes (TST-SCN-007 (a))", "[config][files]") {
+TEST_CASE("re-reading config.resolved.toml gives the same C, hashes and bytes (TST-SCN-007 (a))", "[config][files][TST-SCN-006]") {
   for (std::string_view name : {"scn_arc_single", "scn_blair_t1", "scn_blair_t6"}) {
     INFO(name);
     Case c;

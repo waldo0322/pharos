@@ -155,7 +155,7 @@ TrackId start_track(Scene& s, const Target& tg, Time t_cue, std::uint32_t cue_id
 
 }  // namespace
 
-TEST_CASE("Track manager: single-target life cycle (cue, ACQUIRE, IMMEDIATE, track, delete)", "[tracker][manager]") {
+TEST_CASE("Track manager: single-target life cycle (cue, ACQUIRE, IMMEDIATE, track, delete)", "[tracker][manager][TST-TRK-016]") {
   TrackerConfig cfg = tt::two_look_init();
   Scene s(cfg);
   const TrackId id = start_track(s, kT1, 1000000, 0);
@@ -238,7 +238,7 @@ TEST_CASE("Track manager: misses count only on own looks; opportunistic updates 
   CHECK(s.sink.outcomes.back().n_opp_updates == 1);
 }
 
-TEST_CASE("Track manager: FIRST-DWELL range rule (REQ-TRK-004)", "[tracker][manager][TST-TRK-005]") {
+TEST_CASE("Track manager: FIRST-DWELL range rule (REQ-TRK-004)", "[tracker][manager]") {
   // 7.6.5: every dwell with detections is a group of its own and each group updates once with one detection; under
   // FIRST-DWELL only the look's first assigned detection gives a range component (7.2.2).
   for (const RangePerLook rule : {RangePerLook::FIRST_DWELL, RangePerLook::ALL_DWELLS}) {
@@ -264,7 +264,7 @@ TEST_CASE("Track manager: FIRST-DWELL range rule (REQ-TRK-004)", "[tracker][mana
   }
 }
 
-TEST_CASE("TV-TRK-024 BLAIR-OR k = 2 initialisation looks", "[tracker][manager][TV-TRK-024]") {
+TEST_CASE("TV-TRK-024 BLAIR-OR k = 2 initialisation looks", "[tracker][manager][TV-TRK-024][TST-TRK-015]") {
   TrackerConfig cfg{};
   cfg.init_dwells = 2;
   Scene s(cfg);
@@ -294,7 +294,7 @@ TEST_CASE("TV-TRK-024 BLAIR-OR k = 2 initialisation looks", "[tracker][manager][
 }
 
 TEST_CASE("Track manager: ACQUIRE at the defaults n_init = 8, init_max_looks = 12 (REQ-TRK-015, REQ-TRK-016)",
-          "[tracker][manager][TST-TRK-015]") {
+          "[tracker][manager][TST-TRK-015][TST-TRK-016]") {
   const TrackerConfig def{};
   REQUIRE(def.n_init == 8);
   REQUIRE(def.init_max_looks == 12);
@@ -359,7 +359,7 @@ TEST_CASE("Track manager: ACQUIRE at the defaults n_init = 8, init_max_looks = 1
   }
 }
 
-TEST_CASE("Track manager: prediction queries do not change the run (REQ-TRK-003)", "[tracker][manager][TST-TRK-003]") {
+TEST_CASE("Track manager: prediction queries do not change the run (REQ-TRK-003)", "[tracker][manager]") {
   TrackerConfig cfg = tt::two_look_init();
   Scene s1(cfg);
   Scene s2(cfg);
@@ -392,7 +392,7 @@ TEST_CASE("Track manager: prediction queries do not change the run (REQ-TRK-003)
   CHECK(va->t_last_update_us == vb->t_last_update_us);
 }
 
-TEST_CASE("Track manager: TM_TICK covariance guard and running-look skip (7.10.3)", "[tracker][manager]") {
+TEST_CASE("Track manager: TM_TICK covariance guard and running-look skip (7.10.3)", "[tracker][manager][TST-TRK-022]") {
   TrackerConfig cfg = tt::two_look_init();
   Scene s(cfg);
   const TrackId id = start_track(s, kT1, 1000000, 0);

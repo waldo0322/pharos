@@ -465,7 +465,7 @@ TEST_CASE("ALG-EDF-v1 requires_may_change_of with class_dwells (CH09 9.1.3)", "[
   CHECK(sim_reg_edf.requires_may_change_of(p) == k);
 }
 
-TEST_CASE("Admission forwards each track, time and action to the eval tap", "[rrm][admission-fix]") {
+TEST_CASE("Admission forwards each track, time and action to the eval tap", "[rrm][admission]") {
   FakeBus bus;
   FakeTap tap;
   rrm::RrmEventsAdapter adapter(tap, bus);

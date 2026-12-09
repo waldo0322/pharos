@@ -21,7 +21,7 @@ file_hash = "The hash of {file} differs from the hash in the run record."
 schema_major = "{file} uses an unsupported schema version."
 config_file = "{file} is missing or differs from the run record."
 index = "Replay not possible: {detail} Results can still be opened. To replay, run the scenario again."
-compare_not_built = "Comparing two runs is not available in this build."
+compare_not_built = "Open the two runs in the Compare workspace."
 
 [replay.recovery]
 folder = "Choose a finished run folder."

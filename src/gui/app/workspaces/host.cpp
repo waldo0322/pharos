@@ -266,8 +266,8 @@ ViewModel ShellUi::panel_view() const {
   ViewModel vm;
   if (has_retained_side(location_)) {
     const auto& session = core_.session();
-    retained_builder_.build(vm, session.snapshot(), session.stores(), session.display_failed(), core_.view().wall_us,
-                            core_.display(), GuiState::FINISHED);
+    retained_builders_.emplace_back().build(vm, session.snapshot(), session.stores(), session.display_failed(),
+                                            core_.view().wall_us, core_.display(), GuiState::FINISHED);
     vm.run_folder = location_.folder;
     vm.out_root = core_.view().out_root;
     return vm;

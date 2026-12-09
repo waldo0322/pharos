@@ -9,8 +9,8 @@
 #
 # With this list the binding check of the build tells two cases apart:
 #   - a registry variant listed in [bound]: implemented = true, it must have exactly one binding row;
-#   - a registry variant not listed: implemented = false, "not built yet" (a run that selects it, or uses an item whose
-#     default variant it is, gets CFG_MODEL_ID; no binding row may exist).
+#   - an unlisted variant is unimplemented (implemented = false) and has no binding row. Selecting it directly or
+#     as an item's default produces CFG_MODEL_ID.
 #
 # [bound] lists every variant of the project scope whose code is in the tree. The three variants of MDL-TRK-GATE-v1
 # (MODE-UNION, the default; COMBINED; COMMON-MAX) are built in the tracker unit (src/control/tracker/gate.*,

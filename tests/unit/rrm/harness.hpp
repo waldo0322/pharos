@@ -134,12 +134,17 @@ struct RunSpec {
 RunSpec default_spec(Time t_end);
 sim::geo::GeoConfig test_geo();
 
+// Test factories supplied to one harness. The application uses its own registration table.
+using PluginTable = std::span<const pl::detail::Registration* const>;
+PluginTable registrations();
+
 class Harness final : public sim::core::IEngineHandlers,
                       public sim::core::IEventSink,
                       public rrm::IRrmEvents,
                       public rrm::ITrackSource {
  public:
   explicit Harness(RunSpec spec);
+  Harness(RunSpec spec, PluginTable table);
   ~Harness() override;
 
   void run();   // initial items, init plugins, engine loop, finalize (status OK); RunAbort propagates
@@ -234,7 +239,6 @@ class Harness final : public sim::core::IEngineHandlers,
 void harness_l1_request(pl::L1Context& ctx, TrackId id);
 
 // Test registration table (CH02 2.7a.1 form): ALG-EDF-v1 and the test plugins.
-std::span<const pl::detail::Registration* const> registrations();
 const pl::detail::Registration* registration(std::string_view alg_id);
 
 // Parameter set of ALG-EDF-v1 for one class with the given bands; dwells = track_class.<cls>.dwells.

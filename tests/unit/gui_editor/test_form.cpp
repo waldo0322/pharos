@@ -46,7 +46,7 @@ ed::ScenarioDoc arc_single() {
 }  // namespace
 
 TEST_CASE("TST-GUI-023: one field per embedded schema element, its kind from the 13.2.2 type table",
-          "[gui_editor][form][TST-GUI-023][REQ-GUI-029]") {
+          "[gui_editor][form][REQ-GUI-029]") {
   const FormModel form(schema());
   REQUIRE(form.fields().size() == schema().elements().size());
   std::map<FieldKind, int> kinds;
@@ -101,7 +101,7 @@ TEST_CASE("TST-GUI-023: one field per embedded schema element, its kind from the
 }
 
 TEST_CASE("TST-GUI-023: every GLOBAL default entered through its field keeps SCN-ARC-SINGLE valid",
-          "[gui_editor][form][TST-GUI-023][REQ-GUI-029]") {
+          "[gui_editor][form][REQ-GUI-029]") {
   // REQ-GUI-029: fill the defaults where present and the SCN-ARC-SINGLE values for required declarations; the saved
   // scenario passes validation. Every GLOBAL scenario-file key with an unconditional default gets its default typed
   // into its field (display text -> input rule -> value); the declaration-required keys keep the SCN-ARC-SINGLE

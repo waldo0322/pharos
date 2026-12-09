@@ -67,7 +67,7 @@ std::vector<Key> keys(const std::vector<cfg::Message>& m) {
 }  // namespace
 
 TEST_CASE("REQ-GUI-048: the preview u_scn is the EQ-10-019 grid and gives manifest scenario.load bit for bit",
-          "[gui_editor][preview][world][TST-GUI-005][REQ-GUI-048]") {
+          "[gui_editor][preview][world][REQ-GUI-048]") {
   const WorldScenarioStage stage(schema(), std::string(kVersion));
   for (std::string_view name : {"scn_blair_t1", "scn_arc_single", "scn_overload_demo"}) {
     INFO(name);
@@ -154,7 +154,7 @@ TEST_CASE("REQ-GUI-048: the same input validated twice gives the same preview", 
 }
 
 TEST_CASE("TV-SCN-012 #20 - #22 through the GUI path with stage S3 (REQ-GUI-008, 036)",
-          "[gui_editor][validate][world][TST-GUI-005][TV-SCN-012]") {
+          "[gui_editor][validate][world][TV-SCN-012]") {
   const WorldScenarioStage stage(schema(), std::string(kVersion));
   const auto base_20 = [](std::string& s) {
     replace(s, "arc.slant_range_m = 90_000.0", "arc.slant_range_m = 150_000.0");

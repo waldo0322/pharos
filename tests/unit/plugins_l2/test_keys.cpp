@@ -76,7 +76,7 @@ std::vector<pl::JobView> tv002_jobs() {
 
 }  // namespace
 
-TEST_CASE("TV-ALG-002 WMDD keys and order (EQ-09-005, TST-ALG-007)", "[policies_l2][tv][wmdd]") {
+TEST_CASE("TV-ALG-002 WMDD keys and order (EQ-09-005, TST-ALG-007)", "[policies_l2][tv][wmdd][TST-ALG-007]") {
   const Params none;
   const auto p = make_initialized<WmddPlugin>(sim_reg_wmdd, none);
   const Time t = 1000000;
@@ -92,7 +92,7 @@ TEST_CASE("TV-ALG-002 WMDD keys and order (EQ-09-005, TST-ALG-007)", "[policies_
 }
 
 TEST_CASE("TV-ALG-002 WEDD keys and order, SIGN-AWARE and PLAIN (EQ-09-006, EQ-09-008, TST-ALG-007)",
-          "[policies_l2][tv][wedd]") {
+          "[policies_l2][tv][wedd][TST-ALG-007]") {
   const Time t = 1000000;
   const auto jobs = tv002_jobs();
   const MockRead ctx;
@@ -129,7 +129,7 @@ TEST_CASE("TV-ALG-002 WEDD keys and order, SIGN-AWARE and PLAIN (EQ-09-006, EQ-0
   CHECK(npedf_order(jobs) == std::vector<JobId>{3, 4, 2, 1});   // EDF row of the vector
 }
 
-TEST_CASE("TV-ALG-020 DM keys, order and the two-job case (EQ-09-060, TST-ALG-020)", "[policies_l2][tv][dm]") {
+TEST_CASE("TV-ALG-020 DM keys, order and the two-job case (EQ-09-060, TST-ALG-020)", "[policies_l2][tv][dm][TST-ALG-020]") {
   const Params none;
   const auto p = make_initialized<DmPlugin>(sim_reg_dm, none);
   const MockRead ctx;

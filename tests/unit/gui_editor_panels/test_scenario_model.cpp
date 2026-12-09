@@ -76,7 +76,7 @@ TEST_CASE("preset list order (13.2.1): moved() and the revalidation it causes", 
 }
 
 TEST_CASE("new from template: templates of CH10 10.6.1, the new meta.id rule, NEW through the screen (13.2.1)",
-          "[gui_editor_panels][scenario][TST-GUI-002]") {
+          "[gui_editor_panels][scenario]") {
   CHECK(standard_templates().size() == 10);
   const std::vector<fs::path> found = available_templates(repo_root() / "scenarios");
   std::size_t on_disk = 0;  // the tree may lack some standard files

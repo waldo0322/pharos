@@ -90,7 +90,7 @@ TEST_CASE("TV-SCN-012 S1 rows #7 - #13", "[config][validate][TV-SCN-012]") {
   }
 }
 
-TEST_CASE("TV-SCN-012 #14: k = 6 is outside [1, 5] for both keys at S1, so no S2 rule runs", "[config][validate][TV-SCN-012]") {
+TEST_CASE("TV-SCN-012 #14: k = 6 is outside [1, 5] for both keys at S1, so no S2 rule runs", "[config][validate][TV-SCN-012][TST-RAD-004]") {
   const Run r = with_edit([](std::string& s) {
     replace(s, "dwells = 2 ", "dwells = 6 ");
     replace(s, "k = [2]", "k = [6]");
@@ -132,7 +132,7 @@ TEST_CASE("TV-SCN-012 #16 - #18: preset section, missing preset, selector path",
   }
 }
 
-TEST_CASE("TV-SCN-016: look-combination default and the one-waveform rule", "[config][validate][TV-SCN-016]") {
+TEST_CASE("TV-SCN-016: look-combination default and the one-waveform rule", "[config][validate][TV-SCN-016][TST-SCN-002]") {
   {
     const Run r = resolve(Case{});
     REQUIRE(r.result.config);
@@ -192,7 +192,7 @@ TEST_CASE("items of one variant are not selected in [models] and not written the
   }
 }
 
-TEST_CASE("TST-SCN-008: format version read rules", "[config][validate]") {
+TEST_CASE("TST-SCN-008: format version read rules", "[config][validate][TST-SCN-008]") {
   for (std::string_view v : {"2.0", "1.9", "1.00", "1", "01.0", "x"}) {
     INFO(v);
     CHECK(only(with_edit([v](std::string& s) {

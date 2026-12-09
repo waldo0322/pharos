@@ -104,7 +104,7 @@ sim::core::RowPart part(const std::vector<Cell>& row, std::uint16_t first, std::
 
 }  // namespace
 
-TEST_CASE("TV-LOG-001: real text of the CSV writer (EQ-12-001)", "[logs][TV-LOG-001]") {
+TEST_CASE("TV-LOG-001: real text of the CSV writer (EQ-12-001)", "[logs][TV-LOG-001][TST-LOG-007]") {
   const std::pair<const char*, const char*> tv[] = {
       {"0000000000000000", "0"},
       {"8000000000000000", "0"},

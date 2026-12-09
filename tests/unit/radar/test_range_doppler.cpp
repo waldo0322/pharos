@@ -87,7 +87,7 @@ TEST_CASE("TV-RAD-005 range measurement GATE-RELATIVE and ABS-GRID", "[radar][ra
   CHECK_FALSE(gate_bins(RangeVariant::GATE_RELATIVE, 0.0, 2147483647.5, 1.0).ok);
 }
 
-TEST_CASE("TV-RAD-014 Doppler matching factor", "[radar][doppler][TV-RAD-014][REQ-RAD-015]") {
+TEST_CASE("TV-RAD-014 Doppler matching factor", "[radar][doppler][TV-RAD-014][REQ-RAD-015][TST-RAD-008]") {
   const double v[5] = {10, 50, 100, 300, 457};
   const double f[5] = {-0.0089, -0.2237, -0.9091, -10.4080, -18.4637};
   const double tau = waveform(8).tau_e_s;
@@ -115,7 +115,7 @@ TEST_CASE("TV-RAD-029 expected false alarms per dwell with FA OFF", "[radar][fa]
   CHECK(rel(gate_bins(RangeVariant::GATE_RELATIVE, 1e5, 775.0, 90.0).bins.count() * pfa, 1.9e-5) <= 1e-12);
 }
 
-TEST_CASE("TV-RAD-032 SNR-GAUSS standard deviations", "[radar][range][TV-RAD-032][REQ-RAD-032][REQ-RAD-033]") {
+TEST_CASE("TV-RAD-032 SNR-GAUSS standard deviations", "[radar][range][TV-RAD-032][REQ-RAD-032][REQ-RAD-033][TST-RAD-017]") {
   const double xs[8] = {lin(2.0), 6.0, 13.815510557964274, lin(13.0), 53.86169297649393, lin(20.0), lin(30.0), lin(40.0)};
   struct Arm { double dr, k, f; double v[8]; };
   const Arm arms[4] = {
@@ -175,7 +175,7 @@ TEST_CASE("TV-RAD-032 SNR-GAUSS standard deviations", "[radar][range][TV-RAD-032
   CHECK(sigma_rn_m(7.0, 90.0, 1.0) < 90.0 / std::sqrt(12.0));
 }
 
-TEST_CASE("TV-RAD-033 Curry eq. (8.5)-(8.6) examples", "[radar][range][TV-RAD-033]") {
+TEST_CASE("TV-RAD-033 Curry eq. (8.5)-(8.6) examples", "[radar][range][TV-RAD-033][TST-RAD-017]") {
   auto rss = [](double a, double b, double c) { return std::sqrt(a * a + b * b + c * c); };
   const double s15 = sigma_rn_m(lin(15.0), 150.0, 1.0);
   CHECK(std::fabs(s15 - 18.8615) <= 5e-5);
@@ -201,7 +201,7 @@ TEST_CASE("TV-RAD-033 Curry eq. (8.5)-(8.6) examples", "[radar][range][TV-RAD-03
   CHECK(std::fabs(rss(s174, 0.5, 1.0) - 1.82) <= 0.01);
 }
 
-TEST_CASE("TV-RAD-034 radarDataGenerator range standard deviation (spec's MATLAB table)", "[radar][range][TV-RAD-034]") {
+TEST_CASE("TV-RAD-034 radarDataGenerator range standard deviation (spec's MATLAB table)", "[radar][range][TV-RAD-034][TST-RAD-017]") {
   // EQ-06-080 with k_R = sqrt(3) / pi and f_F = RangeBiasFraction, fed the reported SNRs of the TV.
   const double kr = std::sqrt(3.0) / 3.141592653589793;
   const double snr[4] = {51.1546908230, 39.1134909964, 32.0698406342, 27.0722911699};
@@ -211,7 +211,7 @@ TEST_CASE("TV-RAD-034 radarDataGenerator range standard deviation (spec's MATLAB
   CHECK(rel(sigma_r_m(lin(snr[2]), 90.0, kr, 0.05), 4.5841411792) <= 1e-9);
 }
 
-TEST_CASE("TV-RAD-036 SNR-GAUSS worked example with the CH03 TV-EXE-002 keys", "[radar][range][TV-RAD-036]") {
+TEST_CASE("TV-RAD-036 SNR-GAUSS worked example with the CH03 TV-EXE-002 keys", "[radar][range][TV-RAD-036][TST-RAD-017]") {
   const std::uint64_t m = 0x0123456789ABCDEFull;
   const std::uint64_t r = 7;
   CHECK(sim::rng::derive_key(m, r, sim::rng::Purpose::RxNoise, 12345000, (1u << 16) * 2 + 9) == 0xed0b4f02e9c788e4ull);

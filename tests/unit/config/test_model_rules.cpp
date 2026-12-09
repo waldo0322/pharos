@@ -136,7 +136,7 @@ TEST_CASE("the waveform table arrays are fixed: another element is CFG_RANGE at 
   CHECK(len.first("CFG_RANGE")->stage == cfg::Stage::kS1);
 }
 
-TEST_CASE("CFG_QRAMK, planned work: more than one k for ALG-QRAM-v1 (CH09 9.5.3)", "[config][rules]") {
+TEST_CASE("CFG_QRAMK warns on multiple k values when the fixture enables deferred Q-RAM (CH09 9.5.3)", "[config][rules]") {
   auto run = [](std::string k_set) {
     Case c = arc("", "\n[alg.qram]\nk_set = " + k_set + "\n\n[alg.qram.aircraft]\ngamma = 1.0\nkt_s = 1.0\nkr_m = 0.0\n");
     c.registry = &staged_registry();
@@ -155,7 +155,7 @@ TEST_CASE("CFG_QRAMK, planned work: more than one k for ALG-QRAM-v1 (CH09 9.5.3)
   CHECK(resolve(deferred).count("CFG_QRAMK") == 0);
 }
 
-TEST_CASE("combination rule 12, planned work: PLANNED needs an L2 plug-in (CH08 8.16.3)", "[config][rules]") {
+TEST_CASE("combination rule 12 requires an L2 plug-in when the fixture enables PLANNED (CH08 8.16.3)", "[config][rules]") {
   const std::string planned = "MDL-RRM-SEARCH-v1 = \"NONE\"\nMDL-RRM-TIMELINE-v1 = \"PLANNED\"";
   Case none = arc(planned);
   none.registry = &staged_registry();

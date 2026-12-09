@@ -55,9 +55,17 @@ bool ShellCore::baseline_intact() {
   return false;
 }
 
+bool ShellCore::commit_trial_edits() {
+  if (!commit_typed()) return false;
+  // Apply the departing editor's inputs. Other commands can release the displayed source.
+  if (std::any_of(queue_.begin(), queue_.end(), [](const Queued& q) { return q.event != GuiEvent::EDIT_VALUE; }))
+    return false;
+  if (!queue_.empty()) end_frame();
+  return true;
+}
+
 void ShellCore::change_policy_for_comparison(const std::string& saved_folder) {
-  if (!commit_typed()) return;
-  if (!queue_.empty()) end_frame();  // Apply the departing editor's last input before suspending it.
+  if (!commit_trial_edits()) return;
   if (trial_ || dialog_ || engine_alive(state()) || state() == GuiState::REPLAY || state() == GuiState::COMPARE) return;
   const bool saved = !saved_folder.empty();
   if (!saved && state() != GuiState::FINISHED) return;
@@ -131,8 +139,7 @@ bool ShellCore::choose_source(const std::string& source) {
 }
 
 bool ShellCore::locate_trial_source(const std::string& source) {
-  if (!commit_typed()) return false;
-  if (!queue_.empty()) end_frame();
+  if (!commit_trial_edits()) return false;
   if (!trial_ || dialog_ || engine_alive(state()) || state() == GuiState::REPLAY || state() == GuiState::COMPARE ||
       source.empty()) return false;
   if (!baseline_intact()) {

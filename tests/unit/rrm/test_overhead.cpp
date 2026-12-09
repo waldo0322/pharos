@@ -78,7 +78,7 @@ TEST_CASE("TV-RRM-016 decision stops split at reserved blocks", "[rrm][tv]") {
   CHECK(o.track_us + o.stop_decision_us + o.reserved_us + o.idle_us == 300000);
 }
 
-TEST_CASE("TV-RRM-026 two decision reports in one call (TEST-A 1 000, TEST-B 4 000)", "[rrm][tv]") {
+TEST_CASE("TV-RRM-026 two decision reports in one call (TEST-A 1 000, TEST-B 4 000)", "[rrm][tv][TST-RRM-025]") {
   struct Case { DV v; Time s2, s4; Stops stops; std::size_t stop_starts; };
   const std::vector<Case> cases = {
       {DV::HOLD_DECLARED, 6000, 256000, {{1000, 6000}, {11000, 16000}, {251000, 256000}, {261000, 266000}}, 4},
@@ -99,7 +99,7 @@ TEST_CASE("TV-RRM-026 two decision reports in one call (TEST-A 1 000, TEST-B 4 0
   }
 }
 
-TEST_CASE("TV-RRM-028 counters and finalize", "[rrm][tv]") {
+TEST_CASE("TV-RRM-028 counters and finalize", "[rrm][tv][TST-RRM-025]") {
   RunSpec s = default_spec(300000);
   s.tracks = {{.id = 1, .t_conf = 0, .period_us = 250000, .k = 1}, {.id = 2, .t_conf = 0, .period_us = 250000, .k = 5}};
   s.script.l1_counters = {{"c0", true}, {"c1", false}};

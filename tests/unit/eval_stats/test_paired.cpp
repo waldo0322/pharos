@@ -15,7 +15,7 @@
 
 namespace st = sim::eval::stats;
 
-TEST_CASE("TV-EVL-010 t quantiles (rel 1e-9)", "[eval_stats][TV-EVL-010]") {
+TEST_CASE("TV-EVL-010 t quantiles (rel 1e-9)", "[eval_stats][TV-EVL-010][TST-EVL-020]") {
   struct Q {
     std::int64_t df;
     double q, t;
@@ -32,7 +32,7 @@ TEST_CASE("TV-EVL-010 t quantiles (rel 1e-9)", "[eval_stats][TV-EVL-010]") {
   }
 }
 
-TEST_CASE("TV-EVL-010 exact McNemar (abs 1e-10)", "[eval_stats][TV-EVL-010]") {
+TEST_CASE("TV-EVL-010 exact McNemar (abs 1e-10)", "[eval_stats][TV-EVL-010][TST-EVL-020]") {
   struct M {
     std::int64_t n10, n01;
     double p2, p1;
@@ -48,7 +48,7 @@ TEST_CASE("TV-EVL-010 exact McNemar (abs 1e-10)", "[eval_stats][TV-EVL-010]") {
   }
 }
 
-TEST_CASE("TV-EVL-010 Holm (alpha = 0.05)", "[eval_stats][TV-EVL-010]") {
+TEST_CASE("TV-EVL-010 Holm (alpha = 0.05)", "[eval_stats][TV-EVL-010][TST-EVL-020]") {
   const std::vector<double> p{0.0100, 0.0400, 0.0300, 0.0050, 0.2000};
   const std::vector<std::string> ids{"H1", "H2", "H3", "H4", "H5"};
   const st::Holm h = st::holm(p, ids, 0.05);
@@ -89,7 +89,7 @@ st::CellRun stopped_run(std::int64_t run, std::int64_t n_max) {
 }
 }  // namespace
 
-TEST_CASE("TV-EVL-027 stopped pair: metric 1 imputed, other metrics undefined", "[eval_stats][TV-EVL-027]") {
+TEST_CASE("TV-EVL-027 stopped pair: metric 1 imputed, other metrics undefined", "[eval_stats][TV-EVL-027][TST-EVL-020]") {
   const std::vector<st::CellRun> a{ok_run(0, 1, 10), ok_run(1, 0, 10), stopped_run(2, 10), ok_run(3, 2, 10)};
   const std::vector<st::CellRun> b{ok_run(0, 0, 10), ok_run(1, 1, 10), ok_run(2, 0, 10), ok_run(3, 1, 10)};
   const st::PairRunSet sets = st::pair_run_set(a, b);
@@ -144,7 +144,7 @@ TEST_CASE("TV-EVL-027 stopped pair: metric 1 imputed, other metrics undefined", 
   CHECK(r64.n_common == 3);
 }
 
-TEST_CASE("TV-EVL-027 single-target version: McNemar with the stopped run as A's failure", "[eval_stats][TV-EVL-027]") {
+TEST_CASE("TV-EVL-027 single-target version: McNemar with the stopped run as A's failure", "[eval_stats][TV-EVL-027][TST-EVL-020]") {
   const std::vector<st::CellRun> a{ok_run(0, 1, 1), ok_run(1, 0, 1), stopped_run(2, 1), ok_run(3, 1, 1)};
   const std::vector<st::CellRun> b{ok_run(0, 0, 1), ok_run(1, 1, 1), ok_run(2, 0, 1), ok_run(3, 0, 1)};
   st::StatParams p;
@@ -268,7 +268,7 @@ TEST_CASE("pair_survivors: each cell keeps a target row by its own sample set (E
   CHECK(mp.b[0].state == S::kFailed);
 }
 
-TEST_CASE("Run set of a pair: REJECTED dropped from both, stage-2 runs not used (REQ-EVL-020)", "[eval_stats][paired]") {
+TEST_CASE("Run set of a pair: REJECTED dropped from both, stage-2 runs not used (REQ-EVL-020)", "[eval_stats][paired][TST-EVL-020]") {
   std::vector<st::CellRun> a;
   std::vector<st::CellRun> b;
   for (std::int64_t r = 0; r < 6; ++r) {

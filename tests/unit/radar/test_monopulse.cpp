@@ -35,7 +35,7 @@ double mrad(double x) { return x * 1e3; }
 
 }  // namespace
 
-TEST_CASE("TV-RAD-022 angle standard deviation estimate (EQ-06-051, EQ-06-084)", "[radar][monopulse][TV-RAD-022]") {
+TEST_CASE("TV-RAD-022 angle standard deviation estimate (EQ-06-051, EQ-06-084)", "[radar][monopulse][TV-RAD-022][TST-RAD-011]") {
   const double km0 = 48.0;
   const double snr[4] = {13, 15, 20, 25};
   const double v0[4] = {3.3806, 2.6611, 1.4805, 0.8297};
@@ -101,7 +101,7 @@ TEST_CASE("TV-RAD-024 two targets in one bin, noise 0 (REQ-RAD-013)", "[radar][m
   CHECK(provenance_dwell(tie) == 4);
 }
 
-TEST_CASE("REQ-RAD-020 W-MONODOMAIN and the clipped ratio, 2.5 deg off-axis, noise 0", "[radar][monopulse][REQ-RAD-020]") {
+TEST_CASE("REQ-RAD-020 W-MONODOMAIN and the clipped ratio, 2.5 deg off-axis, noise 0", "[radar][monopulse][REQ-RAD-020][TST-RAD-011]") {
   const AxisPoint xp = blair_pi().axis_args(0.0, deg(15.0));
   const AxisPoint xt = blair_pi().axis_args(deg(2.5), deg(15.0));
   const PatternValue pv = blair_pi().eval(xt, xp);

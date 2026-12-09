@@ -71,7 +71,7 @@ std::string jcs(const sim::serial::TomlValue& v) {
 
 }  // namespace
 
-TEST_CASE("TV-SCN-009: three aircraft members, CURVED-SPHERE and FLAT", "[scenario][tv]") {
+TEST_CASE("TV-SCN-009: three aircraft members, CURVED-SPHERE and FLAT", "[scenario][tv][TST-SCN-011]") {
   struct Row {
     std::int64_t tid, spawn;
     double r0, b0, h0, v0, course, rcs;
@@ -123,7 +123,7 @@ TEST_CASE("TV-SCN-009: three aircraft members, CURVED-SPHERE and FLAT", "[scenar
   }
 }
 
-TEST_CASE("TV-SCN-009: the resolved-scenario fragment of 10.4.4 (first member, group ac)", "[scenario][tv]") {
+TEST_CASE("TV-SCN-009: the resolved-scenario fragment of 10.4.4 (first member, group ac)", "[scenario][tv][TST-SCN-011]") {
   const scntest::Result r = run_tv009(3);
   REQUIRE(r.s.has_value());
   const std::string text = scn::full_file_text(*r.s, scntest::kVersion);
@@ -171,7 +171,7 @@ track_class = "aircraft"
   CHECK(r.s->targets.at(0).name == "ac-0");
 }
 
-TEST_CASE("TV-SCN-009: redraw example (group 1, TargetId 131072, attempt 2)", "[scenario][tv]") {
+TEST_CASE("TV-SCN-009: redraw example (group 1, TargetId 131072, attempt 2)", "[scenario][tv][TST-SCN-011]") {
   scntest::Case c;
   c.scenario = "scn_vv_tv009";
   std::string s = tv009_scenario(1, scntest::kCurved, "[20_000.0, 150_000.0]");
@@ -210,7 +210,7 @@ TEST_CASE("TV-SCN-009: redraw example (group 1, TargetId 131072, attempt 2)", "[
   CHECK(r.s->groups[1].attempts_mean == 2.0);
 }
 
-TEST_CASE("TV-SCN-009 / REQ-SCN-013: count 8 and 20, no redraw, the first 8 members bit for bit", "[scenario][tv]") {
+TEST_CASE("TV-SCN-009 / REQ-SCN-013: count 8 and 20, no redraw, the first 8 members bit for bit", "[scenario][tv][TST-SCN-011]") {
   const scntest::Result r8 = run_tv009(8);
   const scntest::Result r20 = run_tv009(20);
   INFO(r8.lines());
@@ -223,7 +223,7 @@ TEST_CASE("TV-SCN-009 / REQ-SCN-013: count 8 and 20, no redraw, the first 8 memb
   for (std::size_t i = 0; i < 8; ++i) CHECK(jcs(element(r8, i)) == jcs(element(r20, i)));
 }
 
-TEST_CASE("TV-SCN-015: the redraws of the aircraft group (bundles S and M), one class per group", "[scenario][tv]") {
+TEST_CASE("TV-SCN-015: the redraws of the aircraft group (bundles S and M), one class per group", "[scenario][tv][TST-SCN-011]") {
   // Group 0 is the TV-SCN-009 group with count 20.
   std::string s = scntest::read_text(scntest::scenario_path("scn_arc_single"));
   s = s.substr(0, s.find("[[target]]"));

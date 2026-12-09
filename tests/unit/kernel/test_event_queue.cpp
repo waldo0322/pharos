@@ -262,7 +262,7 @@ TEST_CASE("EQ-03-008 key layout and item size", "[kernel][eventq]") {
   CHECK_FALSE(K{1, 1, 1, 2} < K{1, 1, 1, 2});
 }
 
-TEST_CASE("TV-EXE-004 static processing order (queue only)", "[kernel][eventq][TV-EXE-004]") {
+TEST_CASE("TV-EXE-004 static processing order (queue only)", "[kernel][eventq][TV-EXE-004][TST-EXE-005]") {
   const std::vector<Out> got = drain(kTv004Input);
   REQUIRE(got.size() == kTv004Expected.size());
   for (std::size_t i = 0; i < got.size(); ++i) {
@@ -275,7 +275,7 @@ TEST_CASE("TV-EXE-004 static processing order (queue only)", "[kernel][eventq][T
   CHECK(first3.size() == got.size());
 }
 
-TEST_CASE("TV-EXE-004 static processing order (through Engine::enqueue and run)", "[kernel][eventq][TV-EXE-004]") {
+TEST_CASE("TV-EXE-004 static processing order (through Engine::enqueue and run)", "[kernel][eventq][TV-EXE-004][TST-EXE-005]") {
   RecordOnly h;
   sim::core::Engine eng({4194304, 1000000}, h, nullptr);
   for (const Ins& i : kTv004Input) eng.enqueue(kt::item(i.kind, i.t, i.target));
@@ -286,7 +286,7 @@ TEST_CASE("TV-EXE-004 static processing order (through Engine::enqueue and run)"
   CHECK(eng.queue_size() == 0);
 }
 
-TEST_CASE("TST-EXE-005: 1000 random insertion orders give the TV-EXE-004 order", "[kernel][eventq][TV-EXE-004]") {
+TEST_CASE("TST-EXE-005: 1000 random insertion orders give the TV-EXE-004 order", "[kernel][eventq][TV-EXE-004][TST-EXE-005]") {
   // Shuffles come from an INF-RNG-v1 test stream (purpose TEST), not from <random> (CH03 3.7.1 #1).
   sim::rng::Stream s(sim::rng::derive_key(20261023, 0, sim::rng::Purpose::Test, 4, 0));
   int bad = 0;

@@ -183,6 +183,8 @@ void SelfTest::before_draw(ShellCore& core) {
 
 bool SelfTest::after_draw(ShellCore& core, const ShellUi& ui, ImFont* font) {
   const ShellUi::FrameReport& r = ui.report();
+  if (phase_ == Phase::OPEN2 && !core.session().snapshot())
+    fail("The capture hook needs the terminal snapshot in the frame that requests Close.");
   if (core.display().truth_shown && r.truth_badges > 0) truth_badge_ = true;
   if (phase_ == Phase::WAIT_READY && font != nullptr) {
     // Draw the opened path in the hidden window, then inspect the glyphs used at this size.

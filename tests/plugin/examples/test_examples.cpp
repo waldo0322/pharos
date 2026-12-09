@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: MIT
+#include <catch2/catch_test_macros.hpp>
+
+#include "unit/rrm/harness.hpp"
+
+extern const sim::plugin::detail::Registration sim_reg_demo_l1;
+extern const sim::plugin::detail::Registration sim_reg_demo_l3;
+
+TEST_CASE("Two-rate requests follow confirmations, looks, and expired jobs", "[guide-l1]") {
+  using namespace rrmtest;
+  RunSpec spec = default_spec(3'000'000);
+  spec.plugins = {"ALG-EXT-DEMO-L1-v1"};
+  spec.tracks = {{.id = 1}};
+  spec.rrm.overload = rrm::OverloadVariant::SKIP;
+  // The first look misses. The reserved block prevents the first fast job from starting.
+  spec.miss_jobs = {1};
+  spec.rrm.search = {.variant = rrm::SearchVariant::RESERVED, .phase_us = 950'000,
+                     .block_us = 400'000, .block_period_us = 5'000'000};
+  spec.delete_at_look_end[4] = sim::EndReason::COVERAGE_EXIT;
+  const pl::detail::Registration* table[] = {&sim_reg_demo_l1};
+  Harness h(std::move(spec), table);
+  h.run();
+
+  REQUIRE(h.count("JOB_REQUEST") == 4);
+  CHECK(h.job(1).mode == pl::ReleaseMode::PERIODIC);
+  CHECK(h.job(1).period_us == 1'000'000);
+  CHECK(h.job(2).period_us == 250'000);
+  CHECK(h.job(2).state == pl::JobState::DISCARDED);
+  CHECK(h.job(3).request_us == h.job(2).expiry_us);
+  CHECK(h.job(3).period_us == 250'000);
+  CHECK(h.job(3).start_us == 1'350'000);
+  CHECK(h.job(4).period_us == 1'000'000);
+  CHECK(h.count("TRACK_DELETE") == 1);
+}
+
+TEST_CASE("The admission cap releases a place when a track ends", "[guide-l3]") {
+  using namespace rrmtest;
+  RunSpec spec = default_spec(300);
+  spec.plugins.push_back("ALG-EXT-DEMO-L3-v1");
+  spec.host.may_change |= static_cast<pl::MayChangeMask>(pl::MayChange::REJECT);
+  for (TrackId id = 1; id <= 61; ++id) spec.tracks.push_back({.id = id, .t_conf = id});
+  spec.tm_ticks[100] = {{1, sim::EndReason::COVERAGE_EXIT}};
+  spec.tracks.push_back({.id = 62, .t_conf = 200});
+  std::vector<TrackId> admitted;
+  spec.script.l1_confirmed = [&](pl::L1Context&, const sim::TrackView& track) { admitted.push_back(track.id); };
+  const pl::detail::Registration* table[] = {registration("ALG-EXT-TL1-v1"), &sim_reg_demo_l3};
+  Harness h(std::move(spec), table);
+  h.run();
+
+  const auto rejected = h.rows("TRACK_REJECT");
+  REQUIRE(rejected.size() == 1);
+  CHECK(rejected.front().track == 61);
+  REQUIRE(admitted.size() == 61);
+  for (TrackId id = 1; id <= 60; ++id) CHECK(admitted[id - 1] == id);
+  CHECK(admitted.back() == 62);
+}

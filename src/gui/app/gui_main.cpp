@@ -201,7 +201,6 @@ int gui_main(const GuiLaunch& launch) {
     if (script != nullptr) script->before_draw(*core);
     const auto drawn_state = core->view().state;
     ui.draw(dpi);
-    core->end_frame();
     // Docking measures newly opened panes in a hidden frame. Preserve the
     // displayed buffer until the new workspace has something to present.
     const auto& slots = ui.report().visible_slots;
@@ -209,13 +208,16 @@ int gui_main(const GuiLaunch& launch) {
         (drawn_state != GuiState::STARTING || (ui.workspace() == Workspace::Run && !slots[4]));
     const bool measuring_replay = core->view().state == GuiState::REPLAY &&
         std::none_of(slots.begin(), slots.end(), [](bool visible) { return visible; });
-    if ((measuring_run || (ui.workspace() == Workspace::Run && measuring_replay)) && startup_layout_passes < 3) {
+    const bool measuring = (measuring_run || (ui.workspace() == Workspace::Run && measuring_replay)) && startup_layout_passes < 3;
+    // A queued close or replacement can release the tables the capture hook reads.
+    const std::string capture = script && !measuring ? script->after_draw(*core, ui, font) : std::string();
+    core->end_frame();
+    if (measuring) {
       ++startup_layout_passes;
       ImGui::EndFrame();
       continue;
     }
     startup_layout_passes = 0;
-    const std::string capture = script != nullptr ? script->after_draw(*core, ui, font) : std::string();
     ImGui::Render();
     host.begin_frame(clear);
     ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());

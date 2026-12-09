@@ -5,8 +5,8 @@
 //   pharos_gui.exe --gui-self-test <png> [--font-scale <x>]
 //                                                        hidden-window self-test; exit 0 pass, 4 fail, 2 usage
 //
-// PILOT-GAP: the product entry point is src/app/main.cpp (target pharos, CH02 2.1.3), which calls gui_main() for the
-// GUI and handles --gui-script and --replay; --gui-self-test is pilot-only and stands in for --gui-script.
+// The release CLI (src/app/main.cpp) calls gui_main() for GUI mode. It recognizes --gui-script and --replay
+// and reports CLI_NOT_BUILT for both.
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif

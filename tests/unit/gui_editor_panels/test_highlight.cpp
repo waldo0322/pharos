@@ -102,7 +102,7 @@ bool same_messages(const std::vector<cfg::Message>& got, std::vector<Tv012Messag
 }  // namespace
 
 TEST_CASE("REQ-GUI-037: each message with a path frames one input of its screen (TV-SCN-012 S1 - S3 inputs)",
-          "[gui_editor_panels][highlight][TST-GUI-005][TV-SCN-012][REQ-GUI-037]") {
+          "[gui_editor_panels][highlight][TV-SCN-012][REQ-GUI-037]") {
   int inputs = 0;
   std::size_t messages = 0, expected = 0;
   for (const Tv012Row& row : tv012_s1_s3_rows()) {
@@ -166,7 +166,7 @@ TEST_CASE("A diagnostic without an authored source retains the aircraft, time an
 
 #if defined(GUI_EDITOR_HAVE_SCENARIO)
 TEST_CASE("REQ-GUI-037 with stage S3: TV-SCN-012 #20 - #22 frame the target fields their messages name",
-          "[gui_editor_panels][highlight][TST-GUI-005][TV-SCN-012][REQ-GUI-037]") {
+          "[gui_editor_panels][highlight][TV-SCN-012][REQ-GUI-037]") {
   const WorldScenarioStage stage(schema(), std::string(kVersion));
   int inputs = 0;
   for (const Tv012Row& row : tv012_s3_rows()) {

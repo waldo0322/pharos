@@ -47,7 +47,7 @@ struct Registrar {
       if (b.runner == sim::test::tv::Runner::kTestHooks) continue;
       const std::string family(b.id.substr(3, b.id.find('-', 3) - 3));
       const std::string tags =
-          "[TV][" + family + "][" + (b.runner == sim::test::tv::Runner::kEngine ? "engine" : "tests") + "]";
+          "[TV][" + family + "][" + (b.runner == sim::test::tv::Runner::kEngine ? "engine" : "tests") + "]" + tvt::acceptance_tags(b.id);
       const Catch::AutoReg reg(Catch::Detail::make_unique<TvInvoker>(b), CATCH_INTERNAL_LINEINFO, Catch::StringRef(),
                                Catch::NameAndTags{Catch::StringRef(b.id.data(), b.id.size()), Catch::StringRef(tags)});
     }
@@ -182,7 +182,7 @@ TEST_CASE("vector index: only TV-SCN-007 with its regeneration status awaits reg
 // CH10 10.3.4 TV-SCN-011 acceptance: the maximum slant range of the 125 km column is strictly below waveform 8's
 // receive-window bound 135 865.9 m. The binding judges that inequality on the product truth: with a bound below the
 // 128 228.6 m maximum that CH10 prints for that column the case fails, with the printed bound it passes.
-TEST_CASE("TV-SCN-011 trajectory: the maximum range is checked strictly against range_limit_m", "[TV][SCN]") {
+TEST_CASE("TV-SCN-011 trajectory: the maximum range is checked strictly against range_limit_m", "[TV][SCN][TST-SCN-014]") {
   const sim::test::tv::LoadResult r = sim::test::tv::load_tv(tvt::vectors_dir(), "TV-SCN-011");
   REQUIRE(r.tv.has_value());
   const auto it = std::find_if(r.tv->cases.begin(), r.tv->cases.end(), [](const sim::test::tv::Case& c) {

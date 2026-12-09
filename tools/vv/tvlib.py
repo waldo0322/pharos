@@ -204,9 +204,10 @@ def tree_root(start=None):
 def spec_dir(root):
     """The specification of the repository: <root>/docs."""
     cand = os.path.join(root, "docs")
-    if os.path.isdir(cand):
+    if os.path.isfile(os.path.join(cand, "B_glossary.md")):
         return cand
-    raise TvError("docs not found in %s" % root)
+    raise TvError("The default input requires the full maintainer specification. "
+                  "Use --spec DIR to select a chapter folder.")
 
 
 def sha256_file(path):
@@ -588,7 +589,7 @@ def spot_expr(printed, value, where=""):
 
 
 def import_script(root, rel):
-    """Import a generator or reference module from the tree without writing bytecode (appendix F F.4.6)."""
+    """Import a generator or reference module from the tree without writing bytecode."""
     import importlib.util
     sys.dont_write_bytecode = True
     path = os.path.join(root, rel)

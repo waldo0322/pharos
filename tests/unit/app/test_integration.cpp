@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "core/records/log_schema.hpp"
+#include "support/run_log_files.hpp"
 #include "unit/app/app_test_util.hpp"
 
 using apptest::Case;
@@ -273,7 +274,43 @@ TEST_CASE("SCN-BLAIR-T1 .. T6 and SCN-ARC-SINGLE at L3: every CSV log complete, 
   }
 }
 
-TEST_CASE("The log level does not change the result hash", "[app][integration]") {
+TEST_CASE("Golden scenarios write the level's files and keep all result digests",
+          "[app][integration][TST-LOG-004][TST-LOG-005]") {
+  for (const char* file : {"scenarios/scn_blair_t1.toml", "scenarios/scn_arc_single.toml",
+                           "tests/scenarios/scn_vv_overload.toml"}) {
+    std::map<std::string, std::string> baseline;
+    for (int level = 0; level <= 3; ++level) {
+      CAPTURE(file, level);
+      const std::string token = "L" + std::to_string(level);
+      Case c;
+      c.scenario_file = apptest::repo_root() / file;
+      c.set_list = {"logging.level=\"" + token + "\""};
+      c.tag = "golden_log_files";
+      c.observe = false;
+      const RunOut r = apptest::run(c);
+      info_run(r);
+      REQUIRE(r.result.status == sim::log::RunStatus::OK);
+      log_test::check_run_files(r.run_dir, level);
+      std::map<std::string, std::string> hashes;
+      for (const char* stream : {"truth", "timeline", "meas", "track", "eval"}) hashes[stream] = r.stream_digest(stream);
+      hashes["result"] = r.result_hash();
+      const auto* config = r.manifest.find("config");
+      REQUIRE(config != nullptr);
+      const auto* keys = config->find("hash_result_keys");
+      REQUIRE(keys != nullptr);
+      REQUIRE(keys->is_string());
+      hashes["config"] = keys->as_string();
+      for (const auto& [name, digest] : hashes) {
+        CAPTURE(name);
+        REQUIRE(digest.size() == 64);
+      }
+      if (level == 0) baseline = hashes;
+      else CHECK(hashes == baseline);
+    }
+  }
+}
+
+TEST_CASE("The log level does not change the result hash", "[app][integration][TST-LOG-005]") {
   // CH12 REQ-LOG-005: logging.* is outside the result. evaluation.gospa.enable adds records to the eval stream, so
   // the comparison is between L1 and L3 of the same evaluation switches.
   const std::vector<std::string> sw = {"evaluation.gospa.enable=\"ON\"", "evaluation.gospa.c_m=1000.0"};

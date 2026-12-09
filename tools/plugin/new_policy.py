@@ -71,7 +71,6 @@ def new_entry(entries, name, ident, layers, title, test_id, weighted):
     # Read just this entry, even when a local policy already follows the example.
     body = original.split("\n# ", 1)[0].rstrip()
     body = body.replace(EXAMPLE, ident).replace("ext_classfp", name)
-    body = body.replace('chapter = "APPG"', 'chapter = "EXT"').replace("ADR-9020", "EXT:rule")
     body = body.replace('tst = ["TST-SYS-011"]', f'tst = ["{test_id}"]')
     body = re.sub(r'(?m)^title = ".*"$', f'title = "{title} ({name})"', body)
     body = body.replace('layers = ["L2"]', "layers = " + json.dumps(layers))
@@ -80,10 +79,16 @@ def new_entry(entries, name, ident, layers, title, test_id, weighted):
     return body
 
 
+def has_maintainer_docs(root):
+    return (root / "docs/B_glossary.md").is_file()
+
+
 def next_test_id(root):
     used = set()
-    for folder, patterns in (("registry", ("*.toml",)), ("tests", ("*.cpp", "*.hpp")),
-                             ("src/plugins", ("*.cpp",)), ("docs", ("*.md",))):
+    folders = [("registry", ("*.toml",)), ("tests", ("*.cpp", "*.hpp")), ("src/plugins", ("*.cpp",))]
+    if has_maintainer_docs(root):
+        folders.append(("docs", ("*.md",)))
+    for folder, patterns in folders:
         for pattern in patterns:
             for path in (root / folder).rglob(pattern):
                 used.update(re.findall(rb"\bTST-ALG-9[0-9]{2}\b", path.read_bytes()))
@@ -131,7 +136,7 @@ def files_for_policy(root, policy, ident, layers, title, test_id, weighted, unif
     prefix = config_prefix(ident)
     mask = " | ".join(f"static_cast<LayerMask>(Layer::{layer})" for layer in layers)
     cpp, events = policy_source(root, policy, ident, layers, prefix, mask, weighted, unified)
-    rules = {"L1": "L1 requests no tracking looks.",
+    rules = {"L1": "Implement the L1 hooks and replace this sentence with your tracking request rule.",
              "L2": "L2 schedules larger class weights first." if weighted else "L2 assigns equal dispatch keys.",
              "L3": "L3 admits tracks without issuing actions."}
     readme = (f"<!-- SPDX-License-Identifier: MIT -->\n# {ident}\n\n{title}.\n\n## EXT:rule\n\n"
@@ -172,7 +177,7 @@ TEST_CASE("{test_id} {name} registration", "[{name}]") {{
 def registry_trial(root, trial, registry, new_test=None):
     old = {}
     folders = ["registry", "schemas"]
-    with_docs = (root / "docs").is_dir()
+    with_docs = has_maintainer_docs(root)
     if with_docs:
         folders.append("docs")
         # The full verifier resolves local validation IDs against the owner's test.
@@ -251,7 +256,7 @@ def change(root, args):
         unified = args.roles is not None
         layers = chosen_layers(args.roles if unified else args.layers, example, "roles" if unified else "layers")
         weighted = example and "L2" in layers
-        title = "Fixed priority by class weight" if weighted else "Empty policy hooks"
+        title = "Fixed priority by class weight" if weighted else "Replace this title with the policy rule"
         test_id = next_test_id(root)
         files = files_for_policy(root, policy, ident, layers, title, test_id, weighted, unified)
         changed_reg = edit_block(registry, name, new_entry(registry, name, ident, layers, title, test_id, weighted))

@@ -71,7 +71,7 @@ RunSpec tv002(Time block_us, rrm::OverloadVariant v) {
 
 }  // namespace
 
-TEST_CASE("TV-RRM-002 case A: release and overload variants, block 0.2 s", "[rrm][tv]") {
+TEST_CASE("TV-RRM-002 case A: release and overload variants, block 0.2 s", "[rrm][tv][TST-RRM-009]") {
   using V = rrm::OverloadVariant;
   {
     Harness h(tv002(200000, V::DEFER_MINREV));
@@ -126,7 +126,7 @@ TEST_CASE("TV-RRM-002 case A: release and overload variants, block 0.2 s", "[rrm
   }
 }
 
-TEST_CASE("TV-RRM-002 case B: block 0.6 s, the first job starts after its deadline", "[rrm][tv]") {
+TEST_CASE("TV-RRM-002 case B: block 0.6 s, the first job starts after its deadline", "[rrm][tv][TST-RRM-009]") {
   using V = rrm::OverloadVariant;
   {
     Harness h(tv002(600000, V::DEFER_MINREV));
@@ -234,7 +234,7 @@ TEST_CASE("TV-RRM-003 NP-EDF ties and non-preemptive blocking", "[rrm][tv]") {
   CHECK(h.count("DEADLINE_MISS") == 0);   // L = 0 is not a miss
 }
 
-TEST_CASE("TV-RRM-004 reserved-block fit rule and the sufficient conditions", "[rrm][tv]") {
+TEST_CASE("TV-RRM-004 reserved-block fit rule and the sufficient conditions", "[rrm][tv][TST-RRM-005]") {
   struct Case { int n; int k; double u; double lhs21_block, lhs21_track, lhs22; std::size_t looks, misses; Time max_late; };
   for (const Case& c : {Case{17, 5, 0.85, 1.45, 1.0, 1.55988, 100, 7, 66000}, Case{5, 1, 0.05, 0.25, 0.16, 0.27988, 50, 0, 0}}) {
     INFO("n = " << c.n);
@@ -280,7 +280,7 @@ TEST_CASE("TV-RRM-004 reserved-block fit rule and the sufficient conditions", "[
   }
 }
 
-TEST_CASE("TV-RRM-015 the same overload under the three release variants", "[rrm][tv]") {
+TEST_CASE("TV-RRM-015 the same overload under the three release variants", "[rrm][tv][TST-RRM-009]") {
   using V = rrm::OverloadVariant;
   // Tolerance "exact": every revisit interval is 170 000 us in the three variants; lateness in us.
   struct Case { V v; std::size_t looks, misses, discards; Time max_late_us; };
@@ -323,7 +323,7 @@ TEST_CASE("TV-RRM-015 the same overload under the three release variants", "[rrm
   }
 }
 
-TEST_CASE("TV-RRM-017 counterexample to the block-as-task condition", "[rrm][tv]") {
+TEST_CASE("TV-RRM-017 counterexample to the block-as-task condition", "[rrm][tv][TST-RRM-005]") {
   RunSpec s = default_spec(120000);
   s.rrm.search = {.variant = rrm::SearchVariant::RESERVED, .phase_us = 69998, .block_us = 1000, .block_period_us = 100000};
   s.tracks.push_back({.id = 1, .t_conf = 9999, .period_us = 1000000, .k = 5});
@@ -456,7 +456,7 @@ TEST_CASE("REQ-RRM-011: dispatcher timeline equals an independent NP-EDF on rand
   }
 }
 
-TEST_CASE("TV-RRM-018 first periodic job right after confirmation (EQ-08-014)", "[rrm][tv]") {
+TEST_CASE("TV-RRM-018 first periodic job right after confirmation (EQ-08-014)", "[rrm][tv][TST-RRM-009]") {
   RunSpec s = default_spec(2000000);
   s.tracks = {{.id = 1, .t_conf = 1002000, .period_us = 250000, .k = 1, .s_prev = 1000000}};
   Harness h(s);

@@ -292,8 +292,7 @@ class Rules {
       const auto a = int_at("evaluation.stat.runs_total_stage2"), b = int_at("evaluation.stat.runs_stage1");
       if (a && b && *a <= *b) cross("evaluation.stat.runs_total_stage2", "X23: runs_total_stage2 <= runs_stage1");
     }
-    // X25 (other arrays). The alg.qram.periods_us clause is planned work with ALG-QRAM-v1
-    // (DEFERRED, never in U), so its keys never reach C in this version.
+    // X25 (other arrays). The embedded registry marks ALG-QRAM-v1 DEFERRED, so alg.qram.periods_us never reaches C.
     const auto qram = arr(at("alg.qram.periods_us"));
     for (std::size_t i = 1; i < qram.size(); ++i) {
       if (!qram[i].is_int() || !qram[i - 1].is_int()) continue;

@@ -37,7 +37,7 @@ struct RunInfo {
   bool folder_question = false;
   UserEventArgs::StartChoice question_choice = UserEventArgs::StartChoice::NONE;  // choice of the Start that collided
   std::string question_root;            // OTHER_ROOT root of that Start
-  bool stand_in_services = false;       // the demo services run (the notice line says so)
+  bool stand_in_services = false;       // true when the shell uses the demo services
 };
 
 }  // namespace sim::gui

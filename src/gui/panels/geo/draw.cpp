@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <utility>
 
 #include <implot.h>
 #include <pharos/geo.hpp>
@@ -412,6 +413,9 @@ std::vector<std::string> note_lines(const GeoScene& scene, const LayerSet& layer
   return out;
 }
 
+constexpr const char* kLatestLookKind = "Latest look (color = job kind)";
+constexpr const char* kLatestLook = "Latest look";
+
 // Clip the segment parametrically. A line may cross the viewport with both ends off screen.
 static bool crosses_view(const Box& box, Vec2d a, Vec2d b) {
   double first = 0., last = 1.;
@@ -452,19 +456,52 @@ static bool visible_beam(const WedgeItem& w, GeoScreen screen, const Box& box, d
   return false;
 }
 
-float legend_height(float width, float scale) {
+// Every entry the legend can show on screen s after the two boundary entries, in drawing order. Where two wordings
+// alternate, the wider one.
+static std::vector<const char*> legend_names(GeoScreen s, const Strings& strings) {
+  const auto wider = [](const char* a, const char* b) {
+    return ImGui::CalcTextSize(a).x >= ImGui::CalcTextSize(b).x ? a : b;
+  };
+  std::vector<const char*> names;
+  const auto add = [&](Layer layer, const char* name) {
+    if (layer_applies(layer, s)) names.push_back(name);
+  };
+  for (const char* key : {"geo.legend.acquiring", "geo.legend.confirming", "geo.legend.confirmed", "geo.legend.predicting"})
+    add(Layer::TRACKS, strings.tr(key));
+  add(Layer::TRACK_END, strings.tr("geo.layer.track_end"));
+  add(Layer::WEDGES, wider(strings.tr("geo.legend.beam"), strings.tr("geo.legend.beam_unknown")));
+  add(Layer::LATEST_LOOK, wider(kLatestLookKind, kLatestLook));
+  add(Layer::ELLIPSE, "Error ellipses");
+  add(Layer::TRUTH, "Simulated positions");
+  add(Layer::DETECTIONS, strings.tr("geo.layer.detections"));
+  if (s == GeoScreen::C_SCOPE) add(Layer::FOV, "Radar face tilt");
+  add(Layer::GATE, "Range gate");
+  add(Layer::VELOCITY, strings.tr("geo.layer.velocity"));
+  add(Layer::TRAIL, "Trails");
+  add(Layer::TRACK_LINK, "Track–target link");
+  return names;
+}
+
+// The rows that hold every legend entry of the screen at this width, wrapped by the rule draw_legend places them
+// with. The height does not follow what is in view, so the plot above keeps its size while a run plays.
+float legend_height(float width, float scale, GeoScreen screen, const Strings& strings) {
+  const float gap = ImGui::GetStyle().ItemSpacing.x;
+  const float mark = ImGui::GetTextLineHeight() + 2 * scale;
+  const auto text = [](const char* name) { return ImGui::CalcTextSize(name).x; };
   int rows = 1;
   float occupied = 0;
-  const float gap = ImGui::GetStyle().ItemSpacing.x;
-  for (const auto* name : {"Acquiring track", "Confirming track", "Confirmed track", "Predicting (no detection)", "Track ended", "Beam looks (color = job kind)", "Latest look", "Error ellipses", "Simulated positions",
-                           "Detections (last 5 s)", "Velocity leaders", "Trails", "Track–target link"}) {
-    const auto item = ImGui::GetTextLineHeight() + 2 * scale + ImGui::CalcTextSize(name).x;
-    if (occupied > 0 && occupied + gap + item > width) {
+  const auto add = [&](float fit, float item) {
+    if (occupied > 0 && occupied + gap + fit > width) {
       ++rows;
       occupied = 0;
     }
     occupied += (occupied > 0 ? gap : 0) + item;
-  }
+  };
+  // The boundary entries of ui::map_boundary_legend come first; the second one wraps by its own width test.
+  add(mark + text("Field of view"), mark + text("Field of view"));
+  if (layer_applies(Layer::RECEIVE_WINDOW, screen))
+    add(text("    Min / max range") + 2 * ImGui::GetStyle().FramePadding.x, mark + text("Min / max range"));
+  for (const char* name : legend_names(screen, strings)) add(mark + text(name), mark + text(name));
   return (rows + 0.5f) * ImGui::GetTextLineHeightWithSpacing();
 }
 
@@ -479,12 +516,22 @@ void draw_legend(const GeoScene& scene, const LayerSet& layers, GeoScreen screen
   const float h = ImGui::GetTextLineHeight();
   const display::SymbolStyle sym{style.theme, style.symbol_px(), style.line_px(), false};
   const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
-  bool first = true;
+  // The entries follow what is in view, so their rows change from frame to frame, and the plot above must not.
+  // They stay inside the height legend_height reserved, and the legend always ends at the same place.
+  const ImVec2 origin = ImGui::GetCursorScreenPos();
+  const float bottom = origin.y + std::floor(legend_height(ImGui::GetContentRegionAvail().x, style.scale, screen, strings) -
+                                             ImGui::GetStyle().ItemSpacing.y);
+  bool first = true, full = false;
   auto entry = [&](const char* label, const auto& mark, const std::string& help) {
+    if (full) return;
     const float width = h + 2 * style.scale + ImGui::CalcTextSize(label).x;
     if (!first && ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + width <= right) ImGui::SameLine();
     first = false;
     const auto pos = ImGui::GetCursorScreenPos();
+    if (pos.y + h > bottom + 0.5f) {
+      full = true;
+      return;
+    }
     const ImVec2 centre{pos.x + h * .5f, pos.y + h * .5f};
     ImGui::BeginGroup();
     ImGui::Dummy({h, h});
@@ -535,7 +582,7 @@ void draw_legend(const GeoScene& scene, const LayerSet& layers, GeoScreen screen
       list->AddTriangleFilled({c.x-h*.38f,c.y+h*.35f}, {c.x+h*.1f,c.y-h*.4f}, {c.x+h*.4f,c.y-h*.1f}, im_color(display::muted_text(style.theme), .35));
       list->AddTriangle({c.x-h*.38f,c.y+h*.35f}, {c.x+h*.1f,c.y-h*.4f}, {c.x+h*.4f,c.y-h*.1f}, im_color(display::muted_text(style.theme)));
     }, strings.tr(known ? "geo.legend.beam_tip" : "geo.legend.beam_unknown_tip"));
-    if (on(Layer::LATEST_LOOK) && beam_in_view(scene.wedges.back())) entry(scene.wedges.back().kind ? "Latest look (color = job kind)" : "Latest look", [&](ImVec2 c) {
+    if (on(Layer::LATEST_LOOK) && beam_in_view(scene.wedges.back())) entry(scene.wedges.back().kind ? kLatestLookKind : kLatestLook, [&](ImVec2 c) {
       list->AddTriangle({c.x-h*.38f,c.y+h*.35f}, {c.x+h*.1f,c.y-h*.4f}, {c.x+h*.4f,c.y-h*.1f}, wedge_outline(scene.wedges.back(), style.theme), wedge_outline_px(scene.wedges.back(), style));
     }, scene.wedges.back().kind ? "The outline is the color of the latest look’s job kind. Older looks fade." : "Gray outline of the latest recorded look. Older looks fade.");
   }
@@ -575,6 +622,8 @@ void draw_legend(const GeoScene& scene, const LayerSet& layers, GeoScreen screen
   if (on(Layer::TRUTH) && on(Layer::TRACK_LINK) && std::any_of(scene.links.begin(), scene.links.end(),
         [&](const auto& link) { return crosses_view(visible, link.a, link.b); }))
     line_entry("Track–target link", "Connection between a track and its simulated target.", true);
+  ImGui::SetCursorScreenPos(ImVec2(origin.x, bottom));
+  ImGui::Dummy(ImVec2(0, 0));
 }
 
 bool ScreenState::sync(const ViewModel& vm) {
@@ -719,7 +768,11 @@ void ScreenState::interact(PanelContext& ctx, const std::optional<PickTarget>& h
 }
 
 void map_status(ScreenState& st, const ViewModel& vm, const RunInspection* inspection) {
-  if (inspection && inspection->selected && inspection->selected->inspected >= 0 &&
+  // A record that follows the display time is restamped after the map is drawn, so its time is one frame old here.
+  // It has no earlier time to report as long as the previous frame restamped it.
+  const std::int64_t previous_wall_us = std::exchange(st.status_wall_us, vm.wall_us);
+  const bool followed = inspection && inspection->selected && inspection->selected->restamped_wall_us >= previous_wall_us;
+  if (inspection && inspection->selected && !followed && inspection->selected->inspected >= 0 &&
       vm.t_disp_us >= 0 && inspection->selected->inspected != vm.t_disp_us) {
     const auto& record = *inspection->selected;
     const bool ended = vm.state == GuiState::FINISHED || vm.state == GuiState::ABORTED;

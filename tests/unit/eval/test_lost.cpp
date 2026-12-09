@@ -26,7 +26,7 @@ double rad2deg(double r) { return geo::rad_to_deg(r); }
 
 }  // namespace
 
-TEST_CASE("TV-EVL-001 MODEL and TEXT two-way beamwidths", "[TV][EVL][lost]") {
+TEST_CASE("TV-EVL-001 MODEL and TEXT two-way beamwidths", "[TV][EVL][lost][TST-EVL-006]") {
   const BeamwidthLaw model(BwSource::MODEL, 1.6);
   const BeamwidthLaw text(BwSource::TEXT, 1.6);
   struct Row {
@@ -53,7 +53,7 @@ TEST_CASE("TV-EVL-001 MODEL and TEXT two-way beamwidths", "[TV][EVL][lost]") {
   CHECK_THAT(rad2deg(text.width(evt::deg(60.0))), WithinAbs(3.2, 1e-9));
 }
 
-TEST_CASE("TV-EVL-002 F1 criterion cases A - I", "[TV][EVL][lost]") {
+TEST_CASE("TV-EVL-002 F1 criterion cases A - I", "[TV][EVL][lost][TST-EVL-005]") {
   const geo::GeoConfig g = evt::test_geo();
   const BeamwidthLaw model(BwSource::MODEL, 1.6);
   const BeamwidthLaw text(BwSource::TEXT, 1.6);
@@ -116,7 +116,7 @@ TEST_CASE("TV-EVL-002 F1 criterion cases A - I", "[TV][EVL][lost]") {
   }
 }
 
-TEST_CASE("TV-EVL-002 case J: estimate within 1 m of the site", "[TV][EVL][lost]") {
+TEST_CASE("TV-EVL-002 case J: estimate within 1 m of the site", "[TV][EVL][lost][TST-EVL-005]") {
   const geo::GeoConfig g = evt::test_geo();
   const BeamwidthLaw model(BwSource::MODEL, 1.6);
   const Vec<3> est{{0.3, 0.4, 0.0}};
@@ -135,7 +135,7 @@ TEST_CASE("TV-EVL-002 case J: estimate within 1 m of the site", "[TV][EVL][lost]
   }
 }
 
-TEST_CASE("TV-EVL-028 pointing error of EQ-11-020", "[TV][EVL][lost]") {
+TEST_CASE("TV-EVL-028 pointing error of EQ-11-020", "[TV][EVL][lost][TST-EVL-013]") {
   // Expected values as printed: eps_x rel 1e-10; beamwidths and nu within half a unit of the tenth decimal.
   const geo::GeoConfig g = evt::test_geo();
   const BeamwidthLaw model(BwSource::MODEL, kBwText0Deg);

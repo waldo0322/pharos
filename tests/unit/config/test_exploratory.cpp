@@ -50,7 +50,7 @@ using Strings = std::vector<std::string>;
 
 }  // namespace
 
-TEST_CASE("reason tokens in the order of CH10 10.1.6 and CH12 Algorithm 12.3", "[config][exploratory]") {
+TEST_CASE("reason tokens in the order of CH10 10.1.6 and CH12 Algorithm 12.3", "[config][exploratory][TST-LOG-019]") {
   CHECK(cfg::reason_token(R::kExperimentalVariant) == "EXPERIMENTAL_VARIANT");
   CHECK(cfg::reason_token(R::kReferenceChanged) == "REFERENCE_CHANGED");
   CHECK(cfg::reason_token(R::kValidationVariant) == "VALIDATION_VARIANT");
@@ -111,7 +111,7 @@ TEST_CASE("TV-SCN-018: the standard ladder files resolve without an exploratory 
 }
 
 TEST_CASE("VALIDATION_VARIANT: validation variants and values outside a VALIDATION or TEST scenario (rule 7)",
-          "[config][exploratory]") {
+          "[config][exploratory][TST-LOG-019]") {
   const cfg::ExploratoryMarks blair = marks([](std::string& s) {
     replace(s, "purpose = \"VALIDATION\"", "purpose = \"EXPERIMENT\"");
   }, "scn_blair_t1");
@@ -134,7 +134,7 @@ TEST_CASE("VALIDATION_VARIANT: validation variants and values outside a VALIDATI
 }
 
 TEST_CASE("EXPERIMENTAL_VARIANT: experimental variants, values and keys; flags.experimental_marks",
-          "[config][exploratory]") {
+          "[config][exploratory][TST-LOG-019]") {
   // An experimental variant of an item in U: models[].class shows it, so no mark.
   const cfg::ExploratoryMarks fa = marks([](std::string& s) { models(s, "MDL-RAD-FA-v1 = \"ON\""); });
   CHECK(fa.reasons() == std::vector<R>{R::kExperimentalVariant});
@@ -171,7 +171,7 @@ TEST_CASE("EXPERIMENTAL_VARIANT: experimental variants, values and keys; flags.e
 }
 
 TEST_CASE("REFERENCE_CHANGED: reference keys, class values and group class values (CH10 10.1.6, 10.2.5, 10.3.7)",
-          "[config][exploratory]") {
+          "[config][exploratory][TST-LOG-019]") {
   const cfg::ExploratoryMarks pfa = marks([](std::string& s) { append(s, "\n[radar_control]\npfa_lin = 1e-5\n"); });
   CHECK(pfa.reasons() == std::vector<R>{R::kReferenceChanged});
   CHECK(causes(pfa, R::kReferenceChanged) == Strings{"radar_control.pfa_lin"});

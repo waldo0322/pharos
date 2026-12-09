@@ -34,7 +34,7 @@ struct Registrar {
     for (const Binding& b : sim::test::tv::scn_world_bindings()) {
       if (b.runner != Runner::kTestHooks) continue;
       const std::string family(b.id.substr(3, b.id.find('-', 3) - 3));
-      const std::string tags = "[TV][" + family + "][hooks]";
+      const std::string tags = "[TV][" + family + "][hooks]" + tvt::acceptance_tags(b.id);
       const Catch::AutoReg reg(Catch::Detail::make_unique<TvInvoker>(b), CATCH_INTERNAL_LINEINFO, Catch::StringRef(),
                                Catch::NameAndTags{Catch::StringRef(b.id.data(), b.id.size()), Catch::StringRef(tags)});
     }

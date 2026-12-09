@@ -336,10 +336,9 @@ void IntegrateSelfTest::build_steps() {
 
 void IntegrateSelfTest::before_draw(gui::ShellCore& core) {
   ++frame_;
-  if (frame_ < 2 || (step_ < steps_.size() && steps_[step_].name == "disabled Run reason")) {
-    // Keep the last frame available to the probe while collecting the next one.
-    GImGui->TestEngineHookItems = true;
-  }
+  // Only the disabled Run tooltip check needs the previous frame's widget bounds.
+  GImGui->TestEngineHookItems =
+      frame_ < 2 || (step_ < steps_.size() && steps_[step_].name == "disabled Run reason");
   if (done()) return;
   Step& s = steps_[step_];
   if (settle_ >= 0) {  // a capture settles: keep its layout every frame

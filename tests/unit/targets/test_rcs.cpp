@@ -29,14 +29,14 @@ Moments moments(const std::vector<double>& x) {
 
 }  // namespace
 
-TEST_CASE("MDL-TGT-RCSMEAN-v1 DECLARED: mean_rcs is the declared value (5.7.1)", "[targets][rcs]") {
+TEST_CASE("MDL-TGT-RCSMEAN-v1 DECLARED: mean_rcs is the declared value (5.7.1)", "[targets][rcs][TST-TGT-020]") {
   const RcsMeanSpec decl{1.7};
   CHECK(mean_rcs(decl) == 1.7);
   const RcsMeanSpec zero{};
   CHECK(mean_rcs(zero) == 0.0);
 }
 
-TEST_CASE("TV-TGT-028 RCS samples, INDEPENDENT keys (REQ-TGT-021, REQ-TGT-022)", "[targets][rcs][TV-TGT-028]") {
+TEST_CASE("TV-TGT-028 RCS samples, INDEPENDENT keys (REQ-TGT-021, REQ-TGT-022)", "[targets][rcs][TV-TGT-028][TST-TGT-020]") {
   struct Case { RcsFluctVariant v; std::size_t k; double expect[4][3]; };
   const Case cases[] = {
       {RcsFluctVariant::SW1, 1, {{4.88878033414259}, {3.13242686810753}, {2.44568737515586}, {0.0830946839749196}}},

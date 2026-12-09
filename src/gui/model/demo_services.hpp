@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
-// Stand-ins for the editor, the run start and replay (pilot only), so that the shell runs end to end before the real
-// work packages exist: the "scenario" is a name and two numbers, validation passes after session.validate_debounce_us,
-// Start runs the fake run source, and replay / compare report that they are not built. Each class follows the
-// condition and action rules of 13.3a.2 so that the state machine sees what a real editor would give it.
+// pharos_gui and the shell self-test use these services. The demo editor tracks a scenario name, seed and run index.
+// Validation passes after session.validate_debounce_us. Start launches a fake run, and the replay service declines
+// requests to open a run or a pair.
 #pragma once
 
 #include <cstdint>
@@ -44,7 +43,7 @@ class DemoEditor final : public IEditorService {
   ScenarioIdentity identity() const override;
   std::string file_path() const override { return path_; }
   StartRequest start_request(UserEventArgs::StartChoice choice, const std::string& other_root) const override;
-  const PreviewData* preview() const override { return nullptr; }
+  std::shared_ptr<const PreviewData> preview() const override { return {}; }
 
   void set_out_root(std::string root) { out_root_ = std::move(root); }
   void set_speed(std::int64_t s_pm) noexcept { speed_pm_ = s_pm; }

@@ -295,12 +295,6 @@ TEST_CASE("--verify smoke on the tree: vectors, registry copy, options, goldens"
     REQUIRE(row != nullptr);
     CHECK(row->status == vf::Status::kPass);
   }
-  // TV-ARC-008 and TV-ARC-013 have no vector file (their tests are hand-written in this unit and in base): NOT-RUN.
-  for (const char* id : {"TV-ARC-008", "TV-ARC-013"}) {
-    const vf::Row* row = find_row(r, id);
-    REQUIRE(row != nullptr);
-    CHECK(row->status == vf::Status::kNotRun);
-  }
   // No golden folder exists in this tree: SKIP (CH02 2.5.5 smoke row).
   for (const char* id : {"SCN-BLAIR-T1", "SCN-ARC-SINGLE"}) {
     const vf::Row* row = find_row(r, id);
@@ -308,7 +302,7 @@ TEST_CASE("--verify smoke on the tree: vectors, registry copy, options, goldens"
     CHECK(row->kind == "golden");
     CHECK(row->status == vf::Status::kSkip);
   }
-  CHECK(r.rows.size() == 9);
+  CHECK(r.rows.size() == 7);
   CHECK_FALSE(fs::exists(runs));   // no golden run
 }
 
@@ -326,7 +320,7 @@ TEST_CASE("--verify vectors on the tree: one row per TV file, engine runners pas
   for (const vf::Row& row : r.rows) {
     INFO(row.id << ": " << row.detail);
     CHECK((row.status == vf::Status::kPass ||
-           (row.status == vf::Status::kNotRun && row.detail == "runner is the test executable (pharos_tests)")));
+           (row.status == vf::Status::kNotRun && row.detail == "handled by the CTest unit tests")));
   }
   const vf::Row* tests_runner = find_row(r, "TV-EXE-005");
   REQUIRE(tests_runner != nullptr);

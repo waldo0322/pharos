@@ -157,7 +157,7 @@ std::vector<InitPhase> phases_of(const ViewModel& vm) {
 }  // namespace
 
 TEST_CASE("REQ-GUI-019 / TST-GUI-013: replay equals live at 50 random times of one run (twin source, L3)",
-          "[gui_replay][REQ-GUI-019][TST-GUI-013]") {
+          "[gui_replay][REQ-GUI-019]") {
   TwinConfig cfg;
   cfg.folder = fresh_dir("twin") / "SCN-TWIN" / "s20261111-r00003";
   GuiParams& g = cfg.gui;

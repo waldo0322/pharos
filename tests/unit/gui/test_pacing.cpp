@@ -13,13 +13,13 @@
 using namespace sim::gui;
 using pacing::Anchor;
 
-TEST_CASE("TV-GUI-004 C1: x1 anchored at w = 1 000 000", "[gui_shell][TV-GUI-004]") {
+TEST_CASE("TV-GUI-004 C1: x1 anchored at w = 1 000 000", "[gui_shell][TV-GUI-004][TST-GUI-008]") {
   const Anchor a{0, 1'000'000};
   CHECK(pacing::horizon(a, 1000, 1'016'667) == 16'667);
   CHECK(pacing::ok_wall(a, 1000, 50'000) == 1'050'000);
 }
 
-TEST_CASE("TV-GUI-004 C2: speed change to x10", "[gui_shell][TV-GUI-004]") {
+TEST_CASE("TV-GUI-004 C2: speed change to x10", "[gui_shell][TV-GUI-004][TST-GUI-008]") {
   const Anchor a{0, 1'000'000};
   const std::int64_t t_disp = pacing::t_disp_running(pacing::horizon(a, 1000, 1'200'000), 150'000, 250'000);
   CHECK(t_disp == 200'000);
@@ -29,28 +29,28 @@ TEST_CASE("TV-GUI-004 C2: speed change to x10", "[gui_shell][TV-GUI-004]") {
   CHECK(pacing::horizon(b, 10'000, 1'210'000) == 300'000);
 }
 
-TEST_CASE("TV-GUI-004 C3: pause", "[gui_shell][TV-GUI-004]") {
+TEST_CASE("TV-GUI-004 C3: pause", "[gui_shell][TV-GUI-004][TST-GUI-008]") {
   const Anchor b{200'000, 1'200'000};
   const std::int64_t h = pacing::horizon(b, 10'000, 1'250'000);
   CHECK(h == 700'000);
   CHECK(pacing::t_disp_running(h, 650'000, 750'000) == 700'000);  // t_hold
 }
 
-TEST_CASE("TV-GUI-004 C3b: pause inside the instant 650 000", "[gui_shell][TV-GUI-004]") {
+TEST_CASE("TV-GUI-004 C3b: pause inside the instant 650 000", "[gui_shell][TV-GUI-004][TST-GUI-008]") {
   const Anchor a{0, 0};
   const std::int64_t at_pause = pacing::t_disp_running(pacing::horizon(a, 1000, 655'000), 600'000, 650'000);
   CHECK(at_pause == 649'999);  // t_n := t while the instant is processed
   CHECK(std::max<std::int64_t>(at_pause, 650'000) == 650'000);  // t_hold after the instant (Algorithm 13.5)
 }
 
-TEST_CASE("TV-GUI-004 C4, C5: resume x10, x0.1", "[gui_shell][TV-GUI-004]") {
+TEST_CASE("TV-GUI-004 C4, C5: resume x10, x0.1", "[gui_shell][TV-GUI-004][TST-GUI-008]") {
   const Anchor c4{700'000, 5'000'000};
   CHECK(pacing::ok_wall(c4, 10'000, 750'000) == 5'005'000);
   const Anchor c5{750'000, 5'010'000};
   CHECK(pacing::ok_wall(c5, 100, 800'000) == 5'510'000);
 }
 
-TEST_CASE("TV-GUI-004 C6: x3, H(w) >= t_n iff w >= w_ok(t_n)", "[gui_shell][TV-GUI-004]") {
+TEST_CASE("TV-GUI-004 C6: x3, H(w) >= t_n iff w >= w_ok(t_n)", "[gui_shell][TV-GUI-004][TST-GUI-008]") {
   const Anchor a{0, 0};
   const std::int64_t w = pacing::ok_wall(a, 3000, 100'000);
   CHECK(w == 33'334);
@@ -65,7 +65,7 @@ TEST_CASE("TV-GUI-004 C6: x3, H(w) >= t_n iff w >= w_ok(t_n)", "[gui_shell][TV-G
   }
 }
 
-TEST_CASE("TV-GUI-004 C7: lag and re-anchoring, L_max = 250 000", "[gui_shell][TV-GUI-004]") {
+TEST_CASE("TV-GUI-004 C7: lag and re-anchoring, L_max = 250 000", "[gui_shell][TV-GUI-004][TST-GUI-008]") {
   const Anchor a{0, 0};
   const pacing::Lag c7 = pacing::lag(a, 1000, 1'400'000, 1'000'000, 250'000);
   CHECK(c7.lag_s == 400'000);
@@ -78,7 +78,7 @@ TEST_CASE("TV-GUI-004 C7: lag and re-anchoring, L_max = 250 000", "[gui_shell][T
   CHECK(pacing::t_disp_running(16'667, 0, 50'000) == 16'667);               // C7d
 }
 
-TEST_CASE("TV-GUI-004 C8, C8b: overflow bound and the 10^11 re-base", "[gui_shell][TV-GUI-004]") {
+TEST_CASE("TV-GUI-004 C8, C8b: overflow bound and the 10^11 re-base", "[gui_shell][TV-GUI-004][TST-GUI-008]") {
   constexpr std::int64_t prod = pacing::kRebaseWallUs * 1'000'000;  // C8: (w - w_a) S_pm at the bound, x1000
   STATIC_REQUIRE(prod == 100'000'000'000'000'000);
   STATIC_REQUIRE(prod < std::numeric_limits<std::int64_t>::max());
@@ -98,7 +98,7 @@ TEST_CASE("TV-GUI-004 C8, C8b: overflow bound and the 10^11 re-base", "[gui_shel
   }
 }
 
-TEST_CASE("EQ-13-012 on the render side: the case follows the header run_state", "[gui_shell][TV-GUI-004]") {
+TEST_CASE("EQ-13-012 on the render side: the case follows the header run_state", "[gui_shell][TV-GUI-004][TST-GUI-008]") {
   SnapshotHeader h;
   h.t_us = 150'000;
   h.t_next_us = 250'000;

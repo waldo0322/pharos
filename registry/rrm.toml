@@ -23,7 +23,7 @@ chapter = "CH08"
 domain = "A different API MAJOR fails the build. A required MINOR above the host MINOR makes every run that selects the plug-in fail stage S2 with E-CFG (CFG_PLUGIN) (CH08 8.6.5, CH02 Algorithm 2.6)."
 numeric = ["NONE"]
 rng = [{ purpose = 6, entity = "lowest layer number of the plug-in (L1 = 0, L2 = 1, L3 = 2)", index = "chosen by the plug-in (ctx.rng(index))", draws = "chosen by the plug-in" }]
-validation = { tv = ["TV-RRM-014", "TV-RRM-025", "TV-RRM-026", "TV-RRM-027", "TV-RRM-028", "TV-RRM-029", "TV-RRM-030", "TV-RRM-031"], tst = ["TST-RRM-011", "TST-RRM-012", "TST-RRM-013", "TST-RRM-014", "TST-RRM-025", "TST-RRM-026", "TST-ARC-012"] }
+validation = { tv = ["TV-RRM-014", "TV-RRM-025", "TV-RRM-026", "TV-RRM-027", "TV-RRM-028", "TV-RRM-029", "TV-RRM-030", "TV-RRM-031"], tst = ["TST-RRM-025", "TST-RRM-026"] }
 approx = "none"
 code = ["include/pharos/plugin_api.hpp", "src/control/plugin_host/*.cpp"]
 equations = []
@@ -56,7 +56,7 @@ citations = ["blair1996tr, p. 2-1, p. 5-1", "vankeuk1993phased; watson1994tracki
 
   [[entry.param]]
   key = "policy.order"
-  meaning_en = "ALG IDs of policy.plugins in the order in which an event is delivered to them; not set: the order of the layer interfaces (confirmation L3, L1; look end L1, L3; deletion L1, L2, L3; frame L2, L3)"
+  meaning_en = "Event delivery order for the ALG IDs in policy.plugins. The L3 admission hook runs first on confirmation. Default role order by event: confirmation (L3, L1, L2), look end (L1, L3, L2), deletion and job discard (L1, L2, L3), frame (L2, L3, L1), beam idle (L2, L1, L3)."
   unit = "-"
   type = "array<string>"
   optional = true
@@ -145,8 +145,8 @@ chapter = "CH08"
 domain = "A WCET is an integer in [0, 10 000 000] us (only the experimental variants HOLD-DECLARED and RESERVE-ONLY use it). The ranges of the WCET keys (CH09 9.1.6) are checked by resolution stage S1 (E-CFG); metadata decision_kinds[].wcet_us out of that range after init is E-PLG (rule PLUGIN_META, CH08 8.6.5)."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-RRM-005", "TV-RRM-016", "TV-RRM-026"], tst = ["TST-RRM-019"] }
-approx = "Decision times are declared constants; variation of the actual computation time is not modelled."
+validation = { tv = ["TV-RRM-005", "TV-RRM-016", "TV-RRM-026"], tst = [] }
+approx = "Decision times are declared constants; variation of the actual computation time is not modeled."
 code = ["src/control/rrm/decision_overhead.cpp"]
 equations = ["EQ-08-031", "EQ-08-032"]
 citations = ["ghosh2004integrated, sec. 2.3"]
@@ -187,9 +187,9 @@ chapter = "CH08"
 domain = "The eligible set is not empty. A key that is not finite is E-NUM."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-RRM-003"], tst = ["TST-RRM-008"] }
+validation = { tv = ["TV-RRM-003"], tst = [] }
 approx = "none"
-code = ["src/control/rrm/dispatch.cpp"]
+code = ["src/control/rrm/dispatch.hpp", "src/control/rrm/dispatcher.cpp"]
 equations = ["EQ-08-012", "EQ-08-013"]
 citations = ["jeffay1991nonpreemptive, sec. 2, sec. 4, p. 2–7, thm. 4.1, thm. 4.3"]
 
@@ -203,7 +203,7 @@ citations = ["jeffay1991nonpreemptive, sec. 2, sec. 4, p. 2–7, thm. 4.1, thm. 
 [[entry]]
 id = "MDL-RRM-HOSTJOB-v1"
 version = 1
-title = "Release, deadline and dwell count of host jobs (acquisition, initialisation and confirmation looks)"
+title = "Release, deadline and dwell count of host jobs (acquisition, initialization and confirmation looks)"
 area = "RRM"
 role = "CONTROL"
 result_impact = "RESULT"
@@ -233,7 +233,7 @@ citations = ["blair1996tr, p. 5-1, p. 6-1"]
   [[entry.param]]
   key = "track_mgmt.acq_deadline_us"
   symbol = "D_acq"
-  meaning_en = "relative deadline of initialisation and confirmation looks"
+  meaning_en = "relative deadline of initialization and confirmation looks"
   unit = "us"
   type = "int64"
   default = 100000
@@ -267,7 +267,7 @@ chapter = "CH08"
 domain = "The constraints of CH08 8.2.2. Out-of-range requests are ApiStatus errors (CH08 8.6a.1); out-of-range configuration values are E-CFG."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-RRM-001", "TV-RRM-002"], tst = ["TST-RRM-001", "TST-RRM-002", "TST-RRM-003"] }
+validation = { tv = ["TV-RRM-001", "TV-RRM-002"], tst = ["TST-RRM-002"] }
 approx = "none"
 code = ["src/control/rrm/job.cpp", "src/control/rrm/job_table.cpp"]
 equations = ["EQ-08-001", "EQ-08-002"]
@@ -331,10 +331,10 @@ adr = ["ADR-0011"]
 default_variant = "DEFER-MINREV"
 used_if = "always"
 chapter = "CH08"
-domain = "T_min <= T <= 3.6e9 us. A periodic request whose basis job is RUNNING is ERR_ALREADY_STARTED. A DISCARDED basis job comes from SKIP expiry or latest_start expiry; then all three variants use r_req(q+1) = d_q and d(q+1) = d_q + T (s_q and f_q do not exist) (ADR-0083). The basis job may be EXPLICIT (the first request of a built-in L1, CH09 EQ-09-001). Initialisation and confirmation jobs belong to another task and are never basis jobs (CH08 8.1.1)."
+domain = "T_min <= T <= 3.6e9 us. A periodic request whose basis job is RUNNING is ERR_ALREADY_STARTED. A DISCARDED basis job comes from SKIP expiry or latest_start expiry; then all three variants use r_req(q+1) = d_q and d(q+1) = d_q + T (s_q and f_q do not exist) (ADR-0083). The basis job may be EXPLICIT (the first request of a built-in L1, CH09 EQ-09-001). Initialization and confirmation jobs belong to another task and are never basis jobs (CH08 8.1.1)."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-RRM-002", "TV-RRM-015", "TV-RRM-017", "TV-RRM-018"], tst = ["TST-RRM-009", "TST-RRM-010"] }
+validation = { tv = ["TV-RRM-002", "TV-RRM-015", "TV-RRM-017", "TV-RRM-018"], tst = ["TST-RRM-009"] }
 approx = "None (a rule)."
 code = ["src/control/rrm/release_rule.cpp"]
 equations = ["EQ-08-014", "EQ-08-015", "EQ-08-016", "EQ-08-017", "EQ-08-019", "EQ-08-020", "EQ-08-021", "EQ-08-022", "EQ-08-023", "EQ-08-018"]
@@ -376,7 +376,7 @@ chapter = "CH08"
 domain = "P_fa in [1e-12, 1e-2], else E-CFG."
 numeric = ["N4", "EQ-03-034"]
 rng = []
-validation = { tv = ["TV-RAD-015"], tst = ["TST-RRM-016"] }
+validation = { tv = ["TV-RAD-015"], tst = [] }
 approx = "None (exact formulas)."
 code = ["src/control/rrm/threshold.cpp"]
 equations = ["EQ-08-028", "EQ-06-043", "EQ-06-044", "EQ-06-061"]
@@ -412,7 +412,7 @@ citations = ["blair1996tr, p. 2-7, p. 5-1, fig. 5.1", "mw-mpar-sat-example; mw-m
 [[entry]]
 id = "MDL-RRM-POINTING-v1"
 version = 1
-title = "Beam pointing and gate centre computation"
+title = "Beam pointing and gate center computation"
 area = "RRM"
 role = "CONTROL"
 result_impact = "RESULT"
@@ -502,8 +502,8 @@ chapter = "CH08"
 domain = "The ranges of CH08 8.8.4 and its E-CFG rules."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-RRM-006"], tst = ["TST-RRM-015"] }
-approx = "Search detections are abstracted into cues (MDL-TGT-CUE-v1) and search only takes beam time. The delay that search detection adds to track initiation is not modelled."
+validation = { tv = ["TV-RRM-006"], tst = [] }
+approx = "Search detections are abstracted into cues (MDL-TGT-CUE-v1) and search only takes beam time. The delay that search detection adds to track initiation is not modeled."
 code = ["src/control/rrm/search_manager.cpp"]
 equations = ["EQ-08-005", "EQ-08-024", "EQ-08-025"]
 citations = ["blair1996tr, p. 2-1, p. 5-1", "ghosh2004integrated", "mw-mpar-sat-example", "mw-multibeam-example"]
@@ -657,8 +657,8 @@ chapter = "CH08"
 domain = "The invariants of CH08 8.3.4; a violation is the internal error E-RES."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-RRM-003", "TV-RRM-004", "TV-RRM-017"], tst = ["TST-RRM-004", "TST-RRM-005"] }
-approx = "The source has no beam switch time: one dwell costs 0.001 s of radar time and there is no other time term [P] (blair1996tr, p. 2-1). The default 0 is the same time-cost model (ADR-0081); non-zero values are for sensitivity studies (open item 1)."
+validation = { tv = ["TV-RRM-003", "TV-RRM-004", "TV-RRM-017"], tst = ["TST-RRM-005"] }
+approx = "The source has no beam switch time: one dwell costs 0.001 s of radar time and there is no other time term [P] (blair1996tr, p. 2-1). The default of zero uses this time-cost model. Nonzero values model the time spent switching beams."
 code = ["src/control/rrm/timeline.cpp", "src/control/rrm/dispatcher.cpp"]
 equations = ["EQ-08-003", "EQ-08-004", "EQ-08-005", "EQ-08-006", "EQ-08-007"]
 citations = ["blair1996tr, p. 2-1, p. 5-1"]

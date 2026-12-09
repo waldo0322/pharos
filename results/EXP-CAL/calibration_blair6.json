@@ -1,0 +1,41 @@
+{
+  "table_file": "presets/std_edf_cal_blair6.toml",
+  "table_sha256": "860898b1e711e264e254e0441e72965d9ddefe7dde6a21ff5983e9d242f5ef89",
+  "world_scenario": "scenarios/scn_blair_t1.toml",
+  "world_scenario_sha256": "32157835f51a8c162a5f6e5e83cbba9a3c447cf10805470985f4149f3e1e62c3",
+  "set": [
+    {
+      "key": "models.MDL-RAD-LOOKCOMB-v1",
+      "value": "BLAIR-OR"
+    },
+    {
+      "key": "models.MDL-TGT-RCSFLUCT-v1",
+      "value": "SW3"
+    }
+  ],
+  "waveform": 8,
+  "classes": [
+    {
+      "class": "aircraft",
+      "k": 1
+    }
+  ],
+  "edfcal": {
+    "band_edges_m": [
+      0,
+      20000,
+      40000,
+      60000,
+      80000,
+      1e+05,
+      120000
+    ]
+  },
+  "edfcal_sha256": "8ccb9de4a0b0581d5406c7194463f088c0b9e36c30b8458a292f04331527cf81",
+  "design_rcs_m2": 1,
+  "target_period_us": 1000000,
+  "tool": {
+    "code_tag": null,
+    "code_commit": "c7ba8ffd85c676324f0ccfc157f46c04ef3dda0a"
+  }
+}

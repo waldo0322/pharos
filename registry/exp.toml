@@ -23,8 +23,8 @@ chapter = "CH15"
 domain = "edfcal.band_edges_m is a strictly increasing array starting at 0 whose last value is below the receive-window upper limit of the resolved waveform (radar.waveform.id, CH04 EQ-04-037); otherwise E-CFG (EDFCAL_GRID). An element whose class is not in the resolved configuration, or whose class dwell count is outside the range of MDL-RAD-DWELL-v1, is E-CFG (EDFCAL_FILE)."
 numeric = ["N5"]
 rng = []
-validation = { tv = ["TV-EXP-015", "TV-EXP-016"], tst = ["TST-EXP-010"] }
-approx = "See the [INFO] paragraph of CH15 15.3.4."
+validation = { tv = ["TV-EXP-015", "TV-EXP-016"], tst = [] }
+approx = "The design detection probability is taken at broadside without pointing, scan and Doppler losses, so for the reference antenna pattern, at equal range and mean RCS, the mean SNR of an actual dwell is no greater [D]; detections in successive looks are taken as independent, and maneuvers do not enter the rule. The table uses no closed-loop results and does not guarantee the failure criterion of the evaluation [A]."
 code = ["tools/exp/edf_calibrate.py", "tools/python/ch15/ch15_edfcal_check.py"]
 equations = ["EQ-15-038", "EQ-15-039", "EQ-15-040"]
 citations = ["blair1996tr, eq. (2.8)", "shnidman2002required, eq. (6)–(7)", "blair1996tr, p. 1-4, p. 1-5", "blair1996tr, p. 2-1", "blair1996tr, tab. 2.2"]

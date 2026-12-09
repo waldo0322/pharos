@@ -61,7 +61,7 @@ TEST_CASE("make_geo_config and EQ-04-028 k_e", "[geo][los]") {
   CHECK(eff.los == geo::LosVariant::EffectiveEarth);
 }
 
-TEST_CASE("TV-GEO-011: line of sight EQ-04-030", "[geo][los][tv]") {
+TEST_CASE("TV-GEO-011: line of sight EQ-04-030", "[geo][los][tv][TST-GEO-012]") {
   struct Row {
     double hs, hg, s, x, y, z;
     bool sph, eff;
@@ -111,7 +111,7 @@ TEST_CASE("TV-GEO-011: line of sight EQ-04-030", "[geo][los][tv]") {
   CHECK_FALSE(geo::los_visible(config(geotest::site_deg(0, 0, 0), geo::LosVariant::Spherical), vec(0.0, 1000.0, -1.0)));
 }
 
-TEST_CASE("TV-GEO-012: horizon distances EQ-04-029", "[geo][los][tv]") {
+TEST_CASE("TV-GEO-012: horizon distances EQ-04-029", "[geo][los][tv][TST-GEO-012]") {
   struct Row {
     double hs, ht, sh_sph, sh_eff, dh_sph, dh_eff;
   };
@@ -151,7 +151,7 @@ TEST_CASE("TV-GEO-012: horizon distances EQ-04-029", "[geo][los][tv]") {
   }
 }
 
-TEST_CASE("TV-GEO-013: angular field of view EQ-04-036", "[geo][fov][tv]") {
+TEST_CASE("TV-GEO-013: angular field of view EQ-04-036", "[geo][fov][tv][TST-GEO-014]") {
   const geo::GeoConfig c = config(geotest::site_deg(0, 0, 0), geo::LosVariant::Spherical);
   const double dl = 1e-6;
   const double b60 = d2r(60.0), e75 = d2r(75.0), em45 = d2r(-45.0), e15 = d2r(15.0);
@@ -173,7 +173,7 @@ TEST_CASE("TV-GEO-013: angular field of view EQ-04-036", "[geo][fov][tv]") {
   CHECK(e75 - e15 > b60);
 }
 
-TEST_CASE("TV-GEO-014, REQ-GEO-015 (1): range window EQ-04-037", "[geo][fov][tv]") {
+TEST_CASE("TV-GEO-014, REQ-GEO-015 (1): range window EQ-04-037", "[geo][fov][tv][TST-GEO-015]") {
   const double rmin_tab[8] = {202.3599, 337.2665, 607.0797, 876.8929, 1753.7859, 3507.5718, 7015.1435, 14030.2870};
   const double rmax_tab[8] = {149693.8691, 149558.9625, 149289.1493, 149019.3361,
                               148142.4431, 146388.6572, 142881.0855, 135865.9420};

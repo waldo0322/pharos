@@ -1227,7 +1227,7 @@ TEST_CASE("metrics 76 - 79 leave out a confirmed track that was never admitted (
   }
 }
 
-TEST_CASE("Admission notifications leave pending PREPOINT event rows unchanged", "[EVL][admission-fix]") {
+TEST_CASE("Admission notifications leave pending PREPOINT event rows unchanged", "[EVL][admission]") {
   enum class Notification { None, DeferAndAdmit, Timeout, UnknownTrack };
   const auto replay = [](Notification notification) {
     Scenario s;
@@ -1277,7 +1277,7 @@ TEST_CASE("Admission notifications leave pending PREPOINT event rows unchanged",
   }
 }
 
-TEST_CASE("Metrics 76 through 79 follow the admission through termination", "[EVL][admission-fix]") {
+TEST_CASE("Metrics 76 through 79 follow the admission through termination", "[EVL][admission]") {
   enum class Path { RejectAtConfirmation, EndWhileDeferred, AdmitThenEnd, TimeoutThenShed };
   for (const auto path : {Path::RejectAtConfirmation, Path::EndWhileDeferred, Path::AdmitThenEnd, Path::TimeoutThenShed}) {
     CAPTURE(static_cast<int>(path));

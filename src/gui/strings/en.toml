@@ -72,7 +72,7 @@ title = "Model card"
 title = "Campaign"
 
 [placeholder]
-not_built = "This screen is not built yet."
+not_built = "This screen is unavailable in this build."
 screen_id = "Screen ID: {id}"
 no_run = "No run data in this state."
 snapshot = "Snapshot {seq}, t = {t} s, {state}"

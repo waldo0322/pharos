@@ -74,7 +74,7 @@ bool same_bits(double a, double b) { return std::memcmp(&a, &b, sizeof a) == 0; 
 
 }  // namespace
 
-TEST_CASE("TV-EVL-019 cell values over three runs (EQ-11-024 - EQ-11-026)", "[eval_stats][TV-EVL-019]") {
+TEST_CASE("TV-EVL-019 cell values over three runs (EQ-11-024 - EQ-11-026)", "[eval_stats][TV-EVL-019][TST-EVL-016]") {
   const auto rows = tv019();
   const auto m1 = runs_of(1, rows);
   CHECK(m1[0].a == 2.0);

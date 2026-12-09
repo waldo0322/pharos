@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // src/app/verify.hpp (sim_app). The built-in verification bundles of pharos.exe --verify (CH02 2.5.5) with the
 // runner table, the smoke set, the golden runner and the verdict table:
-//   smoke    TV-EXE-006, TV-ARC-001, 002, 008, 013; the H_reg of the deployed registry copy against the embedded one
+//   smoke    TV-EXE-006, TV-ARC-001, TV-ARC-002; the H_reg of the deployed registry copy against the embedded one
 //            (EQ-02-001); the compile-option check of EQ-02-010; the result hashes of SCN-BLAIR-T1 and SCN-ARC-SINGLE
 //            against the result row of their golden folders (CH14 14.7.1; a missing folder is SKIP)
 //   vectors  every TV file of <deploy root>/tests/vectors (CH14 14.1.6), judged with its declared tolerance

@@ -12,7 +12,7 @@
 using sim::log::LogLevel;
 namespace rec = sim::core::records;
 
-TEST_CASE("effective level of CH12 12.1a.2 (TST-LOG-004 campaign case)", "[logs][level]") {
+TEST_CASE("effective level of CH12 12.1a.2 (TST-LOG-004 campaign case)", "[logs][level][TST-LOG-004]") {
   sim::log::LoggingConfig cfg;   // defaults: L1, n_dr = 2; detail runs take the internal constant L3
   CHECK(sim::log::effective_level(cfg, std::nullopt) == LogLevel::L1);
   for (std::uint32_t r = 0; r < 5; ++r) {
@@ -35,7 +35,7 @@ TEST_CASE("effective level of CH12 12.1a.2 (TST-LOG-004 campaign case)", "[logs]
   CHECK(sim::log::effective_level(cfg, sim::log::CampaignRunPos{false, 0, 0}) == LogLevel::L0);
 }
 
-TEST_CASE("file sets of CH12 12.1a.1 per level", "[logs][level]") {
+TEST_CASE("file sets of CH12 12.1a.1 per level", "[logs][level][TST-LOG-004]") {
   auto files = [](LogLevel l, bool gospa) {
     sim::log::FileSetSwitches sw;
     sw.gospa_enable = gospa;

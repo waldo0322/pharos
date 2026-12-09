@@ -338,7 +338,7 @@ ResolvedScenario ScenarioResolver::resolve(const cfg::ResolvedConfig& c, std::in
     out.load = load_summary(out.load_series, kCheckGridUs, env.t_end_us);
     if (high_load(out.load->max))
       s3.scenario("SCN_HIGHLOAD", Sev::Warning, out.load->t_max_us,
-                  text(Msg() << "the nominal utilisation estimate reaches " << out.load->max << " at "
+                  text(Msg() << "the nominal utilization estimate reaches " << out.load->max << " at "
                              << out.load->t_max_us << " us (CH10 EQ-10-019)"));
   }
 

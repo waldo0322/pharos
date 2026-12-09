@@ -124,7 +124,7 @@ TEST_CASE("Input audit copies the selected override value after the pointer leav
 }
 
 TEST_CASE("SETTINGS in RUNNING: a click sweep over the open form changes nothing (REQ-GUI-006)",
-          "[gui_editor_panels][settings_panel][TST-GUI-005]") {
+          "[gui_editor_panels][settings_panel]") {
   Screen s;
   s.vm.state = GuiState::RUNNING;
   s.draw();

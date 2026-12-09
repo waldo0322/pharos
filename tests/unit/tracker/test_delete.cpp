@@ -18,7 +18,7 @@ using namespace sim;
 using namespace sim::control;
 using tt::near_printed;
 
-TEST_CASE("TV-TRK-019 covariance guard", "[tracker][TV-TRK-019]") {
+TEST_CASE("TV-TRK-019 covariance guard", "[tracker][TV-TRK-019][TST-TRK-022]") {
   const Vec<6> x{{30000.0, 90000.0, 3000.0, -200.0, -150.0, 0.0}};
   Mat<6, 6> p{};
   const double sd[6] = {150.0, 60.0, 80.0, 80.0, 80.0, 20.0};
@@ -96,7 +96,7 @@ struct TableConditions {
 
 }  // namespace
 
-TEST_CASE("TV-TRK-026 deletion decision order", "[tracker][TV-TRK-026]") {
+TEST_CASE("TV-TRK-026 deletion decision order", "[tracker][TV-TRK-026][TST-TRK-022]") {
   struct Case {
     DecisionTime when;
     TrackStatus status;

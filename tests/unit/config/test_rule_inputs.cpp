@@ -19,9 +19,8 @@ using namespace cfgtest;
 
 void append(std::string& s, std::string_view text) { s.append(text); }
 
-// The embedded registry with every variant marked implemented (group and plug-in inputs; the embedded
-// registry refuses variants without code with CFG_MODEL_ID), and ALG-QRAM-v1 (planned work,
-// DEFERRED) made ACTIVE for the kept X25 clause of its keys.
+// This fixture marks each variant implemented for the group and plug-in inputs. It also marks the deferred
+// ALG-QRAM-v1 entry ACTIVE so that X25 checks its keys.
 const reg::Registry& all_implemented() {
   static const reg::Registry r = fixture_registry([](sim::serial::Value& files) {
     for (auto& f : files.as_object()) {
@@ -428,7 +427,7 @@ TEST_CASE("10.5.2 rules on group elements: X6, X13, X14, SCN_SPAWN_TIME", "[conf
   CHECK(load([](std::string& s) { replace(s, "spawn_us = [0, 10_000_000]", "spawn_us = [0, 180_000_000]"); }).count("SCN_SPAWN_TIME") == 1);
 }
 
-TEST_CASE("10.5.2a X7, X25 (qram, planned work), X26 with plug-ins", "[config][rules][cross]") {
+TEST_CASE("10.5.2a X7, X25 (deferred Q-RAM) and X26 with plug-ins", "[config][rules][cross]") {
   auto wb = [](std::string keys) {
     Case c;
     c.registry = &all_implemented();

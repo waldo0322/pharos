@@ -52,7 +52,7 @@ chapter = "CH03"
 domain = "NaN and +-Inf cannot enter a record (if one does: E-NUM)."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-EXE-006"], tst = ["TST-EXE-001", "TST-EXE-017"] }
+validation = { tv = ["TV-EXE-006"], tst = [] }
 approx = "none"
 code = ["src/core/hash/sha256.cpp", "src/core/hash/record_hasher.cpp"]
 equations = ["EQ-03-023", "EQ-03-024", "EQ-03-025"]
@@ -112,8 +112,8 @@ chapter = "CH03"
 domain = "The domain of each distribution in CH03 3.5.3."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-EXE-001", "TV-EXE-002", "TV-EXE-003", "TV-EXE-016"], tst = ["TST-EXE-012", "TST-EXE-013"] }
-approx = "CH03 3.6.4 (bounds on stream collision and overlap)."
+validation = { tv = ["TV-EXE-001", "TV-EXE-002", "TV-EXE-003", "TV-EXE-016"], tst = [] }
+approx = "Streams are intervals of one generator period of length 2^64, selected by key and not disjoint by construction. With the draw count of each stream fixed and keys treated as independent uniform samples, the expected fraction of draws that share a generator state with a draw of another stream is at most L / 2^64, where L is the total number of draws [D]: about 1.084e-10 for a run with 2e9 draws [D]."
 code = ["include/pharos/rng.hpp", "src/core/rng/"]
 equations = ["EQ-03-011", "EQ-03-012", "EQ-03-013", "EQ-03-014", "EQ-03-015", "EQ-03-016", "EQ-03-017", "EQ-03-018", "EQ-03-019", "EQ-03-020", "EQ-03-021", "EQ-03-045", "EQ-03-046"]
 citations = ["vigna-splitmix64", "steele2014splitmix", "box1958normal", "marsaglia2000gamma"]
@@ -180,8 +180,8 @@ chapter = "CH03"
 domain = "EQ-03-002, EQ-03-007."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-EXE-007"], tst = ["TST-EXE-002", "TST-EXE-003"] }
-approx = "CH03 3.1.3."
+validation = { tv = ["TV-EXE-007"], tst = [] }
+approx = "None for timeline arithmetic (int64 microseconds). The conversion to seconds is one binary64 division, correctly rounded, and converting a time to seconds and back returns the same integer for 0 <= t <= 2^51 - 1 us (about 71.4 years) [D]."
 code = ["src/core/time.hpp", "include/pharos/types.hpp"]
 equations = ["EQ-03-002", "EQ-03-003", "EQ-03-004", "EQ-03-005", "EQ-03-006", "EQ-03-007"]
 citations = []

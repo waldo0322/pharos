@@ -132,7 +132,7 @@ EndToEnd run_select(const std::vector<Row>& rows, const Params& params, Time t) 
 
 }  // namespace
 
-TEST_CASE("TV-ALG-019 case A1: tie rule (EQ-09-061 - EQ-09-063)", "[policies_l2][tv][hpedf]") {
+TEST_CASE("TV-ALG-019 case A1: tie rule (EQ-09-061 - EQ-09-063)", "[policies_l2][tv][hpedf][TST-ALG-019]") {
   const HpedfParams d;
   const Ranked r = rank_rows(case_a1(), d);
   check_table(r, {{1, 2, 1, 2, 1200}, {2, 2, 4, 4, 4000}, {3, 4, 3, 6, 3600},
@@ -144,7 +144,7 @@ TEST_CASE("TV-ALG-019 case A1: tie rule (EQ-09-061 - EQ-09-063)", "[policies_l2]
   CHECK(e.sel == std::optional<JobId>{5});
 }
 
-TEST_CASE("TV-ALG-019 case A2: a selection that differs from NP-EDF", "[policies_l2][tv][hpedf]") {
+TEST_CASE("TV-ALG-019 case A2: a selection that differs from NP-EDF", "[policies_l2][tv][hpedf][TST-ALG-019]") {
   const Ranked r = rank_rows(case_a2(), HpedfParams{});
   check_table(r, {{11, 1, 8, 1, 6600}, {12, 4, 7, 8, 7200}, {13, 2, 6, 7, 6200}, {14, 2, 5, 6, 5200},
                   {15, 2, 4, 5, 4200}, {16, 2, 3, 4, 3200}, {17, 2, 2, 3, 2200}, {18, 2, 1, 2, 1200}});
@@ -152,7 +152,7 @@ TEST_CASE("TV-ALG-019 case A2: a selection that differs from NP-EDF", "[policies
   CHECK(run_select(case_a2(), Params{}, 20000000).sel == std::optional<JobId>{12});
 }
 
-TEST_CASE("TV-ALG-019 case A3: stability threshold of the miss mode", "[policies_l2][tv][hpedf]") {
+TEST_CASE("TV-ALG-019 case A3: stability threshold of the miss mode", "[policies_l2][tv][hpedf][TST-ALG-019]") {
   {
     INFO("N^H of track 41 = 3: tracking mode");
     const Ranked r = rank_rows(case_a3(3), HpedfParams{});
@@ -171,7 +171,7 @@ TEST_CASE("TV-ALG-019 case A3: stability threshold of the miss mode", "[policies
   }
 }
 
-TEST_CASE("TV-ALG-019 parameter variants: chi^H 1000 and 0, N^H_st 0", "[policies_l2][tv][hpedf]") {
+TEST_CASE("TV-ALG-019 parameter variants: chi^H 1000 and 0, N^H_st 0", "[policies_l2][tv][hpedf][TST-ALG-019]") {
   HpedfParams chi1000;
   chi1000.chi = 1000;
   HpedfParams chi0;
@@ -195,7 +195,7 @@ TEST_CASE("TV-ALG-019 parameter variants: chi^H 1000 and 0, N^H_st 0", "[policie
 }
 
 TEST_CASE("TV-ALG-019 exhaustive working-mode sequences N = 1 - 6, properties (a) - (d) of 9.9a.4",
-          "[policies_l2][tv][hpedf]") {
+          "[policies_l2][tv][hpedf][TST-ALG-019]") {
   // Job q (0-based) has NP-EDF position q (d = 1 000 000 + q); its working mode is one of the four. Inputs that
   // give the mode: CONFIRM job (4), TRACK job with a miss and N^H = 9 (3), TRACK job without a miss (2), SEARCH (1).
   const HpedfParams d800;
@@ -250,7 +250,7 @@ TEST_CASE("TV-ALG-019 exhaustive working-mode sequences N = 1 - 6, properties (a
 }
 
 TEST_CASE("TV-ALG-019 counter: N^H of track 5 at the seven calls is 0, 1, 2, 2, 2, 3, 4 (EQ-09-064)",
-          "[policies_l2][tv][hpedf]") {
+          "[policies_l2][tv][hpedf][TST-ALG-019]") {
   struct Call { Time t; JobId sel; TrackId track; bool started; std::int64_t ntrk5; };
   const Call calls[] = {{1000000, 51, 5, true, 0},  {1400000, 52, 5, true, 1}, {1800000, 53, 5, false, 2},
                         {1830000, 61, 6, true, 2},  {1900000, 53, 5, true, 2}, {2300000, 54, 5, true, 3},

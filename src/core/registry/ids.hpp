@@ -47,7 +47,7 @@ bool is_citation(std::string_view s) noexcept;
 // ^[A-Za-z0-9_-]{1,32}$.
 bool is_ext_label(std::string_view s) noexcept;
 // The source field of a variant or a parameter: elements joined by "; ", each a citation element or an ADR ID
-// (CH02 2.8.1 says "a citation"; CH00 0.7 and APPG G.4.4 put ADR IDs there). In an extension entry (ALG-EXT-) an
+// (CH02 2.8.1 specifies a citation and CH00 0.7 permits ADR IDs). In an extension entry (ALG-EXT-) an
 // element may also be EXT:<label>, where a built-in entry holds a citation or an ADR ID.
 // SPEC-GAP: the two places disagree; both forms are accepted. CH02 2.8.1 names no source form for an entry whose
 // chapter is EXT; EXT:<label> is the form its adr may hold.

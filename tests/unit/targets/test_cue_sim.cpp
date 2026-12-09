@@ -155,7 +155,7 @@ TEST_CASE("EQ-05-059 lifetime and the TRUTH_END plan (5.9.1, CH03 3.2.4)", "[tar
   CHECK_FALSE(plan_truth_end(1000000, 99000000, 100000000).has_value());  // t_stop = T_end: SCENARIO_END handles it
 }
 
-TEST_CASE("TargetSim: query, query_enu, alive, lifetime, cue (5.1.2, 5.1.3, EQ-05-060)", "[targets][targetsim]") {
+TEST_CASE("TargetSim: query, query_enu, alive, lifetime, cue (5.1.2, 5.1.3, EQ-05-060)", "[targets][targetsim][TST-TGT-020]") {
   const Time t_end = 300000000;
   TargetSimConfig cfg = blair_config(t_end);
   std::vector<AircraftTargetSpec> specs;

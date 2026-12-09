@@ -3,7 +3,7 @@
 // validation loop (13.2.1-13.2.3, 13.3.3, 13.3.4, Algorithm 13.3), the run start (Algorithm 13.4 with run_one and the
 // GuiObserver), and replay / compare (13.2.13, 13.2.15). The shell owns the state machine: it asks these services for
 // the condition attributes of 13.3a.2, applies the row, then calls the service for the row's "Action" column.
-// The demo implementations (demo_services.hpp) stand in until the real ones exist.
+// pharos_gui and the shell self-test use the demo implementations in demo_services.hpp.
 #pragma once
 
 #include <cstdint>
@@ -138,11 +138,10 @@ class IEditorService {
   virtual ScenarioIdentity identity() const = 0;
   virtual std::string file_path() const = 0;  // UTF-8 path of the open scenario file; empty when never saved
   virtual StartRequest start_request(const UserEventArgs::StartChoice choice, const std::string& other_root) const = 0;
-  virtual const PreviewData* preview() const = 0;
+  virtual std::shared_ptr<const PreviewData> preview() const = 0;
   // H_cfg recorded with H_in (Algorithm 13.4 step 1); empty when none. ShellCore puts it into the start request.
   virtual std::string config_hash() const { return {}; }
-  // The messages of the last finished validation in the form of EVENTS (13.3.4, ViewModel::validation); valid until
-  // the next poll().
+  // The messages of the current validation in EVENTS format (13.3.4). A document change can clear them.
   virtual std::span<const ValidationMessage> validation_messages() const { return {}; }
   // 13.3.7 "save a commented file to the same path": true when SAVE with these arguments overwrites a commented file that
   // has not been saved by this program yet; the shell then asks first and calls answer_comment_question() on yes.
@@ -197,7 +196,7 @@ class IGuiServices {
   virtual IReplayService& replay() = 0;
   // Called once after the shell exists (for example to give the editor screens their link).
   virtual void attach(ShellCore& /*shell*/) {}
-  // True for the demo set (demo editor, fake run source): the notice line says that the services are stand-ins.
+  // True for the demo services (demo editor and fake run source).
   virtual bool stand_ins() const { return false; }
 };
 

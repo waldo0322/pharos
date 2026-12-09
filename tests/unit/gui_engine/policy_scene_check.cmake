@@ -44,6 +44,7 @@ else()
   reference(cli_a --set "policy.plugins=[\"ALG-EDF-v1\"]")
 endif()
 reference(cli_b --set "policy.plugins=[\"ALG-EDF-v1\",\"${DISPATCH}\"]")
+# [TST-GUI-014] The GUI reruns the policy pair and opens the comparison.
 execute_process(COMMAND "${BIN}/pharos_gui_engine.exe" --scenes "${EVIDENCE}" "${SIZE}"
   "${cli_b_folder}" "${cli_a_folder}" "${DISPATCH}" "${scenario}"
   RESULT_VARIABLE rc OUTPUT_FILE "${EVIDENCE}/gui.log" ERROR_FILE "${EVIDENCE}/gui.errors" TIMEOUT 390)

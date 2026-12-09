@@ -80,6 +80,30 @@ std::string utf8(const std::filesystem::path& p) {
   const auto bytes = p.u8string();
   return {bytes.begin(), bytes.end()};
 }
+// One line of the logged frame text, from `at` to its end, without the line break.
+std::string line_at(const std::string& log, std::size_t at) {
+  const auto end = log.find('\n', at);
+  auto line = log.substr(at, end == log.npos ? end : end - at);
+  if (!line.empty() && line.back() == '\r') line.pop_back();
+  return line;
+}
+// The heading of a selected record: its text and the inspected time. A heading too long for its pane has the time on
+// the line below, so the two parts are read apart and compared apart.
+struct Heading {
+  std::string body, time;
+  bool operator==(const Heading&) const = default;
+};
+std::optional<Heading> heading_at(const std::string& log, std::size_t at) {
+  constexpr std::string_view inline_time = " \xC2\xB7 inspected at ", own_line = "inspected at ";
+  auto line = line_at(log, at);
+  if (const auto cut = line.rfind(inline_time); cut != line.npos)
+    return Heading{line.substr(0, cut), line.substr(cut + inline_time.size())};
+  const auto next = log.find('\n', at);
+  if (next == log.npos) return std::nullopt;
+  const auto below = line_at(log, next + 1);
+  if (!below.starts_with(own_line)) return std::nullopt;
+  return Heading{std::move(line), below.substr(own_line.size())};
+}
 
 class Workflow final : public IGuiScript {
  public:
@@ -202,7 +226,8 @@ class Workflow final : public IGuiScript {
   bool keys_, logging_ = false, mouse_down_ = false, shifted_ = false;
   Step step_;
   std::ofstream trace_;
-  std::string failure_, baseline_, job_line_, outcome_line_;
+  std::string failure_, baseline_, outcome_line_;
+  Heading job_;
   Selection held_selection_;
   ImGuiKey release_ = ImGuiKey_None;
   int cooldown_ = 5, scan_ = 0;
@@ -242,7 +267,7 @@ std::string Workflow::after_draw(ShellCore& c, const ShellUi& ui, ImFont*) {
   if (std::chrono::steady_clock::now() - entered_ > std::chrono::seconds(35)) {
     failure_ = "timed out waiting for the rendered control or its destination";
     trace_ << "state " << to_token(c.state()) << " focus " << (GImGui->NavWindow ? GImGui->NavWindow->Name : "none")
-           << " id " << GImGui->NavId << '\n' << log << '\n';
+           << " id " << GImGui->NavId << "\nheld " << job_.body << " | " << job_.time << " | " << outcome_line_ << '\n' << log << '\n';
     for (auto& i : items) if (!i.label.empty()) trace_ << i.id << ' ' << i.label << " in " << i.window->Name << " at " << i.bounds.Min.x << ',' << i.bounds.Min.y << '\n';
     return shot("failed");
   }
@@ -296,11 +321,12 @@ std::string Workflow::after_draw(ShellCore& c, const ShellUi& ui, ImFont*) {
     case SelectJob: {
       if (st != S::PAUSED || !find("Resume")) break;
       const auto heading = log.find("\nJob ");
-      if (find("Pin record") && heading != log.npos && log.find("inspected at ", heading) != log.npos) {
+      if (const auto job = heading == log.npos ? std::nullopt : heading_at(log, heading + 1); find("Pin record") && job) {
         if (!ui.screen_open(ScreenId::PPI) || !ui.screen_open(ScreenId::GANTT)) break;
-        job_line_ = log.substr(heading+1,log.find('\n',heading+1)-heading-1);
+        job_ = *job;
         held_selection_ = c.display().selection;
         if (!pointer_clear()) break;
+        trace_ << "selected " << job_.body << " | " << job_.time << std::endl;
         next(); return shot("run_paused_job");
       }
       auto* plot = find("##gantt_plot");
@@ -403,19 +429,25 @@ std::string Workflow::after_draw(ShellCore& c, const ShellUi& ui, ImFont*) {
     case InspectFinal: {
       const auto start = log.find("\nTarget ",log.find("Target outcomes"));
       if (start == log.npos) break;
-      outcome_line_ = log.substr(start, log.find('\n', start) - start);
+      outcome_line_ = line_at(log, start + 1);
       press("Inspect final view");
       break;
     }
-    case InspectReturn:
-      if (ui.screen_open(ScreenId::C_SCOPE) && find("Unpin record") && log.find(job_line_) != log.npos &&
-          log.find("Pinned " + job_line_) != log.npos && c.display().selection.tracks == held_selection_.tracks &&
+    case InspectReturn: {
+      // A narrow pane puts the pinned heading on the line of the link before it.
+      constexpr std::string_view prefix = "Pinned ";
+      bool pinned = false;
+      for (auto at = log.find(prefix); at != log.npos && !pinned; at = log.find(prefix, at + 1))
+        pinned = heading_at(log, at + prefix.size()) == job_;
+      if (ui.screen_open(ScreenId::C_SCOPE) && find("Unpin record") && pinned &&
+          c.display().selection.tracks == held_selection_.tracks &&
           c.display().selection.targets == held_selection_.targets && activate(find("Back to results"))) {
         next(); return shot("retained_c_scope");
       }
       break;
+    }
     case Trial:
-      if (log.find(outcome_line_) != log.npos) press("Run again with another policy...");
+      if (!outcome_line_.empty() && log.find(outcome_line_) != log.npos) press("Run again with another policy...");
       break;
     case Dispatch: if (st == S::READY) press("##item", 1); break;
     case Dm: press("Non-preemptive DM"); break;

@@ -482,7 +482,7 @@ void ScenarioPanel::plane_trails(const ScreenFrame& f, const PreviewData& p, Ppi
 
 void ScenarioPanel::preview(PanelContext& ctx, const ScreenFrame& f) {
   const Strings& str = ctx.str;
-  const PreviewData* p = f.screens.editor->preview();
+  const auto p = f.screens.editor->preview();
   f.screens.editor->visible_preview_subject.reset();
   if (p == nullptr) {
     text_muted(f.env.theme, str.tr(f.view.result == nullptr ? K("editor_panels.status.not_validated") : K("editor_panels.preview.none")));

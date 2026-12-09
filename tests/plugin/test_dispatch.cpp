@@ -6,7 +6,7 @@
 
 extern const sim::plugin::detail::Registration sim_reg_ext_classfp;
 
-TEST_CASE("Appendix G three-job dispatch", "[extension-order]") {
+TEST_CASE("CLASSFP and NP-EDF start three jobs in the expected order", "[extension-order][TST-SYS-011]") {
   using namespace rrmtest;
   const bool weighted = GENERATE(false, true);
   RunSpec spec = default_spec(5000);

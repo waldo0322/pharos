@@ -44,7 +44,7 @@ Row vector_row(const fs::path& dir, std::string_view id) {
     return row;
   }
   if (b->runner != tv::Runner::kEngine) {
-    row.detail = "runner is the test executable (pharos_tests)";
+    row.detail = "handled by the CTest unit tests";
     return row;
   }
   std::error_code ec;
@@ -108,8 +108,7 @@ bool read_file(const fs::path& p, std::string& out) {
 }
 
 // The test vectors of the smoke bundle (CH02 2.5.5).
-constexpr std::array<std::string_view, 5> kSmokeVectors = {"TV-ARC-001", "TV-ARC-002", "TV-ARC-008", "TV-ARC-013",
-                                                           "TV-EXE-006"};
+constexpr std::array<std::string_view, 3> kSmokeVectors = {"TV-ARC-001", "TV-ARC-002", "TV-EXE-006"};
 
 // ---- golden comparison (CH14 14.7.1) ----
 

@@ -60,9 +60,6 @@ if(Python3_FOUND AND Python3_Interpreter_FOUND AND NOT "${Python3_VERSION}" VERS
   add_test(NAME pu_exp_edfcal_tests
     COMMAND "${Python3_EXECUTABLE}" -I -B "${_edfcal_root}/tools/exp/test_edf_calibrate.py"
     WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
-  if(NOT PILOT_REGISTRY_DOCS)
-    set_tests_properties(pu_exp_edfcal_tests PROPERTIES ENVIRONMENT "PHAROS_SOURCE_ONLY=1")
-  endif()
   add_test(NAME pu_exp_gate_confirm_tests
     COMMAND "${Python3_EXECUTABLE}" -I -B "${_edfcal_root}/tools/exp/test_gate_confirm.py"
     WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")

@@ -15,8 +15,11 @@ Scope and provenance
   & "$bin\pu_radar_tests.exe" "[TV-RAD-018]" --success
   & "$bin\pu_radar_tests.exe" "[TV-RAD-026]" --success
 
-  TV-RAD-018 compares the required SNR for one to five dwells with the MATLAB detectability values stored in
-  tests/unit/radar/tv_rad_matlab_data.hpp and prints the largest difference per Swerling case:
+  For one to five dwells, TV-RAD-018 compares required SNR from the test-side analytic implementation in
+  tests/unit/radar/pdcalc_oracle.cpp with MATLAB detectability values in tests/unit/radar/tv_rad_matlab_data.hpp.
+  The maximum absolute difference must be at most 0.1 dB for SW1, SW3 and SW4. The per-case bounds for SW0,
+  SW1, SW3 and SW4 are 0.114, 0.019, 0.016 and 0.085 dB, each with a 0.0005 dB rounding allowance.
+  Observed maximum absolute differences:
     SW0 0.113598 dB   SW1 0.0170381 dB   SW3 0.0134965 dB   SW4 0.0733097 dB
   TV-RAD-026 draws 400,000 looks per case and compares the detection rate with the analytic probability:
     case 0  Blair OR, SW3, 3 dwells, 12 dB   rate 0.664013   analytic 0.665108
@@ -43,7 +46,7 @@ Scope and provenance
   powershell -NoProfile -ExecutionPolicy Bypass -File tools/exp/tracker_replay.ps1 -Stage Runs
   powershell -NoProfile -ExecutionPolicy Bypass -File tools/exp/tracker_replay.ps1 -Stage Replay
 
-  The six trajectories, run indices 0 to 19 each, master seed 1996, policy EDF, logging level L3. The last
+  The six trajectories, run indices 0 to 19 each, master seed 1996, policy Static+EDF, logging level L3. The last
   stage needs MATLAB R2026b with the Sensor Fusion and Tracking Toolbox: it replays the measurements of every
   completed look through the stock IMM filter of the toolbox and writes the three files to results/TRACKER-REPLAY;
   with the same MATLAB release they equal the files here byte for byte.

@@ -48,7 +48,7 @@ std::string write_session(const Session& s);  // TOML text, keys in the 13.6.2 o
 void add_recent_result(Session& s, const std::string& path_utf8);
 void add_recent_file(Session& s, const std::string& path_utf8);
 
-// File helpers (UTF-8 paths; the development tree sits under a non-ASCII folder name).
+// File helpers accept UTF-8 paths.
 SessionLoad load_session_file(const std::filesystem::path& file);
 // Writes <file>.tmp and renames it over file. Returns an empty string or a short reason.
 std::string save_session_file(const std::filesystem::path& file, const Session& s);

@@ -113,6 +113,8 @@ TEST_CASE("--version: the 14 lines of CH02 2.5.6 in order", "[cli][version]") {
 TEST_CASE("--help and --list", "[cli][list]") {
   const Result h = clitest::run_in_process({"--help"});
   CHECK(h.code == 0);
+  CHECK(h.out.find("Golden cases are skipped when their fixtures are absent.") != std::string::npos);
+  CHECK(h.out.find("This release ships none.") != std::string::npos);
   for (const char* c : {"--run", "--campaign", "--validate", "--model-card <run_dir>", "--verify",
                         "--list", "--version", "--help", "--set", "--seed", "--run-index", "--out", "--threads",
                         "--rerun-aborted", "--verify-done", "--overwrite"}) {
@@ -457,9 +459,8 @@ TEST_CASE("--model-card input errors, GUI mode without a GUI, commands not built
 
 namespace {
 
-// The policy of a user's copy (appendix G G.4): an L2 plug-in whose registry entry is an extension entry
-// ALG-EXT-OFFSET-v1 with the decision anchor EXT:offset of its README in adr and in its variant source (CH02 2.8.1).
-// One key for every job keeps the host's NP-EDF order, so a run gives the result hash of ALG-EDF-v1 alone (G.4.7).
+// This user-supplied L2 extension uses its README anchor EXT:offset in the adr and variant source fields of
+// ALG-EXT-OFFSET-v1 (CH02 2.8.1). Equal dispatch keys preserve the host's NP-EDF order.
 class SameKeyPolicy final : public sim::plugin::IPlugin, public sim::plugin::IDispatchPolicy {
  public:
   static constexpr sim::plugin::ApiVersion kApiRequired{1, 0};
@@ -502,7 +503,7 @@ const sim::plugin::detail::Registration kSameKey{"ALG-EXT-OFFSET-v1",
                                                  &SameKeyPolicy::requires_may_change_of,
                                                  &sim::plugin::detail::validate_none};
 
-// The J form (CH10 EQ-10-002) of the entry appended to registry/alg.toml (CH02 2.7a.5, appendix G G.4.4 fields).
+// This fixture holds an extension entry for registry/alg.toml (CH02 2.7a.5) in J form (CH10 EQ-10-002).
 constexpr std::string_view kSameKeyEntry = R"json({
   "id": "ALG-EXT-OFFSET-v1", "version": "1", "title": "One key for every job (test policy)", "area": "ALG",
   "role": "CONTROL", "result_impact": "RESULT", "status": "ACTIVE", "basis": "DESIGN", "deviation": [],
@@ -639,7 +640,7 @@ TEST_CASE("CH02 2.8.1, CH12 12.7.6: a run with an extension entry whose adr is E
   const sim::serial::SchemaResult valid = schema->validate(manifest);
   INFO(valid.failure.instance_path);
   CHECK(valid.ok);
-  // G.4.7 item 1: one key for every job gives the result hash of ALG-EDF-v1 alone.
+  // Equal dispatch keys give the same result hash as ALG-EDF-v1 alone.
   const Result edf = clitest::run_in_process({"--run", scn, "--out", clitest::u8string(out / "edf")}, reg, table);
   INFO(edf.err);
   REQUIRE(edf.code == 0);

@@ -178,7 +178,7 @@ class ShellCore final : public ShellActions, public editor_panels::EditorLink {
   void notice(std::string text, std::string folder = {});
   void set_status(std::string text) { status_message_ = {std::move(text), wall_us_}; }
   const Notice& status_message() const { return status_message_; }
-  // The demo services run (IGuiServices::stand_ins): the notice line says so.
+  // The run view exposes the flag from IGuiServices::stand_ins.
   void set_stand_in_services(bool yes) noexcept { stand_ins_ = yes; }
   bool stand_in_services() const noexcept { return stand_ins_; }
   // session.toml must be written again (out_root changed by a screen or by the existing-folder question).
@@ -210,6 +210,7 @@ class ShellCore final : public ShellActions, public editor_panels::EditorLink {
 
   IEditorService& editor() const { return candidate_editor_ ? *candidate_editor_ : editor_; }
   void finish_leave();
+  bool commit_trial_edits();
   bool candidate_destination_is_a(const UserEventArgs& args) const;
   bool check_candidate_start(const UserEventArgs& args);
   bool choose_source(const std::string& source);
@@ -239,6 +240,8 @@ class ShellCore final : public ShellActions, public editor_panels::EditorLink {
   DisplayState display_;
   EngineSession session_;
   LiveViewBuilder live_;
+  std::shared_ptr<const PreviewData> frame_preview_;
+  std::vector<ValidationMessage> frame_validation_;
   ViewModel view_;
   std::vector<Queued> queue_;
   std::optional<PendingDialog> dialog_, discard_after_save_;
@@ -259,6 +262,8 @@ class ShellCore final : public ShellActions, public editor_panels::EditorLink {
   std::string last_run_id_;         // the folder REPLAY_THIS and COMPARE_WITH open: the run folder of the last run
                                     // (RunOutcome::run_folder), else its run_id
   std::string last_run_folder_;     // ViewModel::run_folder in FINISHED, ABORTED: RunOutcome::run_folder
+  std::string view_out_root_;       // ViewModel::out_root: session.out_root as it was when the view was built
+  std::string view_run_folder_;     // ViewModel::run_folder: the folder as it was when the view was built
   bool example_job_detail_ = false;
   std::optional<TrialBaseline> completed_;
   std::optional<Trial> trial_;

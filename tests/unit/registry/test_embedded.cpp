@@ -25,8 +25,7 @@ namespace reg = sim::core::registry;
 
 namespace {
 
-// The counts of registry_index.md section 13 describe the built-in entries: an extension entry (ALG-EXT-) that a
-// user's copy appends (CH02 2.7a.5, appendix G G.4.5) is not one of them.
+// The built-in counts in registry_index.md section 13 exclude ALG-EXT- entries (CH02 2.7a.5).
 bool built_in(const reg::Entry& e) { return !reg::is_extension_id(e.id); }
 
 const reg::Registry& registry() {
@@ -781,7 +780,7 @@ TEST_CASE("binding bijection self-check (CH02 2.8.3)", "[registry][bindings]") {
   auto unsorted = need;
   std::swap(unsorted[0], unsorted[1]);
   CHECK_FALSE(reg::check_bindings(r, unsorted).empty());
-  // a binding of a variant that is not built yet (implemented = false)
+  // a binding for an unimplemented variant (implemented = false)
   auto not_built = need;
   not_built.push_back(reg::BindingKey{"MDL-EVL-LOST-v1", "ANGULAR"});
   std::sort(not_built.begin(), not_built.end(), reg::binding_less);

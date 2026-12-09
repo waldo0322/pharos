@@ -118,15 +118,17 @@ TEST_CASE("13.3b.3: PERIODIC publications every P_snap, skipped while FRESH is s
   CHECK(r.clock.pacing_waits == 0);
   CHECK(r.clock.real_waits == 0);  // REQ-GUI-005: no wait on the engine thread while the reader is away
   REQUIRE(r.take());
+  CHECK(r.seen[1].wall_us - r.seen[0].wall_us == r.cfg.snapshot_period_us);  // the first instant P_snap after START
   for (Time t = 200'000; t < 400'000; t += 1000) {
     REQUIRE_FALSE(r.instant(t, 1000));
-    r.take();  // a reader every instant: publications at least P_snap apart
+    r.take();  // a reader every instant: a publication at the first instant P_snap after the one before
   }
-  for (std::size_t i = 2; i < r.seen.size(); ++i) CHECK(r.seen[i].wall_us - r.seen[i - 1].wall_us >= 16'667);
+  REQUIRE(r.seen.size() > 4);
+  for (std::size_t i = 3; i < r.seen.size(); ++i) CHECK(r.seen[i].wall_us - r.seen[i - 1].wall_us == r.cfg.snapshot_period_us);
   for (std::size_t i = 1; i < r.seen.size(); ++i) CHECK(r.seen[i].seq > r.seen[i - 1].seq);
 }
 
-TEST_CASE("TV-GUI-004 C3b through the observer: PAUSE inside an instant", "[gui_shell][observer][TV-GUI-004]") {
+TEST_CASE("TV-GUI-004 C3b through the observer: PAUSE inside an instant", "[gui_shell][observer][TV-GUI-004][TST-GUI-008]") {
   Rig r(1000);
   r.core->on_run_start(r.rs);
   r.take();
@@ -256,7 +258,7 @@ TEST_CASE("STEP_LOOK with the TRACK_ID filter stops after the matching LOOK_END 
   CHECK(found);
 }
 
-TEST_CASE("REQ-GUI-012: lag above L_max re-anchors and adds to Lambda_drop", "[gui_shell][observer][REQ-GUI-012]") {
+TEST_CASE("REQ-GUI-012: lag above L_max re-anchors and adds to Lambda_drop", "[gui_shell][observer][REQ-GUI-012][TST-GUI-008]") {
   Rig r(1000);
   r.cfg.max_lag_us = 250'000;
   r.core = std::make_unique<ObserverCore>(r.ch, r.content, r.cfg);
@@ -349,7 +351,7 @@ TEST_CASE("observer failure: display_failed, no more snapshots, commands still w
   CHECK(r.core->perf().size() == 4);   // perf() after a failure must not throw
 }
 
-TEST_CASE("SET_SPEED while running re-anchors at t_disp (EQ-13-012)", "[gui_shell][observer][TV-GUI-004]") {
+TEST_CASE("SET_SPEED while running re-anchors at t_disp (EQ-13-012)", "[gui_shell][observer][TV-GUI-004][TST-GUI-008]") {
   Rig r(1000);
   r.core->on_run_start(r.rs);
   r.clock.w = 1'000'000;

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Placeholder screen for a screen whose unit is not in the build: title, screen ID, "not built yet", and a few live
-// numbers of the view model, so that the snapshot contract is visible on screen.
+// An unavailable screen shows its title, screen ID, an availability message and live values from the view model.
 #include <charconv>
 #include <string>
 

@@ -143,7 +143,7 @@ TEST_CASE("the hash exclusion set X is the CH10 10.1.9 list", "[config][hash]") 
   CHECK(std::find(x.begin(), x.end(), "meta.purpose") == x.end());
 }
 
-TEST_CASE("TV-SCN-001: TV1, TV1B, TV1C, TV1D configuration hashes", "[config][hash][TV-SCN-001]") {
+TEST_CASE("TV-SCN-001: TV1, TV1B, TV1C, TV1D configuration hashes", "[config][hash][TV-SCN-001][TST-SCN-005]") {
   const auto x = cfg::hash_exclusions(schema());
   CHECK(cfg::canonical_json(parse(kTV1), x) == kTV1Jcs);
   CHECK(h_cfg_of(kTV1) == "d7b8592f5c02e474d98880beb348a048c1bf896facc082dd6f78368ab73e993e");
@@ -154,7 +154,7 @@ TEST_CASE("TV-SCN-001: TV1, TV1B, TV1C, TV1D configuration hashes", "[config][ha
         "58777fcefc9d91cb2359f96b5a8a131d0f85ee0a6e2e4642a05e2b2da70ee79e");
 }
 
-TEST_CASE("TV-SCN-002: JCS and resolved-file spelling of 16 binary64 values", "[config][hash][writer][TV-SCN-002]") {
+TEST_CASE("TV-SCN-002: JCS and resolved-file spelling of 16 binary64 values", "[config][hash][writer][TV-SCN-002][TST-SCN-006]") {
   struct Row {
     double x;
     std::string_view jcs, to_chars, toml;

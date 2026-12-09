@@ -93,7 +93,7 @@ scntest::Result tv010(std::string_view variant_line) {
 
 }  // namespace
 
-TEST_CASE("TV-SCN-010: first and last violation of two crossing straight targets", "[scenario][tv]") {
+TEST_CASE("TV-SCN-010: first and last violation of two crossing straight targets", "[scenario][tv][TST-SCN-016]") {
   struct Row {
     const char* models;
     std::int64_t first, last;
@@ -120,7 +120,7 @@ TEST_CASE("TV-SCN-010: first and last violation of two crossing straight targets
   }
 }
 
-TEST_CASE("TV-SCN-010: predicate values at the first ONE-WAY violation", "[scenario][tv]") {
+TEST_CASE("TV-SCN-010: predicate values at the first ONE-WAY violation", "[scenario][tv][TST-SCN-016]") {
   const scntest::Result r = tv010("");
   REQUIRE(r.s.has_value());
   const scn::TargetGrid& a = r.s->grids[0];

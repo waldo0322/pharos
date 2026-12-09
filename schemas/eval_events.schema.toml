@@ -20,7 +20,7 @@ frame = "-"
 nullable = false
 since = "1.0"
 glossary = ""
-desc = "Run number, starting at 0."
+desc = "Run index. Single runs use --run-index (default 0). Campaigns start at campaign.run_index_base."
 
 [[column]]
 name = "t_us"
@@ -120,7 +120,7 @@ frame = "BE"
 nullable = true
 since = "1.0"
 glossary = ""
-desc = "Estimated range minus actual range."
+desc = "Actual range minus estimated range."
 
 [[column]]
 name = "db_rad"
@@ -130,7 +130,7 @@ frame = "BE"
 nullable = true
 since = "1.0"
 glossary = ""
-desc = "Estimated bearing minus actual bearing."
+desc = "Actual bearing minus estimated bearing, wrapped to (-pi, pi]."
 
 [[column]]
 name = "de_rad"
@@ -140,7 +140,7 @@ frame = "BE"
 nullable = true
 since = "1.0"
 glossary = ""
-desc = "Estimated elevation minus actual elevation."
+desc = "Actual elevation minus estimated elevation."
 
 [[column]]
 name = "thb_rad"

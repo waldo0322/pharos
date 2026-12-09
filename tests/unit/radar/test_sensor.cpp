@@ -90,7 +90,7 @@ TEST_CASE("TV-RAD-037 far target in the gate: GAUSS pointing loss, no E-NUM (exp
   }
 }
 
-TEST_CASE("TV-RAD-036 through the sensor (UNIT-BORESIGHT, boresight target 3, BLAIR-OR, SNR-GAUSS)", "[radar][sensor][TV-RAD-036]") {
+TEST_CASE("TV-RAD-036 through the sensor (UNIT-BORESIGHT, boresight target 3, BLAIR-OR, SNR-GAUSS)", "[radar][sensor][TV-RAD-036][TST-RAD-017]") {
   RadarConfig c = cfg_or();
   c.norm = PatternNorm::UNIT_BORESIGHT;
   c.range = RangeVariant::SNR_GAUSS;
@@ -244,7 +244,7 @@ TEST_CASE("REQ-RAD-022 NCI with GAUSS-249, noise 0: mean truth angle, EQ-06-086 
   }
 }
 
-TEST_CASE("REQ-RAD-034 (d) GATE-RELATIVE and SNR-GAUSS give the same detections except range", "[radar][sensor][REQ-RAD-034]") {
+TEST_CASE("REQ-RAD-034 (d) GATE-RELATIVE and SNR-GAUSS give the same detections except range", "[radar][sensor][REQ-RAD-034][TST-RAD-017]") {
   PointTarget t{};
   t.id = 4;
   t.range_m = 100030.0;
@@ -483,7 +483,7 @@ TEST_CASE("6.13.1 runtime command checks raise E-RES SENSOR_CMD", "[radar][senso
   CHECK_THROWS_AS(h.sensor->finish_look(ret, side), sim::core::RunAbort);
 }
 
-TEST_CASE("REQ-RAD-015 Doppler RESIDUAL through the sensor: factor on both channels, ratio unchanged", "[radar][sensor][doppler]") {
+TEST_CASE("REQ-RAD-015 Doppler RESIDUAL through the sensor: factor on both channels, ratio unchanged", "[radar][sensor][doppler][TST-RAD-008]") {
   PointTarget t{};
   t.id = 1;
   t.range_m = 50000.0;
@@ -512,7 +512,7 @@ TEST_CASE("REQ-RAD-015 Doppler RESIDUAL through the sensor: factor on both chann
   CHECK(rel(rb.dwells[0].det[0].snr_lin, ra.dwells[0].det[0].snr_lin * cd * cd) <= 1e-12);
 }
 
-TEST_CASE("REQ-RAD-004 dwell count and the CH06 E-CFG conditions", "[radar][config][REQ-RAD-004]") {
+TEST_CASE("REQ-RAD-004 dwell count and the CH06 E-CFG conditions", "[radar][config][REQ-RAD-004][TST-RAD-004]") {
   auto rules = [](const RadarConfig& c) {
     std::vector<std::string> out;
     for (const ConfigFinding& f : check_radar_config(c)) out.push_back(std::string(f.rule) + " " + f.key);

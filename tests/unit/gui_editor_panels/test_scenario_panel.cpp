@@ -106,7 +106,7 @@ TEST_CASE("SCENARIO draws in every state it is visible in, in English", "[gui_ed
 }
 
 TEST_CASE("SCENARIO in FINISHED: a click sweep changes nothing (REQ-GUI-006); aircraft fields have one owner",
-          "[gui_editor_panels][scenario_panel][TST-GUI-005]") {
+          "[gui_editor_panels][scenario_panel]") {
   Screen s(editor_config());
   s.vm.state = GuiState::FINISHED;
   for (int i = 0; i < 2; ++i) s.draw();

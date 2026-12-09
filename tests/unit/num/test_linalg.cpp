@@ -109,7 +109,7 @@ TEST_CASE("N1 element-wise operations, transpose, product shapes, norm1", "[num]
   CHECK(la::dot(Vec<2>{{3.0, 4.0}}, Vec<2>{{3.0, 4.0}}) == 25.0);
 }
 
-TEST_CASE("REQ-EXE-034: Cholesky pivot <= 0 or NaN gives NotPositiveDefinite (E-NUM)", "[num][N1][TST-EXE-027]") {
+TEST_CASE("REQ-EXE-034: Cholesky pivot <= 0 or NaN gives NotPositiveDefinite (E-NUM)", "[num][N1]") {
   Mat<3, 3> l{};
   // eigenvalue 0: rank-one [1 1 0; 1 1 0; 0 0 1]
   const Mat<3, 3> singular{{{1.0, 1.0, 0.0}, {1.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}};

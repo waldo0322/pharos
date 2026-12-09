@@ -213,7 +213,7 @@ citations = ["jeffay1991nonpreemptive, sec. 4, p. 5"]
   class = "STANDARD"
 )toml";
 
-// APPG G.4.4, verbatim: the registry entry of the example plug-in ALG-EXT-CLASSFP-v1 (its variant source is an ADR ID).
+// The example extension entry matches registry/alg.toml.
 constexpr std::string_view kClassFp = R"toml(
 [[entry]]
 id = "ALG-EXT-CLASSFP-v1"
@@ -225,11 +225,11 @@ result_impact = "RESULT"
 status = "ACTIVE"
 basis = "DESIGN"
 deviation = []
-adr = ["ADR-9020"]
+adr = ["EXT:rule"]
 default_variant = "STANDARD"
 used_if = "plugin ALG-EXT-CLASSFP-v1"
 layers = ["L2"]
-chapter = "APPG"
+chapter = "EXT"
 domain = "job weights in (0, 100]; every key is finite"
 numeric = ["NONE"]
 rng = []
@@ -241,7 +241,7 @@ citations = []
 
   [[entry.variant]]
   name = "STANDARD"
-  source = "ADR-9020"
+  source = "EXT:rule"
   tag = "A"
   implemented = true
   class = "STANDARD"
@@ -374,7 +374,7 @@ TEST_CASE("sim_regtool field rules and cross checks fail the build (Algorithm 2.
   const Case cases[] = {
       {"unknown field", replace_once(kRegistry, "approx = \"none\"", "approx = \"none\"\ncolour = \"red\""), "unknown field colour"},
       {"missing field", replace_once(kRegistry, "approx = \"none\"\n", ""), "required field approx missing"},
-      {"status RESERVED (withdrawn by the revision)", replace_once(kRegistry, "status = \"DEFERRED\"", "status = \"RESERVED\""),
+      {"RESERVED is not a permitted status", replace_once(kRegistry, "status = \"DEFERRED\"", "status = \"RESERVED\""),
        "status outside the enumeration"},
       {"used_if on a DEFERRED entry", replace_once(kRegistry, "default_variant = \"STANDARD\"", "default_variant = \"STANDARD\"\nused_if = \"always\""),
        "used_if on an entry that is not ACTIVE"},
@@ -513,8 +513,8 @@ TEST_CASE("sim_regtool refuses what the executable's reader refuses (CH02 2.8.2)
   }
 }
 
-TEST_CASE("the Appendix G example entry builds in the public tree (CH02 2.7a.5)", "[registry][regtool]") {
-  // appended to registry/alg.toml of the user's copy (2.7a.5 step 3, APPG G.4.5 step 2)
+TEST_CASE("the example extension entry builds in the public tree (CH02 2.7a.5)", "[registry][regtool]") {
+  // The example follows the built-in entry in registry/alg.toml (CH02 2.7a.5 step 3).
   const Outcome in_tree = check(files_of(kRegistry, std::string(kAlgHead) + std::string(kEdf) + std::string(kClassFp)));
   INFO(lines(in_tree.problems));
   CHECK(in_tree.problems.empty());
@@ -523,13 +523,13 @@ TEST_CASE("the Appendix G example entry builds in the public tree (CH02 2.7a.5)"
   CHECK(sim::core::registry::is_source("blair1996tr, p. 2-1; ADR-0021", false));
   CHECK_FALSE(sim::core::registry::is_source("ADR-90200", false));
   const std::string good_label = std::string(kAlgHead) + std::string(kEdf) +
-                                 replace_once(kClassFp, "adr = [\"ADR-9020\"]", "adr = [\"EXT:class_fp-1\"]");
+                                 replace_once(kClassFp, "adr = [\"EXT:rule\"]", "adr = [\"EXT:class_fp-1\"]");
   CHECK(problems_of(kRegistry, kSchema, {}, good_label).empty());
   const std::string bad_label = std::string(kAlgHead) + std::string(kEdf) +
-                                replace_once(kClassFp, "adr = [\"ADR-9020\"]", "adr = [\"EXT:bad label!\"]");
+                                replace_once(kClassFp, "adr = [\"EXT:rule\"]", "adr = [\"EXT:bad label!\"]");
   CHECK(mentions(problems_of(kRegistry, kSchema, {}, bad_label), "not an ADR ID: EXT:bad label!"));
   const std::string long_label = std::string(kAlgHead) + std::string(kEdf) +
-                                 replace_once(kClassFp, "adr = [\"ADR-9020\"]", "adr = [\"EXT:" + std::string(33, 'a') + "\"]");
+                                 replace_once(kClassFp, "adr = [\"EXT:rule\"]", "adr = [\"EXT:" + std::string(33, 'a') + "\"]");
   CHECK_FALSE(problems_of(kRegistry, kSchema, {}, long_label).empty());
 }
 
@@ -588,8 +588,8 @@ since = "1.0"
 doc = "EXT"
 )toml";
   const std::string schema = std::string(kSchema) + std::string(kOffsetElement);
-  const std::string ext_entry = replace_once(replace_once(kClassFp, "adr = [\"ADR-9020\"]", "adr = [\"EXT:offset\"]"),
-                                             "source = \"ADR-9020\"", "source = \"EXT:offset\"") +
+  const std::string ext_entry = replace_once(replace_once(kClassFp, "adr = [\"EXT:rule\"]", "adr = [\"EXT:offset\"]"),
+                                             "source = \"EXT:rule\"", "source = \"EXT:offset\"") +
                                 std::string(kOffsetParam);
   const std::string ext_alg = std::string(kAlgHead) + std::string(kEdf) + ext_entry;
   const Outcome ext = check(files_of(kRegistry, ext_alg), schema);

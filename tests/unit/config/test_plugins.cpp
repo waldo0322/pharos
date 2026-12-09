@@ -27,7 +27,7 @@ MayChangeMask none(const ParamSet&) { return 0; }
 // The test executable's registry: the embedded registry, whose layers are used as they are (ALG-EDF-v1
 // takes L1 only, CH09 9.1.2), plus what the test registration table adds. The built-in ALG items the table registers
 // as stand-ins are marked implemented, and three test plug-ins taking L1, L2 and L3 (CH08 TV-RRM-027) get entries.
-// ALG-QRAM-v1 is planned work (DEFERRED); TV-SCN-017 case 5 runs with it made ACTIVE.
+// The embedded registry marks ALG-QRAM-v1 DEFERRED. This fixture makes it ACTIVE for TV-SCN-017 case 5.
 const reg::Registry& plugin_registry() {
   static const reg::Registry r = fixture_registry([](Value& files) {
     for (std::string_view id : {"ALG-WMDD-v1", "ALG-DM-v1", "ALG-WB-v1", "ALG-QRAM-v1", "ALG-MWMR-v1"}) {

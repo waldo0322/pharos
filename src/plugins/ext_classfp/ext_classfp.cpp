@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// src/plugins/ext_classfp/ext_classfp.cpp -- example L2 plugin of Appendix G (G.4)
+// src/plugins/ext_classfp/ext_classfp.cpp -- example L2 policy that dispatches by class weight
 // Fixed priority by class weight: among the eligible jobs the host starts the one with the largest
 // JobView::weight; jobs of equal weight keep the host tie rule (d, r, JobId), that is NP-EDF order.
 #include <memory>

@@ -388,7 +388,7 @@ TEST_CASE("env.perf: one map in key order, INF-PERF-v1 value kept on a duplicate
   CHECK(perf[4].name == "zz_probe_ms");
 }
 
-TEST_CASE("Algorithm 12.3: each reason alone, all reasons in order (TST-LOG-019)", "[manifest][explore]") {
+TEST_CASE("Algorithm 12.3: each reason alone, all reasons in order (TST-LOG-019)", "[manifest][explore][TST-LOG-019]") {
   const auto base = [] {
     Value m = lg::build_manifest(mt::Tv006Request{}.request());
     for (Value& e : m.find("models")->as_array()) {

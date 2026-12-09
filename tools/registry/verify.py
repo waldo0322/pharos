@@ -48,7 +48,7 @@ Checks:
       element) has evidence tags that lie entirely within U and B (its tags when present, else its scalar tag; a
       parameter without either is not checked)
 
-Every check is fatal. Checks 4, 8, 13, 16 and 17 read the owner files and the schema only; they also run with
+Every check is fatal. Checks 4, 13, 16 and 17 read only the owner files and the schema. They also run with
 --only owners.
 
 The owner files are checked for the shapes the checks rely on (arrays of tables, arrays of strings, strings).
@@ -763,6 +763,8 @@ class Doc:
 
 def load_docs(tree):
     ddir = os.path.join(tree, "docs")
+    need(os.path.isfile(os.path.join(ddir, "B_glossary.md")),
+         "Document verification requires the full maintainer specification. Use --only owners in a public checkout.")
     try:
         names = sorted(n for n in os.listdir(ddir) if n.endswith(".md"))
     except OSError as e:

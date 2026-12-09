@@ -163,9 +163,7 @@ TEST_CASE("TV-TGT-008 / TV-TGT-009 Blair metrics and XY match; 5.3.7 acceptance 
 TEST_CASE("TV-TGT-003 aircraft truth step error against an independent Dormand-Prince reference", "[targets][blair][TV-TGT-003]") {
   // Blair T1, T4, T5, T6 RECON-FIG, h_ac = 50 000 us, 3 000 random us times in the life from the INF-RNG-v1 TEST
   // stream of TST-TGT-004 (CH14 14.7.6 entity 5004).
-  // TV-TGT-003 takes its times and reference values from the oracle table tests/oracle/ch05/tgt003_air_ref.csv (key
-  // (M_V, 0, 99, 5000 + test number, 0)), which waits for its generator (CH05 5.14 U-21). Until it exists, the times
-  // are uniform_int(0, life - 1) on the index = target number and the reference is the Dormand-Prince oracle below.
+  // Each target has its own stream of uniform sample times. The Dormand-Prince solver supplies the reference.
   double ep = 0.0, ev = 0.0, ea = 0.0;
   for (int n : {1, 4, 5, 6}) {
     const Built b = build(n);

@@ -56,7 +56,7 @@ TargetResult target(world::TargetId id, rec::EvalState st, rec::Cause cause = re
 
 }  // namespace
 
-TEST_CASE("TV-EVL-005 update-sample accuracy", "[TV][EVL][acc]") {
+TEST_CASE("TV-EVL-005 update-sample accuracy", "[TV][EVL][acc][TST-EVL-013]") {
   struct S {
     int run;
     world::TargetId tgt;
@@ -169,7 +169,7 @@ TEST_CASE("TV-EVL-006 NEES", "[TV][EVL][acc]") {
   CHECK_FALSE(nees(Vec<3>{{30, -40, 10}}, Vec<3>{{2, 1, -2}}, bad).ok);
 }
 
-TEST_CASE("TV-EVL-014 Blair cost and sample period", "[TV][EVL][cost]") {
+TEST_CASE("TV-EVL-014 Blair cost and sample period", "[TV][EVL][cost][TST-EVL-023]") {
   const double e_d = 1.0e6 * 93.6e-6;   // P_t tau_e(w), EQ-06-076
   const auto run = [&](Time h_s, const std::vector<std::pair<int, int>>& looks) {   // (count, k)
     double energy = 0.0;
@@ -200,14 +200,14 @@ TEST_CASE("TV-EVL-014 Blair cost and sample period", "[TV][EVL][cost]") {
   CHECK_THAT(weighted_target_mean(c1, std::vector<double>(6, 1.0)), WithinRel(107.5, 1e-10));
 }
 
-TEST_CASE("TV-EVL-016 track completeness and re-acquisition", "[TV][EVL][cap]") {
+TEST_CASE("TV-EVL-016 track completeness and re-acquisition", "[TV][EVL][cap][TST-EVL-016]") {
   CHECK_THAT(completeness(1'000'000, 101'000'000, 1'302'000, 60'000'000), WithinRel(0.58698, 1e-12));
   CHECK_THAT(completeness(1'000'000, 101'000'000, 1'302'000, 60'001'000), WithinRel(58699.0 / 100000.0, 1e-12));
   const std::vector<Interval> ivs = {{1'302'000, 60'001'000}, {62'000'000, 180'000'000}};
   CHECK_THAT(completeness_any(1'000'000, 101'000'000, ivs), WithinRel(97699.0 / 100000.0, 1e-12));
 }
 
-TEST_CASE("TV-EVL-019 run ratios and mission metrics over three runs", "[TV][EVL][cap]") {
+TEST_CASE("TV-EVL-019 run ratios and mission metrics over three runs", "[TV][EVL][cap][TST-EVL-016]") {
   using St = rec::EvalState;
   using C = rec::Cause;
   struct Row {
@@ -284,7 +284,7 @@ TEST_CASE("TV-EVL-019 run ratios and mission metrics over three runs", "[TV][EVL
   CHECK_THAT(ra / rb, WithinRel(5.0 / 279.0, 1e-12));
 }
 
-TEST_CASE("TV-EVL-020 grid-instant accuracy and maneuver detection delay", "[TV][EVL][acc]") {
+TEST_CASE("TV-EVL-020 grid-instant accuracy and maneuver detection delay", "[TV][EVL][acc][TST-EVL-013]") {
   struct G {
     double t_s;
     Vec<3> ep, ev, adag, ahat;

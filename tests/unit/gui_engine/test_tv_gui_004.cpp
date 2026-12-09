@@ -12,7 +12,7 @@
 
 namespace p = sim::gui::pacing;
 
-TEST_CASE("TV-GUI-004 C1 - C8b: EQ-13-008 to EQ-13-012 in int64 us", "[gui_engine][TV-GUI-004]") {
+TEST_CASE("TV-GUI-004 C1 - C8b: EQ-13-008 to EQ-13-012 in int64 us", "[gui_engine][TV-GUI-004][TST-GUI-008]") {
   // C1: (t_a, w_a, S_pm) = (0, 1 000 000, 1000)
   p::Anchor a{0, 1'000'000};
   CHECK(p::horizon(a, 1000, 1'016'667) == 16'667);

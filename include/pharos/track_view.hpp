@@ -47,9 +47,9 @@ struct TrackView {
   TrackStatus status;
   Time t_created_us, t_confirmed_us;    // t_confirmed_us = -1 while INIT
   double p_exist;                       // NaN if the track keeps no existence probability
-  double pd_hat;                        // NaN for INIT tracks and an empty window
+  double pd_hat;                        // Estimate at the last event that changed the track. NaN for INIT or an empty window.
   std::int32_t consecutive_misses, n_looks, n_hits, n_opp;
-  Time t_last_look_us;                  // -1 before the first own look
+  Time t_last_look_us;                  // First dwell start after the beam switch for the last own look, or -1 before any own look.
   Time t_last_update_us;                // t_post
   Vec<6> x_upd;
   Mat<6,6> p_upd;

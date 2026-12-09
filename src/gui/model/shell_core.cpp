@@ -350,6 +350,16 @@ void ShellCore::begin_frame(std::int64_t w, bool startup_layout_ready) {
     for (const SystemEvent& e : ev) process_system(e);
   }
   build_view();
+  // A document change during drawing can release the editor's validation and preview.
+  frame_preview_.reset();
+  frame_validation_.clear();
+  if (state() == GuiState::EDIT || state() == GuiState::READY) {
+    frame_preview_ = editor().preview();
+    const auto messages = editor().validation_messages();
+    frame_validation_.assign(messages.begin(), messages.end());
+    view_.preview = frame_preview_.get();
+    view_.validation = frame_validation_;
+  }
   if (exit_.quit_now(state(), !session().active() || session().joined())) quit_ = true;
 }
 
@@ -393,7 +403,8 @@ void ShellCore::build_view() {
     replay_service().fill(view_, wall_us_);
     view_.state = s;
     display_.into(view_);  // a pair's fill copies run A's view model; the shared display state stays the shell's
-    view_.run_folder = replay_folder_;
+    view_run_folder_ = replay_folder_;
+    view_.run_folder = view_run_folder_;
     if (s == GuiState::REPLAY && view_.head && indexed_destination_) {
       const auto screen = *std::exchange(indexed_destination_, {});
       const auto& selected = display_.selection;
@@ -407,13 +418,15 @@ void ShellCore::build_view() {
     live_.build(view_, live ? session().snapshot() : nullptr, session().stores(), session().display_failed(), wall_us_,
                 display_, s);
     view_.example_job_detail = example_job_detail_;
-    if (s == GuiState::EDIT || s == GuiState::READY) {
-      view_.preview = editor().preview();
-      view_.validation = editor().validation_messages();
+    if (s == GuiState::FINISHED || s == GuiState::ABORTED) {
+      view_run_folder_ = last_run_folder_;
+      view_.run_folder = view_run_folder_;
     }
-    if (s == GuiState::FINISHED || s == GuiState::ABORTED) view_.run_folder = last_run_folder_;
   }
-  view_.out_root = session_file_.out_root;
+  // The view keeps its own text until the next build_view(): a screen can change session.out_root, and Results can
+  // clear the folder of the last run, while a frame is drawn.
+  view_out_root_ = session_file_.out_root;
+  view_.out_root = view_out_root_;
   fill_run_info();
   view_.run = (s == GuiState::REPLAY || s == GuiState::COMPARE) ? nullptr : &run_info_;
 }
@@ -672,7 +685,7 @@ void ShellCore::start_run(const UserEventArgs& args) {
   step_boundary_.clear();
   present_start_ = true;
   std::map<std::int64_t, std::string> names;
-  if (const auto* preview = editor().preview())
+  if (const auto preview = editor().preview())
     for (const auto& target : preview->targets) names.emplace(target.target_id, target.label);
   session().start([launch = launcher_.make_run(req), names = std::move(names)](EngineChannels& ch) mutable {
     ch.target_names = std::move(names);

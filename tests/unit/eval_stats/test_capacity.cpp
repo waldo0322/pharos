@@ -49,7 +49,7 @@ std::vector<st::CapacityPoint> grid_of(std::size_t count) {
 
 }  // namespace
 
-TEST_CASE("TV-EVL-009 decision upper limits of the capacity grid", "[eval_stats][TV-EVL-009]") {
+TEST_CASE("TV-EVL-009 decision upper limits of the capacity grid", "[eval_stats][TV-EVL-009][TST-EVL-015]") {
   for (const Tv009Row& r : kRows) {
     INFO("n = " << r.n);
     const double cp = st::cp_upper(r.failures, r.targets, 0.025);
@@ -63,7 +63,7 @@ TEST_CASE("TV-EVL-009 decision upper limits of the capacity grid", "[eval_stats]
   }
 }
 
-TEST_CASE("TV-EVL-009 capacity 125 / 50 and the grid flags (REQ-EVL-015)", "[eval_stats][TV-EVL-009]") {
+TEST_CASE("TV-EVL-009 capacity 125 / 50 and the grid flags (REQ-EVL-015)", "[eval_stats][TV-EVL-009][TST-EVL-015]") {
   const std::vector<st::CapacityPoint> full = grid_of(6);
   const st::CapacityValue v = st::capacity(full, 0.04);
   CHECK(v.n_star_pt == 125);
@@ -100,7 +100,7 @@ TEST_CASE("TV-EVL-009 capacity 125 / 50 and the grid flags (REQ-EVL-015)", "[eva
   CHECK(v2.n_star_cons == 50);
 }
 
-TEST_CASE("TV-EVL-009 missing axis value and below-grid flags", "[eval_stats][TV-EVL-009]") {
+TEST_CASE("TV-EVL-009 missing axis value and below-grid flags", "[eval_stats][TV-EVL-009][TST-EVL-015]") {
   std::vector<st::CapacityPoint> pts(4);
   const std::int64_t ns[] = {25, 50, 75, 100};
   for (std::size_t i = 0; i < 4; ++i) {
@@ -132,7 +132,7 @@ TEST_CASE("TV-EVL-009 missing axis value and below-grid flags", "[eval_stats][TV
   CHECK(st::token(row.criterion) == "PER-CLASS-MAX");
 }
 
-TEST_CASE("TV-EVL-009 PER-CLASS-MAX combination", "[eval_stats][TV-EVL-009]") {
+TEST_CASE("TV-EVL-009 PER-CLASS-MAX combination", "[eval_stats][TV-EVL-009][TST-EVL-015]") {
   auto dec = [](st::Decision d, double f) {
     st::CellDecision c;
     c.decision = d;

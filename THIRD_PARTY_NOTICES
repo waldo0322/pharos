@@ -71,10 +71,11 @@ Source: https://github.com/ocornut/proggyforever
 Licence: MIT (permission notice and disclaimer as above)
 Font copyright notice: Copyright (c) 2026 Disco Hello, Copyright (c) 2019,2023 Tristan Grimmer
 
-The upstream copy also holds example fonts in third_party/imgui/misc/fonts that PHAROS neither builds nor ships,
-each under the terms that third_party/imgui/docs/FONTS.md states for it: Roboto-Medium.ttf and DroidSans.ttf,
-Apache License 2.0; Cousine-Regular.ttf and Karla-Regular.ttf, SIL Open Font License, Version 1.1; ProggyClean.ttf
-and ProggyTiny.ttf, MIT License.
+The example font files in third_party/imgui/misc/fonts are excluded from the Windows binary bundle.
+third_party/imgui/docs/FONTS.md lists the licenses for these files.
+This copy omits the upstream example fonts Roboto-Medium.ttf and DroidSans.ttf.
+Cousine-Regular.ttf and Karla-Regular.ttf use the SIL Open Font License, Version 1.1.
+ProggyClean.ttf and ProggyTiny.ttf use the MIT License.
 
 
 ImPlot
