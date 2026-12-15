@@ -5,11 +5,11 @@
 
 PHAROS (PHased-Array Radar Open Simulator) is an open benchmark for studying how real-time beam scheduling affects target tracking. It runs on Windows x64, with a GUI and a command line.
 
-A single radar beam serves one observation job at a time, and each job holds the beam until it finishes. While a target waits for its next observation, the tracker can only predict its motion. Run different scheduling policies on the same target scenario to compare deadline misses, time between observations, and tracking failures.
+A single radar antenna serves one observation job at a time, and each job holds the antenna until it finishes. While a target waits for its next observation, the tracker can only predict its motion. Run different scheduling policies on the same target scenario to compare deadline misses, time between observations, and tracking failures.
 
-![Run workspace of the PHAROS GUI: plan view with recent beam directions, track table, and beam timeline](assets/gui-run.png)
+![Run workspace of the PHAROS GUI: plan view with recent beam directions, track list, and beam timeline](assets/gui-run.png)
 
-*The Run workspace during a 300-target overload scenario: the plan view with recent beam directions, the track table, and the beam timeline.*
+*The Run workspace during a 300-target overload scenario: the plan view with recent beam directions, the track list, and the beam timeline.*
 
 ![Results workspace of the PHAROS GUI: tracking failures by cause, deadline-miss ratio, and the beam timeline of the whole run](assets/gui-results.png)
 
@@ -17,12 +17,12 @@ A single radar beam serves one observation job at a time, and each job holds the
 
 ## Start with the binary package
 
-1. Download the Windows x64 zip from the [latest release](https://github.com/waldo0322/pharos/releases/latest), unpack it, and open `bin/pharos.exe`. Choose **100 targets sharing one beam** to watch jobs compete for the beam, or **Follow one target** to follow an individual track.
+1. Download the Windows x64 zip from the [latest release](https://github.com/waldo0322/pharos/releases/latest), unpack it, and open `bin\pharos.exe`. Select **100 targets sharing one beam** to watch jobs compete for the antenna, or **Follow one target** to watch a single track.
 2. Select **Start run** and watch the beam timeline. **Results** opens when the run finishes.
-3. Select **Run again with another policy...**. PHAROS keeps the first run as A and opens **Setup** for run B. Under **Scheduling policy**, change any component. This example changes **Job dispatch (L2)** from **Non-preemptive EDF (built-in)** to **Non-preemptive DM**.
+3. Select **Run again with another policy...**. PHAROS keeps the first run as baseline A and opens **Setup** for run B. Under **Scheduling policy**, change any component. This example changes **Job dispatch (L2)** from **Non-preemptive EDF (built-in)** to **Non-preemptive DM**.
 4. Select **Start run B**. **Compare** opens with both runs when run B finishes.
 
-In this example the beam is lightly loaded, and both policies meet every tracking deadline. For a comparison with deadline misses, choose **File** → **Open scenario...**, open `scenarios/scn_overload_demo.toml`, the 300-target scenario of the screenshots above, and repeat steps 2 to 4.
+With 100 targets, the antenna is lightly loaded and both policies meet every tracking deadline. For a comparison with deadline misses, use the 300-target scenario of the screenshots above: choose **File** → **Open scenario...**, open `scenarios/scn_overload_demo.toml`, and repeat steps 2 to 4.
 
 For a single command-line run, open PowerShell in the package folder that contains `bin` and `scenarios`. The seed and run index select the random inputs.
 
@@ -30,13 +30,15 @@ For a single command-line run, open PowerShell in the package folder that contai
 .\bin\pharos.exe --run scenarios/scn_blair_t1.toml --seed 1996 --run-index 0 --out out/run1
 ```
 
-The run folder `out/run1/SCN-BLAIR-T1/s1996-r00000/` holds `summary.csv` with the metrics and `manifest.json`, whose `results.result_hash` identifies the result. Its `README.txt` explains every file and column, and `model_card.md` describes the models and settings.
+The run folder `out/run1/SCN-BLAIR-T1/s1996-r00000/` holds `summary.csv` with the metrics and `manifest.json`, whose `results.result_hash` identifies the result. The folder's `README.txt` explains every file and column, and `model_card.md` describes the models and settings.
+
+The [user guide](docs/user_guide.md) explains the GUI, the command line, the output files, and how to compare policies fairly.
 
 ## Build and test from source
 
-You need Visual Studio 2022 with the Desktop development with C++ workload, including x64 MSVC v143 14.44 and the bundled CMake and Ninja, and Python 3.11 or later on PATH. The reference result hashes were produced with this compiler build (`cl` 19.44.35228), so the default test suite checks the compiler version, and that check fails with any other compiler. If several Visual Studio versions are installed, `build.ps1` uses the newest one that has the x64 C++ tools.
+You need Python 3.11 or later on PATH and Visual Studio 2022 with the Desktop development with C++ workload, including x64 MSVC v143 14.44 and the bundled CMake and Ninja. The reference result hashes were produced with this compiler build (`cl` 19.44.35228), so the default test suite includes a compiler version check that fails with any other compiler. If several Visual Studio versions are installed, `build.ps1` uses the newest one that has the x64 C++ tools.
 
-Open an x64 developer PowerShell at the source root. Once per checkout, follow [Catch2 setup](tools/build/README.md#catch2-once-per-clone) in the build guide. Then build PHAROS and run the default test suite.
+Open an x64 developer PowerShell at the repository root. Once per checkout, follow [Catch2 setup](tools/build/README.md#catch2-once-per-clone) in the build guide. Then the first command below builds PHAROS and runs the default test suite.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/build/build.ps1 -Tag x_pub
@@ -47,19 +49,19 @@ Here `x_pub` names a local build folder, and `$exe` stores the path to the built
 
 ## Reproduce the paper results
 
-The PHAROS paper (see [Citation](#citation)) used [release v1.0.0](https://github.com/waldo0322/pharos/releases/tag/v1.0.0). Its records are in the [paper archive](results/EXP-PAPER): the tables, the result hashes of all 1,800 runs, and the reasons why some estimates and comparisons were excluded. [`provenance.txt`](results/EXP-PAPER/provenance.txt) names the commit and the executable that produced them.
+The PHAROS paper (see [Citation](#citation)) used [release v1.0.0](https://github.com/waldo0322/pharos/releases/tag/v1.0.0). The paper's records are in the [paper archive](results/EXP-PAPER): the tables, the result hashes of all 1,800 runs, and the reasons why some statistical estimates and comparisons were excluded. [`provenance.txt`](results/EXP-PAPER/provenance.txt) names the commit and the executable that produced them.
 
-Two campaigns run the same grid, one with [search disabled](campaigns/exp_alg_ladder_paper.toml) and one with [search scheduled](campaigns/exp_alg_sched_paper.toml) on the same beam: six policies at 100, 200, 300, 400, and 500 targets, with 30 runs for each policy and target count. Static+EDF requests the next observation of each track (a revisit) at an interval from a fixed table and dispatches the job with the earliest deadline. Static+WMDD, Static+TB, and Static+HPEDF change the dispatch rule. VKB+EDF and WB+EDF change the revisit rule.
+Two campaigns run the same grid, one with [search disabled](campaigns/exp_alg_ladder_paper.toml) and one with [search scheduled](campaigns/exp_alg_sched_paper.toml) on the same antenna as tracking. The grid has six policies at 100, 200, 300, 400, and 500 targets, with 30 runs for each policy and target count. Static+EDF requests the next observation of each track (a revisit) at the period given by a fixed table and dispatches the job with the earliest deadline. Static+WMDD, Static+TB, and Static+HPEDF change the dispatch rule. VKB+EDF and WB+EDF change the revisit rule.
 
-Run the commands below in PowerShell at the root of a clean checkout of the v1.0.0 source, with Python 3.11 or later on PATH. Set `$exe` to the full path of `bin\pharos.exe` in the v1.0.0 package, or use a build of that checkout. For a later release, the [release history](#release-history) says whether it passed the spot check below. Repeating a run on the same platform gives the same result hash, so the checks compare your hashes with the archive.
+Repeating a run on the same platform gives the same result hash, so the checks below compare your hashes with the archive. Run the commands in PowerShell at the root of a clean checkout of the v1.0.0 source, with Python 3.11 or later on PATH. Set `$exe` to the full path of `bin\pharos.exe` in the v1.0.0 package, or use a build of that checkout. If you use a later release, the [release history](#release-history) says whether it passed the spot check below.
 
-For a spot check, rerun a sample of the runs. The script uses 8 worker threads. On an 8-core Intel Core Ultra 7 258V, it took about two and a half hours.
+For a spot check, the script below checks two samples: the 30 runs of Static+EDF at 100 targets with search disabled (`cell30`) and run index 0 of every policy and target count in both campaigns (`run0`). It uses 8 worker threads and took about two and a half hours on an 8-core Intel Core Ultra 7 258V.
 
 ```powershell
 python tools/exp/paper_rehash.py --exe $exe
 ```
 
-The script compares the policy, status, and result hash of each rerun with the archive. Expect `cell30: matched=30` for the 30 runs of Static+EDF at 100 targets with search disabled, and `run0: matched=60` for run index 0 of every policy and target count in both campaigns, both with `mismatched=0 missing=0`.
+The script compares the policy, status, and result hash of each sampled run with the archive. Expect `cell30: matched=30` and `run0: matched=60`, both with `mismatched=0 missing=0`.
 
 <details>
 <summary>Reproduce all 1,800 runs and the paper tables</summary>
@@ -89,35 +91,35 @@ Compare-Object (Import-Csv results/EXP-PAPER/run_hashes.csv) (Import-Csv "$runs/
 
 </details>
 
-The [validation records](results/VALIDATION) hold the detection-model, single-target, and tracking-filter checks reported in the paper. Their [`README.txt`](results/VALIDATION/README.txt) lists the commands.
+The [validation records](results/VALIDATION) hold the detection-model, single-target, and tracking-filter checks reported in the paper. Their [`README.txt`](results/VALIDATION/README.txt) lists the commands that reproduce them.
 
 ## Try your own scheduling policy
 
-A scheduling policy can act in three layers: L1 requests observations, L2 dispatches ready jobs, and L3 controls admission and resources. This example adds an L2 policy. After the build above, run the command below at the source root. It generates a policy that gives priority to jobs with a higher class weight.
+A scheduling policy can act in three layers: L1 requests observations, L2 dispatches eligible jobs, and L3 controls admission and resources. After [building from source](#build-and-test-from-source), run the command below at the repository root. It generates an L2 policy that gives priority to jobs with a higher class weight.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/plugin/new_policy.ps1 -Name demo -Layers L2
 ```
 
-Among the jobs that can start, the one with the smallest key runs first. To give shorter jobs priority, replace the return statement of `key()` in `src/plugins/ext_demo/ext_demo.cpp` with this line.
+The function `key()` in `src/plugins/ext_demo/ext_demo.cpp` gives each eligible job a key, and the job with the smallest key runs first. To give shorter jobs priority, replace the return statement of `key()` with this line.
 
 ```cpp
 return DispatchKey{static_cast<double>(job.exec_us), 0.0};
 ```
 
-Then build the policy and compare it with Static+EDF on the same scenario, seed, and run index. The row `Candidate - baseline` shows the differences in the metrics.
+Then the command below builds the policy and compares it with Static+EDF on the same scenario, seed, and run index. In the table it prints, the row `Candidate - baseline` shows the differences in the metrics.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/plugin/try_policy.ps1 -Name demo -Tag x_pub
 ```
 
-For the other layers, generate a policy with empty hooks under a new name, for example `-Name demo2 -From template -Layers L1,L3`. The [API 1.0 header](include/pharos/plugin_api.hpp) and the [policy template](src/plugins/_template/README.md) describe the interfaces.
+For the other layers, run `new_policy.ps1` again to generate a policy with empty hooks under a new name, for example with `-Name demo2 -From template -Layers L1,L3`. The [plug-in API 1.0 header](include/pharos/plugin_api.hpp) and the [policy template](src/plugins/_template/README.md) describe the interfaces.
 
 ## Release history
 
 | Release | Changes | Result hashes |
 |---|---|---|
-| v1.0.1 | Fixed intermittent crashes when changing the output folder or the policy. Map views keep a steady size during playback, and display time advances more smoothly with many targets. Corrected program texts, test references in the registry, and tools. Added calibration records and test output under `results/`. | Same as v1.0.0 in the [spot check](results/VALIDATION/paper_rehash.txt) |
+| v1.0.1 | Fixed intermittent crashes when changing the output folder or the policy. Stopped map views from changing size during playback, and made display time advance more smoothly with many targets. Corrected program texts, test references in the registry, and tools. Added calibration records and test output under `results/`. | Same as v1.0.0 in the [spot check](results/VALIDATION/paper_rehash.txt) |
 | v1.0.0 | First public release. | Reference: the [hashes of the 1,800 paper runs](results/EXP-PAPER/run_hashes.csv) |
 
 ## Source tree
@@ -127,17 +129,18 @@ For the other layers, generate a policy with empty hooks under a new name, for e
 | `assets/` | Images shown in this README |
 | `campaigns/` | Experiment grids of policies, target counts, and repeated runs |
 | `cmake/` | Build rules for units, plug-ins, and deployment |
+| `docs/` | User guide |
 | `experiments/` | Inputs for calibrating static observation periods |
 | `include/` | Public C++ headers for policy authors |
 | `presets/` | Settings shared across scenarios |
 | `registry/` | Model and policy definitions, parameters, and variants |
+| `results/` | Paper records (`EXP-PAPER/`), validation records (`VALIDATION/`), and calibration records of the static observation periods (`EXP-CAL/`) |
 | `scenarios/` | Target workloads and run settings |
 | `schemas/` | Configuration, manifest, and output column definitions |
 | `src/` | Simulator, GUI, and scheduling policies |
 | `tests/` | Unit tests, test scenarios, and reference vectors |
 | `third_party/` | Bundled dependencies and fonts |
 | `tools/` | Build, policy authoring, and experiment scripts |
-| `results/` | Paper records (`EXP-PAPER/`), validation records (`VALIDATION/`), and calibration records of the static observation periods (`EXP-CAL/`) |
 | `LICENSES/` | License text for the documentation files |
 
 In source comments, registry files, and model cards, identifiers such as CH08 8.3, EQ-06-059, and TV-RRM-031 refer to sections, equations, and test vectors of the PHAROS design specification.
