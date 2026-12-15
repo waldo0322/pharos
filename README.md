@@ -32,7 +32,7 @@ For a single command-line run, open PowerShell in the package folder that contai
 
 The run folder `out/run1/SCN-BLAIR-T1/s1996-r00000/` holds `summary.csv` with the metrics and `manifest.json`, whose `results.result_hash` identifies the result. The folder's `README.txt` explains every file and column, and `model_card.md` describes the models and settings.
 
-The [user guide](docs/user_guide.md) explains the GUI, the command line, the output files, and how to compare policies fairly.
+The [user guide](docs/user_guide.md) explains the GUI, the command line, the output files, and how to compare policies fairly. The [model guide](docs/model_guide.md) follows one observation from the scheduling decision to the tracking result.
 
 ## Build and test from source
 
@@ -113,7 +113,7 @@ Then the command below builds the policy and compares it with Static+EDF on the 
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/plugin/try_policy.ps1 -Name demo -Tag x_pub
 ```
 
-For the other layers, run `new_policy.ps1` again to generate a policy with empty hooks under a new name, for example with `-Name demo2 -From template -Layers L1,L3`. The [plug-in API 1.0 header](include/pharos/plugin_api.hpp) and the [policy template](src/plugins/_template/README.md) describe the interfaces.
+For the other layers, run `new_policy.ps1` again to generate a policy with empty hooks under a new name, for example with `-Name demo2 -From template -Layers L1,L3`. The [policy guide](docs/policy_guide.md) explains the plug-in API with complete examples for L1, L2, and L3. The [plug-in API 1.0 header](include/pharos/plugin_api.hpp) and the [policy template](src/plugins/_template/README.md) describe the interfaces.
 
 ## Release history
 
@@ -129,7 +129,7 @@ For the other layers, run `new_policy.ps1` again to generate a policy with empty
 | `assets/` | Images shown in this README |
 | `campaigns/` | Experiment grids of policies, target counts, and repeated runs |
 | `cmake/` | Build rules for units, plug-ins, and deployment |
-| `docs/` | User guide |
+| `docs/` | User guide, model guide, and policy guide |
 | `experiments/` | Inputs for calibrating static observation periods |
 | `include/` | Public C++ headers for policy authors |
 | `presets/` | Settings shared across scenarios |

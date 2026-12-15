@@ -34,7 +34,7 @@ Each confirmed track in service acts like a recurring task: it generates a strea
 
 The default dwell time of 1 ms (`radar.dwell_time_us`) comes from the benchmark by Blair and Watson (1996). PHAROS assumes zero beam switching time by default (`radar.beam_switch_us`), so a tracking look with two dwells takes 2 ms.
 
-The tracker associates measurements with tracks and updates their estimates. Even an on-time look can yield no detection, and a delayed look leaves the tracker predicting for longer. The evaluator compares estimates with the simulated target states, called *truth*.
+The tracker associates measurements with tracks and updates their estimates. Even an on-time look can yield no detection, and a delayed look leaves the tracker predicting for longer. The evaluator compares estimates with the simulated target states, called *truth*. [One observation, step by step](model_guide.md#one-observation-step-by-step)
 
 A scheduling policy has three layers. L1 requests observations, L2 chooses the next eligible job and L3 controls admission and resources. **Static+EDF**, the default, uses one plug-in, `ALG-EDF-v1`, to read L1 observation periods from the static revisit table. With no L2 plug-in, PHAROS uses earliest deadline first (EDF), choosing the eligible job with the earliest absolute deadline. The first comparison changes only the dispatch rule.
 
@@ -332,7 +332,7 @@ With the target still in coverage, PHAROS checks F1 first by default. If F1 does
 | First failure | Interpretation |
 |---|---|
 | F0 · **Never confirmed** | The target's eligible exposure ended without a primary confirmed track. Inspect the cue and initiation attempts. |
-| F1 · **Position-error loss** | By default, the primary track's bearing or elevation error exceeded one beamwidth at the estimated direction, or its range error exceeded 2,362.5 m (1.5 range gates of 1,575 m each). A track can remain alive after F1. |
+| F1 · **Position-error loss** | By default, the primary track's bearing or elevation error exceeded one two-way beamwidth at the estimated direction, or its range error exceeded 2,362.5 m (1.5 range gates of 1,575 m each). A track can remain alive after F1. |
 | F2A · **Primary track deleted in coverage** | At deletion, the range and angle errors relative to the target met the visibility limits. `EXISTENCE` means the track's existence probability fell below the deletion threshold. |
 | F2B · **Primary track deleted outside coverage** | The estimate failed that test at deletion or was unavailable. |
 | F3 · **Policy rejection or drop** | The policy refused admission or shed the primary track. Inspect the recorded decision. |
@@ -534,7 +534,7 @@ For **Static+EDF**, use `["ALG-EDF-v1"]`. Add `ALG-DM-v1` or `ALG-WMDD-v1` to ch
 
 With equal weights WEDD follows EDF. Equal relative deadlines tie under DM, so the host orders jobs by absolute deadline. Dispatchers can make the same choices throughout a small run.
 
-No supplied component owns L3. Deferred entries in `--list models` cannot be selected. [Try your own scheduling policy](../README.md#try-your-own-scheduling-policy)
+No supplied component owns L3. Deferred entries in `--list models` cannot be selected. [Policy rules](policy_guide.md#the-policies-in-the-tree) · [Write a policy](policy_guide.md)
 
 ## Campaigns
 
