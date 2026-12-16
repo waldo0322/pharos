@@ -33,13 +33,13 @@ Scope and provenance
   & $exe --campaign results/VALIDATION/single.toml --out out/validation --threads 8
   python results/VALIDATION/single_summary.py out/validation/SINGLE out/validation/single-summary.csv
 
-  Six benchmark trajectories (T1 to T6), three policies, 30 runs per cell, two dwells per look, Swerling 3,
+  Six benchmark trajectories (T1 to T6), three policies, 30 runs per cell, two dwells per tracking look, Swerling 3,
   no search. The second command writes one row per policy and trajectory; on the same build the file equals
   single-summary.csv here byte for byte.
     failures, n                      lost tracks and runs (Static-EDF: 0 of 180 over the six trajectories)
-    rms_pos_update, rms_vel_update   RMS error right after each tracking look
+    rms_pos_update, rms_vel_update   RMS error at accepted tracking updates
     rms_pos_grid, rms_vel_grid       RMS error on the common 50 ms grid
-    T1 position error, after look / on the grid: Static-EDF 31.27 m / 39.64 m, VKB-EDF 41.50 m / 110.86 m
+    T1 position error, at accepted updates / on the grid: Static-EDF 31.27 m / 39.64 m, VKB-EDF 41.50 m / 110.86 m
 
 3. Tracking filter against a stock reference filter (paired_ratios.csv, accuracy.csv, outcomes.csv)
   powershell -NoProfile -ExecutionPolicy Bypass -File tools/exp/tracker_replay.ps1 -Stage Build

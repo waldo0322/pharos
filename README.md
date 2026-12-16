@@ -91,7 +91,7 @@ Compare-Object (Import-Csv results/EXP-PAPER/run_hashes.csv) (Import-Csv "$runs/
 
 </details>
 
-The [validation records](results/VALIDATION) hold the detection-model, single-target, and tracking-filter checks reported in the paper. Their [`README.txt`](results/VALIDATION/README.txt) lists the commands that reproduce them.
+The [validation records](results/VALIDATION) hold the detection-model, single-target, and tracking-filter checks reported in the paper. Their [`README.txt`](results/VALIDATION/README.txt) lists the commands that reproduce them, and the [validation and verification report](docs/validation.md) explains the results.
 
 ## Try your own scheduling policy
 
@@ -129,7 +129,7 @@ For the other layers, run `new_policy.ps1` again to generate a policy with empty
 | `assets/` | Images shown in this README |
 | `campaigns/` | Experiment grids of policies, target counts, and repeated runs |
 | `cmake/` | Build rules for units, plug-ins, and deployment |
-| `docs/` | User guide, model guide, and policy guide |
+| `docs/` | User guide, model guide, policy guide, and validation report |
 | `experiments/` | Inputs for calibrating static observation periods |
 | `include/` | Public C++ headers for policy authors |
 | `presets/` | Settings shared across scenarios |

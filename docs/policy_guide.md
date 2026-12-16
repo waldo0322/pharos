@@ -542,7 +542,7 @@ SIM_REGISTER_PLUGIN("ALG-EXT-DEMO-L1-v1", demo_l1::make);
 
 The request helper skips tracks with an unstarted job, enforces the minimum revisit interval and leaves `k` at zero for the class dwell count.
 
-Because this example sets no latest start, its discard hook runs only under `SKIP`. The [test](../tests/plugin/examples/test_examples.cpp) checks the shorter period after a miss, replacement of an expired job and the return to 1 s after a hit.
+Because this example sets no latest start, its discard hook runs only under `SKIP`. The [test](../tests/plugin/examples/test_examples.cpp) checks the shorter period after a missed detection, replacement of an expired job and the return to 1 s after a hit.
 
 Generate an L1 entry and copy the implementation. The command renames its namespace to `ext_demo_l1` because the [test executable](../cmake/units/rrm.cmake) also links `demo_l1::make`. The ID `ALG-EXT-DEMO-L1-v1` and short name `DEMOL1` match the generated entry.
 
@@ -834,6 +834,6 @@ To rank effective deadline-miss ratios, [check both arms](user_guide.md#what-a-p
 
 - [ ] Preserve the policy source revision, local changes, README, registry entry, schema, build settings and executable SHA-256.
 - [ ] Report the GUI name, recorded component IDs and variants. Give the layers, subscriptions, ties, handling of each job kind, admission rule, permissions, random stream indices and declared decision costs.
-- [ ] Check registration, a schedule with known starts and repeated-run determinism. State when the policy should agree with a reference rule.
+- [ ] Check registration, a schedule with known starts and [repeated-run determinism](validation.md#repeatability-and-paper-results). State when the policy should agree with a reference rule.
 - [ ] Verify matching truth digests. Record the error mode, warnings, exploratory reasons and counts of completed, rejected and stopped runs per cell.
 - [ ] Report [the comparison details](user_guide.md#what-to-report-with-a-comparison) and run end time. Include realized revisit intervals, update gaps and confirmation delay. Keep the campaign, scenario, presets, manifests and aggregate tables.

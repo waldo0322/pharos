@@ -631,7 +631,7 @@ Get-Content "$run/DONE"
 - *MATLAB.* `tools/exp/tracker_replay.m` replays extracted measurements through a stock tracking filter in MATLAB R2026b with the Sensor Fusion and Tracking Toolbox.
 - *Recorded.* `tests/unit/radar/tv_rad_matlab_data.hpp` contains MATLAB detection probabilities for direct comparison and names the external scripts that generated them.
 
-In `results/VALIDATION`, measured results are archived v1.0.0 records. `unit_tests.txt`, `verify_vectors.txt` and `ctest_summary.txt` contain v1.0.1 test output. [Validation records](../results/VALIDATION)
+In `results/VALIDATION`, measured results are archived v1.0.0 records. `unit_tests.txt`, `verify_vectors.txt`, `ctest_summary.txt` and `paper_rehash.txt` contain v1.0.1 output. [Validation records](../results/VALIDATION) · [Validation and verification report](validation.md#summary-of-the-checks)
 
 ## Messages and troubleshooting
 

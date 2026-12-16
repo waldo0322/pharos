@@ -154,9 +154,9 @@ To test whether a detection is consistent with a prediction, the **association g
 
 Among the pairs that pass, *global nearest neighbor* (`GNN`) finds a minimum-cost one-to-one assignment, allowing tracks and detections to remain unmatched (Munkres, 1957). It runs once per NCI look or, under `BLAIR-OR`, once per dwell with detections.
 
-A track's **own look** is one scheduled for it. If our confirmed track receives an assigned detection on its own look, it records a **hit** and updates its estimate. Otherwise it records a **miss**, leaving its motion estimate and time tag unchanged. The tracker must then predict farther ahead, so uncertainty can grow.
+A track's **own look** is one scheduled for it. If our confirmed track receives an assigned detection on its own look, it records a **hit** and updates its estimate. Otherwise it records a **missed detection**, leaving its motion estimate and time tag unchanged. The tracker must then predict farther ahead, so uncertainty can grow.
 
-Suppose our look yields one detection and the tracker assigns it to a confirmed neighbor. Our track records a miss, but the neighbor gets an **opportunistic update**. This update from another track's look is enabled by default and clears the neighbor's consecutive misses without counting an own look or hit.
+Suppose our look yields one detection and the tracker assigns it to a confirmed neighbor. Our track records a missed detection, but the neighbor gets an **opportunistic update**. This update from another track's look is enabled by default and clears the neighbor's consecutive missed detections without counting an own look or hit.
 
 ### 3.8 Track management after the look
 
@@ -236,25 +236,25 @@ An update adjusts the predicted weights according to how well each mode explains
 
 `p_exist` gives the current existence probability $p$ and `p_exist_after` its value after an own look. Both are `NaN` when the tracker keeps no such estimate. PHAROS bases its update on integrated probabilistic data association (Mušicki, Evans and Stanković, 1994). With false alarms off, a hit or opportunistic update restores $p$ to the numerical upper limit $1-10^{-12}$. Even then a neighbor may have supplied the detection.
 
-The tracker dates evidence at the first dwell start for an own look and at the measurement time tag for an opportunistic update. If $\Delta t$ seconds have elapsed since the preceding evidence, it first applies $p \leftarrow (1-\lambda)^{\Delta t}p$, with $\lambda=0.0005$ per second. On a miss it then applies
+The tracker dates evidence at the first dwell start for an own look and at the measurement time tag for an opportunistic update. If $\Delta t$ seconds have elapsed since the preceding evidence, it first applies $p \leftarrow (1-\lambda)^{\Delta t}p$, with $\lambda=0.0005$ per second. On a missed detection it then applies
 
 $$
 q=\hat P_D P_G,\qquad p \leftarrow \frac{p(1-q)}{1-qp}.
 $$
 
-Here $\hat P_D$ is the estimated detection probability for this look and $P_G=0.99$ is the assumed probability of assigning a target detection to the track. The more likely a detection seemed, the more a miss reduces $p$.
+Here $\hat P_D$ is the estimated detection probability for this look and $P_G=0.99$ is the assumed probability of assigning a target detection to the track. The more likely a detection seemed, the more a missed detection reduces $p$.
 
-Starting just after a hit, suppose looks are 1 s apart, $\hat P_D$ stays fixed and no other updates or deletion rules intervene. How many misses bring $p$ below 0.1?
+Starting just after a hit, suppose looks are 1 s apart, $\hat P_D$ stays fixed and no other updates or deletion rules intervene. How many missed detections bring $p$ below 0.1?
 
 | Assumed $\hat P_D$ | 0.99 | 0.90 | 0.70 | 0.50 |
 |---|---:|---:|---:|---:|
-| Misses to deletion | 3 | 5 | 8 | 14 |
+| Missed detections to deletion | 3 | 5 | 8 | 14 |
 
 ### Detection probability estimate
 
-How can the tracker estimate $\hat P_D$ without knowing the target's RCS? The default `CMLE-LB` estimator uses up to 20 own looks to fit mean single-dwell SNR at a reference range of 100 km. Under NCI a hit supplies the observed sum $Z$, while a miss enters as “below threshold” even if a detection went to another track.
+How can the tracker estimate $\hat P_D$ without knowing the target's RCS? The default `CMLE-LB` estimator uses up to 20 own looks to fit mean single-dwell SNR at a reference range of 100 km. Under NCI a hit supplies the observed sum $Z$, while a missed detection enters as “below threshold” even if a detection went to another track.
 
-After a miss the fit stays fixed until a hit or opportunistic update triggers a refit. An opportunistic update adds no sample of its own.
+After a missed detection the fit stays fixed until a hit or opportunistic update triggers a refit. An opportunistic update adds no sample of its own.
 
 The fit gives a maximum likelihood estimate of mean SNR and a one-sided 90% lower bound. By default the model uses Swerling case 3 and scales SNR for range, STC and scan gain. Even with the same fit, the estimated probability can therefore change with predicted range, direction or dwell count. The calculation omits pointing loss and the chance of losing a detection during assignment.
 
@@ -271,13 +271,13 @@ Without a fit, the probabilities are `NaN` and `expected_snr_db` returns `NO_EST
 
 `nis_last` is the last filter update's normalized innovation squared, $\nu^\top S^{-1}\nu$, for innovation $\nu$ and covariance $S$ of the combined prediction and measurement noise. It can exceed 16 because a single mode can pass the association gate even when the combined prediction is far from the detection. One large value alone cannot identify a maneuver.
 
-Before the first IMM update, `nis_last` is `NaN` and `nis_dim` is zero. After an update, the dimension is three even if only range entered the update, because the gate used all three coordinates. On a miss `nis_last` stays unchanged while the look outcome's `nis` is `NaN`.
+Before the first IMM update, `nis_last` is `NaN` and `nis_dim` is zero. After an update, the dimension is three even if only range entered the update, because the gate used all three coordinates. On a missed detection `nis_last` stays unchanged while the look outcome's `nis` is `NaN`.
 
 ### SNR history
 
-`snr_hist` holds up to 20 own looks, oldest first. `n_snr_hist` counts the valid entries. Each `SnrSample` records the first dwell start (`t_start_us`), dwell count `k`, `waveform`, look rule `comb` and observed linear statistics `y`. On a hit, NCI puts $Z$ in `y[0]`, while `BLAIR-OR` uses one slot per dwell. Within `y`, misses and unused slots give `NaN`.
+`snr_hist` holds up to 20 own looks, oldest first. `n_snr_hist` counts the valid entries. Each `SnrSample` records the first dwell start (`t_start_us`), dwell count `k`, `waveform`, look rule `comb` and observed linear statistics `y`. On a hit, NCI puts $Z$ in `y[0]`, while `BLAIR-OR` uses one slot per dwell. Within `y`, missed detections and unused slots give `NaN`.
 
-Averaging the finite values omits misses and includes receiver noise, so use `expected_snr_db` for the estimated mean signal strength.
+Averaging the finite values omits missed detections and includes receiver noise, so use `expected_snr_db` for the estimated mean signal strength.
 
 ### Look outcome
 
@@ -290,8 +290,8 @@ A *hook* is a function the host calls to notify a policy. The host can pass a tr
 | `k`, `waveform`, `comb`, `eta` | Dwell count, waveform per dwell, look rule and linear detection threshold. |
 | `aim_range_m`, `aim_b_rad`, `aim_e_rad` | Commanded range, bearing and elevation at the first dwell. |
 | `detected`, `y_dwell`, `nis` | An own hit, its assigned statistics and the normalized innovation squared for the first assignment under `GNN`. Under NCI only the first slot can hold a value, $Z$. |
-| `pd_hat_used`, `p_exist_after`, `consecutive_misses_after` | The detection probability used, the resulting existence probability and the length of the miss sequence. |
-| `n_opp_updates` | Number of other tracks opportunistically updated by this look. A positive count can accompany an own miss. |
+| `pd_hat_used`, `p_exist_after`, `consecutive_misses_after` | The detection probability used, the resulting existence probability and the number of consecutive missed detections. |
+| `n_opp_updates` | Number of other tracks opportunistically updated by this look. The count can be positive even when the track identified by `track_id` records a missed detection. |
 | `deleted`, `delete_reason`, `view_after` | Whether the look ended the track, why it ended and the track view after the look. |
 
 ### Counters, class data and declared settings
@@ -316,7 +316,7 @@ To judge a proposed look, take the square roots of the diagonal entries of `s_rb
 
 ## From decisions to outcomes
 
-Suppose two policies start with the same estimate but one serves another job first. If the target turns during the extra wait, the beam can point away from it or the target can fall outside the range gate. After a miss, L1 bases its next request on an older estimate. Dispatch can thus change the workload itself.
+Suppose two policies start with the same estimate but one serves another job first. If the target turns during the extra wait, the beam can point away from it or the target can fall outside the range gate. After a missed detection, L1 bases its next request on an older estimate. Dispatch can thus change the workload itself.
 
 The table relates each change to the policy's choices and the [run records](user_guide.md#record-files-and-main-columns) you can check. Recording level `L3` saves them all.
 
@@ -324,7 +324,7 @@ The table relates each change to the policy's choices and the [run records](user
 |---|---|---|
 | Revisit timing | L1 sets the window and L2 orders jobs. Compare [predicted uncertainty](#state-estimate-and-covariance) at possible starts. | In `looks.csv`, compare release, start and pointing error. In `dwells.csv`, check whether the target was inside the gate. |
 | Dwells per look | Compare `plan_pd` for two counts. Another dwell can improve detection and angular precision but occupies the antenna longer. | Check [measurement](#36-the-measurement) uncertainty and other tracks' revisit intervals. Extra dwells cannot recover an echo from a target outside the gate throughout the look. |
-| Consecutive misses | The default `NOMINAL` relook rule inserts no automatic retry. L1 can shorten the next interval down to $T_{\min}$ as [existence probability](#existence-probability) falls. | Follow `detected`, `pd_hat_used` and `p_exist` in `looks.csv`. Compare the deletion time with the target's first failure. |
+| Consecutive missed detections | The default `NOMINAL` relook rule inserts no automatic retry. L1 can shorten the next interval down to $T_{\min}$ as [existence probability](#existence-probability) falls. | Follow `detected`, `pd_hat_used` and `p_exist` in `looks.csv`. Compare the deletion time with the target's first failure. |
 | Maneuver | Compare the [mode probabilities](#imm-mode-probabilities), estimated acceleration and [innovation](#normalized-innovation) with the track's recent history. | Around an update that raises the CT weight, compare the preceding and following revisit intervals. Check the turn against truth. |
 | Coverage and competing work | [Coverage](#radar-constants-and-planning-services) limits when a target can be observed. Serving search sooner cannot advance its cue. L2 can change the wait after the cue and L3 can change the number of tracks in service. | Compare cue and confirmation times in `targets.csv` and search occupancy in [Deadlines, revisit timing and beam demand](user_guide.md#deadlines-revisit-timing-and-beam-demand). |
 
@@ -369,9 +369,9 @@ The [registry](../registry/) describes the variants and their assumptions. [`--l
 
 **A target supplies at most one cue.** Neither failed initiation nor deletion leads to reacquisition.
 
-**A merged return can update only one track.** The sensor has no way to separate two echoes in the same bin. With closely spaced parallel targets, the default [association gate](../registry/trk.toml) exceeded the limits set for added failures and track swaps (a track changing from one target to another) in some paired tests.
+**A merged return can update only one track.** The sensor has no way to separate two echoes in the same bin. With closely spaced parallel targets, the upper confidence bounds on added failures and track swaps (a track changing from one target to another) exceeded their [limits](../registry/trk.toml) in some paired tests of the default association gate.
 
-The effect of these simplifications and those below on policy comparisons is **not measured** in the published experiments.
+The effect of these simplifications and those below on policy comparisons is **not measured** in the published experiments. [What is not validated](validation.md#what-is-not-validated)
 
 ### Other simplifications
 
