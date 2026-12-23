@@ -331,7 +331,7 @@ t_{end}=t_s+k\,t_d
 
 Multiply the dwell count $`k`$ by the dwell duration $`t_d`$ in integer microseconds, then add the first dwell start $`t_s`$. The waveform sets the pulse duration within each dwell. The dwell itself always lasts $`t_d`$.
 PHAROS also uses $`t_d`$ as the pulse repetition interval [A] ([receive window](04_coordinates_earth.md#eq-04-037), ADR-0021, ADR-9014).
-The resource manager enforces $`T_{min}`$ between job starts on the same track by constraining release times (CH08 EQ-08-002).
+The resource manager enforces $`T_{min}`$ between job starts on the same track by constraining release times ([EQ-08-002](08_resource_management.md#eq-08-002)).
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
@@ -363,7 +363,7 @@ PHAROS samples each dwell separately so motion during a look can change the retu
 **EQ-06-013 Truth time at the start of dwell $`i`$** [A] to retain the effect of dispatch time on target position
 
 ```math
-t^{tr}_i=t_s+i\,t_d,\qquad 0\le i<k
+t^{tr}_i=t_s+i\,t_d,\qquad 0\le i\lt k
 ```
 
 <a id="eq-06-014"></a>
@@ -743,7 +743,7 @@ Use the [complex arithmetic](../../src/world/radar/iq.hpp) above even if the sig
 
 ### 6.5.3 Random-number use
 
-Use CH03 INF-RNG-v1. Each [stream key](../../src/core/rng/key.hpp) starts with master seed and run index. Separate streams let the sensor change which neighboring bins it evaluates without changing this bin's draws [A] (ADR-0014).
+Use [INF-RNG-v1](03_execution_semantics.md#inf-rng-v1). Each [stream key](../../src/core/rng/key.hpp) starts with master seed and run index. Separate streams let the sensor change which neighboring bins it evaluates without changing this bin's draws [A] (ADR-0014).
 
 | Purpose | Entity | Index | One stream per | Raw draws per stream |
 |---|---|---|---|---|
@@ -1076,7 +1076,7 @@ The [look rule](#mdl-rad-lookcomb-v1) determines whether the sensor tests each d
 | `BLAIR-OR` | Dwell $`i`$ | $`\Re_i`$ from [EQ-06-033](#eq-06-033) | $`\eta`$ for every dwell |
 | `NCI` | One look | $`Z=\sum_{i=0}^{k-1}\Re_i`$ | $`\eta_k`$ for the entire sum |
 
-CH08 MDL-RRM-PFA-v1 supplies [`radar_control.pfa_lin`](../../registry/rrm.toml), the design probability $`P_{fa}`$ of a false alarm per bin decision. Its default is $`10^{-6}`$. The dispatcher supplies the corresponding linear threshold even with false alarms disabled.
+[MDL-RRM-PFA-v1](08_resource_management.md#mdl-rrm-pfa-v1) supplies [`radar_control.pfa_lin`](../../registry/rrm.toml), the design probability $`P_{fa}`$ of a false alarm per bin decision. Its default is $`10^{-6}`$. The dispatcher supplies the corresponding linear threshold even with false alarms disabled.
 
 With noise alone, [EQ-06-033](#eq-06-033) is half the sum of two independent squared standard normals. It has an exponential distribution of mean one. The sum over $`k`$ dwells has a gamma distribution with shape $`k`$ and scale one [D].
 
@@ -1119,7 +1119,7 @@ These are rounded linear thresholds [D]. Use the first column of values for all 
 
 For example, at $`P_{fa}=10^{-6}`$, two observed powers of 9 in the same bin give $`Z=18`$. Under `NCI` the sum exceeds 16.688421, giving one detection. Under `BLAIR-OR` neither dwell exceeds 13.815511 [D].
 
-**Inverting the tail.** Use CH03 INF-NUM-v1 method N4 for the `NCI` threshold and the multi-dwell draw below. For a tail probability $`y`$, set $`L=\ln y`$ once. At a trial $`x`$ initialize $`t=S=1`$. For $`m=1,\ldots,k-1`$ update `t = (t*x)/m` then `S = S+t`. Set $`g(x)=(-x+\ln S)-L`$. Retain the last $`t`$ and $`S`$ for the derivative.
+**Inverting the tail.** Use [INF-NUM-v1](03_execution_semantics.md#inf-num-v1) method N4 for the `NCI` threshold and the multi-dwell draw below. For a tail probability $`y`$, set $`L=\ln y`$ once. At a trial $`x`$ initialize $`t=S=1`$. For $`m=1,\ldots,k-1`$ update `t = (t*x)/m` then `S = S+t`. Set $`g(x)=(-x+\ln S)-L`$. Retain the last $`t`$ and $`S`$ for the derivative.
 
 1. Set $`\mathrm{lo}=-L`$. Return it if $`g(\mathrm{lo})=0`$. Start $`\mathrm{hi}=\mathrm{lo}+k`$. While $`g(\mathrm{hi})\ge0`$, add $`k`$ to the upper end, allowing at most 1,000 additions.
 2. Start at $`x=0.5(\mathrm{lo}+\mathrm{hi})`$. If $`g(x)=0`$, return $`x`$. If positive, replace the lower end by $`x`$, otherwise the upper end.
@@ -1527,7 +1527,7 @@ For one target that stays in a given bin, $`P_d`$ is the probability that the lo
 | Where | Calculation |
 |---|---|
 | Sensor during a run | Compares a statistic from noisy channel samples with the command threshold ([6.9](#69-combining-dwells-in-a-look-mdl-rad-lookcomb-v1)). |
-| [Planning](../../src/control/plan/plan_pd.cpp) and [cue generation](05_target_models.md#mdl-tgt-cue-v1) | Use the [numerical service](../../src/core/num/pd_series.cpp) INF-NUM-v1 N5, CH03 3.10.5. |
+| [Planning](../../src/control/plan/plan_pd.cpp) and [cue generation](05_target_models.md#mdl-tgt-cue-v1) | Use the [numerical service](../../src/core/num/pd_series.cpp) INF-NUM-v1 N5, [CH03 3.10.5](03_execution_semantics.md#3105-n5-pd-mixture-series-detection-probability). |
 | [Radar tests](../../tests/unit/radar/pdcalc_oracle.hpp) | Use the series and quadrature below to check N5 and supply expected detection rates (ADR-9006). |
 
 Use the same mean linear signal SNR $`\bar S`$ for every dwell, including the applicable gain and losses. The other inputs to `pd_look` are the dwell count $`k`$, the design false-alarm probability $`P_{fa}`$ per decision, the [fluctuation case](05_target_models.md#mdl-tgt-rcsfluct-v1) SW0 through SW4 and the look rule.

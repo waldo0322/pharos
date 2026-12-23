@@ -43,13 +43,13 @@ Numbers of sections, equations, requirements and test vectors never change. A nu
 | [CH00](#00-document-guide) | Identifiers, table columns, units, constants, evidence and citations |
 | CH01 | Use cases, requirements and acceptance criteria |
 | CH02 | Components, information boundaries, plug-in host, registry and errors |
-| CH03 | Event order, time, random draws, numerical methods and determinism |
+| [CH03](03_execution_semantics.md) | Event order, time, random draws, numerical methods and determinism |
 | [CH04](04_coordinates_earth.md) | Coordinate frames, Earth model, line of sight and field of view |
 | [CH05](05_target_models.md) | Target motion, radar cross section, fluctuations and cues |
 | [CH06](06_radar_sensor_model.md) | Radar signal, antenna pattern, detection and measurements |
 | CH07 | Track initiation, filtering, association, confirmation and deletion |
-| CH08 | Jobs, beam timeline, search load and the policy interface |
-| CH09 | Built-in scheduling algorithms |
+| [CH08](08_resource_management.md) | Jobs, beam timeline, search load and the policy interface |
+| [CH09](09_scheduling_algorithms.md) | Built-in scheduling algorithms |
 | CH10 | Scenarios, presets, campaigns and configuration checks |
 | CH11 | Tracking failures, accuracy, deadline misses and statistics |
 | CH12 | Recorded data, manifests, model cards and result hashes |
@@ -72,7 +72,7 @@ Definitions, equations and tables specify behavior directly. `[INFO]` marks an e
 ## 0.6 Identifiers
 
 Find the prefix in the first column. Angle brackets mark placeholders. Each `n` in `<nn>`, `<nnn>` or `<nnnn>` stands for one decimal digit. A single `<n>` can have several digits.
-In CH08 8.3, `08` is the chapter and `8.3` the section. Code comments also use `00 0.9` for CH00 0.9.
+In [CH08 8.3](08_resource_management.md#83-beam-timeline-semantics-mdl-rrm-timeline-v1), `08` is the chapter and `8.3` the section. Code comments also use `00 0.9` for CH00 0.9.
 
 | Form | What it names | Where to look | Example |
 |---|---|---|---|
@@ -81,7 +81,7 @@ In CH08 8.3, `08` is the chapter and `8.3` the section. Code comments also use `
 | `TST-<area>-<nnn>` | Test identifier | CH14 or [test tags](../validation.md#finding-a-test) on one or more tests | TST-RAD-004 |
 | `TV-<area>-<nnn>` | Test vector with inputs and expected results | Look for a file in [tests/vectors](../../tests/vectors/README.md) or search the tests for the ID in a name or [tag](../validation.md#finding-a-test). | TV-EXE-007 (file), TV-RAD-006 (tag) |
 | `MDL-<area>-<name>-v<k>` | Model | [Registry entry](#063-model-items-versions-and-variants) | MDL-RAD-DWELL-v1 |
-| `ALG-<name>-v<k>` | Scheduling algorithm | [Algorithm registry](../../registry/alg.toml), CH09 or the extension's README | ALG-EDF-v1 |
+| `ALG-<name>-v<k>` | Scheduling algorithm | [Algorithm registry](../../registry/alg.toml), [CH09](09_scheduling_algorithms.md) or the extension's README | ALG-EDF-v1 |
 | `INF-<name>-v<k>` | Infrastructure item | [Registry lookup](#061-common-rules) | [INF-CONST-v1](#08a-inf-const-v1-physical-constants) |
 | `<item_id>:<variant>` | One choice within an item | Variant records (`[[entry.variant]]`) in the [registry entry](#063-model-items-versions-and-variants) | MDL-RAD-LINK-v1:EXACT |
 | `EQ-<chapter>-<nnn>` | Equation | [Chapter or appendix in the ID](#064-equation-numbers) | EQ-06-012 |

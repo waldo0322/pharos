@@ -45,7 +45,7 @@ PHAROS expresses event times and scenario offsets in integer microseconds. For m
 
 Here $`\gamma`$ denotes flight-path angle and $`\theta_0`$ initial weave phase, while $`\gamma`$ in [CH04](04_coordinates_earth.md#401-symbols) measures the angle from the commanded beam and $`\theta_0`$ in CH04 and [CH06](06_radar_sensor_model.md#mdl-rad-scanloss-v1) measures the angle from the face normal.
 
-**Random streams.** `RNG(master, run, purpose, entity, index)` denotes one INF-RNG-v1 stream (CH03 3.6). The first two fields are the master seed and run index. Purpose 1 samples target groups, 2 generates maneuvers, 3 samples RCS and 9 generates cues. Draw from each stream in the order given. Each `uniform01()` draw $`U`$ lies in $`[0,1)`$.
+**Random streams.** `RNG(master, run, purpose, entity, index)` denotes one INF-RNG-v1 stream ([CH03 3.6](03_execution_semantics.md#36-purpose-codes-and-crn-keys)). The first two fields are the master seed and run index. Purpose 1 samples target groups, 2 generates maneuvers, 3 samples RCS and 9 generates cues. Draw from each stream in the order given. Each `uniform01()` draw $`U`$ lies in $`[0,1)`$.
 
 ## 5.1 Target objects and truth states
 
@@ -84,7 +84,7 @@ The sensor and evaluator read truth through [`ITargetSim`](../../src/world/targe
 
 The target simulator aborts with `E-RES`, `INTERNAL` if a lookup uses an unknown ID. The same error applies at construction to duplicate IDs and spawn times outside $`[0,T_{\rm end})`$, where $`T_{\rm end}`$ is the scenario end time.
 
-A policy has no target lookup. With `oracle.enabled`, the experimental `oracle_accel(track,t)` can return ENU acceleration for a visible track bound to a target alive at $`t`$, with $`t`$ at or before the current time (CH08 8.7).
+A policy has no target lookup. With `oracle.enabled`, the experimental `oracle_accel(track,t)` can return ENU acceleration for a visible track bound to a target alive at $`t`$, with $`t`$ at or before the current time ([CH08 8.7](08_resource_management.md#87-truth-barrier-and-the-oracle-exception)).
 
 ### 5.1.4 Truth logging
 
@@ -304,7 +304,7 @@ c(t)=
 \begin{cases}
 c_0 & t\le t_0,\\
 c_i & t=t_i,\\
-c_i+(c_{i+1}-c_i)w & t_i<t<t_{i+1},\\
+c_i+(c_{i+1}-c_i)w & t_i\lt t\lt t_{i+1},\\
 c_L & t\ge t_L,
 \end{cases}
 \qquad w=\frac{t-t_i}{t_{i+1}-t_i}.
@@ -712,8 +712,8 @@ For the six complete, flat `RECON-FIG` paths let $`M`$ be the preset duration in
 **EQ-05-023 Peak acceleration and maneuver density** [D]
 
 ```math
-A_{\max}=\max_{0\le m<M}\|\mathbf a(t_m)\|,\qquad
-D_c=\frac{100\,\#\{0\le m<M:\|\mathbf a(t_m)\|>c\}}{M}.
+A_{\max}=\max_{0\le m\lt M}\|\mathbf a(t_m)\|,\qquad
+D_c=\frac{100\,\#\{0\le m\lt M:\|\mathbf a(t_m)\|>c\}}{M}.
 ```
 
 $`D_c`$ is the percentage of samples above threshold $`c`$. Use 5 and 1 m/s².
@@ -1130,9 +1130,9 @@ Use `radar.waveform.id` minus one to index the [search waveform](06_radar_sensor
 R_* =
 \begin{cases}
  r_4 & r_4\ge R_{stc},\\
- Q/(S_{\rm req}((R_{stc}R_{stc})R_{stc})) & r_4<R_{stc},\ e=3,\\
- (Q/(S_{\rm req}R_{stc}^e))^{1/(4-e)} & r_4<R_{stc},\ e<4,\ e\ne3,\\
- 0 & r_4<R_{stc},\ e\ge4 .
+ Q/(S_{\rm req}((R_{stc}R_{stc})R_{stc})) & r_4\lt R_{stc},\ e=3,\\
+ (Q/(S_{\rm req}R_{stc}^e))^{1/(4-e)} & r_4\lt R_{stc},\ e<4,\ e\ne3,\\
+ 0 & r_4\lt R_{stc},\ e\ge4 .
 \end{cases}
 ```
 
@@ -1147,7 +1147,7 @@ For example, with `SW3`, $`P_{fa}=10^{-6}`$ and $`p_*=0.9`$, 37 halvings give 17
 
 ```math
 t_{\rm cue}=\min\{t=50000m:\ m\in\mathbb Z_{\ge0},\quad
-t_{\rm sp}\le t<t_f,\ C(\mathbf p(t);\tau_e,0),\ R(t)\le R_{\rm cue}\}.
+t_{\rm sp}\le t\lt t_f,\ C(\mathbf p(t);\tau_e,0),\ R(t)\le R_{\rm cue}\}.
 ```
 
 Here $`m`$ is the nonnegative tick index, $`\mathbf p(t)`$ is site ENU truth and $`R(t)`$ is its range from the site.
@@ -1203,7 +1203,7 @@ Selecting `DECLARED` for **angular spacing** marks the run with both [`REFERENCE
 | Variants | `SEARCH-FIRST` (default) supplies at most one first report per target. |
 | Domain and errors | `E-CFG` for a missing declared range (`CFG_REQUIRED`), a range supplied with `PD-LEVEL` (`SCN_TARGET_FIELD`) or either error in a group (`SCN_GEN_PARAM`). A failed probability evaluation or invalid bracket aborts with `E-RES`, `INTERNAL`. |
 | Random draws | `(master, run, 9, TargetId, 0)`, two uniforms per attempt. |
-| Numerical method | For the probabilities in [EQ-06-064](06_radar_sensor_model.md#eq-06-064) and [EQ-06-066](06_radar_sensor_model.md#eq-06-066), `pd_nci` uses the N5 mixture series (CH03 3.10.5). For `SW0` it returns 1 directly if $`S>700`$. Reuse the bisection result for a given $`p_*`$ within the run. |
+| Numerical method | For the probabilities in [EQ-06-064](06_radar_sensor_model.md#eq-06-064) and [EQ-06-066](06_radar_sensor_model.md#eq-06-066), `pd_nci` uses the N5 mixture series ([CH03 3.10.5](03_execution_semantics.md#3105-n5-pd-mixture-series-detection-probability)). For `SW0` it returns 1 directly if $`S>700`$. Reuse the bisection result for a given $`p_*`$ within the run. |
 | Deviations | PRM-517 omits probabilistic search detection, delay and false-alarm cues. |
 | Code | [cue_level.cpp](../../src/world/scenario/cue_level.cpp), [pd_series.cpp](../../src/core/num/pd_series.cpp), [s3_checks.cpp](../../src/world/scenario/s3_checks.cpp), [cue.cpp](../../src/world/target/cue.cpp), [target_sim.cpp](../../src/world/target/target_sim.cpp), [run_context.cpp](../../src/app/run_context.cpp) |
 | Tests | [TV-TGT-032](#tv-tgt-032), [TV-SCN-008](#tv-scn-008), [cue boundaries](#cue-boundaries), [member warnings](#member-warnings) |
