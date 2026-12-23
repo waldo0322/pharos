@@ -90,7 +90,7 @@ The table gives the quantity and rule behind each scheduling term. The [model gu
 | Start delay, response time, lateness | $`s_J-r_J,\ f_J-r_J,\ L_J=f_J-d_J`$ | [EQ-08-003](#eq-08-003), [records](#852-late-jobs-and-records) |
 | Period, realized revisit interval | $`T`$, difference between successive starts on one track | [EQ-08-015](#eq-08-015), [EQ-08-020](#eq-08-020) |
 | Non-preemptive blocking | Remaining time of a running job | [EQ-08-003](#eq-08-003), [bounds](#853-properties) |
-| Fixed demand, live demand including search, recorded demand | $`U,\ U_{nom}`$, reconstructed steps | [EQ-08-023](#eq-08-023), [EQ-08-039](#eq-08-039), CH11 EQ-11-032 |
+| Fixed demand, live demand including search, recorded demand | $`U,\ U_{nom}`$, reconstructed steps | [EQ-08-023](#eq-08-023), [EQ-08-039](#eq-08-039), [CH11 EQ-11-032](11_evaluation_metrics.md#eq-11-032) |
 | Search load | $`\rho_s`$ | [EQ-08-025](#eq-08-025) |
 | Admission and shedding | Start or end service for a track | [L3](#admission-transitions) |
 
@@ -470,7 +470,7 @@ For `INIT`, `CONFIRM` and `TRACK`, the host points the beam at the predicted tra
 
 ### 8.3a.1 Pointing prediction
 
-The prediction time $`t_p`$ is the instant the command aims for. The variant determines both this instant and which estimate of the track is available. Call `predict_state(track, t_p)` on that estimate without updating it. Use CH07 EQ-07-038 during acquisition and the combined prediction of CH07 EQ-07-027 once the multiple-model filter is ready.
+The prediction time $`t_p`$ is the instant the command aims for. The variant determines both this instant and which estimate of the track is available. Call `predict_state(track, t_p)` on that estimate without updating it. Use [CH07 EQ-07-038](07_tracker_track_management.md#eq-07-038) during acquisition and the combined prediction of [CH07 EQ-07-027](07_tracker_track_management.md#eq-07-027) once the multiple-model filter is ready.
 
 <a id="eq-08-008"></a>
 **EQ-08-008 Prediction for the first dwell and conversion to a command** [D] for the conversion, [A] for the prediction time to account for waiting (ADR-0043)
@@ -525,7 +525,7 @@ Both $`B_{\max}`$ and $`\bar E_{\max}`$ are 60°, converted to radians. Keep a p
 
 Before issuing either warning, test $`F(\hat B,\hat E)`$ on the final pair, including the near-site substitute. A failure stops the run with `E-RES` (`INTERNAL`). If either axis was clipped, record one `W-POINTFOV` with the **predicted** angles in `f1` and `f2`. Both warning types carry the calculation time, job ID, track ID and `MDL-RRM-POINTING-v1`. The look can proceed.
 
-Clipping changes only the command. The sensor checks [coverage](04_coordinates_earth.md#eq-04-038) at the target's true position. The track manager checks the predicted position for deletion under CH07 7.10.3.
+Clipping changes only the command. The sensor checks [coverage](04_coordinates_earth.md#eq-04-038) at the target's true position. The track manager checks the predicted position for deletion under [CH07 7.11](07_tracker_track_management.md#711-predicted-coverage-exit).
 
 ### 8.3a.3 Remaining dwell-command fields
 
@@ -699,7 +699,7 @@ For job 2, `DEFER-MINREV` takes the largest of 250,000, 601,000 and 700,000. `CA
 
 ### 8.5.2 Late jobs and records
 
-A completed job has signed lateness $`L_J=f_J-d_J`$. The host emits `DEADLINE_MISS` exactly when $`L_J>0`$. A job that never starts has no completion or lateness. CH11 MDL-EVL-RT-v1 can still count such a job in a deadline statistic if the earlier of its reporting time and the evaluation cutoff is later than the deadline.
+A completed job has signed lateness $`L_J=f_J-d_J`$. The host emits `DEADLINE_MISS` exactly when $`L_J>0`$. A job that never starts has no completion or lateness. [CH11 MDL-EVL-RT-v1](11_evaluation_metrics.md#mdl-evl-rt-v1) can still count such a job in a deadline statistic if the earlier of its reporting time and the evaluation cutoff is later than the deadline.
 
 **Event rows.** In [`events.csv`](../../schemas/events.schema.toml), the time is the processing instant. Each row in the first table carries the job ID and, for a job associated with a track, the track ID. A dash denotes an empty field. Integer times are in µs.
 
@@ -941,9 +941,9 @@ Return `NONE` first for ID 0 or a missing tracker view. Otherwise admission take
 - `visible_tracks()` lists visible IDs once each in ascending order. Repeated reads preserve earlier lists in the same call. `track(id)` returns null for a hidden track. For a visible track, it refreshes the `TrackView` for that ID, including `pending`. This field gives the release, deadline and dwell count of the unstarted tracking job with `started` false, or is empty. `pending_job(id)` returns the full job view or is empty for a hidden track or absent job.
 - `job(id)` looks up a job in any state without checking track visibility. An unknown ID gives an empty result. In [job views](#821-fields) only `TRACK` exposes the track ID. The other three kinds carry 0. [Section 8.15.4](#8154-timelineview) covers the timeline functions.
 
-The [track fields](../model_guide.md#what-a-policy-can-read) follow CH07 7.13. In particular, `TrackView::t_last_look_us` is the first dwell start of the last look on this track, or −1 if none. In a `LookOutcome`, `t_start_us` is $`s_J`$, `t_first_dwell_us` is that look's first dwell start and `t_end_us` is $`f_J`$. A callback argument can describe a track that has already ended. A fresh `track` read then returns null.
+The [track fields](../model_guide.md#what-a-policy-can-read) follow [CH07 7.13](07_tracker_track_management.md#713-trackview-and-planning-functions). In particular, `TrackView::t_last_look_us` is the first dwell start of the last look on this track, or −1 if none. In a `LookOutcome`, `t_start_us` is $`s_J`$, `t_first_dwell_us` is that look's first dwell start and `t_end_us` is $`f_J`$. A callback argument can describe a track that has already ended. A fresh `track` read then returns null.
 
-**Prediction and planning.** The five queries below test [visibility](#track-visibility) first. For a hidden track they return quiet NaNs in all floating-point fields, `NO_TRACK` where a status exists and zero modes for `predict_state`. Otherwise the host passes the requested time to the tracker without imposing the [oracle](#87-truth-barrier-and-the-oracle-exception) time bound. CH07 7.13.3 defines the estimates.
+**Prediction and planning.** The five queries below test [visibility](#track-visibility) first. For a hidden track they return quiet NaNs in all floating-point fields, `NO_TRACK` where a status exists and zero modes for `predict_state`. Otherwise the host passes the requested time to the tracker without imposing the [oracle](#87-truth-barrier-and-the-oracle-exception) time bound. [CH07 7.13.3](07_tracker_track_management.md#7133-planning-functions) defines the estimates.
 
 The [call guard](#86b-errors) stops the run with `E-NUM` on failure of a [CH04 geometry check](04_coordinates_earth.md#445-domains-and-singularities), either the range check $`r\ge1`$ m (`GEO_R_MIN`) for `predict_pos_cov`, `expected_snr_db` and `plan_pd` or the horizontal distance check $`\rho\ge10^{-6}r`$ (`GEO_ZENITH`) for `predict_pos_cov` alone.
 
@@ -1114,7 +1114,7 @@ With only layer interfaces and no explicit order, the host calls the applicable 
 **Dispatch and idle.** The host calls neither `key` nor `select_next` on an empty set. A selection starts the job, so `select_next` runs at most once per microsecond. [Algorithm 8.4](#alg-8-4) gives the idle hook rule.
 
 <a id="admission-transitions"></a>
-**Admission.** The confirmation hook offers the track to L3. L3 can admit it, also by returning without a decision, reject it or, through `IPolicy`, defer the decision. The table gives the resulting state and the notifications that follow. A deferred track stays confirmed, so the tracker can still associate detections, make opportunistic updates where enabled and end the track under CH07. The [read rules](#track-visibility) apply throughout.
+**Admission.** The confirmation hook offers the track to L3. L3 can admit it, also by returning without a decision, reject it or, through `IPolicy`, defer the decision. The table gives the resulting state and the notifications that follow. A deferred track stays confirmed, so the tracker can still associate detections, make opportunistic updates where enabled and end the track under [CH07](07_tracker_track_management.md). The [read rules](#track-visibility) apply throughout.
 
 | State before | Event or successful action | State and notification |
 |---|---|---|
@@ -1439,7 +1439,7 @@ Form the numerator and denominator in integer µs, then convert each to binary64
 
 For fixed tracking tasks with cost $`C_i`$ and period $`T_i`$, the declared load is $`\hat U=\rho_s+\sum_i C_i/T_i`$. The sum excludes acquisition and confirmation. A value below 1 alone does not guarantee deadlines. For fixed reservations, use the [reserved-block bound](#eq-08-022). [Section 8.15.2](#8152-nominal-utilization) defines the demand from actual requests.
 
-**Realized search occupancy** is the sum of `OCC_SEARCH_FRAC` and `OCC_RESERVED_FRAC` (CH11 EQ-11-031). It includes the full cost of each completed search look, including its switch, and the elapsed portions of reserved blocks. [Section 8.15.1](#8151-beam-time-accounting) explains how the timeline separates these times.
+**Realized search occupancy** is the sum of `OCC_SEARCH_FRAC` and `OCC_RESERVED_FRAC` ([CH11 EQ-11-031](11_evaluation_metrics.md#eq-11-031)). It includes the full cost of each completed search look, including its switch, and the elapsed portions of reserved blocks. [Section 8.15.1](#8151-beam-time-accounting) explains how the timeline separates these times.
 
 Even when every look meets its deadline, the phase and the final partial frame or block can make this fraction differ from $`\rho_s`$. Waiting under load can reduce service of scheduled search further.
 
@@ -1591,7 +1591,7 @@ For example, let $`s_q=2{,}000{,}000`$ µs and $`T_{min}=100{,}000`$ µs. Assume
 
 The host supplies `INIT` and `CONFIRM` jobs until confirmation, so a track consumes beam time before admission. Each [cue](05_target_models.md#mdl-tgt-cue-v1) starts a track and queues `TRACK_INIT` in the same microsecond.
 
-On `TRACK_INIT`, record initialization and request the first `INIT` job.
+On `TRACK_INIT`, record initiation and request the first `INIT` job.
 
 <a id="eq-08-030"></a>
 **EQ-08-030 Host jobs** [A] to space successive looks from actual service and give both kinds the same deadline window (ADR-0087)
@@ -1607,7 +1607,7 @@ Use `EXPLICIT` with the [minimum revisit clamp](#eq-08-002) and no expiry. A hos
 
 Host jobs compete under the [same dispatch rule](#mdl-rrm-dispatch-v1) as policy jobs, with the [track ID masked](#track-visibility).
 
-**At each host `LOOK_END`**, the track manager decides whether to request another job before the [completion hooks](#86a2-hooks-and-timing) run. CH07 7.7 defines acquisition and confirmation.
+**At each host `LOOK_END`**, the track manager decides whether to request another job before the [completion hooks](#86a2-hooks-and-timing) run. [CH07 7.7](07_tracker_track_management.md#77-initiation-and-confirmation) defines acquisition and confirmation.
 
 1. **Acquire.** Count one `INIT` look and take at most one position fix, from the first assigned detection without `domain_warn`. The cue does not count toward `track_mgmt.n_init`. Reaching this many fixes completes acquisition, even on the last allowed look. Otherwise end the track with `INIT_FAIL` at `track_mgmt.init_max_looks` or request another `INIT`.
 2. **After acquisition**, `models.MDL-TRK-CONFIRM-v1` decides what follows. `IMMEDIATE` (default) confirms the track at once. The experimental rules `M-OF-N` and `EXISTENCE` request a `CONFIRM` job.
@@ -1627,7 +1627,7 @@ For example, let the cue arrive at 1,000,000 µs with $`D_{acq}=200{,}000`$ µs,
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
 | `track_mgmt.acq_deadline_us` | $`D_{acq}`$ | Relative deadline for both kinds | µs | `int64` | 100000 | [1000, 10000000] | Allow one default minimum revisit interval for service (ADR-0802) | [A] | `REFERENCE` |
-| `track_mgmt.init_dwells` | $`k_{init}`$ | Dwells per host look | — | `int64` | 1 | [1, 5] | Use the shortest look for the default acquisition sequence (CH07 7.7.4) | [A] | `REFERENCE` |
+| `track_mgmt.init_dwells` | $`k_{init}`$ | Dwells per host look | — | `int64` | 1 | [1, 5] | Use the shortest look for the default acquisition sequence ([CH07 7.7.4](07_tracker_track_management.md#774-acquisition-look-outcome)) | [A] | `REFERENCE` |
 
 **Record of MDL-RRM-HOSTJOB-v1** ([registry](../../registry/rrm.toml))
 
@@ -1752,7 +1752,7 @@ Apply the [nonoverlap check](#i1) when registering each interval $`[a,b)`$. At a
 
 Thus at $`T_{end}`$ the eight fields sum to the run length even if no end event has run for the final block or hold.
 
-**Evaluator fractions.** CH11 EQ-11-031 groups a completed look's switch with its dwells and combines `INIT` and `CONFIRM`. Clip these intervals, holds and blocks to the evaluation interval and sum by category. Compute idle time by integer subtraction before dividing each total by the interval length. To recover [realized search occupancy](#883-search-occupancy) from timeline intervals, add search dwell time, the switch time of `SEARCH` jobs and reserved time, then divide by elapsed time.
+**Evaluator fractions.** [CH11 EQ-11-031](11_evaluation_metrics.md#eq-11-031) groups a completed look's switch with its dwells and combines `INIT` and `CONFIRM`. Clip these intervals, holds and blocks to the evaluation interval and sum by category. Compute idle time by integer subtraction before dividing each total by the interval length. To recover [realized search occupancy](#883-search-occupancy) from timeline intervals, add search dwell time, the switch time of `SEARCH` jobs and reserved time, then divide by elapsed time.
 
 ### 8.15.2 Nominal utilization
 
@@ -1774,7 +1774,7 @@ Use the following order for `TimelineView::nominal_utilization()`.
 3. For track $`i`$, choose the `TRACK` job $`J_i`$ with greatest `JobId` among all states except `CANCELLED`. A pending, completed or discarded job can therefore supply the term. Skip the track if none qualifies.
 4. Use the current fields, including changes from `update_pending` or a [relook](#eq-08-029). Subtract the **requested** release from the current deadline, since clamping can leave a nonpositive effective window. Take the maximum in integer µs, convert numerator and denominator separately to binary64, divide and add to the running sum.
 
-**Reconstruction by the evaluator.** CH11 EQ-11-032 uses the same fraction but reconstructs a step function from job records. A job's record carries its final fields and its original request time. An update does not introduce a step of its own.
+**Reconstruction by the evaluator.** [CH11 EQ-11-032](11_evaluation_metrics.md#eq-11-032) uses the same fraction but reconstructs a step function from job records. A job's record carries its final fields and its original request time. An update does not introduce a step of its own.
 
 1. Start with confirmed tracks. Exclude tracks rejected at confirmation, tracks that ended while deferred and tracks still deferred at the cutoff. Form the sorted, unique set of times in $`[0,t_{cut})`$ consisting of zero, their confirmation and end times, and their `TRACK` request and cancellation times. Here $`t_{cut}`$ is the evaluation cutoff.
 2. Rebuild the sum at each time in the order of [EQ-08-039](#eq-08-039). Include a track from confirmation up to its end, exclusive. Choose the highest-ID `TRACK` job requested at or before that time and not canceled at or before it. Skip a track with no such job. Use the recorded dwell count to compute $`C_J`$. Admission itself adds no step.

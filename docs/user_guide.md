@@ -284,8 +284,8 @@ Use `e` to locate a metric family.
 | `e` in `summary.csv` | Quantity summarized |
 |---|---|
 | 1–6 | Overall target failure and first failures by cause. |
-| 7–9, 80 | Deadline-clean and weighted tracking success, and coverage-time completeness for primary or assigned tracks. |
-| 10–19, 82 | Position, velocity and acceleration error at accepted updates, including maneuver subsets. |
+| 7–9, 80 | Deadline-clean and weighted tracking success, and coverage-time completeness for the primary track or any confirmed track of the target. |
+| 10–19, 82 | Position, velocity and acceleration error after each primary track's last update in a look, including maneuver subsets. |
 | 20–26 | Beam pointing errors, signal loss, normalized estimation error squared (NEES) and normalized innovation squared (NIS). |
 | 27–31, 83–87 | Misses of effective or requested deadlines, lateness, deadline adjustments, policy cancellations, nonimplicit deadlines and search misses. |
 | 32–35, 76–79 | Revisit spacing, jitter and update gaps. The first set follows primary tracks until the target outcome. The second covers each confirmed track's lifetime, excluding tracks refused or still deferred by an admission policy (L3). |
@@ -333,13 +333,13 @@ With the target still in coverage, PHAROS checks F1 first by default. If F1 does
 |---|---|
 | F0 · **Never confirmed** | The target's eligible exposure ended without a primary confirmed track. Inspect the cue and initiation attempts. |
 | F1 · **Position-error loss** | By default, the primary track's bearing or elevation error exceeded one two-way beamwidth at the estimated direction, or its range error exceeded 2,362.5 m (1.5 range gates of 1,575 m each). A track can remain alive after F1. |
-| F2A · **Primary track deleted in coverage** | At deletion, the range and angle errors relative to the target met the visibility limits. `EXISTENCE` means the track's existence probability fell below the deletion threshold. |
-| F2B · **Primary track deleted outside coverage** | The estimate failed that test at deletion or was unavailable. |
+| F2A · **Primary track deleted in coverage** | The target was in radar coverage, and a beam and range gate centered on the estimate would still have contained it. `EXISTENCE` means the track's existence probability fell below the deletion threshold. |
+| F2B · **Primary track deleted outside coverage** | The target was in radar coverage but outside that beam or gate, or no estimate was available. |
 | F3 · **Policy rejection or drop** | The policy refused admission or shed the primary track. Inspect the recorded decision. |
 
 Each target has at most one first failure. Job misses alone do not explain a target's loss. Find its event time and primary track in `targets.csv` and inspect the preceding looks if recorded.
 
-`RMSE_POS_M` takes the root mean square over all accepted position updates. Targets with more updates carry more weight. `RMSE_GRID_POS_M` samples at common times. It averages squared position errors within each contributing target, then takes the square root of the mean across targets. Each target carries equal weight.
+`RMSE_POS_M` takes the root mean square over updated looks, using the last update of each. Targets with more updated looks carry more weight. `RMSE_GRID_POS_M` samples at common times. It averages squared position errors within each contributing target, then takes the square root of the mean across targets. Each target carries equal weight.
 
 The default accuracy sample set, `MAINTAINED`, selects censored targets. Experimental `PRE-FAILURE` also includes eligible samples from failed targets before failure. Losing harder targets can lower RMSE, so report sample counts and each policy's failure fraction. For paired accuracy, keep only targets in both runs' sample sets.
 
@@ -689,7 +689,7 @@ For a stopped run, open `manifest.json` and read the time, rule and message in `
 | Excluded | Omitted from scoring for a recorded eligibility reason. |
 | Exploratory run | A run flagged in its manifest because it uses settings or permissions to disclose with the result. |
 | Exposure | Time over which a target is eligible for scoring. |
-| Failure cause | First scored loss, classified as `F0`, `F1`, `F2A`, `F2B` or `F3`. [Target loss and accuracy](#target-loss-and-accuracy) |
+| Failure cause | First failure, classified as `F0`, `F1`, `F2A`, `F2B` or `F3`. [Target loss and accuracy](#target-loss-and-accuracy) |
 | GOSPA | Generalized optimal subpattern assignment. Error across a set of tracks, including missed targets and false tracks. |
 | Ground range | Horizontal distance to a target's projection on the ground plane. |
 | Host | Simulator side of the plug-in interface. It sets periodic releases and supplies EDF dispatch if no component owns L2. |

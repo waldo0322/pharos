@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
-# 06 Radar Sensor Model
+# 06 Radar sensor model
 
 Describes PHAROS v1.0.1.
 
@@ -919,7 +919,7 @@ For example, [TV-RAD-036](#tv-rad-036) uses waveform 8, `BLAIR-OR` and `UNIT-BOR
 | Relative | $`h_g/\Delta r`$ before rounding | $`\tilde r/\Delta r`$ only after [EQ-06-034](#eq-06-034) passes |
 | Absolute | Both limits in [EQ-06-038](#eq-06-038) after ceiling and floor | $`R/\Delta r`$ before rounding and testing membership |
 
-Only `SNR-GAUSS` uses the two `snr_` keys below. The tracker defaults to `FIRST-DWELL`. Its experimental `ALL-DWELLS` option requires `SNR-GAUSS` (CH07 MDL-TRK-MEAS-v1).
+Only `SNR-GAUSS` uses the two `snr_` keys below. The tracker defaults to `FIRST-DWELL`. Its experimental `ALL-DWELLS` option requires `SNR-GAUSS` ([CH07 MDL-TRK-MEAS-v1](07_tracker_track_management.md#mdl-trk-meas-v1)).
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
@@ -1711,7 +1711,7 @@ E_d=P_t\,\tau_e(w),\qquad E_{look}=k E_d,\qquad T_{look}=k t_d .
 
 $`P_t`$ is the configured peak power in W, $`\tau_e(w)`$ the pulse duration in seconds for waveform $`w`$, and $`t_d`$ the dwell duration in µs. A look of $`k`$ dwells uses $`E_{look}`$ joules and $`T_{look}`$ µs of beam time. In a configured run all dwells use the same waveform. For example, with the reference 1 MW, waveform 8 at 93.6 µs and $`t_d=1000`$ µs, each dwell costs 93.6 J. Consecutive full dwells give a duty factor of 9.36% and average transmit power of 93.6 kW [D].
 
-The [evaluator](../../src/eval/evaluator.cpp) adds energy and radar time over the looks spent on a target (CH11 EQ-11-034).
+The [evaluator](../../src/eval/evaluator.cpp) adds energy and radar time over the looks spent on a target ([CH11 EQ-11-034](11_evaluation_metrics.md#eq-11-034)).
 
 **Record of MDL-RAD-ENERGY-v1** ([registry](../../registry/rad.toml))
 

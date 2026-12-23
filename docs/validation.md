@@ -137,7 +137,7 @@ A late job can still yield a useful measurement. PHAROS scores [target failures]
 
 A [deadline test](../tests/unit/eval/test_rt_metrics.cpp) expects a deadline-miss ratio of 3/4 for six tracking jobs. One finishes on time and three go unserved past their deadlines. The count excludes a job canceled early and one whose deadline falls after run end.
 
-The [failure tests](../tests/unit/eval/test_judge.cpp) require position-error loss (F1) to take precedence when it coincides with deletion. The [accuracy tests](../tests/unit/eval/test_accuracy.cpp) check errors at accepted updates and on a common time grid. The [test record](../results/VALIDATION/unit_tests.txt) shows nine passes on loss, accuracy and assignment.
+The [failure tests](../tests/unit/eval/test_judge.cpp) require position-error loss (F1) to take precedence when it coincides with deletion. The [accuracy tests](../tests/unit/eval/test_accuracy.cpp) check RMS errors over updated looks and on a common time grid. The [test record](../results/VALIDATION/unit_tests.txt) shows nine passes on loss, accuracy and assignment.
 
 The [statistical tests](../tests/unit/eval_stats/test_cp_decision.cpp) check confidence limits and stopping decisions. In 200 trials, 3 is the largest failure count with a one-sided 95% upper limit at or below 4%. Other tests cover [resampling runs](../tests/unit/eval_stats/test_bootstrap.cpp), [paired differences](../tests/unit/eval_stats/test_paired.cpp), [survival with censoring](../tests/unit/eval_stats/test_survival.cpp) and [joint tests of counts](../tests/unit/eval_stats/test_vvstat_tv.cpp).
 
@@ -334,7 +334,7 @@ In the replay both filters saw the same looks. Here the [next look depends on th
 
 The [campaign](../results/VALIDATION/single.toml) uses seed 20270601 and 30 runs per policy and trajectory. All three policies use EDF, two dwells per tracking look, `BLAIR-OR` and Swerling 3. Static+EDF uses the ladder table as a fixed baseline, although it was calibrated for `NCI`. [VKB+EDF and WB+EDF](policy_guide.md#the-policies-in-the-tree) adapt the interval to predicted uncertainty.
 
-In [single-summary.csv](../results/VALIDATION/single-summary.csv), `mean_s` measures the spacing of tracking-look starts on the primary track. [Update RMSE](user_guide.md#target-loss-and-accuracy) (`rms_pos_update`) covers position errors at accepted updates. Grid RMSE (`rms_pos_grid`) also covers predictions between looks on a common 50 ms grid.
+In [single-summary.csv](../results/VALIDATION/single-summary.csv), `mean_s` measures the spacing of tracking-look starts on the primary track. [Update RMSE](user_guide.md#target-loss-and-accuracy) (`rms_pos_update`) covers position errors after the last update of each look. Grid RMSE (`rms_pos_grid`) also covers predictions between looks on a common 50 ms grid.
 
 | Policy | Target | Failures in 30 runs | Mean revisit interval (s) | Update RMSE (m) | Grid RMSE (m) |
 |---|---|---:|---:|---:|---:|

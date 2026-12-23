@@ -439,7 +439,7 @@ PHAROS takes sharpness as a parameter and chooses only the interval and, optiona
 
 ### 9.6.2 `COVARIANCE` variant
 
-The default variant expresses predicted angular uncertainty in half-beamwidths and compares it with $`V_0`$. At a trial time $`t`$, take the bearing and elevation block of `predict_pos_cov(id, t).s_rbe` in rad², without measurement noise (CH07 7.13.3). Index the range, bearing and elevation rows from zero.
+The default variant expresses predicted angular uncertainty in half-beamwidths and compares it with $`V_0`$. At a trial time $`t`$, take the bearing and elevation block of `predict_pos_cov(id, t).s_rbe` in rad², without measurement noise ([CH07 7.13.3](07_tracker_track_management.md#7133-planning-functions)). Index the range, bearing and elevation rows from zero.
 
 <a id="eq-09-045"></a>
 **EQ-09-045 Normalized major axis** [D] from source eq. (10) with a one-standard-deviation radius [A] to measure uncertainty in units of the local beam
@@ -593,7 +593,7 @@ For a successful prediction, add the diagonal entries of `p_cov_m2`, the combine
 
 ### 9.7.2 Measurement covariance $`\mathbf R_q`$
 
-WB uses `TrackView.meas_last` (CH07 7.13.5), the last measurement of range, bearing and elevation that a look on this track supplied to the tracker. Its fields `range_m`, `sigma_r_m`, `sigma_b_rad` and `sigma_e_rad` supply $`R,\sigma_R,\sigma_B,\sigma_E`$ in [EQ-09-050](#eq-09-050). The record can come from an `INIT` or `CONFIRM` look. A missed detection or an [opportunistic update](../model_guide.md#37-association-and-update) from another track's look leaves it unchanged.
+WB uses `TrackView.meas_last` ([CH07 7.13.5](07_tracker_track_management.md#7135-track_viewhpp-declarations)), the last measurement of range, bearing and elevation that a look on this track supplied to the tracker. Its fields `range_m`, `sigma_r_m`, `sigma_b_rad` and `sigma_e_rad` supply $`R,\sigma_R,\sigma_B,\sigma_E`$ in [EQ-09-050](#eq-09-050). The record can come from an `INIT` or `CONFIRM` look. A missed detection or an [opportunistic update](../model_guide.md#37-association-and-update) from another track's look leaves it unchanged.
 
 During acquisition or an ordinary IMM update, the tracker records the first detection it uses for all three coordinates in that look. A detection with a [monopulse warning](06_radar_sensor_model.md#eq-06-052) (`domain_warn`) can supply at most a range in an ordinary update. For `IPDA-PDA`, the representative is the gated detection with the smallest [gate statistic](../model_guide.md#37-association-and-update) `d2_g`, first in bin order on a tie. It replaces the record only if it carries no warning.
 
@@ -601,7 +601,7 @@ During acquisition or an ordinary IMM update, the tracker records the first dete
 
 PHAROS keeps the approximation in [Watson and Blair (1994)](C_references.md#watson1994tracking), p. 162, eq. (4.6) [P]. For local horizontal bearing the [inverse Jacobian](04_coordinates_earth.md#eq-04-032) would multiply $`\sigma_B^2`$ by $`\cos^2 E`$ at elevation $`E`$. Omitting that factor raises the threshold away from the horizon when bearing uncertainty contributes. For equal angular standard deviations, as the angular terms dominate, the ratio of the retained trace to the local geometric trace approaches $`2/(1+\cos^2 E)`$, or 1.6 at 60° [D].
 
-The source uses current mode probabilities in eq. (4.4), an eighth-degree polynomial and Newton's method in eqs. (4.8)–(4.11), and a 40 Hz grid in sec. 7.2 [P]. WB searches at 1 µs resolution using the tracker's predicted mode probabilities and combined covariance at each trial time (CH07 EQ-07-027).
+The source uses current mode probabilities in eq. (4.4), an eighth-degree polynomial and Newton's method in eqs. (4.8)–(4.11), and a 40 Hz grid in sec. 7.2 [P]. WB searches at 1 µs resolution using the tracker's predicted mode probabilities and combined covariance at each trial time ([CH07 EQ-07-027](07_tracker_track_management.md#eq-07-027)).
 
 ### 9.7.4 Procedure and parameters
 

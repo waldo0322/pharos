@@ -47,11 +47,11 @@ Numbers of sections, equations, requirements and test vectors never change. A nu
 | [CH04](04_coordinates_earth.md) | Coordinate frames, Earth model, line of sight and field of view |
 | [CH05](05_target_models.md) | Target motion, radar cross section, fluctuations and cues |
 | [CH06](06_radar_sensor_model.md) | Radar signal, antenna pattern, detection and measurements |
-| CH07 | Track initiation, filtering, association, confirmation and deletion |
+| [CH07](07_tracker_track_management.md) | Track initiation, filtering, association, confirmation and deletion |
 | [CH08](08_resource_management.md) | Jobs, beam timeline, search load and the policy interface |
 | [CH09](09_scheduling_algorithms.md) | Built-in scheduling algorithms |
 | CH10 | Scenarios, presets, campaigns and configuration checks |
-| CH11 | Tracking failures, accuracy, deadline misses and statistics |
+| [CH11](11_evaluation_metrics.md) | Tracking failures, accuracy, deadline misses and statistics |
 | CH12 | Recorded data, manifests, model cards and result hashes |
 | CH13 | GUI workspaces, controls and displays |
 | CH14 | Verification, validation, test vectors and decision rules |

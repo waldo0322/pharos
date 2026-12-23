@@ -421,7 +421,7 @@ Dispatch now returns `BEAM_BUSY`, so there is no seventh step. The evaluator saw
 
 **Ending a run.** When `SCENARIO_END` reaches the head of the queue, do the following within its counted step.
 
-1. Record the [target count](#324-truth-lifetime) and the number of live tracks. Call `on_scenario_end` on the evaluator for final decisions and closure of scoring intervals (CH11).
+1. Record the [target count](#324-truth-lifetime) and the number of live tracks. Call `on_scenario_end` on the evaluator for final decisions and closure of scoring intervals ([CH11](11_evaluation_metrics.md)).
 2. End the remaining tracks in track ID order without individual termination checks in the evaluator, job cancellations or deletion callbacks.
 3. Emit `JOB_UNSERVED` and a `JOB` record for each unstarted job in job ID order, leaving its state unchanged. Return without draining later events.
 
@@ -491,7 +491,7 @@ The queue represents a look by its dwell starts, its end and any hooks that repo
 
 3. **Prepare the beam commands.** For `SEARCH`, go to step 5. For `INIT`, `CONFIRM` and `TRACK`, choose the [threshold](08_resource_management.md#eq-08-028) and prepare one command per dwell. Predict the track to $`t_s`$ and set the [pointing and range gate](08_resource_management.md#mdl-rrm-pointing-v1) under the chosen pointing rule.
 
-4. **Check the aim.** Before any dwell runs, give the evaluator the track ID, $`s_J`$, the prediction for $`t_s`$ and the first command's aim. It uses $`t_s`$ for the pointing error (CH11).
+4. **Check the aim.** Before any dwell runs, give the evaluator the track ID, $`s_J`$, the prediction for $`t_s`$ and the first command's aim. It uses $`t_s`$ for the pointing error ([CH11](11_evaluation_metrics.md)).
 
 5. **Queue the look.** Record `LOOK_START`, queue `DWELL_START` in command order and then `LOOK_END` at $`f_J`$. The antenna stays busy until then. For a look with commands, call [`begin_look`](06_radar_sensor_model.md#6133-execution-procedure) with $`t_s`$ and $`k_J`$ before the engine resumes.
 
@@ -505,11 +505,11 @@ The queue represents a look by its dwell starts, its end and any hooks that repo
 
    **(c)** For `SEARCH`, skip (b), [advance the search cell](08_resource_management.md#alg-8-7) and go to (g).
 
-   **(d)** Associate detections, update the tracks and then add the look to the scheduled track's history. For a tentative track, request another host job, confirm the track or end it. For a confirmed track, test for deletion (CH07 7.6, 7.7 and 7.13).
+   **(d)** Associate detections, update the tracks and then add the look to the scheduled track's history. For a tentative track, request another host job, confirm the track or end it. For a confirmed track, test for deletion (CH07 [7.6](07_tracker_track_management.md#76-gating-and-association), [7.7](07_tracker_track_management.md#77-initiation-and-confirmation) and [7.10](07_tracker_track_management.md#710-operational-deletion)).
 
    **(e)** Save the outcome, including whether the scheduled track received a detection and whether it will end. For `TRACK`, queue `HOOK_LOOK_COMPLETE` now.
 
-   **(f)** If the track ends, let the evaluator check it one last time. Record the termination, [cancel unstarted jobs](08_resource_management.md#alg-8-18) and queue `HOOK_TRACK_DELETED` if the track was in service. Then remove the track (CH07 7.10.3).
+   **(f)** If the track ends, let the evaluator check it one last time. Record the termination, [cancel unstarted jobs](08_resource_management.md#alg-8-18) and queue `HOOK_TRACK_DELETED` for a confirmed track by the [hook rules](08_resource_management.md#86a2-hooks-and-timing). Then remove the track ([CH07 7.10.3](07_tracker_track_management.md#7103-decision-order-and-effects)).
 
    **(g)** For `INIT`, `CONFIRM` and `SEARCH`, queue a completion without a tracking outcome if a policy subscribes to `LOOK_END`.
 
@@ -731,7 +731,7 @@ Use these fixed purpose codes in [EQ-03-012](#eq-03-012). The run field is $`r`$
 | 7 | Unused | — | — | The run ledger reserves the name `ORACLE`. |
 | 8 | `FALSE-ALARM` | $`t_i^{dw}`$ for `BLAIR-OR`, $`t_s`$ for `NCI` | $`i`$ for `BLAIR-OR`, 0 for `NCI` | Experimental [false alarms](06_radar_sensor_model.md#mdl-rad-fa-v1) set to `ON`. One stream per decision unit. |
 | 9 | `CUE` | Target | 0 | One stream if a [cue](05_target_models.md#mdl-tgt-cue-v1) is generated. |
-| 10 | `EVAL` | Metric ordinal | Bootstrap replicate, starting at 1 | Campaign resampling (CH11). Use $`2^{64}-1`$ in the run field. |
+| 10 | `EVAL` | Metric ordinal | Bootstrap replicate, starting at 1 | Campaign resampling ([CH11](11_evaluation_metrics.md)). Use $`2^{64}-1`$ in the run field. |
 | 99 | `TEST` | Set by test | Set by test | The test also sets the run field. |
 
 **World inputs.** For each generated member, draw spawn time (0), range (1), bearing (2), altitude (3), speed (4) and course offset (5), then type (6) if choosing from a set of RCS values. Each ordinal has its own stream. A failed spawn coverage or minimum elevation check advances only 1, 2 and 3 for the redraw. A minimum-separation conflict under `REDRAW` advances 1, 2, 3 and 5, in that order.
@@ -1158,7 +1158,7 @@ For a live run, one [engine thread](../../src/gui/model/engine_session.cpp) owns
 <a id="inf-num-v1"></a>
 ### INF-NUM-v1 Numerical methods that affect results
 
-Use the [binary64 rules](#372-floating-point-environment-and-build-msvc-x64) throughout. N1–N3 supply tracker matrix operations, N4–N6 relate thresholds, detection probabilities and signal estimates, and N7 locates a revisit time. N8–N12 cover coordinates, target integration, assignment and a test reference. The statistical methods [N13 `BINOM-BOUND` and N14 `T-QUANT`](../../src/core/num/stat_bounds.hpp) belong to CH11 EQ-11-042 and EQ-11-047.
+Use the [binary64 rules](#372-floating-point-environment-and-build-msvc-x64) throughout. N1–N3 supply tracker matrix operations, N4–N6 relate thresholds, detection probabilities and signal estimates, and N7 locates a revisit time. N8–N12 cover coordinates, target integration, assignment and a test reference. The statistical methods [N13 `BINOM-BOUND` and N14 `T-QUANT`](../../src/core/num/stat_bounds.hpp) belong to CH11 [EQ-11-042](11_evaluation_metrics.md#eq-11-042) and [EQ-11-047](11_evaluation_metrics.md#eq-11-047).
 
 A numerical routine can report a [status](../../src/core/num/status.hpp) to its caller. When the caller applies [`require_ok`](../../src/core/failure.hpp), a failure stops the run at the supplied time. For example, the [track manager](../../src/control/trackmgmt/track_manager.cpp) checks the status after a measurement covariance factorization. The [accuracy calculation](../../src/eval/accuracy.cpp) handles a failed Cholesky factorization locally by returning an invalid sample.
 
@@ -1341,7 +1341,7 @@ N5 computes the probability $`P_d`$ of a detection and its complement, the proba
 | $`k>1`$, `NCI` | Pass $`k`$ copies of the clamped value to `pd_nci_dwells`. Sum in dwell order starting from zero. |
 | $`k>1`$, `BLAIR-OR` | Use the [scan table](#eq-03-039) keyed by $`k`$ and the exact threshold bits. Build it on first use, returning `OutOfDomain` if construction reports failure. Use one multiplication by $`k`$ for the total mean. |
 
-The [track estimator](../../src/control/trackmgmt/pd_estimator.cpp) calls the planner for predicted detection probabilities. Its history likelihood is a separate calculation (CH07 7.9). The `PD-LEVEL` cue rule calls `pd_nci` directly at each trial SNR in [N6](#eq-03-040).
+The [track estimator](../../src/control/trackmgmt/pd_estimator.cpp) calls the planner for predicted detection probabilities. Its history likelihood is a separate calculation ([CH07 7.9](07_tracker_track_management.md#79-estimating-detection-probability)). The `PD-LEVEL` cue rule calls `pd_nci` directly at each trial SNR in [N6](#eq-03-040).
 
 **Numerical inputs.** The [series routines](../../src/core/num/pd_series.cpp) also support a constant signal (`SW0`), and independent pulse fluctuations (`SW2` with $`m=1`$, `SW4` with $`m=2`$). Require at least one dwell, finite nonnegative signal ratios, a threshold in $`[0,700]`$ and, for fluctuations, shape 1 or 2. Failed probability input checks give `OutOfDomain` with zero probabilities and count. The one-dwell cue calculation has no planner clamp.
 
@@ -1427,7 +1427,7 @@ The binomial factor allocates $`h`$ of the $`n`$ counts to one of $`\ell`$ equal
 
 ### 3.10.7 N6 `FMIN-PROFILE` Bounded minimization and profile lower bound
 
-The [detection probability estimator](../../src/control/trackmgmt/pd_estimator.cpp) fits a reference SNR $`\theta`$ in dB using the log likelihood $`\ell(\theta)`$ of its observation history (CH07 7.9). It seeks a maximum and a lower value consistent with the data.
+The [detection probability estimator](../../src/control/trackmgmt/pd_estimator.cpp) fits a reference SNR $`\theta`$ in dB using the log likelihood $`\ell(\theta)`$ of its observation history ([CH07 7.9](07_tracker_track_management.md#79-estimating-detection-probability)). It seeks a maximum and a lower value consistent with the data.
 
 <a id="eq-03-040"></a>
 **EQ-03-040 Profile likelihood targets** [D]

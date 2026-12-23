@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
-# 04 Coordinates, Earth Models, and Geometry
+# 04 Coordinates, Earth models and geometry
 
 Describes PHAROS v1.0.1.
 
@@ -942,7 +942,7 @@ The evaluator scores a target using its *primary track*. *Exposure* starts when 
 | [Scenario checks](../../src/world/scenario/truth_grid.cpp) | Same grid as cue eligibility (internal constant `scenario.check_grid_us`) | Sampled truth | Skip separation checks involving the sample. An explicit target without `GROUP` origin needs at least one covered sample ([CH05 5.10](05_target_models.md#510-domain-and-error-rules)). |
 | [Track manager](../../src/control/trackmgmt/track_manager.cpp) | End of a confirmed track's own look | Combined mean position predicted to look end | Return `COVERAGE_EXIT` before the selected deletion rule and covariance check. A tentative track follows the initiation or confirmation step instead. |
 | [Track management tick](../../src/control/trackmgmt/deletion.hpp) | Every 50,000 µs starting at 50,000 µs, skipping a track whose look is running | Combined mean predicted to the tick, including for a tentative track | End the track with `COVERAGE_EXIT`. For a tentative track this is the only tick deletion check. |
-| [Track termination record](../../src/control/trackmgmt/track_manager.cpp) | At termination for `COVERAGE_EXIT` | Recomputed prediction at that time | Record the coverage reason. Leave the uncertainty fields empty if the forward Jacobian is outside its domain. |
+| [Track termination record](../../src/control/trackmgmt/track_manager.cpp) | At termination for `COVERAGE_EXIT` | Recomputed prediction at that time | Record the coverage reason. Leave the predicted range, bearing and elevation empty if the predicted range is below 1 m. |
 | [Evaluator at cue](../../src/eval/evaluator.cpp) | Cue timestamp | Live truth of the cued target | Record cue time, warn `W-CUEOUTCOV` and skip entry. Covered truth can open the scoring interval. |
 | [Evaluator on the grid](../../src/eval/evaluator.cpp) | Every 50,000 µs from zero, before run end | Live truth while exposure has not ended | Before entry, wait. After entry, process the grid decision and end exposure at the first later uncovered tick. |
 | [Evaluator checking neighbors](../../src/eval/evaluator.cpp) | First dwell start of a look for a track | Other live targets | Exclude the neighbor before comparing its range, bearing and elevation with the command. |
@@ -952,7 +952,7 @@ The evaluator scores a target using its *primary track*. *Exposure* starts when 
 
 [CH05 5.9.2](05_target_models.md#mdl-tgt-cue-v1) defines the cue range $`R_{\mathrm{cue}}`$ and the trial directions. [CH05 5.11.2](05_target_models.md#eq-05-063) gives the acceptance rules for generated targets.
 
-The [model guide](../model_guide.md#39-what-the-evaluator-records) lists the scoring instants (CH11). At each, the evaluator checks coverage before testing the position error. A predicted track exit does not establish that the target has left coverage.
+The [model guide](../model_guide.md#39-what-the-evaluator-records) lists the scoring instants ([CH11](11_evaluation_metrics.md)). At each, the evaluator checks coverage before testing the position error. A predicted track exit does not establish that the target has left coverage.
 
 **Reason codes.** The [record codes](../../src/core/records/codes.hpp) for coverage and dwell gates differ, so map failures by token. The coverage codes also apply to the corresponding exposure-exit tokens. Code 0 means that no test failed.
 
@@ -966,7 +966,7 @@ The [model guide](../model_guide.md#39-what-the-evaluator-records) lists the sco
 
 The function `coverage_reason_token` returns `NONE` for code 0 and an empty string for an unknown coverage code.
 
-An in-gate contributor has an empty reason cell. For a bound target missing from the dwell's contributors, check lifetime first. If the target is alive, apply the dwell recorder rule above and populate range, angles and range rate only when the squared ENU range is at least 1 m².
+An in-gate contributor has an empty reason cell. If the look's track is still live after look processing and its bound target is missing from the dwell's contributors, check lifetime first. If the target is alive, apply the dwell recorder rule above and populate range, angles and range rate only when the squared ENU range is at least 1 m².
 
 ### 4.5.5 Relation to elevation ranges in the source
 

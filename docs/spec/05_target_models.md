@@ -1184,7 +1184,7 @@ For example, take a target on the face normal at 60,000 m with waveform 8 and `B
 
 **Deliver the cue.** The [`Cue`](../../src/core/messages.hpp) carries `cue_id`, `t_us`, `range_m`, `bearing_rad`, `elevation_rad`, `search_waveform` and the declared track `class_id`. At spawn, after queuing any end event, queue `CUE` at $`t_{\rm cue}`$ (processing class 5). Process ties in ascending `TargetId` order. Number cues from zero in processing order, assigning `cue_id` to the dispatch copy.
 
-Record the event and give the evaluator the association between `TargetId` and `cue_id`. Track management receives the cue and time without `TargetId`. For the initial fix, the tracker evaluates spacing at the **reported** angles and uses the nominal diagonal variances $`(\Delta r)^2/12,s_b^2/12,s_e^2/12`$ (CH07 EQ-07-004).
+Record the event and give the evaluator the association between `TargetId` and `cue_id`. Track management receives the cue and time without `TargetId`. For the initial fix, the tracker evaluates spacing at the **reported** angles and uses the nominal diagonal variances $`(\Delta r)^2/12,s_b^2/12,s_e^2/12`$ ([CH07 EQ-07-004](07_tracker_track_management.md#eq-07-004)).
 
 Selecting `DECLARED` for **angular spacing** marks the run with both [`REFERENCE_CHANGED` and `EXPERIMENTAL_VARIANT`](00_document_guide.md#07-parameter-tables).
 
