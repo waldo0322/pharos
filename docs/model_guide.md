@@ -111,7 +111,7 @@ Weaker peaks in the antenna response, called **side lobes**, let targets well aw
 
 ### 3.5 Detection
 
-A target's **radar cross section (RCS)** is its effective reflecting area. The **signal-to-noise ratio (SNR)** compares echo power with noise power. For fixed pointing geometry, mean linear SNR is proportional to mean RCS and falls as $1/R^4$ with range $R$ beyond 30 km. At shorter ranges, *sensitivity time control (STC)* multiplies echo power by $(R/30\,\mathrm{km})^3$ while noise stays fixed, so SNR falls as $1/R$. Steering away from broadside also reduces gain, an effect called *scan loss*.
+A target's **radar cross section (RCS)** is its effective reflecting area. The **signal-to-noise ratio (SNR)** compares echo power with noise power. For fixed pointing geometry, mean linear SNR is proportional to mean RCS and falls as $1/R^4$ with range $R$ beyond 30 km. At shorter ranges, *sensitivity time control (STC)* multiplies echo power by $(R/30\ \mathrm{km})^3$ while noise stays fixed, so SNR falls as $1/R$. Steering away from broadside also reduces gain, an effect called *scan loss*.
 
 A look that receives an echo from a target counts as one *illumination* of that target. Under `SW3` (Swerling case 3), both dwells share one RCS draw. With `INDEPENDENT`, the next illumination gets a fresh draw even if it comes from another track's look.
 

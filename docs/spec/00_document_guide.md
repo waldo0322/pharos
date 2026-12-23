@@ -35,7 +35,8 @@ The registry lists the models, algorithms and infrastructure in PHAROS. The two 
 ## 0.4 Reference-document catalogue
 
 A row without a link has no public text. Search the repository for the full identifier, though some IDs appear only as labels.
-For example, the [radar registry](../../registry/rad.toml) lists EQ-06-012 under `MDL-RAD-DWELL-v1`, and [dwell.hpp](../../src/world/radar/dwell.hpp) gives the equation.
+For example, the [radar registry](../../registry/rad.toml) lists [EQ-06-012](06_radar_sensor_model.md#eq-06-012) under `MDL-RAD-DWELL-v1`, and [dwell.hpp](../../src/world/radar/dwell.hpp) cites it.
+Numbers of sections, equations, requirements and test vectors never change. A number missing from a sequence is unused.
 
 | ID | What to look up |
 |---|---|
@@ -43,9 +44,9 @@ For example, the [radar registry](../../registry/rad.toml) lists EQ-06-012 under
 | CH01 | Use cases, requirements and acceptance criteria |
 | CH02 | Components, information boundaries, plug-in host, registry and errors |
 | CH03 | Event order, time, random draws, numerical methods and determinism |
-| CH04 | Coordinate frames, Earth model, line of sight and field of view |
-| CH05 | Target motion, radar cross section, fluctuations and cues |
-| CH06 | Radar signal, antenna pattern, detection and measurements |
+| [CH04](04_coordinates_earth.md) | Coordinate frames, Earth model, line of sight and field of view |
+| [CH05](05_target_models.md) | Target motion, radar cross section, fluctuations and cues |
+| [CH06](06_radar_sensor_model.md) | Radar signal, antenna pattern, detection and measurements |
 | CH07 | Track initiation, filtering, association, confirmation and deletion |
 | CH08 | Jobs, beam timeline, search load and the policy interface |
 | CH09 | Built-in scheduling algorithms |
@@ -142,10 +143,9 @@ An en dash marks an inclusive range, as in ADR-0131–ADR-0138.
 
 ### 0.6.2 Requirement format
 
-Read the `REQ` sentence as the obligation. **Basis** gives its support. **Acceptance** states the condition to check and **Verification** identifies how to check it. **Related** points to the models or equations involved.
-The verification codes are `I` for inspection, `A` for analysis, `T` for test and `D` for demonstration.
+Each chapter lists its requirements in tables. The sentence with "shall" is the obligation, **Acceptance** states the condition to check, and **Test** names the public test that checks it by file and tag. "Not tested in v1.0.1." means that no public test checks the condition.
 
-For example, the [timing test](../../tests/unit/radar/test_link_waveform.cpp) carries both `REQ-RAD-003` and `TST-RAD-004`. For dwell counts $k$ from 1 to 5, it checks that [`look_end_us`](../../src/world/radar/dwell.cpp) adds $k \times 1000$ µs to the first dwell start, after the beam switch.
+For example, the [timing test](../../tests/unit/radar/test_link_waveform.cpp) carries both [`REQ-RAD-003`](06_radar_sensor_model.md#req-rad-003) and `TST-RAD-004`. For dwell counts $k$ from 1 to 5, it checks that [`look_end_us`](../../src/world/radar/dwell.cpp) adds $k \times 1000$ µs to the first dwell start.
 
 ### 0.6.3 Model items, versions, and variants
 
@@ -188,7 +188,7 @@ For a parameter, a `class` string applies to the whole key. A `class` table assi
 
 ### 0.6.4 Equation numbers
 
-In EQ-06-012, `06` points to CH06 and `012` identifies the equation there. It gives the look end time as the first dwell start plus $k t_d$, where $k$ is the dwell count and $t_d$ is the dwell duration. A number next to a citation, such as `eq. (2.8)`, belongs to the cited work.
+In [EQ-06-012](06_radar_sensor_model.md#eq-06-012), `06` points to CH06 and `012` identifies the equation there. It gives the look end time as the first dwell start plus $k t_d$, where $k$ is the dwell count and $t_d$ is the dwell duration. A number next to a citation, such as `eq. (2.8)`, belongs to the cited work.
 
 ### 0.6.5 Normative sources
 
@@ -355,7 +355,7 @@ Use the [time conversions](../../include/pharos/types.hpp) at the boundary betwe
 For integer inputs from 1 through 5,000,000 µs, multiplying by `1e-6` instead of dividing by `1e6` changes the rounding in 1,452,029 cases [D] ([time tests](../../tests/unit/base/test_time.cpp)).
 Converting a time to seconds and back returns the same integer up to $2^{51}-1$ µs (about 71 years). A larger time can come back one microsecond later.
 
-**Coordinates.** The [geometry types](../../include/pharos/geo_types.hpp) use meters and radians. CH04 defines the transformations.
+**Coordinates.** The [geometry types](../../include/pharos/geo_types.hpp) use meters and radians. [CH04](04_coordinates_earth.md) defines the transformations.
 
 | Name | How to read a position or direction |
 |---|---|

@@ -377,9 +377,9 @@ Calibration sets the band periods without a simulation. The design period $T_0$ 
 
 The design point is each band's far edge, up to the receive-window limit of 135,865.94 m. Calibration computes the per-dwell signal-to-noise ratio (SNR) there for a 1 m² design radar cross section at broadside (perpendicular to the radar face). The look rule combines dwell returns or accepts a detection from any dwell. It determines $P_j$ together with the SNR, dwell count, fluctuation model and false-alarm probability. With minimum revisit interval $T_{\min}$, the band period is
 
-$$
-T_j = \min\{T_0,\ \max\{T_{\min},\ 10\,\text{ms}\cdot\operatorname{round}(T_0 P_j / (10\,\text{ms}))\}\}.
-$$
+```math
+T_j = \min\{T_0,\ \max\{T_{\min},\ 10\,\text{ms}\cdot\mathrm{round}(T_0 P_j / (10\,\text{ms}))\}\}.
+```
 
 The calculation rounds $T_0 P_j$ to the nearest 10 ms and keeps it between $T_{\min}$ (`radar.min_set_interval_us`, default 100 ms) and $T_0$. A weaker return can shorten the period. The intended detection interval assumes the antenna serves the requests on schedule.
 
