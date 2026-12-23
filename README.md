@@ -129,7 +129,7 @@ For the other layers, run `new_policy.ps1` again to generate a policy with empty
 | `assets/` | Images shown in this README |
 | `campaigns/` | Experiment grids of policies, target counts, and repeated runs |
 | `cmake/` | Build rules for units, plug-ins, and deployment |
-| `docs/` | User guide, model guide, policy guide, and validation report |
+| `docs/` | User guide, model guide, policy guide, validation report, and the published parts of the design specification (`spec/`) |
 | `experiments/` | Inputs for calibrating static observation periods |
 | `include/` | Public C++ headers for policy authors |
 | `presets/` | Settings shared across scenarios |
@@ -143,7 +143,7 @@ For the other layers, run `new_policy.ps1` again to generate a policy with empty
 | `tools/` | Build, policy authoring, and experiment scripts |
 | `LICENSES/` | License text for the documentation files |
 
-In source comments, registry files, and model cards, identifiers such as CH08 8.3, EQ-06-059, and TV-RRM-031 refer to sections, equations, and test vectors of the PHAROS design specification.
+In source comments, registry files, and model cards, identifiers such as CH08 8.3, EQ-06-059, and TV-RRM-031 refer to sections, equations, and test vectors of the PHAROS design specification. Its [document guide](docs/spec/00_document_guide.md) lists the chapters and explains how to look up an identifier.
 
 ## License
 

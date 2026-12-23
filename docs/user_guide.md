@@ -239,7 +239,7 @@ A `REJECTED` folder holds `DONE`, `manifest.json`, `README.txt`, a header-only `
 
 The GUI and PHAROS paper tables use **Static+EDF** and **Static+WMDD**. The manifest (`run.policy_name`) and model card (`Policy`) record `EDF` and `EDF+WMDD`. The walkthrough's **Static+DM** appears there as `EDF+DM`.
 
-IDs in model cards, registry entries and source comments refer to the PHAROS design specification identified by `tool.spec_version`. Registry IDs, such as model `MDL-RRM-SEARCH-v1`, algorithm `ALG-EDF-v1` and infrastructure item `INF-EDFCAL-v1`, stay the same across files. Other IDs include section CH08 8.6.4, equation EQ-06-059, deviation PRM-604, design decision ADR-0081 and test vector TV-RRM-031.
+IDs in model cards, registry entries and source comments refer to the PHAROS [design specification](spec/00_document_guide.md) identified by `tool.spec_version`. Registry IDs, such as model `MDL-RRM-SEARCH-v1`, algorithm `ALG-EDF-v1` and infrastructure item `INF-EDFCAL-v1`, stay the same across files. Other IDs include section CH08 8.6.4, equation EQ-06-059, deviation PRM-604, design decision ADR-0081 and test vector TV-RRM-031.
 
 ### Record files and main columns
 
@@ -450,6 +450,12 @@ An *exploratory* run can finish and be scored as usual. Disclose the settings or
 | `EXPERIMENTAL_VARIANT` | A selected variant or parameter value is experimental. |
 | `REFERENCE_CHANGED` | A `REFERENCE` key differs from its applicable default. |
 | `VALIDATION_VARIANT` | A validation-only choice is used outside a `VALIDATION` or `TEST` scenario. |
+
+PHAROS v1.0.1 does not mark a run exploratory for the following changes. Check these settings in `config.resolved.toml` and disclose any difference from the defaults.
+
+- `scenario.min_elev_deg` or `scenario.minsep.range_bins` differs from its default.
+- `scenario.minsep.mode` is `"OFF"`.
+- A track class other than `aircraft` changes one of the [seven tracker motion settings](#track-classes-and-the-static-revisit-table).
 
 ### Write a scenario file
 
