@@ -235,7 +235,7 @@ Folder names use at least five digits for the cell and run index. PHAROS writes 
 | `model_card.md` | Summarizes the run's policy, models and settings. The `Tool:` line gives the tag or `untagged` after `code`. Export `model_card.tex` for LaTeX with **Results** or `--model-card <run_dir>`. Regeneration reports `W-REGISTRY` for a registry mismatch. |
 | Record CSVs | The manifest gives the recording level in `log.level` and file paths, schemas, sizes, row counts and hashes in `log.files`. |
 
-A `REJECTED` folder holds `DONE`, `manifest.json`, `README.txt`, a header-only `summary.csv` and, if resolved, `config.resolved.toml`. A stopped run can retain partial events. Its summary has empty `a`, `b`, `y` and `value` and zero `n`. [Where Results gets its numbers](#where-results-gets-its-numbers)
+A `REJECTED` folder holds `DONE`, `manifest.json`, `README.txt`, a header-only `summary.csv` and, if resolved, `config.resolved.toml`. A stopped run can retain partial events. If it stopped before its summary was built, the rows have empty `a`, `b`, `y` and `value` and zero `n`. [Where Results gets its numbers](#where-results-gets-its-numbers)
 
 The GUI and PHAROS paper tables use **Static+EDF** and **Static+WMDD**. The manifest (`run.policy_name`) and model card (`Policy`) record `EDF` and `EDF+WMDD`. The walkthrough's **Static+DM** appears there as `EDF+DM`.
 
@@ -419,7 +419,7 @@ For paired runs, give the difference, confidence-interval method and level, matc
 
 | File under `scenarios/` | What it exercises |
 |---|---|
-| `scn_arc_single.toml` | One target on an arc at a constant slant range of 90 km, two dwells per look, a 1 s period and no search. |
+| `scn_arc_single.toml` | One target on an arc at a nominal slant range of 90 km, interrupted by two full turns. Tracking looks use two dwells and a 1 s period. Search is off. |
 | `scn_blair_t1.toml` through `scn_blair_t6.toml` | Six single-target trajectories reconstructed from figures and a table in Blair and Watson (1996). Differences from the original trajectory files are unknown. All six share presets for geometry, the look rule and the static revisit table. |
 | `scn_load_base.toml` | Group `ac` supplies 100 targets in the first 10 s of a 180 s run. Search requests 300 dwells of 1 ms per 999,600 µs frame, about 30.012% of the beam time. |
 | `scn_demo_50ac.toml` / `scn_overload_demo.toml` | Both use recording level `L3`. The first has 50 targets and 100 search dwells per second. The second has 300 targets and 600 search dwells per 999,600 µs frame. |
@@ -578,7 +578,7 @@ In stage one, the first `logging.detail_runs_per_cell` runs (default two) use re
 | `batch_runs.csv` | One run-level metric or count per row. Locate the run folder with `cell` and `run`. Check `status` and `result_hash16` against the status and first 16 hash digits in `DONE`. |
 | `batch_cells.csv` | Estimates, decisions, intervals, counts, stage, exploratory status and `search_share_low`. |
 | `batch_pairs.csv` | `diff` subtracts the baseline (`cell_b`) from the candidate (`cell_a`), as the GUI subtracts baseline A from candidate B. `n_common` counts matched successful stage-one runs. For accuracy, `n_surv` counts target pairs retained across those runs. Check `n_abort`, `comparable` and the interval. |
-| `batch_capacity.csv` | Tested target counts, capacity estimates and grid limits for decision cells with a capacity axis. |
+| `batch_capacity.csv` | Tested loads, such as target counts, with capacity estimates and grid limits for decision cells with a capacity axis. |
 | `batch_timeseries.csv` | Grid RMSE and contributing runs by time since coverage entry for qualifying single-target cells. |
 
 For a positive declared search share, `search_share_low` flags a cell if search and reserved occupancy are both defined and their sum is below 99% of that share. A flag on either cell of a pair sets `comparable` to false.
@@ -659,7 +659,7 @@ For a stopped run, open `manifest.json` and read the time, rule and message in `
 | `W-MINSEP` | Inspect both targets at the reported time and check the scenario's minimum separation rule. |
 | `CLI_NOT_APPLICABLE`, `CLI_REQUIRED`, `OUTPUT_EXISTS` | Check options and `--out`. To keep a prior single run, choose another output root. |
 | `RESUME_MISMATCH` | Check the cell configuration, seed, run index, executable and registry. Use the original combination to resume or a fresh output root for a changed experiment. |
-| Partial report, replay refused or pair unavailable | Open the individual run folder. Check `DONE`, manifest checksum, status, recording level and files. Pair two distinct `OK` runs with the same scenario ID, seed and run index. |
+| Partial report, replay refused or pair unavailable | Open the individual run folder. Check `DONE`, manifest checksum, status, recording level and files. Pair two `OK` runs with the same scenario ID, seed and run index. |
 | Empty metric, gaps or disappearing track | Check viewpoint, filters, recording level, sample count and scoring cutoff. Inspect `tracks.csv`, target outcome and live-history notice. |
 | Requested speed exceeds actual speed | Even at **Maximum**, simulation and recording take wall-clock time. Compare runs in simulated time. |
 

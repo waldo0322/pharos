@@ -28,8 +28,9 @@ The registry lists the models, algorithms and infrastructure in PHAROS. The two 
 |---|---|
 | A radar model to verify | Follow [one observation](../model_guide.md#one-observation-step-by-step). The model's [registry entry](#063-model-items-versions-and-variants) lists its equations, sources, code and tests. The [validation and verification report](../validation.md#summary-of-the-checks) gives the results of the checks. |
 | An identifier in the code, a run's model card (`model_card.md`) or its manifest (`manifest.json`) | Find its prefix in [0.6](#06-identifiers). |
-| A configuration key | Find the key in the [configuration schema](../../schemas/config.schema.toml) and read its fields with [0.7](#07-parameter-tables). |
+| A configuration key | Find the key in the [key index](10_scenarios.md#1027-key-index) or the [configuration schema](../../schemas/config.schema.toml) and read its fields with [0.7](#07-parameter-tables). |
 | A scheduling policy | The [policy guide](../policy_guide.md#the-model-in-scheduling-terms) explains how a policy requests observations (L1), dispatches jobs (L2) and controls admission and resources (L3). |
+| A file or column of a run or campaign | The [run files](12_logs_manifest.md#1212-files-in-a-run-folder) and [campaign files](12_logs_manifest.md#1210-campaign-outputs) lead to the description of each column. |
 | Two runs to compare | Start with the [first comparison](../user_guide.md#a-first-comparison-in-the-gui). |
 
 ## 0.4 Reference-document catalogue
@@ -50,9 +51,9 @@ Numbers of sections, equations, requirements and test vectors never change. A nu
 | [CH07](07_tracker_track_management.md) | Track initiation, filtering, association, confirmation and deletion |
 | [CH08](08_resource_management.md) | Jobs, beam timeline, search load and the policy interface |
 | [CH09](09_scheduling_algorithms.md) | Built-in scheduling algorithms |
-| CH10 | Scenarios, presets, campaigns and configuration checks |
+| [CH10](10_scenarios.md) | Scenarios, presets, campaigns and configuration checks |
 | [CH11](11_evaluation_metrics.md) | Tracking failures, accuracy, deadline misses and statistics |
-| CH12 | Recorded data, manifests, model cards and result hashes |
+| [CH12](12_logs_manifest.md) | Recorded data, manifests, model cards and result hashes |
 | CH13 | GUI workspaces, controls and displays |
 | CH14 | Verification, validation, test vectors and decision rules |
 | CH15 | Experiment design, common settings and policy comparisons |
@@ -86,7 +87,7 @@ In [CH08 8.3](08_resource_management.md#83-beam-timeline-semantics-mdl-rrm-timel
 | `<item_id>:<variant>` | One choice within an item | Variant records (`[[entry.variant]]`) in the [registry entry](#063-model-items-versions-and-variants) | MDL-RAD-LINK-v1:EXACT |
 | `EQ-<chapter>-<nnn>` | Equation | [Chapter or appendix in the ID](#064-equation-numbers) | EQ-06-012 |
 | `<section>.<key>` | Parameter, possibly nested | [Parameter tables](#07-parameter-tables) and configuration schema | `radar.dwell_time_us` |
-| `SCN-<name>` | Scenario | CH10 or `meta.id` in the [scenario file](../../scenarios/scn_blair_t1.toml) | SCN-BLAIR-T1 |
+| `SCN-<name>` | Scenario | [CH10](10_scenarios.md) or `meta.id` in the [scenario file](../../scenarios/scn_blair_t1.toml) | SCN-BLAIR-T1 |
 | `EXP-<name>` | Experiment or associated campaign | CH15 or `campaign.id` in the [campaign file](../../campaigns/exp_alg_ladder_paper.toml) | EXP-ALG-LADDER-PAPER |
 | `H-<exp>-<n>` | Comparison within an experiment | CH15 or the comparison label `pair.hypothesis` in a [campaign](../../campaigns/exp_alg_ladder_paper.toml) | H-ALG-102 |
 | `UC-<nn>` | Use case | CH01 | UC-01 |
@@ -94,7 +95,7 @@ In [CH08 8.3](08_resource_management.md#83-beam-timeline-semantics-mdl-rrm-timel
 | `PRM-<nnn>` | Deviation from a source or a choice it leaves open | APPE or the [registry entry](#063-model-items-versions-and-variants) | PRM-604 |
 | `EXT:<label>` | Decision local to an extension | Plug-in README | `EXT:rule` |
 | `E-<category>`, `W-<category>` | Error or warning class | CH02 and [messages](../user_guide.md#messages-and-troubleshooting) | `E-CFG`, `W-CFGUNKNOWN` |
-| Record token | Event, status or rule in a record | CH02 or CH12. The run's `README.txt` explains the events. | `CFG_WARNING` |
+| Record token | Event, status or rule in a record | CH02 or [CH12](12_logs_manifest.md). The run's `README.txt` explains the events. | `CFG_WARNING` |
 
 ### 0.6.1 Common rules
 
@@ -285,7 +286,7 @@ In **Allowed range**, a square bracket includes the endpoint and a parenthesis e
 
 **When does a setting make a run exploratory?**
 
-An exploratory run can still finish and be scored. The manifest lists the reasons under `flags.exploratory_reasons`. CH12 and the [user guide](../user_guide.md#what-a-change-does-to-the-standing-of-a-run) cover the full list.
+An exploratory run can still finish and be scored. The manifest lists the reasons under `flags.exploratory_reasons`. [CH12](12_logs_manifest.md) and the [user guide](../user_guide.md#what-a-change-does-to-the-standing-of-a-run) cover the full list.
 
 | Choice in use | Reason |
 |---|---|

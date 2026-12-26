@@ -20,7 +20,7 @@ The scenario selects a motion input for each target. The run selects one variant
 | Scenario input | How it supplies motion | Models used |
 |---|---|---|
 | `AIRCRAFT-SEGMENTS` | Supply initial conditions and controls directly | [MDL-TGT-AIRSEG-v1](#mdl-tgt-airseg-v1) (segment model) |
-| `AIRCRAFT-ARC` | Resolve an arc into initial conditions and controls (CH10) | Segment model |
+| `AIRCRAFT-ARC` | Resolve an arc into initial conditions and controls ([CH10](10_scenarios.md)) | Segment model |
 | `BLAIR-PRESET` | Select one of T1 through T6 | [MDL-TGT-BLAIR6-v1](#mdl-tgt-blair6-v1), then the segment model |
 | `AIRCRAFT-RANDOM` | Supply initial conditions and generate the maneuver | [MDL-TGT-AIRRAND-v1](#mdl-tgt-airrand-v1) and the segment model |
 | `[[target_group]]` of kind `AIRCRAFT` | Sample members as in [5.11](#511-target-population-sampling) | Segment model, with [MDL-TGT-AIRRAND-v1](#mdl-tgt-airrand-v1) for `RANDOM` |
@@ -90,7 +90,7 @@ A policy has no target lookup. With `oracle.enabled`, the experimental `oracle_a
 
 Evaluation ticks start at zero and recur every 50,000 µs through scenario end. At each `EVAL_TICK`, query targets in ID order and record only live states before calling the evaluator.
 
-The `truth/1` sample hashes the target ID, time and three ENU vectors in position, velocity, acceleration order. At level `L2` or higher [`truth.csv`](../../schemas/truth.schema.toml) also gives range, bearing, elevation, coverage and mean RCS (CH12 12.6.3).
+The `truth/1` sample hashes the target ID, time and three ENU vectors in position, velocity, acceleration order. At level `L2` or higher [`truth.csv`](../../schemas/truth.schema.toml) also gives range, bearing, elevation, coverage and mean RCS ([CH12 12.6.3](12_logs_manifest.md#1263-truthcsv)).
 
 <a id="mdl-tgt-truthgrid-v1"></a>
 ## 5.1a MDL-TGT-TRUTHGRID-v1 Policy-independent truth generation
@@ -846,7 +846,7 @@ The contribution is zero outside active segments and can jump at a window bounda
 
 ### 5.4.5 Parameters
 
-The table gives the paths for explicit targets. For a random group, supply the selected variant's settings under `target_group.aircraft` (CH10 10.3.7).
+The table gives the paths for explicit targets. For a random group, supply the selected variant's settings under `target_group.aircraft` ([CH10 10.3.7](10_scenarios.md#1037-target-group-schema)).
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
@@ -1120,7 +1120,7 @@ For a fixed scenario, seed and run index, every policy gets the same opportunity
 
 **Resolve the range threshold.** With `target.cue_range_rule` set to `DECLARED`, use `target.cue_range_m` as $`R_{\rm cue}`$. The default `PD-LEVEL` derives the range from the requested detection probability $`p_*`$ for one dwell at the target's mean RCS, ignoring antenna pattern loss [A] (ADR-1008).
 
-Use `radar.waveform.id` minus one to index the [search waveform](06_radar_sensor_model.md#mdl-rad-waveform-v1) arrays `radar.waveform.tau_e_s` and `radar.waveform.dr_m`. They give the full pulse duration $`\tau_e`$ in seconds and bin spacing $`\Delta r`$ in meters. For `PD-LEVEL`, apply these three steps (CH10 10.3.8).
+Use `radar.waveform.id` minus one to index the [search waveform](06_radar_sensor_model.md#mdl-rad-waveform-v1) arrays `radar.waveform.tau_e_s` and `radar.waveform.dr_m`. They give the full pulse duration $`\tau_e`$ in seconds and bin spacing $`\Delta r`$ in meters. For `PD-LEVEL`, apply these three steps ([CH10 10.3.8](10_scenarios.md#1038-cue-range-rule-pd-level-eq-10-013)).
 
 1. **Detection probability.** Set $`\eta=-\ln P_{fa}`$ using the false-alarm probability `radar_control.pfa_lin`. Let $`P(S)`$ be the one-dwell detection probability at linear mean SNR $`S`$. It equals $`P_1`$ of [EQ-06-066](06_radar_sensor_model.md#eq-06-066) for `SW1` and `SW2`, $`P_3`$ of that equation for `SW3` and `SW4`, and [EQ-06-064](06_radar_sensor_model.md#eq-06-064) with one dwell and $`\bar X=S`$ for `SW0`. Evaluate it with the numerical method in the model record below.
 2. **Required SNR.** Use bisection to find the smallest $`x`$ in dB for which $`P(10^{x/10})\ge p_*`$. Start at $`l=-30`$ and $`u=80`$ dB. The probability must be below $`p_*`$ at $`l`$ and at least $`p_*`$ at $`u`$. Evaluate at $`x=l+0.5(u-l)`$. If the probability reaches $`p_*`$, replace $`u`$ by $`x`$. Otherwise replace $`l`$ by $`x`$. Stop when $`u-l\le10^{-9}`$ dB or after 200 halvings. The required linear SNR is $`S_{\rm req}=10^{u/10}`$.
@@ -1190,8 +1190,8 @@ Selecting `DECLARED` for **angular spacing** marks the run with both [`REFERENCE
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
-| `target.cue_range_rule` | — | Range threshold rule | — | `enum{DECLARED, PD-LEVEL}` | PD-LEVEL | — | CH10 10.3.8 | — | `SCENARIO` |
-| `target.cue_pd` | $`p_*`$ | Single-dwell probability for the threshold | — | `float64` | 0.9 if `cue_range_rule = PD-LEVEL`; otherwise none | [0.5, 0.999] | CH10 10.3.8 | — | `REFERENCE` |
+| `target.cue_range_rule` | — | Range threshold rule | — | `enum{DECLARED, PD-LEVEL}` | PD-LEVEL | — | [CH10 10.3.8](10_scenarios.md#1038-cue-range-rule-pd-level-eq-10-013) | — | `SCENARIO` |
+| `target.cue_pd` | $`p_*`$ | Single-dwell probability for the threshold | — | `float64` | 0.9 if `cue_range_rule = PD-LEVEL`; otherwise none | [0.5, 0.999] | [CH10 10.3.8](10_scenarios.md#1038-cue-range-rule-pd-level-eq-10-013) | — | `REFERENCE` |
 | `target.cue_range_m` | $`R_{\rm cue}`$ | Resolved search threshold | m | `float64` | None; required if `cue_range_rule = DECLARED` | [1000, 200000] | Scenario | — | `SCENARIO` |
 | `cue.beam_spacing_mode` | — | Angular cell width rule | — | `enum{BEAMWIDTH, DECLARED}` | BEAMWIDTH | — | Match the search beam, ADR-0033 | [A] | `REFERENCE` |
 | `cue.beam_spacing_rad` | $`s_{\rm dec}`$ | Common declared width | rad | `float64` | None; required if `cue.beam_spacing_mode = DECLARED` | [1e-4, 0.2] | Scenario | — | `REFERENCE · experimental` |
@@ -1270,7 +1270,7 @@ Apply target defaults and resolve the [cue range](#mdl-tgt-cue-v1) once. The man
 
 **From slant range to ground coordinates.** An explicit [arc](../../src/world/scenario/arc.cpp) and a generated target both start from slant range $`r_0>\lvert h_0-h_s\rvert`$. Compute the ground distance $`s_0`$ in meters using $`d=h_0-h_s`$. On the sphere, form the target and site radii $`R_t=R_G+h_0`$ and $`R_s=R_G+h_s`$ using the [Gaussian radius](04_coordinates_earth.md#eq-04-021) $`R_G`$.
 
-For a group member, add face azimuth $`\alpha_{f,\rm deg}`$ and sampled bearing $`B_{0,\rm deg}`$, both in degrees, before converting to initial azimuth $`\alpha_0`$ in radians with [EQ-04-012](04_coordinates_earth.md#eq-04-012). For an arc, use the starting azimuth from the arc expansion (CH10).
+For a group member, add face azimuth $`\alpha_{f,\rm deg}`$ and sampled bearing $`B_{0,\rm deg}`$, both in degrees, before converting to initial azimuth $`\alpha_0`$ in radians with [EQ-04-012](04_coordinates_earth.md#eq-04-012). For an arc, use the starting azimuth from the arc expansion ([CH10](10_scenarios.md)).
 
 <a id="eq-05-063"></a>
 **EQ-05-063 Ground distance and initial ground point** [D]
@@ -1300,7 +1300,7 @@ For a group member, form the course in degrees as $`((\alpha_{f,\rm deg}+B_{0,\r
 
 If attempt 100 requires another redraw, report `E-CFG`, `SCN_REDRAW_LIMIT` and continue with the next member.
 
-**Separation.** A conflict requires **all three** differences to be strictly below their limits at the same grid time (CH10 EQ-10-017).
+**Separation.** A conflict requires **all three** differences to be strictly below their limits at the same grid time ([CH10 EQ-10-017](10_scenarios.md#eq-10-017)).
 
 | Absolute difference | Limit |
 |---|---|
@@ -1316,18 +1316,18 @@ The [group schema](../../schemas/config.schema.toml) gives the following samplin
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
-| `target_group.count` | — | Member count | — | `int64` | None; required | [0, 65535] | CH10 10.3.7 | — | `EXPERIMENT` |
-| `target_group.spawn_us` | — | Spawn interval | µs | `array<int64>` | None; required | [0, 2251799813685247]; Length 2 | CH10 10.3.7 | — | `SCENARIO` |
-| `target_group.slant_range_m` | $`r_0`$ | Initial slant range interval | m | `array<float64>` | None; required if `kind = AIRCRAFT` | (0, 200000]; Length 2 | CH10 10.3.7 | — | `SCENARIO` |
-| `target_group.bearing_max_deg` | — | Bearing half-width | deg | `float64` | None; required if `kind = AIRCRAFT` | (0, 60] | CH10 10.3.7 | — | `SCENARIO` |
-| `target_group.alt_m` | $`h_0`$ | Initial altitude interval | m | `array<float64>` | [790.0, 4570.0] if `kind = AIRCRAFT`; otherwise none | [0, 20000]; Length 2 | CH10 10.3.7 | — | `REFERENCE` |
-| `target_group.speed_mps` | $`v_0`$ | Initial speed interval | m/s | `array<float64>` | [251.0, 457.0] if `kind = AIRCRAFT`; otherwise none | (0, 1000]; Length 2 | CH10 10.3.7 | — | `REFERENCE` |
-| `target_group.course_spread_deg` | — | Course half-width | deg | `float64` | None; required if `kind = AIRCRAFT` | [0, 180] | CH10 10.3.7 | — | `SCENARIO` |
-| `target_group.rcs_mean_m2` | $`\bar\sigma`$ | Fixed mean RCS | m² | `float64` | None | [1e-6, 1e4] | CH10 10.3.7 | — | `REFERENCE` |
-| `target_group.rcs_set_m2` | $`\bar\sigma_i`$ | Mean RCS choices | m² | `array<float64>` | [4.0, 2.0, 1.5, 1.7, 1.2, 1.9] if `kind = AIRCRAFT` and `rcs_mean_m2` is undeclared; otherwise none | [1e-6, 1e4]; Length 1 to 64 | CH10 10.3.7 | — | `REFERENCE` |
-| `target_group.turn_g_set` | $`n_i`$ | Matching turn limits | — | `array<float64>` | [3.0, 4.0, 4.0, 6.0, 7.0, 7.0] if `kind = AIRCRAFT` and neither `rcs_set_m2` nor `rcs_mean_m2` is declared; otherwise none | [1, inf); Length of `target_group.rcs_set_m2` | CH10 10.3.7 | — | `REFERENCE` |
-| `target_group.maneuver` | — | Maneuver selection | — | `enum{NONE, RANDOM}` | NONE if `kind = AIRCRAFT`; otherwise none | — | CH10 10.3.7 | — | `SCENARIO` |
-| `scenario.min_elev_deg` | — | Minimum spawn elevation | deg | `float64` | 0.5 | [-45, 75] | CH10 10.3.7 | — | `REFERENCE` |
+| `target_group.count` | — | Member count | — | `int64` | None; required | [0, 65535] | [CH10 10.3.7](10_scenarios.md#1037-target-group-schema) | — | `EXPERIMENT` |
+| `target_group.spawn_us` | — | Spawn interval | µs | `array<int64>` | None; required | [0, 2251799813685247]; Length 2 | [CH10 10.3.7](10_scenarios.md#1037-target-group-schema) | — | `SCENARIO` |
+| `target_group.slant_range_m` | $`r_0`$ | Initial slant range interval | m | `array<float64>` | None; required if `kind = AIRCRAFT` | (0, 200000]; Length 2 | [CH10 10.3.7](10_scenarios.md#1037-target-group-schema) | — | `SCENARIO` |
+| `target_group.bearing_max_deg` | — | Bearing half-width | deg | `float64` | None; required if `kind = AIRCRAFT` | (0, 60] | [CH10 10.3.7](10_scenarios.md#1037-target-group-schema) | — | `SCENARIO` |
+| `target_group.alt_m` | $`h_0`$ | Initial altitude interval | m | `array<float64>` | [790.0, 4570.0] if `kind = AIRCRAFT`; otherwise none | [0, 20000]; Length 2 | [CH10 10.3.7](10_scenarios.md#1037-target-group-schema) | — | `REFERENCE` |
+| `target_group.speed_mps` | $`v_0`$ | Initial speed interval | m/s | `array<float64>` | [251.0, 457.0] if `kind = AIRCRAFT`; otherwise none | (0, 1000]; Length 2 | [CH10 10.3.7](10_scenarios.md#1037-target-group-schema) | — | `REFERENCE` |
+| `target_group.course_spread_deg` | — | Course half-width | deg | `float64` | None; required if `kind = AIRCRAFT` | [0, 180] | [CH10 10.3.7](10_scenarios.md#1037-target-group-schema) | — | `SCENARIO` |
+| `target_group.rcs_mean_m2` | $`\bar\sigma`$ | Fixed mean RCS | m² | `float64` | None | [1e-6, 1e4] | [CH10 10.3.7](10_scenarios.md#1037-target-group-schema) | — | `REFERENCE` |
+| `target_group.rcs_set_m2` | $`\bar\sigma_i`$ | Mean RCS choices | m² | `array<float64>` | [4.0, 2.0, 1.5, 1.7, 1.2, 1.9] if `kind = AIRCRAFT` and `rcs_mean_m2` is undeclared; otherwise none | [1e-6, 1e4]; Length 1 to 64 | [CH10 10.3.7](10_scenarios.md#1037-target-group-schema) | — | `REFERENCE` |
+| `target_group.turn_g_set` | $`n_i`$ | Matching turn limits | — | `array<float64>` | [3.0, 4.0, 4.0, 6.0, 7.0, 7.0] if `kind = AIRCRAFT` and neither `rcs_set_m2` nor `rcs_mean_m2` is declared; otherwise none | [1, inf); Length of `target_group.rcs_set_m2` | [CH10 10.3.7](10_scenarios.md#1037-target-group-schema) | — | `REFERENCE` |
+| `target_group.maneuver` | — | Maneuver selection | — | `enum{NONE, RANDOM}` | NONE if `kind = AIRCRAFT`; otherwise none | — | [CH10 10.3.7](10_scenarios.md#1037-target-group-schema) | — | `SCENARIO` |
+| `scenario.min_elev_deg` | — | Minimum spawn elevation | deg | `float64` | 0.5 | [-45, 75] | [CH10 10.2.3](10_scenarios.md#1023-run-and-scenario) | — | `REFERENCE` |
 
 ### 5.11.4 Target classes and an aircraft-group example
 

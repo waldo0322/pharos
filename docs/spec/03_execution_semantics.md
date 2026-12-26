@@ -195,7 +195,7 @@ For example, the `LOOK_END` item completes a job. Its handler emits a `LOOK_END`
 
 Rows of `events.csv` appear in processing order and carry the time of processing, even when a row refers to another time. A frame row precedes the jobs it creates, and a hook row precedes its callbacks.
 
-Records also arise during initialization, dispatch and finalization. The [event table](../../src/core/records/log_codes.hpp) gives the minimum `logging.level` for each `events.csv` token. For instance, `TRACK_CONFIRM` appears from `L1`, `DEADLINE_MISS` from `L2` and `LOOK_END` at `L3`. CH12 defines the columns and binary records.
+Records also arise during initialization, dispatch and finalization. The [event table](../../src/core/records/log_codes.hpp) gives the minimum `logging.level` for each `events.csv` token. For instance, `TRACK_CONFIRM` appears from `L1`, `DEADLINE_MISS` from `L2` and `LOOK_END` at `L3`. [CH12](12_logs_manifest.md) defines the columns and binary records.
 
 ### 3.2.2 Queued events
 
@@ -240,7 +240,7 @@ The **payload** column gives the unsigned 64-bit words `a`, `b`, `c` in order an
 
 ### 3.2.3 Record events defined here
 
-These [event rows](../../schemas/events.schema.toml) require no separate queue item. The table gives the fields supplied by the operation in addition to its time. CH12 12.3.2 defines their encoding.
+These [event rows](../../schemas/events.schema.toml) require no separate queue item. The table gives the fields supplied by the operation in addition to its time. [CH12 12.3.2](12_logs_manifest.md#1232-event-table) defines their encoding.
 
 | Token | When emitted | Fields |
 |---|---|---|
@@ -427,7 +427,7 @@ Dispatch now returns `BEAM_BUSY`, so there is no seventh step. The evaluator saw
 
 The [run driver](../../src/app/run.cpp) then checks the floating-point controls ([3.7.2](#372-floating-point-environment-and-build-msvc-x64)). Failure gives `ABORT_RESOURCE` (`MXCSR_END`) and skips `on_run_ending` and `finish_run`. An exception escaping the loop also bypasses both. For a successful end check or an observer stop, call `on_run_ending` if present, with `OK` or `ABORT_USER` respectively.
 
-Only `OK` proceeds to `finish_run`. Call all plug-in finalizers in index order, then emit the counter rows and binary `COUNT` records. Finish evaluation, close `tracks.csv` rows by increasing track ID, emit run metrics through the record bus and finally emit quantiles. Output finalization follows separately, including for stopped runs (CH12).
+Only `OK` proceeds to `finish_run`. Call all plug-in finalizers in index order, then emit the counter rows and binary `COUNT` records. Finish evaluation, close `tracks.csv` rows by increasing track ID, emit run metrics through the record bus and finally emit quantiles. Output finalization follows separately, including for stopped runs ([CH12](12_logs_manifest.md)).
 
 ### 3.3.4 Look timing and eligibility
 
@@ -722,7 +722,7 @@ Use these fixed purpose codes in [EQ-03-012](#eq-03-012). The run field is $`r`$
 
 | Code | Purpose | Entity $`e`$ | Index $`j`$ | Stream use |
 |---|---|---|---|---|
-| 1 | `SCENARIO` | Generated target | Parameter ordinal | One uniform per draw of that parameter (CH10). |
+| 1 | `SCENARIO` | Generated target | Parameter ordinal | One uniform per draw of that parameter ([CH10](10_scenarios.md)). |
 | 2 | `TRAJECTORY` | Target | 0 | One sequence per [random trajectory](05_target_models.md#mdl-tgt-airrand-v1). |
 | 3 | `RCS` | Target | Illumination count for `INDEPENDENT`, grid index for `OU-GRID` | [Radar cross section](05_target_models.md#mdl-tgt-rcsfluct-v1) fluctuations. |
 | 4 | `RX-NOISE` | $`t_i^{dw}`$ | [EQ-03-019](#eq-03-019) | Receiver noise per computed bin. |
@@ -1131,7 +1131,7 @@ A campaign assigns whole runs to workers. Each run has its own simulation state,
 
 **Algorithm 3.9 CAMPAIGN** ([driver](../../src/app/campaign.cpp))
 
-1. **Prepare.** Apply the [main-thread checks](#eq-03-022) at the boundaries in 3.7.2. Read the campaign and reject more than 1,000,000 cells. Resolve cells in increasing order from zero, including excluded cells, then resolve the baseline tables and apply the campaign rules (CH10 10.8). Check the [run index limit](#362-run-indices-and-cells) including a possible extension. Either limit violation gives `E-CFG` (`CFG_CAMPAIGN`). Create the campaign directory only after successful preparation.
+1. **Prepare.** Apply the [main-thread checks](#eq-03-022) at the boundaries in 3.7.2. Read the campaign and reject more than 1,000,000 cells. Resolve cells in increasing order from zero, including excluded cells, then resolve the baseline tables and apply the campaign rules ([CH10 10.8](10_scenarios.md#108-campaign-files-inf-campaign-v1)). Check the [run index limit](#362-run-indices-and-cells) including a possible extension. Either limit violation gives `E-CFG` (`CFG_CAMPAIGN`). Create the campaign directory only after successful preparation.
 2. **Plan stage one.** Visit included cells in increasing order. For each cell, plan consecutive [run indices](#362-run-indices-and-cells), using `evaluation.stat.runs_look_metric` runs for `LOOK` or `evaluation.stat.runs_stage1` for `DECISION`. Execute and aggregate this plan as described below.
 3. **Decide on extension.** After publishing stage one, extend only `UNDECIDED` cells of a `DECISION` campaign with `evaluation.stat.two_stage` set to `ON`. In increasing cell order, add enough runs to reach `evaluation.stat.runs_total_stage2` per selected cell. If none are needed, finish. If interrupted before the extension, report the unstarted runs and finish. Otherwise execute the added runs and aggregate both stages together, replacing the stage-one outputs.
 
@@ -1143,7 +1143,7 @@ Keep valid runs with status `OK` or `REJECTED`. Automatically repeat runs with s
 
 **Workers.** Use `--threads` (1–256) or the hardware thread count limited to that range. The worker count is the smaller of this limit and the number of runs to execute, with a minimum of one. Workers take runs in plan order and publish each result in its run folder. A worker failure or an interrupt that leaves runs unstarted ends the pass without aggregation.
 
-**Aggregation.** Once the workers finish, the main thread checks the run folders in plan order. An unresolved environment stop prevents publication. For the statistics, process the runs by cell and then by run index, regardless of which worker finished first. Write the five `batch_*.csv` tables and `campaign_manifest.json` (CH12).
+**Aggregation.** Once the workers finish, the main thread checks the run folders in plan order. An unresolved environment stop prevents publication. For the statistics, process the runs by cell and then by run index, regardless of which worker finished first. Write the five `batch_*.csv` tables and `campaign_manifest.json` ([CH12](12_logs_manifest.md)).
 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|

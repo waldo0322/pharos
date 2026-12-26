@@ -746,7 +746,7 @@ For resolved settings and build and result hashes, see [Determinism and reproduc
 
 Use one executable and `STRICT`, grant both arms the union of required permissions and check `results.streams.truth.digest` within each pair. [What a pair of runs must share](user_guide.md#what-a-pair-of-runs-must-share)
 
-With `arm_role = "POLICY"`, [campaign checks](../src/app/campaign.cpp) compare resolved settings across arms at the same axis values. They skip `policy.*`, `alg.*`, `models.ALG-*` and `models.MDL-RRM-DECOVH-v1`, and allow a setting removed as inactive on one side. To isolate L2, check the L1 policy, static revisit table and overhead model yourself.
+With `arm_role = "POLICY"`, [campaign checks](../src/app/campaign.cpp) compare resolved settings across arms at the same position on every axis. They skip `policy.*`, `alg.*`, `models.ALG-*` and `models.MDL-RRM-DECOVH-v1`, and allow a setting removed as inactive on one side. To isolate L2, check the L1 policy, static revisit table and overhead model yourself.
 
 Check `flags.exploratory_reasons` for settings to disclose with the result. [What a change does to the standing of a run](user_guide.md#what-a-change-does-to-the-standing-of-a-run)
 

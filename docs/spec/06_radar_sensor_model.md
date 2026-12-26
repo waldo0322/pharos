@@ -1187,7 +1187,7 @@ Here $`Z`$ is the total noise power of a selected bin. Conditioning on a thresho
 
 Both paths use the angle conversion for detections without a target ([6.8.4](#684-variants)) and the bin center for range. Set `TruthDet.false_alarm` and sort the complete candidate list by increasing bin before assigning detection IDs. For `BLAIR-OR` this sort is per dwell.
 
-**Association constraints.** `IPDA-PDA` requires false alarms `ON` and opportunistic updates `OFF`. It excludes `BLAIR-OR` when the maximum dwell count for this check is at least two. Violations give `E-CFG CFG_COMBINATION`. If the policy can change `K`, use `radar.max_dwells_per_look`. Otherwise take the largest dwell count among active classes and algorithms, including `track_mgmt.init_dwells` when confirmation differs from `IMMEDIATE` (CH10).
+**Association constraints.** `IPDA-PDA` requires false alarms `ON` and opportunistic updates `OFF`. It excludes `BLAIR-OR` when the maximum dwell count for this check is at least two. Violations give `E-CFG CFG_COMBINATION`. If the policy can change `K`, use `radar.max_dwells_per_look`. Otherwise take the largest dwell count among active classes and algorithms, including `track_mgmt.init_dwells` when confirmation differs from `IMMEDIATE` ([CH10](10_scenarios.md)).
 
 **Record of MDL-RAD-FA-v1** ([registry](../../registry/rad.toml))
 
@@ -2108,7 +2108,7 @@ Here `kr` and `ff` are `radar.range.snr_k_lin` and `radar.range.snr_fixed_frac_l
 | `Detection` | `range_m`, `snr_lin`, `r_e_lin`, `r_b_lin`, `e_rad`, `b_rad`, `sigma_e_rad`, `sigma_b_rad`, `rho_be`, `sigma_r_m` |
 | `TruthRow` | `range_m`, `b_rad`, `e_rad`, `vr_mps`, `rcs_m2`, `snr_mean_lin`, `snr_inst_lin`, `obs_snr_lin`, `sigma_lin`, `pointing_loss_db`, `scan_gain_db`, `doppler_loss_db` |
 
-**After return.** The [recorder](../../src/app/world_records.cpp) joins detections and truth labels by detection ID and writes them before association (CH12). The [run context](../../src/app/run_context.cpp) then passes `TruthSidecar` to the evaluator and only `LookReturn` to track management. In `dwells.csv` an `NCI` detection counts in `n_det` of dwell 0 because it carries that dwell's key.
+**After return.** The [recorder](../../src/app/world_records.cpp) joins detections and truth labels by detection ID and writes them before association ([CH12](12_logs_manifest.md)). The [run context](../../src/app/run_context.cpp) then passes `TruthSidecar` to the evaluator and only `LookReturn` to track management. In `dwells.csv` an `NCI` detection counts in `n_det` of dwell 0 because it carries that dwell's key.
 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|

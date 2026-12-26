@@ -619,6 +619,7 @@ For example, a deletion can score F2B even when the track passes the F1 check. S
 
 For example, a predicted exit at 70 s can produce two different outcomes from the same estimate. Suppose the target is evaluated with a confirmed primary, remains in coverage until the grid exit at 80 s and has a visible termination estimate that passes F1. With $`h_C=5`$ s the 75 s tick records F2A dated 70 s. With $`h_C=10`$ s the exit coincides with the limit, so the 80 s tick records censoring dated 70 s.
 
+<a id="grid-order"></a>
 **Grid order.** Before run end, visit targets in increasing ID. For each live target whose exposure has not ended, process entry, `GRID`, first exit and the [low-elevation counts](#eq-11-056), in that order. Then decide any due hold and observe [visibility](#eq-11-016) for a live primary. Once all targets have been checked, process [swaps](#eq-11-005), grid accuracy for open primaries, [GOSPA](#mdl-evl-gospa-v1) if enabled and finally equal-time [first-dwell checks](#first-dwell-checks).
 
 **Exposure end.** End exposure once, on the first applicable endpoint in [EQ-11-001](#eq-11-001). Test for [exclusion](#eq-11-002) first, discarding any hold on an excluded target. For evaluated targets, settle a hold as above or keep an existing decision. For a target still open use the first applicable row.
@@ -857,7 +858,7 @@ Normalized innovation squared (NIS) measures the discrepancy between a measureme
 
 $`\mathcal S_P`$ contains the groups in $`\mathcal S`$ for which both Cholesky factorizations succeed. $`\mathcal U`$ contains every update of every group in $`\mathcal S`$, including groups without NEES. Sum the normalized terms in update order. The individual `nees3` and `nees6` fields in `updates.csv` and `looks.csv` give the raw quadratic forms.
 
-**Errors in `tracks.csv`.** The position and velocity RMSEs of a track use every completed own look that gave a posterior, `INIT` and `CONFIRM` looks included, with truth at that posterior time. Divide the corresponding sums of squared errors by `n_err` and take square roots, in m and m/s respectively. Both fields are empty for zero such looks.
+**Errors in `tracks.csv`.** The position and velocity RMSEs of a track use the last own filter update or acquisition fix of each completed own look, `INIT` and `CONFIRM` looks included, if truth exists at its measurement time. Divide the corresponding sums of squared errors by `n_err` and take square roots, in m and m/s respectively. Both fields are empty for zero such looks.
 
 **Accuracy metrics.** Metric 66 averages the target values of [EQ-11-053](#eq-11-053) as in [EQ-11-052](#eq-11-052).
 
@@ -1333,7 +1334,7 @@ A target with no look and positive exposure has zero energy, time and costs. Its
 | 48, 49 · Energy and time costs | $`\mathcal N_C`$ | $`\bar C_1`$, $`\bar C_2`$ respectively | J/s |
 | 50 · Mean sampling period | Members of $`\mathcal N_C`$ with at least one look | Mean $`\bar T^{samp}_i`$ | s |
 
-**Six-target reporting.** Table 6.1 of the source lists six benchmark targets, and its `Ave` row counts target 1 twice (p. 6-2, footnote) [P]. To compare with that row, average the values of six cells, one per target, as $`(2C_{T1}+C_{T2}+\cdots+C_{T6})/7`$. The campaign manifest identifies the layout with `t1_double` = `ON` (CH10 10.8.5). The batch results retain the individual cell values.
+**Six-target reporting.** Table 6.1 of the source lists six benchmark targets, and its `Ave` row counts target 1 twice (p. 6-2, footnote) [P]. To compare with that row, average the values of six cells, one per target, as $`(2C_{T1}+C_{T2}+\cdots+C_{T6})/7`$. The campaign manifest identifies the layout with `t1_double` = `ON` ([CH10 10.8.5](10_scenarios.md#1085-campaign-labels-passed-to-the-evaluator)). The batch results retain the individual cell values.
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
@@ -1812,7 +1813,7 @@ With default settings, one evaluated target per run and all runs `OK`, stage one
 
 ### 11.10.12 Reporting format
 
-A campaign folder holds the files below. Its `README.txt` explains the columns (CH12 12.10.3).
+A campaign folder holds the files below. Its `README.txt` explains the columns ([CH12 12.10.3](12_logs_manifest.md#12103-batch_runscsv-batch_cellscsv-batch_pairscsv-batch_capacitycsv-batch_timeseriescsv)).
 
 | File | One row per | What to read |
 |---|---|---|
@@ -1838,7 +1839,7 @@ A cell or pair is marked `exploratory` if any of its runs is.
 | 83 (requested deadline) | Yes | 86 |
 | All others, including 87 | No | None |
 
-L1 matches only if every `OK` run in both cells records the same nonempty identity. Compare the [owner's](08_resource_management.md#813-components-within-radar-control-software) `alg_id`, `variant`, sorted `layers`, `interface` and sorted `events` when recorded, and its resolved `alg.<short_name>` parameters (an empty object if absent), as canonical JSON with array order preserved.
+L1 matches only if every `OK` run in both cells records the same nonempty identity. Compare the [owner's](08_resource_management.md#813-components-within-radar-control-software) `alg_id`, `variant`, sorted `layers`, `interface` and sorted `events` when recorded, and its resolved `alg.<s>` parameters (an empty object if absent), with [`<s>`](00_document_guide.md#07-parameter-tables) formed from `alg_id`, as canonical JSON with array order preserved.
 
 **A postponement can affect one comparison and leave another intact.** Suppose two arms have the same recorded L1 identity, zero nominal search share and 100 tracking jobs each. With metrics 84–86 all zero in both cells, 27 and 83 are comparable. If one job in one arm now has an effective deadline later than its requested deadline and the other conditions stay fixed, 84 rises to 0.01 there. Now 27 is incomparable, while 83 and the failure fraction remain comparable [D].
 
@@ -1891,7 +1892,7 @@ The run records explain individual judgments and supply the [metric inputs](#111
 | `EVENT` in [`eval_events.csv`](../../schemas/eval_events.schema.toml) | Evaluation event | Judgment for a target, with record time `t_us` and event time `t_evt_us` in µs | Below `L1` or no such event |
 | `TARGET` in [`targets.csv`](../../schemas/targets.schema.toml) | Target, including each excluded target | Identity, class and weight, lifetime, cue and coverage times, outcome, primary track, service and metric inputs | No completed evaluation. Available from `L0`. |
 | Evaluation in [`tracks.csv`](../../schemas/tracks.schema.toml) | Track | Final binding, role, target outcome if bound, swaps and position and velocity RMS errors from own updates with truth on completed looks | Below `L1`. No RMS without such samples. |
-| Evaluation in [`looks.csv`](../../schemas/looks.schema.toml) | Job, including unserved jobs | Binding and F1 status at row time. For a completed look at a track, the pointing errors belong to the first dwell. Truth, estimation errors and maneuver flags belong to the measurement time of the job's last own update, an acquisition fix included. If the look gave no update or only started the filter, they belong to the first dwell and its prediction. | Below `L2`. Errors require truth and the corresponding command or estimate. |
+| Evaluation in [`looks.csv`](../../schemas/looks.schema.toml) | Job, including unserved jobs | Binding and F1 status at row time. For a completed look at a track, the pointing errors belong to the first dwell. Truth, estimation errors and maneuver flags belong to the measurement time of the job's last own update, an acquisition fix included. Without an own update, they belong to the first dwell and its prediction. | Below `L2`. Errors require truth and the corresponding command or estimate. |
 | Evaluation in [`updates.csv`](../../schemas/updates.schema.toml) | Filter update | Binding at row time, truth and errors at the posterior time, and consistency statistics when computable | Below `L3` or a least-squares acquisition fix. Truth-dependent values require bound truth. |
 | [`grid_err.csv`](../../schemas/grid_err.schema.toml) | Retained primary-track grid sample | Squared errors and time relative to coverage entry | Below `L2` or no retained sample |
 | [`gospa.csv`](../../schemas/gospa.schema.toml) | Grid tick before $`T_{end}`$ | Set error and its components | Below `L2` or `evaluation.gospa.enable` is `OFF` |
@@ -1902,7 +1903,7 @@ The run records explain individual judgments and supply the [metric inputs](#111
 
 **Reading a target.** `class` is the target class and `class_id` the tracking class used for grouping. `end_reason` says how the lifetime ended, `DECLARED_END` before run end and `SCENARIO_END` otherwise. `out_reason` says how the exposure ended, with the coverage reason of a grid exit, `TRUTH_END` at an earlier end of the lifetime or `SCENARIO_END` at run end. A time, delay or track ID that does not exist is blank (−1 for times and delays and 0 for IDs in the hashed record).
 
-**Reading a summary.** A row gives the numerator `a` and denominator `b` of the run (`RATIO`, `RMS`) or its single value `y` (`MEAN`), then the result `value` and the sample count `n`. For `RATIO`, `n` is the number of terms, zeros included. It equals `b` except that 22–26 and 67 count the targets of the accuracy set, 45, 55, 57, 73 and 81 the evaluated targets and 58 the evaluated targets with F1. For the other forms `n` is the denominator for `RMS`, one for `MEAN`, the pool size for `QUANT` and, like `value`, the count itself for `COUNT`. An undefined metric has `n` = 0 and a blank `value`, but a `RATIO` or `RMS` row keeps `a` and `b`. In a stopped run `a`, `b`, `y` and `value` are blank even on count rows, and every `n` is zero.
+**Reading a summary.** A row gives the numerator `a` and denominator `b` of the run (`RATIO`, `RMS`) or its single value `y` (`MEAN`), then the result `value` and the sample count `n`. For `RATIO`, `n` is the number of terms, zeros included. It equals `b` except that 22–26 and 67 count the targets of the accuracy set, 45, 55, 57, 73 and 81 the evaluated targets and 58 the evaluated targets with F1. For the other forms `n` is the denominator for `RMS`, one for `MEAN`, the pool size for `QUANT` and, like `value`, the count itself for `COUNT`. An undefined metric has `n` = 0 and a blank `value`, but a `RATIO` or `RMS` row keeps `a` and `b`. If the run stopped before its summary was built, `a`, `b`, `y` and `value` are blank even on count rows, and every `n` is zero.
 
 **Order in the [evaluation hash stream](03_execution_semantics.md#382-canonical-encoding).** Each `EVENT` enters the hash as it occurs. At run end `TARGET` records follow in target ID order. After writing the retained grid errors and closing track rows in track ID order, hash the `METRIC` records in summary order (84 metrics, 27 counts and 14 warning counts). Finally hash ten `QUANT` records in metric order, each containing the distinct values in increasing order and their multiplicities, even when the list is empty.
 

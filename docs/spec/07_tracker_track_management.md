@@ -1733,9 +1733,9 @@ At each [check time](#7103-decision-order-and-effects) (own look end or manageme
 |---|---|---|---|---|
 | 1 | [Predicted position outside coverage](#eq-07-059) | Both. For tentative tracks, only this step and only at ticks. | `PREDICTED`, 0 m margin | `COVERAGE_EXIT` |
 | 2 · `EXISTENCE` | Updated [existence probability](#mdl-trk-exist-v1) $`p\lt\tau_{del}`$ | Own look end | Selected, $`\tau_{del}=0.1`$ | `EXISTENCE` |
-| 2 · `COUNT-K` | [Consecutive missed detections reach $`K`$](#eq-07-055) | Own look end | 6 | `COUNT_K` |
-| 2 · `SCORE` | [Score drop exceeds $`\Delta L`$](#eq-07-056) | Own look end | 5 | `SCORE` |
-| 2 · `NO-UPDATE` | [Time since update exceeds $`T_{nu}`$](#eq-07-057) | Both | 100 s | `NO_UPDATE` |
+| 2 · `COUNT-K` | [Consecutive missed detections](#eq-07-055) reach $`K`$ | Own look end | 6 | `COUNT_K` |
+| 2 · `SCORE` | [Score drop](#eq-07-056) exceeds $`\Delta L`$ | Own look end | 5 | `SCORE` |
+| 2 · `NO-UPDATE` | [Time since update](#eq-07-057) exceeds $`T_{nu}`$ | Both | 100 s | `NO_UPDATE` |
 | 3 | [Covariance safeguard](#eq-07-058) exceeded | Both, if enabled | `ON`, $`c_g=1`$ | `COVARIANCE` |
 
 The three alternatives to `EXISTENCE` measure a gap in observations by count, accumulated evidence or elapsed time.
