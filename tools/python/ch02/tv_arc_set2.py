@@ -3,10 +3,11 @@
 #   of EQ-02-003), TV-ARC-005 (suffix set restricted to sfx(u) and _lin), TV-ARC-007 (with target sim_serial),
 #   TV-ARC-009 run memory (EQ-02-007, S_snap of CH13 TV-GUI-007) and TV-ARC-010 (the commands and options of
 #   2.5.1 - 2.5.2).
-# Written from the CH02 text only; shares no code with tv_arc_set1.py.
+# Independent calculation of the architecture examples.
 # Usage: python -I tools/python/ch02/tv_arc_set2.py [<out_file>]
 import hashlib, math, re, sys, tomllib
 from decimal import Decimal
+from fractions import Fraction
 
 sys.stdout.reconfigure(encoding='utf-8')
 
@@ -203,7 +204,7 @@ p('  library targets (2.0.1 count):', len([t for t in ALLOWED if t not in ('phar
 p('== TV-ARC-009 run memory')
 MiB = 2 ** 20
 Ntgt, Ntrk, Tend_s, h_s, Nq, nf, bf, Njob = 300, 300, 200.0, 0.05, 2000, 13, MiB, 300 + 600 + 10   # track + search cell + host jobs (CH13 TV-GUI-007)
-cols = {'DWELL': 22, 'DWELL_TRUTH': 46, 'DET': 29, 'LOOK': 125, 'EVENT': 17, 'TRUTH': 17, 'EVAL': 17}
+cols = {'DWELL': 22, 'DWELL_TRUTH': 46, 'DET': 29, 'LOOK': 126, 'EVENT': 17, 'TRUTH': 17, 'EVAL': 17}
 Nring = {'DWELL': 8192, 'DWELL_TRUTH': 16384, 'DET': 8192, 'LOOK': 8192, 'EVENT': 16384, 'TRUTH': 8192, 'EVAL': 4096}
 b = {q: 8 * c for q, c in cols.items()}
 p('  b_q =', b)
@@ -216,7 +217,7 @@ ring = sum(Nring[x] * b[x] for x in cols) + 1024 * 80 + 262144   # OCC ring and 
 S = fixed + ring
 snap = 3 * S
 tot = grid + trk + q + logb + snap
-def r2(x): return f'{math.floor(x * 100 + 0.5) / 100:.2f}'
+def r2(x): return f'{math.floor(Fraction(x) * 100 + Fraction(1, 2)) / 100:.2f}'
 for n, v in [('truth grid', grid), ('tracks', trk), ('event queue', q), ('log buffers', logb), ('snapshots', snap)]:
     p(f'  {n:12s} {v:>11d} B = {r2(v / MiB)} MiB')
 p(f'  S_snap fixed {fixed} B, rings+OCC+strings {ring} B, slot {S} B, three slots {snap} B')

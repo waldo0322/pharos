@@ -349,7 +349,7 @@ TEST_CASE("n' = floor(N / DEFF) on its knife edge: today's operation order pinne
   st::StatParams p;
   st::IndexCache cache(20261023, p.n_boot);
   // One failure in 5 runs of 20 targets: exact DEFF = 100/99 and n' = 99; the binary64 order of EQ-11-044 used here
-  // (that of ch11_tv.py) gives DEFF 1 ulp above 100/99 and n' = 98 (U = 0.05499682319943018 with n' = 99).
+  // gives DEFF 1 ulp above 100/99 and n' = 98 (U = 0.05499682319943018 with n' = 99).
   std::vector<st::CountRun> e{{0, 1, 20}, {1, 0, 20}, {2, 0, 20}, {3, 0, 20}, {4, 0, 20}};
   const st::DesignEffect de = st::design_effect(e);
   CHECK(de.deff == 1.0101010101010104);

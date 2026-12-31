@@ -44,6 +44,7 @@ struct FinalResult {
   RunStatus status;                            // final status: ABORT_IO if the finalisation itself failed
   std::array<std::uint8_t, 32> result_hash;    // all zero for REJECTED
   bool renamed;                                // the run folder lost its .tmp suffix
+  bool restore_failed = false;                  // the previous run remains in .trash
 };
 
 // run.stop of the CH02 2.4b.3 table and the source of the events.csv ERROR row: the StopRecord that the table functions
@@ -63,10 +64,9 @@ class ILogSink : public core::IRecordSink {                   // RecordBus with 
                                                              // forwarded; attached once before the first record;
                                                              // consumer only (CH12 Algorithm 12.0)
   // Once, right after rc.wire() and before attach(); never for a REJECTED run; creates the CSV writers (CH02 2.4.4,
-  // CH12 12.0.3). A row or a row part before begin_run is E-RES INTERNAL. SPEC-GAP: CH02 2.4.4 does not say what
-  // finalize does for a run that stopped before begin_run; if finalize gets a status other than REJECTED and
-  // begin_run was never called, it performs begin_run itself first, so that every ABORT run has the files of its
-  // level (CH12 12.1.2).
+  // CH12 12.0.3). A row or row part before begin_run gives E-RES INTERNAL. If the run stops before
+  // begin_run, finalization opens the writers for its level or only summary.csv for a rejection
+  // (CH12 Algorithm 12.1, step 1).
   virtual void begin_run(const ManifestView&) = 0;
   virtual ManifestInputs& manifest() = 0;                    // see ManifestInputs; run_one only
   // The summary.csv rows of an OK run (CH02 2.4.4, CH12 12.6.4). rows: the RunEvalSummary rows, summary.csv order,

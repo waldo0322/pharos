@@ -14,7 +14,9 @@
 #include <pharos/plugin_api.hpp>
 
 #include "gui/app/file_dialogs.hpp"
+#include "gui/editor/scenario_doc.hpp"
 #include "core/serial/toml_tree.hpp"
+#include "core/utf8_path.hpp"
 #include <fstream>
 #include "gui/panels/results/report_workspace.hpp"
 #ifdef PHAROS_RECORDING_SERVICE
@@ -90,7 +92,6 @@ std::string ShellUi::window_name(ScreenId id) const {
 void ShellUi::raise(GuiEvent e, UserEventArgs a) { core_.raise(e, a); }
 
 bool ShellUi::screen_available(ScreenId id, GuiState state) const {
-  if (id == ScreenId::CAMPAIGN) return false;
   if (id == ScreenId::RESULTS || id == ScreenId::MANIFEST || id == ScreenId::MODEL_CARD)
     return !folder().empty() && !engine_alive(state);
   return visible_in(id, state);
@@ -100,7 +101,7 @@ void ShellUi::draw(unsigned dpi) {
   retained_builders_.clear();
   report_ = FrameReport{};
   if (!pending_save_path_.empty() && core_.file_path() == pending_save_path_ && !core_.has_unsaved_edits()) {
-    last_save_directory_ = std::filesystem::u8path(pending_save_path_).parent_path();
+    last_save_directory_ = core::path_from_utf8(pending_save_path_).parent_path();
     pending_save_path_.clear();
   }
   viewpoint_visible_ = false;
@@ -168,7 +169,7 @@ void ShellUi::acknowledge_replay_cancel(const std::string& path, bool failed, bo
   const auto& facts = folder_facts(path);
   auto identity = run_identity(facts.scenario, facts.policy, facts.seed, facts.number, {}, {});
   if (facts.scenario.empty()) {
-    const auto name = std::filesystem::u8path(path).filename().u8string();
+    const auto name = core::path_from_utf8(path).filename().u8string();
     identity.assign(name.begin(), name.end());
   }
   replay_exit_path_ = path;
@@ -226,7 +227,7 @@ void ShellUi::replay_recovery() {
         pick_shell_path(hwnd_, core_, ShellPicker::Replay);
     if (path) retry(*path);
   };
-  if (results::has_report_files(std::filesystem::u8path(refusal.folder)))
+  if (results::has_report_files(core::path_from_utf8(refusal.folder)))
     actions.open_results = [&](const std::string& folder) { close(); open_results(folder); };
   replay::draw_replay_open_error(refusal.folder, refusal.message, core_.strings(), actions);
   if (ImGui::IsKeyPressed(ImGuiKey_Escape)) actions.cancel();
@@ -239,10 +240,10 @@ void ShellUi::recent_scenarios(bool menu) {
   if (paths.empty() || (menu && !ImGui::BeginMenu("Recent scenarios"))) return;
   if (!menu) ImGui::SeparatorText("Recent scenarios");
   for (const auto& path : paths) {
-    const auto file = std::filesystem::u8path(path);
+    const auto file = core::path_from_utf8(path);
     auto label = file.filename().u8string();
     if (std::count_if(paths.begin(), paths.end(), [&](const auto& other) {
-          return std::filesystem::u8path(other).filename() == file.filename();
+          return core::path_from_utf8(other).filename() == file.filename();
         }) > 1) label += u8" · " + file.parent_path().u8string();
     ImGui::PushID(path.c_str());
     const std::string filename(label.begin(), label.end());
@@ -257,12 +258,7 @@ void ShellUi::recent_scenarios(bool menu) {
       if (input) {
         const std::string bytes{std::istreambuf_iterator<char>(input), {}};
         const auto parsed = serial::parse_toml(bytes);
-        const auto* id = parsed.root.find_path("meta.id");
-        const auto* stored = parsed.root.find_path("meta.title");
-        const char* name = id && id->is_string() ? supplied_example_title(core_.strings(), id->as_string()) : nullptr;
-        if (!name && id && id->is_string()) name = supplied_template_text(id->as_string());
-        if (name) title = name;
-        else if (stored && stored->is_string()) title = stored->as_string();
+        title = editor::recent_scenario_title(core_.strings(), parsed.root);
       }
     }
     const auto& caption = title.empty() ? filename : title;
@@ -489,7 +485,7 @@ void ShellUi::dialogs() {
       text_key = "dialog.save_commented.text";
       break;
   }
-  const auto filename = std::filesystem::u8path(core_.file_path()).filename().u8string();
+  const auto filename = core::path_from_utf8(core_.file_path()).filename().u8string();
   const std::string file(filename.begin(), filename.end());
   const auto discard_title = "Unsaved changes in " + (file.empty() ? core_.identity().scenario_id : file);
   const std::string id = std::string(d->kind == DialogKind::DISCARD_EDITS ? discard_title.c_str() : d->kind == DialogKind::OVERWRITE && !d->destination.exists && !d->destination.folder.empty() ?
@@ -543,7 +539,7 @@ void ShellUi::dialogs() {
         row("Saved", "—", existing.saved.starts_with("saved ") ? existing.saved.substr(6) : existing.saved, &FolderFacts::saved);
         ui::hover_reason(target.folder.c_str());
         ImGui::TableNextRow(); ImGui::TableSetColumnIndex(2);
-        if (results::has_report_files(std::filesystem::u8path(target.folder)) && ui::link("Open existing results")) {
+        if (results::has_report_files(core::path_from_utf8(target.folder)) && ui::link("Open existing results")) {
           const auto path = target.folder;
           core_.answer_dialog(false);
           open_results(path);
@@ -773,13 +769,17 @@ void ShellUi::about() {
       row("Contact", "waldo0322@gmail.com");
       ImGui::EndTable();
     }
-    ui::subheading("Libraries");
+    ui::subheading("Third-party components");
     if (ImGui::BeginTable("##libraries", 2, ImGuiTableFlags_SizingFixedFit)) {
       ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthFixed, std::max(ImGui::CalcTextSize("Build commit").x, ImGui::CalcTextSize("Developed by").x));
       ImGui::TableSetupColumn("Value");
       row("Dear ImGui", version(IMGUI_VERSION)); row("ImPlot", version(IMPLOT_VERSION));
+      row("toml++", "3.4.0");
+      row("Noto Sans", "2.015");
+      row("Noto Sans KR", "2.004-H2");
       ImGui::EndTable();
     }
+    ImGui::TextWrapped("See THIRD_PARTY_NOTICES for licenses and sources.");
     ui::subheading("Citation");
     const std::string citation = R"(Jinsoo Park, Wonyeong Lee, and Jinkyu Lee, "PHAROS: Phased-Array Radar Open Simulator for Real-Time Beam Scheduling," manuscript under review, 2026.)";
     const auto citation_version = "Report the version with the citation: PHAROS version " + program_version + ", build " + hash + ".";
@@ -807,7 +807,8 @@ void ShellUi::keyboard() {
   if (core_.dialog() || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) return;  // Esc belongs to the dialog
   const ImGuiIO& io = ImGui::GetIO();
   const bool text = io.WantTextInput || (GImGui->InputTextState.ID && GImGui->InputTextState.ID == ImGui::GetActiveID());                 // 13.3.6: an input field takes one-letter keys, Ctrl+C, Ctrl+F
-  const bool nav_focus = io.NavActive && io.NavVisible;  // Space presses the focused item; ".", "Shift+." too
+  // Visible keyboard focus takes Space. Period shortcuts yield to text input, dialogs and popups.
+  const bool nav_focus = io.NavActive && io.NavVisible;
   const auto chord = [](ImGuiKeyChord c) { return ImGui::IsKeyChordPressed(c); };
   if (chord(ImGuiMod_Alt | ImGuiKey_LeftArrow)) history_move(false);
   if (chord(ImGuiMod_Alt | ImGuiKey_RightArrow)) history_move(true);

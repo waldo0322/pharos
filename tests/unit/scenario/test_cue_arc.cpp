@@ -335,3 +335,106 @@ TEST_CASE("Arc template conditions give SCN_TEMPLATE", "[scenario]") {
   a.turns[0].has_a_pl = true;  // both n_g and a_pl_mps2
   CHECK_FALSE(scn::expand_arc(a, site0(), sim::geo::EarthVariant::CurvedSphere, 0.0, target::AircraftModelParams{}, 180000000).ok);
 }
+
+TEST_CASE("SCN_TEMPLATE: a turn of an arc with an unusable value gets one message that names it (10.3.4)",
+          "[scenario]") {
+  struct Row {
+    const char* variant;
+    const char* from;  // the text of the first turn in SCN-ARC-SINGLE
+    const char* to;
+    const char* begin;  // the message text starts and ends with
+    const char* end;
+  };
+  const Row rows[] = {
+      {"LATERAL", "n_g = 3.0", "a_pl_mps2 = 0.0", "turn 0: plateau acceleration 0 is not positive", ""},
+      {"LATERAL", "n_g = 3.0", "a_pl_mps2 = -10.0", "turn 0: plateau acceleration -10 is not positive", ""},
+      {"LATERAL", "n_g = 3.0", "a_pl_mps2 = 1e-12", "turn 0: plateau length P = ",
+       " us is outside the time range [0, 2^62) us (CH03 3.1.1)"},
+      {"LATERAL", "n_g = 3.0", "a_pl_mps2 = 700.0", "turn 0: plateau acceleration 700 m/s2 exceeds ", ""},
+      {"LATERAL", "n_g = 3.0", "n_g = 0.0", "turn 0: n_g = 0 is not positive", ""},
+      {"LATERAL", "n_g = 3.0", "n_g = -3.0", "turn 0: n_g = -3 is not positive", ""},
+      {"LOADFACTOR", "n_g = 3.0", "n_g = -3.0", "turn 0: n_g = -3 is not above 1 (LOADFACTOR)", ""},
+      {"LOADFACTOR", "n_g = 3.0", "n_g = 0.5", "turn 0: n_g = 0.5 is not above 1 (LOADFACTOR)", ""},
+      {"LOADFACTOR", "n_g = 3.0", "n_g = 1.0", "turn 0: n_g = 1 is not above 1 (LOADFACTOR)", ""},
+      {"LATERAL", "t_on_us = 40_000_000", "t_on_us = -1", "turn 0: t_on_us = -1 is negative", ""},
+      {"LATERAL", "t_on_us = 40_000_000", "t_on_us = 9223372036854775807",
+       "turn 0: t_on_us = 9223372036854775807 plus the turn duration",
+       " is outside the time range [0, 2^62) us (CH03 3.1.1)"},
+      {"LATERAL", "angle_deg = 360.0, side = \"TOWARD\"", "angle_deg = 10.0, side = \"TOWARD\"",
+       "turn 0: angle_deg = 10 is not one of 360, 720, ..., 3600", ""},
+  };
+  for (const Row& row : rows) {
+    INFO(row.variant << ", " << row.to);
+    scntest::Case c;
+    c.edit = [&row](std::string& s) {
+      scntest::replace(s, row.from, row.to);
+      scntest::replace(s, "[models]\n", "[models]\nMDL-TGT-AIRSEG-v1 = \"" + std::string(row.variant) + "\"\n");
+    };
+    const scntest::Result r = scntest::resolve(c);
+    INFO(r.lines());
+    REQUIRE(r.s.has_value());
+    CHECK_FALSE(r.s->ok);
+    std::size_t errors = 0;
+    for (const auto& m : r.log.messages()) errors += m.error() ? 1 : 0;
+    CHECK(errors == 1);
+    REQUIRE(r.count("SCN_TEMPLATE") == 1);
+    const std::string line = r.first("SCN_TEMPLATE")->line();
+    CHECK(line.rfind("E-CFG SCN_TEMPLATE target[t1]#0@0 target[t1] = -: " + std::string(row.begin), 0) == 0);
+    CHECK(line.ends_with(row.end));
+  }
+}
+
+TEST_CASE("Arc template: each bad turn has its own message, and the plateau length is at least 1 us (Algorithm 10.3)",
+          "[scenario]") {
+  const auto expand = [](const scn::ArcSpec& a, const target::AircraftModelParams& prm) {
+    return scn::expand_arc(a, site0(), sim::geo::EarthVariant::CurvedSphere, 0.0, prm, 180000000);
+  };
+  scn::ArcSpec a = tv011_arc(90000.0);
+  a.turns[0].n_g = -3.0;
+  a.turns[1].angle_deg = 90.0;
+  a.turns.push_back(tv011_arc(90000.0).turns[1]);  // valid
+  const scn::ArcExpansion two = expand(a, target::AircraftModelParams{});
+  CHECK_FALSE(two.ok);
+  CHECK(two.errors == std::vector<std::string>{"turn 0: n_g = -3 is not positive",
+                                               "turn 1: angle_deg = 90 is not one of 360, 720, ..., 3600"});
+  CHECK(two.t_off_us.size() == 3);
+  CHECK(two.a_pl_mps2.size() == 3);
+  CHECK(two.a_h.empty());
+
+  // EQ-10-010 solved for a_pl: a_pl = (Theta v_a - sigma a_arc r) / (P + r) with r = (tau_r + tau_f) / 2 = 2.7 s and
+  // sigma = +1 for a turn toward the radar. A plateau near 0 us needs about 651 m/s2.
+  target::AircraftModelParams prm;
+  prm.lat_limit_mps2 = 1000.0;
+  scn::ArcSpec b = tv011_arc(90000.0);
+  b.turns.resize(1);
+  b.turns[0].has_n_g = false;
+  b.turns[0].has_a_pl = true;
+  const double course_change = 2.0 * 3.141592653589793 * 280.0;
+  for (const double p_us : {-1000.0, 0.3, 0.7, 1000.0}) {
+    INFO("P = " << p_us << " us");
+    b.turns[0].a_pl_mps2 = (course_change - 0.872050312999466 * 2.7) / (p_us * 1e-6 + 2.7);
+    const scn::ArcExpansion ex = expand(b, prm);
+    if (p_us < 0.5) {
+      CHECK_FALSE(ex.ok);
+      REQUIRE(ex.errors.size() == 1);
+      CHECK(ex.errors[0] ==
+            "turn 0: plateau length P = " + std::string(p_us < 0.0 ? "-1000" : "0") + " us is not positive");
+    } else {
+      REQUIRE(ex.ok);
+      CHECK(ex.t_off_us[0] == 40000000 + 1900000 + std::llround(p_us));
+    }
+  }
+
+  // Two turns of about 2^61.4 us each: both fit into the time range, the sum of their durations does not.
+  a = tv011_arc(90000.0);
+  for (scn::ArcTurn& t : a.turns) {
+    t.has_n_g = false;
+    t.has_a_pl = true;
+    t.a_pl_mps2 = course_change / 3.0e12;
+  }
+  const scn::ArcExpansion longest = expand(a, target::AircraftModelParams{});
+  CHECK_FALSE(longest.ok);
+  REQUIRE(longest.errors.size() == 2);
+  CHECK(longest.errors[0].find("turn 1: t_on_us = 110000000 is before the end ") == 0);
+  CHECK(longest.errors[1].find("the last turn ends at ") == 0);
+}

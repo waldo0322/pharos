@@ -19,13 +19,13 @@ deviation = []
 adr = ["ADR-0208"]
 default_variant = "STANDARD"
 chapter = "CH02"
-domain = "With no samples the quantile names are not written to the manifest and look_proc_count = 0, look_proc_us_sum = 0 are written. Without search jobs search_proc_us_sum = 0 and search_proc_count = 0 (CH01 1.4.2)."
+domain = "Not implemented in this version. The design leaves out the quantile names if there are no samples and then writes look_proc_count = 0 and look_proc_us_sum = 0. Without search jobs it writes search_proc_us_sum = 0 and search_proc_count = 0."
 numeric = ["EQ-11-041"]
 rng = []
-validation = { tv = ["TV-ARC-009"], tst = [] }
-approx = "None (the measurement error of a sample follows the resolution of the monotonic clock)."
-code = ["src/control/plugin_host/accounting.cpp"]
-equations = ["EQ-02-009", "EQ-01-001", "EQ-01-002"]
+validation = { tv = [], tst = [] }
+approx = "Not implemented in this version. The proposed measurement precision depends on the resolution of the monotonic clock."
+code = []
+equations = []
 citations = []
 
   [[entry.variant]]
@@ -36,7 +36,7 @@ citations = []
 
   [[entry.param]]
   key = "logging.perf_probe"
-  meaning_en = "scope of the performance probe. OFF: no measurement. LOOK: look processing time samples (CH01 EQ-01-001) and their sum, the sum and count of search job processing times, peak working set. FULL: LOOK plus per-step times, hook times and decision times per decision kind"
+  meaning_en = "Not implemented in this version. Reserved performance probe settings. OFF: no measurement. LOOK: look processing time samples and their sum, the sum and count of search job processing times, peak working set. FULL: LOOK plus per-step times, hook times and decision times per decision kind"
   unit = "-"
   type = "enum{LOOK, OFF, FULL}"
   default = "LOOK"

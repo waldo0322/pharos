@@ -30,9 +30,8 @@ std::uint64_t derive_key(std::uint64_t master, std::uint64_t run, Purpose p,
                          std::uint64_t entity, std::uint64_t index);        // EQ-03-012
 
 // EQ-03-019: index of an RX-NOISE stream, 2^16 i + b with i < 2^8 (dwell in the look) and b < 2^16 (bin).
-// SPEC-GAP: the spec gives the formula, not a function. The ranges are not checked here: an argument
-// outside them silently gives the key of another (dwell, bin) pair (a REQ-EXE-017 collision), so the
-// caller guarantees them (bin count checked at validation, E-CFG; at most five dwells per look).
+// The caller enforces the index bounds of EQ-03-019. A bin outside its 16-bit field can collide with
+// a bin of another dwell.
 constexpr std::uint64_t rx_noise_index(std::uint64_t dwell_in_look, std::uint64_t bin) noexcept {
   return (dwell_in_look << 16) + bin;
 }

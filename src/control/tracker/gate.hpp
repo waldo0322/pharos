@@ -39,6 +39,15 @@ struct GateEval {
 // The same with S given directly (measurement-space test inputs, TV-TRK-027, TV-TRK-032).
 [[nodiscard]] GateEval gate_eval_s(const Vec<3>& z, const Vec<3>& zhat, const Mat<3, 3>& s) noexcept;
 
+// nu^T S^-1 nu over the components c that an update uses: the elements of the combined innovation nu and the matching
+// rows and columns of its covariance S (EQ-11-021). RBE gives d2 of gate_eval_s bit for bit, R gives nu_r^2 / S_rr.
+// The gate has checked nu and S. A failed pivot gives NotPositiveDefinite and a nonfinite statistic gives OutOfDomain.
+struct UsedStat {
+  num::Status status = num::Status::Ok;
+  double d2 = 0.0;
+};
+[[nodiscard]] UsedStat used_statistic(const Vec<3>& nu, const Mat<3, 3>& s, MeasComps c) noexcept;
+
 // H P^- H^T with U = P H^T, S = H U (the EQ-07-028 order without R), position block only: S^p of EQ-07-033, EQ-07-058.
 [[nodiscard]] Mat<3, 3> project_pos_cov(const Mat<3, 3>& hp, const Mat<3, 3>& p_pos) noexcept;
 

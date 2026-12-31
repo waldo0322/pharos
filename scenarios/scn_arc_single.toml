@@ -17,7 +17,7 @@ end_us = 180_000_000
 MDL-RRM-SEARCH-v1 = "NONE"
 
 [track_class.aircraft]
-dwells = 2                  # declared k; equal to the EDF band k below (rule 11 of CFG_COMBINATION)
+dwells = 2                  # used when the policy requests k = 0
 
 [alg.edf.aircraft]
 band_edges_m = [0.0]

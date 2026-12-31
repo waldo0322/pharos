@@ -64,7 +64,7 @@ struct Frame {
   std::vector<sim::TrackId> tracks;
   std::vector<std::int64_t> targets;
   bool hover = false;
-  bool capped = false;  // live stores at a small gui.history.max_looks: the history notice of 13.3b.6
+  bool capped = false;  // live stores at a small GuiParams::history_max_looks: the history notice of 13.3b.6
   bool scroll_bottom = false;  // the detail windows scrolled to their last plots
 };
 
@@ -195,7 +195,7 @@ int wmain(int argc, wchar_t** argv) {
       ImGui_ImplDX11_NewFrame();
       ImGui::NewFrame();
       if (f.scroll_bottom && frame >= 2) scroll_detail_windows_to_end();
-      wall += 400'000;  // > 1 / gui.text_refresh_hz: every frame may refresh its strings
+      wall += 400'000;  // > 1 / GuiParams::text_refresh_hz: every frame may refresh its strings
       ViewModel vm;
       vm.source = f.capped ? ViewSource::LIVE : ViewSource::REPLAY;
       vm.state = f.capped ? GuiState::FINISHED : GuiState::REPLAY;

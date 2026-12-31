@@ -117,16 +117,16 @@ float row_buttons_width() {
 // A list of choices (enum values, or an empty choice for an absent table cell).
 std::optional<std::string> choice_combo(const char* id, std::string_view current, const std::vector<std::string>& options,
                                         std::optional<std::size_t>, bool with_empty,
-                                        const WidgetEnv&) {
-  const std::string preview = choice_name(current);
+                                        std::string_view owner) {
+  const std::string preview = choice_name(current, owner);
   std::optional<std::string> chosen;
   if (ui::value_combo(id, preview.c_str())) {
     if (with_empty && ImGui::Selectable("\xE2\x80\x94", current.empty())) chosen = std::string();
     for (std::size_t i = 0; i < options.size(); ++i) {
-      std::string label = choice_name(options[i]);
+      std::string label = choice_name(options[i], owner);
       ImGui::PushID(static_cast<int>(i));
       if (ImGui::Selectable(label.c_str(), options[i] == current)) chosen = options[i];
-      tooltip_last_item(variant_text(options[i]).tooltip);
+      tooltip_last_item(variant_text(options[i], owner).tooltip);
       ImGui::PopID();
     }
     ImGui::EndCombo();
@@ -300,10 +300,10 @@ void list_editor(const KeyRow& r, FieldState& st, const WidgetEnv& env, Drawn& d
     } else if (col.kind == ed::FieldKind::ENUM) {
       const float buttons = (base.as_array().size() > 1 ? 3.f : 1.f) * (ImGui::GetFrameHeight()+ImGui::GetStyle().ItemSpacing.x);
       actions_below = r.path.ends_with(".wcet_source") && el.is_string() &&
-          text_width(choice_name(el.as_string())) + ImGui::GetFrameHeight() + inset > w - buttons;
+          text_width(choice_name(el.as_string(), variant_owner(r))) + ImGui::GetFrameHeight() + inset > w - buttons;
       ImGui::SetNextItemWidth(actions_below ? w : std::max(ImGui::GetFrameHeight(),w-buttons));
       if (auto c = choice_combo("##e", el.is_string() ? el.as_string() : std::string(), col.options, std::nullopt,
-                                false, env)) {
+                                false, variant_owner(r))) {
         d.edit = FieldEdit::set(with_element(base, j, TomlValue::string(*c)));
       }
     } else if (cell_box("##e", st.cells[j], endpoints && !stacked_pair ? half : w, any_active, d)) {
@@ -355,7 +355,8 @@ void list_editor(const KeyRow& r, FieldState& st, const WidgetEnv& env, Drawn& d
     tooltip_last_item(available.empty() ? "All choices are present." : "Choose another item to add.");
     if (ImGui::BeginPopup("New list item")) {
       for (const auto& option : available)
-        if (ImGui::Selectable(choice_name(option).c_str())) d.edit = FieldEdit::set(appended(base,TomlValue::string(option)));
+        if (ImGui::Selectable(choice_name(option, variant_owner(r)).c_str()))
+          d.edit = FieldEdit::set(appended(base,TomlValue::string(option)));
       ImGui::EndPopup();
     }
   } else if (!endpoints && ImGui::Button(S(env).tr("editor_panels.list.add"))) {
@@ -492,7 +493,7 @@ void column_table(const KeyRow& r, FieldState& st, const WidgetEnv& env, Drawn& 
           const std::vector<std::string> opts =
               cols[c].kind == ed::FieldKind::BOOL ? std::vector<std::string>{"true", "false"} : cols[c].options;
           ImGui::SetNextItemWidth(-FLT_MIN);
-          if (auto ch = choice_combo("##c", text, opts, std::nullopt, !breakpoints, env)) {
+          if (auto ch = choice_combo("##c", text, opts, std::nullopt, !breakpoints, variant_owner(r))) {
             text = *ch;
             commit = true;
           }
@@ -564,7 +565,7 @@ void variant_list(const KeyRow& r, const WidgetEnv& env, float width, Drawn& d) 
   const std::string current = eff != nullptr && eff->is_string() ? eff->as_string() : std::string();
   if (e == nullptr) {  // an item this build's registry does not have: the schema's value list
     ImGui::SetNextItemWidth(width);
-    if (auto c = choice_combo("##v", current, r.field->options, r.field->default_option, false, env)) {
+    if (auto c = choice_combo("##v", current, r.field->options, r.field->default_option, false, variant_owner(r))) {
       d.edit = FieldEdit::set(TomlValue::string(*c));
     }
     d.judged = r.doc_value;
@@ -637,7 +638,7 @@ FieldEdit draw_value(const KeyRow& r, FieldState& st, const WidgetEnv& env) {
       if (r.path == "logging.level") {
         static const std::vector<std::string> levels{"L0","L1","L2","L3"};
         ImGui::SetNextItemWidth(scalar_w);
-        if (auto choice = choice_combo("##v",eff && eff->is_string() ? eff->as_string() : "",levels,1,false,env))
+        if (auto choice = choice_combo("##v",eff && eff->is_string() ? eff->as_string() : "",levels,1,false,variant_owner(r)))
           d.edit = FieldEdit::set(TomlValue::string(*choice));
         break;
       }
@@ -654,7 +655,7 @@ FieldEdit draw_value(const KeyRow& r, FieldState& st, const WidgetEnv& env) {
       }
       ImGui::SetNextItemWidth(scalar_w);
       if (auto c = choice_combo("##v", eff != nullptr && eff->is_string() ? eff->as_string() : std::string(),
-                                r.field->options, r.field->default_option, false, env)) {
+                                r.field->options, r.field->default_option, false, variant_owner(r))) {
         d.edit = FieldEdit::set(TomlValue::string(*c));
       }
       d.judged = r.doc_value;
@@ -746,7 +747,7 @@ void draw_registry_info(const core::registry::Entry& e, const Strings& str) {
     ui::table_column("Property", false, "Simplification");
     ui::table_column("Description", true);
     const bool search = e.id == "MDL-RRM-SEARCH-v1";
-    ui::detail_identity("What it models", search ? "Search jobs that share the beam with tracking." : e.title);
+    ui::detail_identity("What it models", search ? "Search jobs that share the antenna with tracking." : e.title);
     if (!e.approx.empty()) {
       std::string description = e.approx;
       for (auto pos = description.find("(MDL-"); pos != description.npos; pos = description.find("(MDL-")) {
@@ -755,6 +756,8 @@ void draw_registry_info(const core::registry::Entry& e, const Strings& str) {
         description.erase(pos,end-pos+1);
       }
       if (search) description = "Search consumes beam time. Initial cues represent detections. The model omits the search detection delay before track initiation.";
+      if (e.id == "MDL-RAD-DWELL-v1")
+        description = "By range, a job takes its dwell length from the range predicted when the job is created or its release changes. A target that is farther away at the look than this range and the range margin allow gives no echo.";
       ui::detail_identity("Simplification", description);
     }
     ui::detail_identity("Affects results", e.result_impact == core::registry::ResultImpact::kNone ? "No" : "Yes");
@@ -874,9 +877,11 @@ void draw_row_table(const char* id, std::span<const KeyRow> rows, FieldStates& s
     } else e = draw_value(r,states.at(r.path),field);
     const auto* shown = effective_value(r);
     const auto variant = shown && shown->is_string() && r.field &&
-      (r.field->kind == ed::FieldKind::ENUM || !models_item(r).empty()) ? variant_text(shown->as_string()) : VariantText{};
+      (r.field->kind == ed::FieldKind::ENUM || !models_item(r).empty()) ?
+          variant_text(shown->as_string(), variant_owner(r)) : VariantText{};
     if (paired_duration) tooltip_last_item("B uses A's duration so that both runs cover the same time.");
     else if (title) tooltip_last_item(r.doc_value ? "Stored text: " + copy_text(*r.doc_value) : "The example file has no stored text for this field.");
+    else if (r.inactive && env.editable) tooltip_last_item("The current selection does not use this setting.");
     else if (r.locked && env.editable) tooltip_last_item(env.editor && env.editor->doc()->standard_origin() ?
         "Supplied examples are read-only. Use Save scenario copy... to keep changes in a file." :
         "Reference value. Tick Edit reference values to change it.");
@@ -916,9 +921,9 @@ void draw_row_table(const char* id, std::span<const KeyRow> rows, FieldStates& s
       tooltip_last_item(std::string(from_template ? "Template: " : "Saved: ") +
                         (r.file_value ? display_field_value(r, *r.file_value) : "Not set"));
     }
-    if (can_revert && !r.field && r.doc_value) {
+    if (((can_revert && !r.field) || (r.inactive && env.editable)) && r.doc_value) {
       if (ui::link("Remove input")) out.edits.emplace_back(i, FieldEdit::revert());
-      tooltip_last_item("Remove this unrecognized input.");
+      tooltip_last_item(r.inactive ? "Remove this unused setting from the scenario." : "Remove this unrecognized input.");
     }
     ImGui::PopID();
   }

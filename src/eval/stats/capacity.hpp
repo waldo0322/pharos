@@ -28,12 +28,13 @@ struct CapacityPoint {
   std::optional<double> estimate;           // F-hat(n_j): ALL DESC row (POOLED) or PER_CLASS_MAX row
   Decision decision = Decision::kUndecided; // ALL DECISION row (POOLED) or PER_CLASS_MAX row
   std::int64_t stage = 1;
+  bool search_share_low = false;  // cell flag, independent of the capacity calculation
 };
 
 struct CapacityValue {
   std::int64_t n_star_pt = 0;
   std::int64_t n_star_cons = 0;
-  bool below_grid_pt = false;   // n*_pt = 0
+  bool below_grid_pt = false;   // no axis value accepted, so n*_pt = 0
   bool below_grid_cons = false;
   bool above_grid_pt = false;   // envelope reached the last axis value: n*_pt is a lower bound
   bool above_grid_cons = false;

@@ -9,8 +9,6 @@
 //   beam    state, running_job_id
 //   wedges  dwell start order: t_us, r_hat_m, b_hat_rad, e_hat_rad
 //   truth   TargetId order: target_id, t_us, p[3]; empty when the truth display is off
-// SPEC-GAP: DUMP_VIEW belongs to the GUI script runner, which does not exist yet; its JSON writer can serialise this
-// structure member for member.
 #pragma once
 
 #include <array>

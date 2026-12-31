@@ -85,8 +85,9 @@ void apply_settled(ed::EditorService& e, std::int64_t& wall_us) {
 
 namespace {
 
-// TV-SCN-012 #20: the arc at 150 km, beyond the receive window, without turns.
+// TV-SCN-012 #20: the arc at 150 km, beyond the receive window of the one dwell length, without turns.
 void edit_row_20(std::string& s) {
+  replace(s, "[models]\n", "[models]\nMDL-RAD-DWELL-v1 = \"BLAIR\"\n");
   replace(s, "arc.slant_range_m = 90_000.0", "arc.slant_range_m = 150_000.0");
   replace(s, "arc.alt_m = 5000.0", "arc.alt_m = 3000.0");
   s.erase(s.find("arc.turns = ["));

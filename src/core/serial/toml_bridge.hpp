@@ -8,9 +8,7 @@
 #include <string_view>
 #include <vector>
 
-// SPEC-GAP: toml++ enables its Windows wide-string helpers by default on Windows, which declare and call the
-// Win32 functions WideCharToMultiByte and MultiByteToWideChar (toml++/impl/std_string.inl). CH02 REQ-ARC-003 allows
-// the Win32 API only in sim_platform and sim_gui, so the helpers are switched off here.
+// Disable the toml++ wide-string helpers to avoid direct Win32 calls in the serializer.
 #ifndef TOML_ENABLE_WINDOWS_COMPAT
 #define TOML_ENABLE_WINDOWS_COMPAT 0
 #endif

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <utility>
 
+#include "app/policy_comparison.hpp"
 #include "core/records/log_schema.hpp"
 #include "core/config/rules.hpp"
 #include "core/registry/ids.hpp"
@@ -93,65 +94,96 @@ bool absent_role(const Value& manifest, std::string_view role) {
   return role != "L1";
 }
 
+// Checksum of the policy folder that supplies the owner of a role. Empty if its source is part of the PHAROS tree.
+std::optional<std::string> policy_checksum(const Value& manifest, const Value& owner) {
+  const auto* folders = path_member(manifest, {"tool", "policy_folders"});
+  if (!folders || !folders->is_array()) return {};
+  const auto id = string_at(owner, {"alg_id"});
+  for (const auto& folder : folders->as_array()) {
+    const auto* ids = folder.find("alg_ids");
+    if (!ids || !ids->is_array()) continue;
+    for (const auto& alg : ids->as_array())
+      if (alg.is_string() && alg.as_string() == id) return string_at(folder, {"sha256"});
+  }
+  return {};
+}
+
+constexpr std::string_view kFolderChanged = "Policy folder changed";
+
 std::string compare_owners(const Value& a, const Value& b, std::string_view role) {
   const auto left = app::campaign::role_owner(a, role), right = app::campaign::role_owner(b, role);
   if ((!left && !absent_role(a, role)) || (!right && !absent_role(b, role))) return "Ownership unavailable";
   if (!left || !right) return left.has_value() == right.has_value() ? "Same" : "Owner changed";
   std::string changes;
+  const auto append = [&](std::string_view label) {
+    if (!changes.empty()) changes += " · ";
+    changes += label;
+  };
   for (const auto& [field, label] : {std::pair{"alg_id", "Owner changed"}, {"variant", "Variant changed"},
          {"layers", "Owned roles changed"}, {"interface", "Interface changed"},
-         {"events", "Subscriptions changed"}, {"params", "Parameters changed"}}) {
-    if (canonical(left->find(field)) != canonical(right->find(field))) {
-      if (!changes.empty()) changes += " · ";
-      changes += label;
-    }
+         {"events", "Subscriptions changed"}, {"params", "Parameters changed"},
+         {"dwells", "Class dwell counts changed"}}) {
+    if (canonical(left->find(field)) != canonical(right->find(field))) append(label);
   }
+  if (string_at(*left, {"alg_id"}) == string_at(*right, {"alg_id"}) &&
+      policy_checksum(a, *left) != policy_checksum(b, *right)) append(kFolderChanged);
   return changes.empty() ? "Same" : changes;
+}
+
+// EQ-08-025. Manifest int64 settings can be decimal strings.
+std::optional<double> nominal_search(const Value& manifest) {
+  const auto* c = path_member(manifest, {"config", "resolved"});
+  if (!c) return {};
+  const auto model = string_at(*c, {"models", "MDL-RRM-SEARCH-v1"});
+  const auto setting = [&](const char* section, const char* key) {
+    return recorded_integer(path_member(*c, {section, key})).value_or(-1);
+  };
+  if (model == "NONE") return 0.;
+  if (model == "RESERVED") {
+    const auto block = setting("search", "block_us"), period = setting("search", "block_period_us");
+    if (block > 0 && period > 0) return static_cast<double>(block) / static_cast<double>(period);
+  }
+  if (model == "SCHEDULED") {
+    const auto count = setting("search", "dwells_per_frame"), frame = setting("search", "frame_us");
+    const auto dwell = setting("radar", "dwell_time_us"), sw = setting("radar", "beam_switch_us");
+    if (count > 0 && frame > 0 && dwell > 0 && sw >= 0)
+      return static_cast<double>(count) * (static_cast<double>(dwell) + static_cast<double>(sw)) /
+             static_cast<double>(frame);
+  }
+  return {};
+}
+
+app::campaign::ComparisonValues comparison_values(const Value& m, std::span<const SummaryLine> summary, Side side) {
+  const auto value = [&](std::string_view metric, std::string_view group = "ALL") -> std::optional<double> {
+    const auto row = std::find_if(summary.begin(), summary.end(), [&](const auto& line) {
+      return line.metric == metric && line.group == group;
+    });
+    if (row == summary.end()) return {};
+    const auto& raw = side == Side::A ? row->a : row->b;
+    if (!raw) return {};
+    double x = 0.;
+    const auto end = raw->data() + raw->size();
+    const auto parsed = std::from_chars(raw->data(), end, x);
+    if (parsed.ec != std::errc{} || parsed.ptr != end || !std::isfinite(x) || x < 0. ||
+        (group == "ALL" ? x > 1. : x != std::floor(x))) return {};
+    return x;
+  };
+  return {side == Side::A ? "Run A" : "Run B", nominal_search(m), value("OCC_SEARCH_FRAC"),
+          value("OCC_RESERVED_FRAC"), value("DEADLINE_POSTPONED_FRAC"), value("CANCEL_BEFORE_DEADLINE_FRAC"),
+          value("DEADLINE_NONIMPLICIT_FRAC"), value("FAIL_F3_FRAC"), value("N_JOBS_DISCARDED", "KIND_TRACK")};
 }
 
 }  // namespace
 
-DeadlineCheck deadline_check(const Value& a, const Value& b, std::span<const SummaryLine> summary, int metric, std::string* reason) {
-  const auto missing = [&](bool left, bool right, std::string_view what) {
-    if (reason)
-      *reason = std::string(left && right ? "A and B did not record " : left ? "A did not record " : "B did not record ") +
-                std::string(what) + ", so the deadline-miss ratios may not count the same deadlines.";
-    return DeadlineCheck::Unknown;
-  };
-  const auto request_a = app::campaign::role_owner(a, "L1");
-  const auto request_b = app::campaign::role_owner(b, "L1");
-  if (reason) reason->clear();
-  if (!request_a || !request_b) return missing(!request_a, !request_b, "the component used for Observation requests (L1)");
-  const bool same_requests = canonical(&*request_a) == canonical(&*request_b);
-  if (!same_requests) {
-    if (reason) *reason = "A and B used different components or settings for Observation requests (L1).";
-    return DeadlineCheck::Different;
+const MetricCheck& CompareReport::check_for(std::int64_t metric) const {
+  using app::campaign::ComparisonRule;
+  switch (app::campaign::comparison_rule(metric)) {
+    case ComparisonRule::Effective: return deadlines;
+    case ComparisonRule::Requested: return requested_deadlines;
+    case ComparisonRule::Success: return success;
+    case ComparisonRule::Utilization: return utilization;
+    default: return search;
   }
-  bool comparable = true;
-  for (const auto* token : {"DEADLINE_POSTPONED_FRAC", "CANCEL_BEFORE_DEADLINE_FRAC", "DEADLINE_NONIMPLICIT_FRAC"}) {
-    if (metric == 83 && std::string_view(token) != "DEADLINE_NONIMPLICIT_FRAC") continue;
-    auto row = std::find_if(summary.begin(), summary.end(), [&](const auto& line) {
-      return line.metric == token && line.group == "ALL";
-    });
-    const std::string_view name = std::string_view(token) == "DEADLINE_POSTPONED_FRAC" ? "a valid share of jobs whose deadlines were postponed" :
-        std::string_view(token) == "CANCEL_BEFORE_DEADLINE_FRAC" ? "a valid share of jobs canceled at or before their deadline" :
-        "a valid share of tracking jobs whose requested relative deadline differed from their revisit spacing";
-    if (row == summary.end()) return missing(true, true, name);
-    const auto valid = [&](const std::optional<std::string>& raw) {
-      if (!raw) return false;
-      double number = 0.;
-      const auto end = raw->data() + raw->size();
-      const auto parsed = std::from_chars(raw->data(), end, number);
-      if (parsed.ec != std::errc{} || parsed.ptr != end || !std::isfinite(number) || number < 0. || number > 1.) return false;
-      if (number != 0.) comparable = false;
-      return true;
-    };
-    const bool left = valid(row->a), right = valid(row->b);
-    if (!left || !right) return missing(!left, !right, name);
-  }
-  if (!comparable && reason) *reason = metric == 83 ? "At least one run used nonimplicit deadlines." :
-      "At least one run postponed deadlines, canceled jobs before their deadlines, or used nonimplicit deadlines.";
-  return comparable ? DeadlineCheck::Comparable : DeadlineCheck::Different;
 }
 
 RunHead run_head(const replay::RunFolder& f) {
@@ -332,8 +364,31 @@ CompareReport make_report(const CompareFolder& a, const CompareFolder& b, std::s
   r.table_error = r.summary_error + (r.summary_error.empty() || r.target_error.empty() ? "" : "\n") + r.target_error;
   if (r.summary_error.empty()) r.summary = summary_lines(sums[0], sums[1]);
   for (int i = 0; i < 3; ++i) r.role_changes[i] = compare_owners(ma, mb, "L" + std::to_string(i + 1));
-  r.deadlines = deadline_check(ma, mb, r.summary, 7, &r.deadline_reason);
-  r.requested_deadlines = deadline_check(ma, mb, r.summary, 83, &r.requested_deadline_reason);
+  const auto left = comparison_values(ma, r.summary, Side::A), right = comparison_values(mb, r.summary, Side::B);
+  const auto owner = [](const Value& m) {
+    const auto request = app::campaign::role_owner(m, "L1");
+    return request ? canonical(&*request) : std::string();
+  };
+  const auto owner_a = owner(ma), owner_b = owner(mb);
+  const auto check = [&](app::campaign::ComparisonRule rule) {
+    using app::campaign::ComparisonRule;
+    auto result = app::campaign::check_comparison(left, right, owner_a, owner_b, rule);
+    if (rule != ComparisonRule::Search && rule != ComparisonRule::Utilization &&
+        r.role_changes[0] == kFolderChanged && (result.unknown || result.reason.empty()))
+      return MetricCheck{"Unknown", "The L1 policy comes from a policy folder that changed between the runs, "
+                                    "so its rule can differ. Use one build for both runs."};
+    for (const auto* v : {&left, &right}) {
+      if (result.reason.empty() && v->nominal && *v->nominal > 0 && (!v->search || !v->reserved))
+        return MetricCheck{"Unknown", v->label + " lacks a valid search or reserved occupancy."};
+    }
+    return MetricCheck{result.unknown ? "Unknown" : result.reason.empty() ? "Comparable" : "Not comparable",
+                       std::move(result.reason)};
+  };
+  r.search = check(app::campaign::ComparisonRule::Search);
+  r.utilization = check(app::campaign::ComparisonRule::Utilization);
+  r.success = check(app::campaign::ComparisonRule::Success);
+  r.deadlines = check(app::campaign::ComparisonRule::Effective);
+  r.requested_deadlines = check(app::campaign::ComparisonRule::Requested);
   if (r.verdict.crn && r.target_error.empty()) r.targets = target_pairs(tgts[0], tgts[1]);
 
   r.time_axis = a.time_axis && b.time_axis;
@@ -368,11 +423,15 @@ Value compare_dump(const CompareReport& r) {
     roles.set("L" + std::to_string(i + 1), std::move(entry));
   }
   o.set("role_owners", std::move(roles));
-  const auto qualification = [](DeadlineCheck d) {
-    return Value::string(d == DeadlineCheck::Comparable ? "Comparable" : d == DeadlineCheck::Different ? "Not comparable" : "Unknown");
+  const auto qualification = [&](const char* key, const MetricCheck& check) {
+    o.set(key, Value::string(check.status));
+    o.set(std::string(key) + "_reason", Value::string(check.reason));
   };
-  o.set("deadlines", qualification(r.deadlines));
-  o.set("requested_deadlines", qualification(r.requested_deadlines));
+  qualification("search_share", r.search);
+  qualification("requested_utilization", r.utilization);
+  qualification("deadline_success", r.success);
+  qualification("deadlines", r.deadlines);
+  qualification("requested_deadlines", r.requested_deadlines);
   o.set("crn", Value::boolean(v.crn));
   o.set("bit_exact", Value::boolean(v.bit_exact));
   o.set("policy_only", Value::boolean(v.policy_only));

@@ -26,7 +26,7 @@ std::size_t segment_count(std::string_view p) noexcept {
   return static_cast<std::size_t>(std::count(p.begin(), p.end(), '.')) + 1;
 }
 
-// A field is shown unless only the recorder writes it, or the document sets it all the same.
+// Recorder metadata and the deferred performance probe appear only when set in the document.
 bool shown(const EditorView& v, const ed::FieldSpec& f) {
   if (!f.hidden) return true;
   return v.doc != nullptr && f.path.find('*') == std::string::npos && v.doc->find(f.path) != nullptr;
@@ -84,7 +84,7 @@ bool default_view_field(const EditorView& v, const ed::FieldSpec& f, std::string
   const auto owner = ed::field_owner(f.path).page;
   // Keep a useful first screen on model pages even when all their values are inherited.
   if (owner == ed::SetupPage::Run || owner == ed::SetupPage::Recording || owner == ed::SetupPage::Search ||
-      f.path.starts_with("site.") || f.path.starts_with("models.") || f.path == "radar.dwell_time_us" ||
+      f.path.starts_with("site.") || f.path.starts_with("models.") || f.path.starts_with("radar.dwell_") ||
       f.path == "track_class.*.dwells" || f.path.ends_with(".weight") ||
       f.path == "evaluation.survival.report_times_s" || f.path == "oracle.enabled") return true;
   if (f.layer == core::registry::Layer::kExperiment) return true;
@@ -110,9 +110,12 @@ std::vector<KeyRow> build_rows(const EditorView& v, const RowGroup& g) {
       return std::find(order.begin(), order.end(), r.rel) - order.begin();
     }
     if (r.path == "logging.level" || r.path == "meta.title" || r.path == "run.master_seed") return 0;
-    if (r.path == "logging.perf_probe" || r.path == "meta.id" || r.path == "run.index") return 1;
+    if (r.path == "meta.id" || r.path == "run.index") return 1;
     if (r.path == "meta.purpose") return 2;
-    return 3;
+    // The dwell length rule comes before the values it uses.
+    constexpr std::array dwell{"models.MDL-RAD-DWELL-v1", "radar.dwell_time_us", "radar.dwell_step_us",
+                               "radar.dwell_max_us", "radar.dwell_margin_m"};
+    return std::find(dwell.begin(), dwell.end(), r.path) - dwell.begin();
   };
   std::stable_sort(rows.begin(), rows.end(), [&](const auto& a, const auto& b){ return rank(a) < rank(b); });
   return rows;
@@ -184,10 +187,10 @@ std::vector<RowGroup> policy_groups(const EditorView& v, std::span<const std::st
     out.push_back(std::move(g));
   }
 
-  // Plug-in sections: the chosen items and every [alg.<s>] table the document has, short-name order.
+  // Plug-in sections: the chosen items and every [alg.<s>] table the document has, in the order of the configuration prefixes.
   std::vector<std::string> names;
   for (const std::string& id : chosen_alg_ids) {
-    if (std::string s = core::registry::short_name(id); !s.empty()) names.push_back(std::move(s));
+    if (std::string s = core::registry::config_prefix(id); !s.empty()) names.push_back(std::move(s));
   }
   if (v.doc != nullptr) {
     if (const TomlValue* alg = v.doc->tree().find("alg"); alg != nullptr && alg->is_table()) {

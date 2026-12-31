@@ -3,18 +3,24 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
+#include <optional>
 #include <set>
 #include <string>
+#include <utility>
 
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <implot.h>
 
 #include "compare_fixtures.hpp"
+#include "core/serial/toml_tree.hpp"
 #include "gui/panels/compare/compare_panel.hpp"
 #include "gui/panels/compare/compare_service.hpp"
 #include "gui/panels/compare/compare_session.hpp"
 #include "gui/panels/compare/compare_text.hpp"
+#include "gui/replay/run_static_build.hpp"
 #include "unit/gui_tables/imgui_headless.hpp"
 
 using namespace sim::gui;
@@ -34,6 +40,19 @@ struct PlotContext {
   PlotContext() { ImPlot::CreateContext(); }
   ~PlotContext() { ImPlot::DestroyContext(); }
 };
+
+// The ASCII text of the last frame without its spaces, read back from the glyphs of the font that were drawn.
+std::string drawn_text(const ImFontBaked& font) {
+  std::string out;
+  for (const ImDrawList* list : ImGui::GetDrawData()->CmdLists)
+    for (int i = 0; i + 2 < list->VtxBuffer.Size; ++i) {
+      const ImVec2 first = list->VtxBuffer[i].uv, last = list->VtxBuffer[i + 2].uv;
+      for (const ImFontGlyph& g : font.Glyphs)
+        if (g.Visible && g.Codepoint < 128 && first.x == g.U0 && first.y == g.V0 && last.x == g.U1 && last.y == g.V1)
+          out += static_cast<char>(g.Codepoint);
+    }
+  return out;
+}
 
 }  // namespace
 
@@ -197,6 +216,43 @@ TEST_CASE("Linked record copies only a present selected field", "[gui_compare]")
   CHECK(actions.copies.size() == 1);
 }
 
+TEST_CASE("The linked details show the sentence of a record below its values", "[gui_compare]") {
+  tt::HeadlessImGui ui;
+  tt::RecordingActions actions;
+  Strings strings;
+  ViewModel vm;
+  LinkedObservations observations;
+  observations.details = true;
+  observations.active = Side::B;
+  InspectedRecord record;
+  record.title = "Job details";
+  record.job = 5;
+  record.fields = {{"k", "3 (final)", "", "3"}};
+  const std::string note = "Release, deadline and dwell length are the final ones.";
+  const auto drawn = [&] {
+    observations.rows[1].inspection.select(record);
+    std::string text;
+    ui.frame([&] {
+      PanelContext ctx{vm, strings, actions, ScreenId::COMPARE};
+      ImGui::LogToBuffer(0);
+      observations.draw_detail(ctx);
+      text = GImGui->LogBuffer.c_str();
+      ImGui::LogFinish();
+    });
+    return text;
+  };
+  drawn();
+  const std::string plain = drawn();
+  CHECK(plain.find("3 (final)") != std::string::npos);
+  CHECK(plain.find(note) == std::string::npos);
+  record.note = note;
+  const std::string noted = drawn();
+  const auto value = noted.find("3 (final)"), sentence = noted.find(note);
+  REQUIRE(value != std::string::npos);
+  REQUIRE(sentence != std::string::npos);
+  CHECK(value < sentence);
+}
+
 TEST_CASE("COMPARE screen: every tab drawn headless in English", "[gui_compare][13.2.13]") {
   const ct::fs::path a = ct::run_folder("cmp_panel_A", RunSpec{.policy = Policy::EDF});
   const ct::fs::path b =
@@ -294,6 +350,115 @@ TEST_CASE("COMPARE screen: every tab drawn headless in English", "[gui_compare][
     break;
   }
   CHECK(selected);
+}
+
+TEST_CASE("The comparison names the dwell length rule of both runs and shows its lengths exactly", "[gui_compare]") {
+  const auto a = ct::run_folder("cmp_dwell_rule_a", RunSpec{});
+  const auto b = ct::run_folder("cmp_dwell_rule_b", RunSpec{});
+  using sim::serial::Value;
+  replay_test::edit_manifest(a, [](Value& run) {
+    Value& config = *run.find("config")->find("resolved");
+    config.find("models")->set("MDL-RAD-DWELL-v1", Value::string("BLAIR"));
+    config.find("radar")->set("dwell_time_us", Value::string("1200"));
+  });
+  replay_test::edit_manifest(b, [](Value& run) {
+    Value& config = *run.find("config")->find("resolved");
+    config.find("models")->set("MDL-RAD-DWELL-v1", Value::string("BY-RANGE"));
+    config.find("radar")->set("dwell_step_us", Value::string("500"));
+    config.find("radar")->set("dwell_max_us", Value::string("2000"));
+    config.find("radar")->set("dwell_margin_m", Value::number(5000.0));
+  });
+  CompareSession pair(ct::k0());
+  REQUIRE(pair.open(a, b, schema()));
+  tt::HeadlessImGui ui(1600.0f, 900.0f);
+  tt::RecordingActions actions;
+  ComparePanel panel;
+  const Strings strings;
+  ViewModel vm;
+  vm.compare = &pair;
+  vm.truth_shown = true;
+  const auto draw = [&](int frames) {
+    const ImFontBaked* font = nullptr;
+    for (int i = 0; i < frames; ++i)
+      ui.frame([&] {
+        PanelContext ctx{vm, strings, actions, ScreenId::COMPARE};
+        panel.draw_pair(ctx, pair);
+        font = ImGui::GetFontBaked();
+      });
+    return drawn_text(*font);
+  };
+  panel.select_tab(CompareTab::KEYS);
+  const std::string text = draw(3);
+  INFO(text);
+  // Each row draws the name of the setting, the value of run A and the value of run B.
+  CHECK(text.find("DwelllengthruleOnelengthforalldwellsDwelllengthbyrange") != text.npos);
+  CHECK(text.find("Shortestdwell0.0012s0.001s") != text.npos);
+  CHECK(text.find("DwelllengthstepNotset0.0005s") != text.npos);
+  CHECK(text.find("LongestdwellNotset0.002s") != text.npos);
+  CHECK(text.find("RangemarginofadwellNotset5000m") != text.npos);
+  // The tooltip of a rule describes that rule.
+  std::set<std::string> tips;
+  for (const float x : {600.0f, 1000.0f})
+    for (float y = 0.0f; y < 900.0f; y += 6.0f) {
+      ui.mouse_at(x, y);
+      draw(2);
+      const std::string rule = panel.hover_copy();
+      if ((rule != "\"BLAIR\"" && rule != "\"BY-RANGE\"") || tips.contains(rule)) continue;
+      const std::string hovered = draw(40);
+      INFO(hovered);
+      CHECK(hovered.find(rule == "\"BLAIR\"" ? "Everydwellisaslongastheshortestdwell."
+                                             : "Setsthedwelllengthofeachlookfromthepredictedrangeofitstrack.") !=
+            hovered.npos);
+      tips.insert(rule);
+    }
+  CHECK(tips.size() == 2);
+}
+
+TEST_CASE("Both linked maps open with the range of the run that has the farther target", "[gui_compare]") {
+  // Dwells of 1.0 to 2.0 ms with a pulse of 93.6 us; the runs named far have a target at 250 km.
+  const replay::RunStaticBuilder constants = [](const replay::RunFolder& folder, std::string*) {
+    const auto config = sim::serial::parse_toml(folder.config_toml);
+    const auto scenario = sim::serial::parse_toml(folder.scenario_toml);
+    RunStatic rs =
+        replay::run_static_without_models(replay::run_identity(folder.manifest), config.root, scenario.root);
+    rs.radar.r_max_m = 135'865.942;
+    rs.radar.r_max_long_m = 285'762.171;
+    rs.target_range_max_m = folder.dir.string().find("far") != std::string::npos ? 250'000.0 : 100'000.0;
+    return std::optional(std::move(rs));
+  };
+  tt::HeadlessImGui ui(1200.0f, 700.0f);
+  PlotContext plot;
+  tt::RecordingActions act;
+  const Strings str{};
+  ComparePanel panel;
+  const auto near_a = replay_test::utf8(ct::run_folder("cmp_range_near_A", RunSpec{}));
+  const auto near_b = replay_test::utf8(ct::run_folder("cmp_range_near_B", RunSpec{}));
+  const auto far_b = replay_test::utf8(ct::run_folder("cmp_range_far_B", RunSpec{}));
+  // Pixels per meter of the two maps of a pair.
+  const auto scales = [&](const std::string& b) {
+    CompareService svc(str, constants);
+    REQUIRE(svc.open_pair(near_a, b));
+    REQUIRE(svc.pair().wait_ready());
+    ViewModel vm;
+    vm.state = GuiState::COMPARE;
+    svc.seek(2'100'000, 100);
+    svc.fill(vm, 100);
+    LinkedObservations maps;
+    maps.settings.view = 1;
+    std::array<double, 2> out{};
+    for (const Side side : {Side::A, Side::B}) {
+      ui.frame([&] {
+        PanelContext ctx{svc.pair().view(side), str, act, ScreenId::COMPARE};
+        maps.draw(ctx, svc.pair(), side, panel);
+      });
+      out[side == Side::A ? 0 : 1] = maps.settings.camera.kappa;
+    }
+    return out;
+  };
+  const auto near_scale = scales(near_b), far_scale = scales(far_b);
+  CHECK(near_scale[0] == near_scale[1]);
+  CHECK(far_scale[0] == far_scale[1]);
+  CHECK_THAT(near_scale[0] / far_scale[0], Catch::Matchers::WithinRel(285'762.171 / 150'000.0, 1e-9));
 }
 
 TEST_CASE("COMPARE screen: the pair of the view model (ViewModel::compare), and no pair", "[gui_compare][13.2.13]") {

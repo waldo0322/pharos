@@ -275,7 +275,7 @@ std::string Workflow::after_draw(ShellCore& c, const ShellUi& ui, ImFont*) {
   const auto st = c.state();
   switch (step_) {
     case Chooser:
-      if (auto* example = find("100 targets sharing one beam"); example && activate(example)) {
+      if (auto* example = find("100 targets sharing one antenna"); example && activate(example)) {
         next(); return shot("setup_chooser");
       }
       break;
@@ -532,7 +532,7 @@ std::string Workflow::after_draw(ShellCore& c, const ShellUi& ui, ImFont*) {
       if (find("##summary_filter") && ui.report().source_folder == baseline_) next();
       break;
     case CloseSaved: press("Close saved results"); break;
-    case NewExample: press("100 targets sharing one beam"); break;
+    case NewExample: press("100 targets sharing one antenna"); break;
     case RunSettings:
       if (st == S::READY) {
         if (find("Run settings")) press("Run settings");

@@ -234,6 +234,7 @@ ed::EditorConfig editor_config(const reg::Registry* r) {
   c.deploy_root = repo_root();
   c.default_template = scenario_file("scn_arc_single");
   c.version = std::string(kVersion);
+  c.program_version = "v1.2.3";
   c.debounce_us = 0;
   c.watch_interval_us = 0;
   c.threaded = false;

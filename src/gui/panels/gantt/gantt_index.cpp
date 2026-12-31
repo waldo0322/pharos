@@ -18,6 +18,7 @@ constexpr int kLKind = column_index(Ring::LOOK, "task_kind");
 constexpr int kLTrack = column_index(Ring::LOOK, "track_id");
 constexpr int kLState = column_index(Ring::LOOK, "job_state");
 constexpr int kLCause = column_index(Ring::LOOK, "end_cause");
+constexpr int kLReq = column_index(Ring::LOOK, "t_req_us");
 constexpr int kLRelReq = column_index(Ring::LOOK, "release_req_us");
 constexpr int kLRel = column_index(Ring::LOOK, "release_us");
 constexpr int kLDead = column_index(Ring::LOOK, "deadline_us");
@@ -26,8 +27,9 @@ constexpr int kLEnd = column_index(Ring::LOOK, "end_us");
 constexpr int kLTerm = column_index(Ring::LOOK, "t_term_us");
 constexpr int kLLate = column_index(Ring::LOOK, "lateness_us");
 constexpr int kLClamped = column_index(Ring::LOOK, "clamped");
-static_assert(kLJob >= 0 && kLKind >= 0 && kLTrack >= 0 && kLState >= 0 && kLCause >= 0 && kLRelReq >= 0 &&
-              kLRel >= 0 && kLDead >= 0 && kLStart >= 0 && kLEnd >= 0 && kLTerm >= 0 && kLLate >= 0 && kLClamped >= 0);
+static_assert(kLJob >= 0 && kLKind >= 0 && kLTrack >= 0 && kLState >= 0 && kLCause >= 0 && kLReq >= 0 &&
+              kLRelReq >= 0 && kLRel >= 0 && kLDead >= 0 && kLStart >= 0 && kLEnd >= 0 && kLTerm >= 0 &&
+              kLLate >= 0 && kLClamped >= 0);
 
 constexpr std::size_t kEventCells = 17;
 static_assert(kRingColumns[ring_index(Ring::EVENT)] == static_cast<int>(kEventCells));
@@ -116,9 +118,8 @@ void spans_overlapping(const std::vector<SpanRec>& v, std::size_t head, Time max
 }  // namespace
 
 void TimelineIndex::clear() {
-  look_seq_ = look_received_ = event_seq_ = event_received_ = 0;
-  first_look_seq_ = 0;
-  first_look_job_ = 0;
+  look_seq_ = event_seq_ = 0;
+  ended_look_read_ = false;
   looks_.clear();
   look_head_ = 0;
   by_start_.clear();
@@ -132,31 +133,15 @@ void TimelineIndex::clear() {
   max_stop_us_ = max_block_us_ = 0;
 }
 
-bool TimelineIndex::same_run(const RecordStore& looks) const {
-  if (first_look_seq_ == 0 || looks.size() == 0 || looks.seq(0) > first_look_seq_) return true;
-  std::size_t lo = 0;
-  std::size_t hi = looks.size();
-  while (lo < hi) {  // the store's sequence numbers increase
-    const std::size_t mid = lo + (hi - lo) / 2;
-    if (looks.seq(mid) < first_look_seq_) {
-      lo = mid + 1;
-    } else {
-      hi = mid;
-    }
-  }
-  if (lo == looks.size() || looks.seq(lo) != first_look_seq_) return true;  // a missed row: nothing to compare
-  return looks.row(lo)[kLJob] == cell_uint(first_look_job_);
-}
-
 bool TimelineIndex::update(const RecordStores& st, const void* run) {
   const RecordStore& lk = st[Ring::LOOK];
   const RecordStore& ev = st[Ring::EVENT];
-  const bool restart = &st != stores_ || run != run_ || lk.last_seq() < look_seq_ || lk.received() < look_received_ ||
-                       ev.last_seq() < event_seq_ || ev.received() < event_received_ || !same_run(lk);
+  const bool restart = run != run_ || lk.generation() != look_generation_ || ev.generation() != event_generation_;
   if (restart) {
     clear();
-    stores_ = &st;
     run_ = run;
+    look_generation_ = lk.generation();
+    event_generation_ = ev.generation();
   }
   std::size_t i = lk.size();
   while (i > 0 && lk.seq(i - 1) > look_seq_) --i;
@@ -164,7 +149,8 @@ bool TimelineIndex::update(const RecordStores& st, const void* run) {
     if (!add_look(lk.row(i), lk.seq(i), st.strings)) break;  // a string has not arrived: next frame
     look_seq_ = lk.seq(i);
   }
-  look_received_ = lk.received();
+  if (!ended_look_read_ && !st.ended_look.empty())
+    ended_look_read_ = add_look(st.ended_look.data(), lk.last_seq() + 1, st.strings);
   if (lk.size() > 0) trim_looks(lk.seq(0));
   i = ev.size();
   while (i > 0 && ev.seq(i - 1) > event_seq_) --i;
@@ -172,7 +158,6 @@ bool TimelineIndex::update(const RecordStores& st, const void* run) {
     if (!add_event(ev.row(i), ev.seq(i), st.strings)) break;
     event_seq_ = ev.seq(i);
   }
-  event_received_ = ev.received();
   if (ev.size() > 0) trim_events(ev.seq(0));
   return restart;
 }
@@ -191,6 +176,7 @@ bool TimelineIndex::add_look(const Cell* c, std::uint64_t seq, const StringTable
   r.kind = *kind;
   r.track = cell_empty(c[kLTrack]) ? 0 : static_cast<TrackId>(cell_as_int(c[kLTrack]));
   r.state = *state;
+  r.t_req = time_cell(c[kLReq]);
   r.release_req = time_cell(c[kLRelReq]);
   r.release = time_cell(c[kLRel]);
   r.deadline = time_cell(c[kLDead]);
@@ -213,10 +199,6 @@ bool TimelineIndex::add_look(const Cell* c, std::uint64_t seq, const StringTable
     if (r.deadline != kNoTimeUs) max_window_us_ = std::max(max_window_us_, r.deadline - r.release);
   }
   if (r.dropped() && r.t_term != kNoTimeUs) insert_ref(by_term_, TimeRef{r.t_term, idx});
-  if (first_look_seq_ == 0) {
-    first_look_seq_ = seq;
-    first_look_job_ = r.job;
-  }
   return true;
 }
 

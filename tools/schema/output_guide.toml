@@ -29,7 +29,7 @@ Look up event first. For WARNING, also read code. A numeric slot or code omitted
 dwells = """
 All truth_ fields are empty when n_rows is zero. A bound target outside the gate has only its ID, binding, gate result, evaluation time and available geometry. Geometry is empty if the target is no longer alive or its range is below one meter. Detection details require a detection in its bin."""
 looks = """
-Search has no track. An unexecuted job has no dwell, measurement or track-update data. next_ fields require a follow-up request for the same track. Command fields aim_t_us through threshold_lin require an executed tracking command.
+Search has no track. An unexecuted job has its dwell count and dwell length but no measurement or track-update data. next_ fields require a follow-up request for the same track. Command fields aim_t_us through threshold_lin require an executed tracking command.
 A measurement requires an assigned detection. Innovations also require a prediction. Posterior state, covariance and model probabilities require an own-track update or filter initialization. An absent model has no probability. Track bookkeeping requires a track outcome.
 Truth and pointing comparisons require a bound target and the corresponding sample. Estimate errors require an estimate. The uncertainty-scaled errors require a valid covariance for an updated look."""
 updates = """
@@ -52,17 +52,17 @@ TRACK_DELETE = "reason is the termination cause, i1 consecutive misses, f1 exist
 COVERAGE_EXIT = "reason identifies the coverage boundary. f1 is predicted range (meters), f2 bearing (radians) and f3 elevation (radians). All three are empty when the predicted geometry is undefined."
 TRACK_REJECT = "i1 is the index of the policy that refused track_id, when available."
 TRACK_SHED = "i1 is the index of the policy that dropped track_id, when available."
-PLUGIN_ERROR = "code is E-PLG. i1 is the policy index, reason is the API status and tag identifies the callback and action."
+PLUGIN_ERROR = "code is E-PLG. i1 is the policy index. reason is the API status of a refused action, ZERO_TIMER_LIMIT when timers with zero delay that set one another form a chain of more than 64, or EXCEPTION for an exception. tag names the callback and action, or the callback alone for an exception."
 PLUGIN_COUNT = "i1 is the policy index. tag names its counter and f1 is that counter's accumulated total in its declared scale."
 WARNING = """code selects the warning class. IDs and tag identify the subject when available.
     W-SAMEBIN   i1 is the dwell start time (microseconds) and i2 is the range-bin index.
     W-POINTRMIN i1 is the prediction time (microseconds).
     W-POINTFOV  f1 is predicted bearing and f2 is predicted elevation (radians).
-    W-PLG       i1 is the policy index and i2 is the numeric API status.
+    W-PLG       i1 is the policy index. reason is the API status and i2 its number.
     Other warning classes have no numeric payload."""
 ERROR = "code is the error class and reason is the stopping rule from the manifest."
 SCENARIO_END = "i1 counts live targets and i2 counts live tracks at the start of end processing."
-RUN_END = "reason is the final run status."
+RUN_END = "reason is the run status when this row was written. DONE holds the final status."
 CLAMP_MIN_REVISIT = "i1 is requested release time and i2 is adjusted release time (microseconds)."
 DEADLINE_MISS = "i1 is time past the deadline at completion and i2 is the deadline (microseconds)."
 JOB_DISCARD = "i1 is the deadline (microseconds). reason is EXPIRY."
@@ -74,19 +74,17 @@ DECISION_REPORT = "i1 is the policy index, i2 its declared worst-case decision t
 BLOCK_START = "i1 is the search block index and i2 its end time (microseconds)."
 BLOCK_END = "i1 is the index of the search block that ended."
 PLAN_REJECT = "i1 is the policy index, job_id the first failing job and reason the failed plan check."
-RELOOK_ADVANCE = "i1 is the old release time and i2 the new one (microseconds)."
-RELOOK_CREATE = "job_id is the newly requested look for track_id."
-JOB_REQUEST = "i1 is the release time after adjustment and i2 the deadline (microseconds). tag is the task kind and reason the release mode."
-JOB_UPDATE = "i1 is the revised release time and i2 the revised deadline (microseconds)."
+JOB_REQUEST = "i1 is the release time after adjustment and i2 the deadline (microseconds). f1 is the length of each dwell (microseconds) and f2 the predicted range that gave it (meters), empty if no range was used. tag is the task kind and reason the release mode."
+JOB_UPDATE = "i1 is the revised release time and i2 the revised deadline (microseconds). f1 is the length of each dwell after the revision (microseconds) and f2 the predicted range that gave it (meters), empty if the length was not chosen again."
 PLAN_SUBMIT = "i1 is the policy index and i2 the number of plan entries."
 PLAN_UNFIX = "job_id identifies the job freed from its planned slot."
-LOOK_START = "i1 is the number of dwells, i2 the first dwell start (microseconds) and tag the task kind."
+LOOK_START = "i1 is the number of dwells, i2 the first dwell start and f1 the length of each dwell (microseconds). tag is the task kind."
 LOOK_END = "i1 is the look start time and i2 its completion time minus deadline (microseconds)."
 JOB_RELEASE = "i1 is the deadline (microseconds), i2 the number of dwells and tag the task kind."
-HOOK_LOOK_COMPLETE = "The policy was notified that job_id completed for the associated track, if any."
+HOOK_LOOK_COMPLETE = "The policy interface was notified that job_id completed for the associated track, if any."
 HOOK_TRACK_DELETED = "reason records why track_id ended."
-HOOK_TRACK_CONFIRMED = "The policy was notified that track_id was confirmed."
-HOOK_JOB_DISCARDED = "The policy was notified that job_id was discarded."
+HOOK_TRACK_CONFIRMED = "The policy interface was notified that track_id was confirmed."
+HOOK_JOB_DISCARDED = "The policy interface was notified that job_id was discarded."
 FRAME_BOUNDARY = "i1 is the search frame index."
 PLUGIN_TIMER = "i1 is the policy index and i2 its timer tag, displayed as a signed 64-bit integer."
 TRACK_UPDATE = "i1 is 1 for another job's detection and 0 for an own-look update. i2 is the new estimate time (microseconds), empty for an acquisition-only fix. f1 is the squared discrepancy from the combined prediction. f2 is the deciding mode's gate score and tag its name only for multi-mode, mode-specific gating."
@@ -139,7 +137,7 @@ n_rejected = ["runs", "Runs in this cell rejected before simulation."]
 stage_max = ["none", "Last sampling stage this cell reached."]
 decision = ["none", "PASS, FAIL, UNDECIDED or INVALID. Empty for descriptive rows."]
 exploratory = ["none", "1 if any run in this cell was marked exploratory, otherwise 0."]
-search_share_low = ["none", "1 if the cell was flagged for insufficient time devoted to search, otherwise 0."]
+search_share_low = ["none", "1 if search plus reserved occupancy falls below 99% of the declared search share. This blocks ranking for every metric of a pair."]
 
 [batch.batch_pairs]
 row = "One metric comparison between a campaign cell and its paired baseline."
@@ -151,7 +149,7 @@ e = ["none", "Metric number."]
 metric = "summary.metric"
 form = ["none", "Method used to combine observations for this comparison."]
 n_common = ["run pairs", "Stage-one run indices that completed successfully in both cells."]
-n_surv = ["targets", "Common surviving targets used for accuracy metrics. Empty for other metrics."]
+n_surv = ["target pairs", "Target pairs used for the accuracy metric: targets that both cells keep under their sample sets, summed over the common runs. Empty for other metrics."]
 diff = ["metric unit", "Paired estimate for A minus B. Empty if the comparison is undefined or suppressed."]
 ci_lo = ["metric unit", "Lower bound on the paired difference. Empty when no interval is available."]
 ci_hi = ["metric unit", "Upper bound on the paired difference. Empty when no interval is available."]
@@ -161,26 +159,27 @@ p = ["fraction", "Two-sided p-value for a t or McNemar test. Empty for other met
 exploratory = ["none", "1 if either cell is exploratory, otherwise 0."]
 r_ab = ["none", "Correlation of paired run values. Empty for quantiles, fewer than three usable runs, zero variance or a suppressed comparison."]
 n_abort = ["run pairs", "Pairs with a stopped run. With any such pair, only metric 1 can report an imputed difference."]
-comparable = ["none", "1 if this comparison satisfies the campaign's ranking criteria, otherwise 0."]
+comparable = ["none", "1 if the search and metric checks pass. For 0, see the reasons at the end of this file."]
 
 [batch.batch_capacity]
-row = "One tested target count for one capacity criterion. Header only without a decision campaign and a capacity axis."
+row = "One tested load of one capacity series. Header only without a decision campaign and a capacity axis."
 [batch.batch_capacity.columns]
 cap = ["none", "Capacity series number, starting at zero."]
 arm = ["none", "Comparison arm name. Empty if no arm was named."]
 e = ["none", "Metric number used to assess capacity."]
 criterion = ["none", "Whether all classes are pooled or the worst class determines the result."]
-n = ["targets", "Number of targets tested at this point."]
-cell = ["none", "Campaign cell for this target count."]
+n = ["axis unit", "Load at this point of the capacity axis, for example the number of targets."]
+cell = ["none", "Campaign cell at this load."]
 estimate = ["fraction", "Estimated failure fraction for this criterion. Empty if undefined."]
-decision = ["none", "Decision for this cell at this target count."]
+decision = ["none", "Decision for this cell at this load."]
 stage = ["none", "Last sampling stage reached by the cell."]
-n_star_pt = ["targets", "Capacity from the point estimates. Zero if below the tested grid."]
-n_star_cons = ["targets", "Capacity supported by the conservative decision rule. Zero if below the tested grid."]
-below_grid_pt = ["none", "1 if point-estimate capacity falls below the tested range."]
-below_grid_cons = ["none", "1 if conservative capacity falls below the tested range."]
-above_grid_pt = ["none", "1 if the point estimate reaches the highest tested count. The reported capacity is then a lower bound."]
-above_grid_cons = ["none", "1 if the conservative estimate reaches the highest tested count. The reported capacity is then a lower bound."]
+n_star_pt = ["axis unit", "Highest load up to which every point estimate meets the failure limit. Zero if none, see below_grid_pt."]
+n_star_cons = ["axis unit", "Highest load up to which every decision is PASS. Zero if none, see below_grid_cons."]
+below_grid_pt = ["none", "1 if the point estimates accept no tested load."]
+below_grid_cons = ["none", "1 if the PASS decisions accept no tested load."]
+above_grid_pt = ["none", "1 if the point estimate reaches the highest tested load. The reported capacity is then a lower bound."]
+above_grid_cons = ["none", "1 if the conservative estimate reaches the highest tested load. The reported capacity is then a lower bound."]
+search_share_low = ["none", "Same flag as in batch_cells.csv at this load. Compare capacities only if both arms meet the search requirement at every load used. The flag leaves decisions and capacities unchanged."]
 
 [batch.batch_timeseries]
 row = "One relative sample time in one single-target cell. Header only when no runs qualify."

@@ -32,7 +32,7 @@ inline constexpr double kOmega0Db = 257.6;             // radar.omega0_db: recor
                                                        // kOmega0Published); another value is E-CFG
 inline constexpr double kStcRangeM = 30000.0;          // radar.stc.range_m (R_stc)
 inline constexpr std::int64_t kStcExponent = 3;        // radar.stc.exponent
-inline constexpr std::int64_t kDwellTimeUs = 1000;     // radar.dwell_time_us (t_d)
+inline constexpr std::int64_t kDwellTimeUs = 1000;     // radar.dwell_time_us (t_min)
 inline constexpr int kMaxDwellsPerLook = 5;            // radar.max_dwells_per_look (k_max): default and upper bound,
                                                        // 1 <= k <= 5 (6.3; k >= 6 is E-CFG)
 inline constexpr std::int64_t kElemPerSide = 55;       // radar.n_elem (N in EQ-06-016)
@@ -58,7 +58,7 @@ inline constexpr double kGaussLossK = sim::constants::K_GAUSS;                //
 inline constexpr double kLn2 = sim::constants::LN_2;                          // ln 2 of EQ-06-024
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Model variants (6.1.2). Default first.
+// Model variants (6.1.2). Default first, except MonopulseVariant, whose default BLAIR_CAL is listed third.
 enum class LinkVariant : std::uint8_t { PUBLISHED, EXACT };                       // MDL-RAD-LINK-v1
 enum class PatternVariant : std::uint8_t { BLAIR_PI, GAUSS };                     // MDL-RAD-PATTERN-v1
 enum class AngleArg : std::uint8_t { BE_SEPARABLE, UV_EXACT };                    // radar.pattern.angle_arg
@@ -69,6 +69,7 @@ enum class SigmaModel : std::uint8_t { BLAIR_249, OFFAXIS };                    
 enum class RangeVariant : std::uint8_t { GATE_RELATIVE, ABS_GRID, SNR_GAUSS };    // MDL-RAD-RANGE-v1
 enum class DopplerVariant : std::uint8_t { MATCHED, RESIDUAL };                   // MDL-RAD-DOPPLER-v1
 enum class FalseAlarmVariant : std::uint8_t { OFF, ON };                          // MDL-RAD-FA-v1
+enum class MultiTargetVariant : std::uint8_t { SUPERPOSE_ALL, OWN_ECHO };         // MDL-RAD-MULTITGT-v1
 
 // The reference keys of CH06 6.2 - 6.8 that the radar unit reads, at their registry defaults unless the configuration
 // declares another value.
@@ -122,6 +123,7 @@ struct RadarConfig {
   RangeVariant range = RangeVariant::GATE_RELATIVE;
   DopplerVariant doppler = DopplerVariant::MATCHED;
   FalseAlarmVariant false_alarm = FalseAlarmVariant::OFF;
+  MultiTargetVariant multi_target = MultiTargetVariant::SUPERPOSE_ALL;
   core::Combine combine = core::Combine::NCI;  // MDL-RAD-LOOKCOMB-v1 (BLAIR-OR: validation preset)
 
   int max_dwells_per_look = kMaxDwellsPerLook;  // radar.max_dwells_per_look, 1 - 5

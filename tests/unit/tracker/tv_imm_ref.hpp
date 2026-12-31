@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Full-precision output of the CH07 generator tv_imm.py (repr of binary64), the source of the TV-TRK-006 /
-// TV-TRK-007 tables; the CH07 tables print 6-9 decimals only.
+// Full-precision TV-TRK-006 and TV-TRK-007 values with unrounded fill variance (10 pi/180)^2.
+// The generator tv_imm.py is outside this repository.
 #pragma once
 namespace tvimm {
 struct Row { double t, d2, mu_pred[2], mu[2], x[6], sd[6], omega; };

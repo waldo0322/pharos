@@ -54,7 +54,7 @@ bool resolve_cue_range(S3Context& ctx, S3Log& log, TomlValue& el, std::string_vi
                     p_star);
   const double sigma = get_real(el, "rcs_mean_m2", 0.0);
   const CueRange r = cue_range_from_snr(snr->s_req, radar::omega0(env.link, env.ref), env.tau_e_s, sigma,
-                                        env.ref.stc_range_m, env.ref.stc_exponent);
+                                        env.ref.stc_range_m, env.ref.stc_exponent, env.cue_range_max_m);
   if (r.clamped)
     log.target("SCN_CUECLAMP", Sev::Warning, name, id, t_us,
                text(Msg() << "PD-LEVEL cue range " << r.raw_m << " m clamped to " << r.r_m << " m"));
@@ -98,6 +98,7 @@ TargetCheck check_target(S3Context& ctx, S3Log& log, const TomlValue& el, bool e
   std::unique_ptr<target::AircraftTruth> truth = make_truth(env, t);
   truth->report(f, t.id);
   log.findings(f, t.name, t.id, t.t_spawn_us);
+  if (truth->checks().first_nonfinite_us >= 0) return c;  // the coverage of a path that is not finite is undefined
   if (target::has_error(f)) error = true;
   if (explicit_target) {
     const geo::Coverage cov = geo::coverage(env.geo, p0, env.tau_e_s, 0.0);
@@ -114,6 +115,8 @@ TargetCheck check_target(S3Context& ctx, S3Log& log, const TomlValue& el, bool e
   c.grid = std::make_unique<TargetGrid>(build_target_grid(
       env, t.id, t.t_spawn_us, t.t_stop_us, [&tr](Time tm) { return tr.query_enu(tm).p; }, r_cue));
   const TargetGrid& g = *c.grid;
+  for (std::size_t i = 0; i < g.size(); ++i)
+    if (g.cov[i] != 0) c.target.covered_range_max_m = std::max(c.target.covered_range_max_m, g.r_m[i]);
   if (explicit_target && !g.covered && get_string(el, "origin.kind", "") != "GROUP") {
     log.target("SCN_NEVER_COVERED", Sev::Error, t.name, t.id, t.t_spawn_us,
                    "the target is never inside the coverage on its check grid (CH10 10.2.3)");

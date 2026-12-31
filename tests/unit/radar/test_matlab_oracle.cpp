@@ -107,7 +107,7 @@ TEST_CASE("TV-RAD-017 and TV-RAD-019 against the MATLAB integral oracle", "[rada
     m19_nci = std::fmax(m19_nci, std::fabs(radar_oracle::pd_look(sb, k, 1e-6, Case::SW4, Comb::NCI) - r[5]));
   }
   WARN("TV-RAD-017 vs MATLAB: " << m17 << "; TV-RAD-019 vs MATLAB: BLAIR-OR " << m19_or << ", NCI " << m19_nci
-                                << " (spec 7.2e-12, 5.1e-13)");
+                                << " (limit 1e-9)");
   CHECK(m17 <= 1e-9);
   CHECK(m19_or <= 1e-9);
   CHECK(m19_nci <= 1e-9);

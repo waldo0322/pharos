@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "app/preview.hpp"
+#include "core/config/writer.hpp"
 #include "gui/editor/atomic_save.hpp"
 #include "gui/editor/form_model.hpp"
 #include "gui/editor/setup_pages.hpp"
@@ -35,7 +36,8 @@ struct EditorConfig {
   std::filesystem::path default_template;                // NEW without a path (13.2.1 "New from template")
   const app::IScenarioStage* scenario_stage = nullptr;   // stage S3 and the preview; nullptr: S0 - S2 only
   const cfg::FileSource* files = nullptr;                // validation reads; nullptr: the disk
-  std::string version = "0.0.0-pilot";                   // manifest tool.spec_version (first line of saved files)
+  std::string version = cfg::kResolvedFileVersion;       // resolved-file version for the configuration hash
+  std::string program_version = "0.0.0";                 // build tag, commit or program version for the saved header
   std::int64_t debounce_us = 300000;                     // session.validate_debounce_us (13.6.2)
   std::int64_t watch_interval_us = 500000;               // file watch period (13.3.4)
   bool threaded = true;                                  // false: the validation runs inside poll()
@@ -120,14 +122,14 @@ class EditorService final : public IEditorService {
   std::optional<ScreenId> field_screen(std::string_view path) const override;
   std::unique_ptr<IEditorService> candidate_editor() const override { return std::make_unique<EditorService>(cfg_); }
   EditorService* panel_editor() override { return this; }
-  bool verified_source(const TrialBaseline& a, const std::string& source) const override;
+  bool verified_source(const TrialBaseline& a, const std::string& source, bool* other_settings = nullptr) const override;
   std::vector<std::string> effective_components() const override;
   std::string copy_scenario(const UserEventArgs& args);
   std::string copy_candidate(const TrialBaseline& a, const UserEventArgs& args) override;
   bool has_policy_override() const override { return policy_override_.has_value(); }
   void clear_policy_override() override;
   const auto& policy_override() const { return policy_override_; }
-  bool save_requires_copy() const override { return doc_ && doc_->standard_origin(); }
+  bool save_requires_copy() const override { return doc_ && (doc_->standard_origin() || doc_->from_run()); }
   bool needs_new_id() const override { return dirty_ && doc_ && doc_->standard_origin(); }
   std::string_view id_error(std::string_view id) const override { return new_id_error(form_, id); }
   bool validating() const noexcept override { return loop_->busy(); }
@@ -140,7 +142,8 @@ class EditorService final : public IEditorService {
   bool comment_question_due(const UserEventArgs& save_args) const override;
   void answer_comment_question() override;
   EditError last_edit_error() const noexcept { return last_edit_error_; }
-  SaveOutcome last_save() const noexcept { return last_save_; }
+  const SaveOutcome& last_save() const noexcept { return last_save_; }
+  const std::string& save_error() const noexcept { return save_error_; }
 
   // ---- run control (13.2.4) and Algorithm 13.4
   std::optional<std::int64_t> master_seed() const noexcept { return seed_; }  // the seed box; nullopt when empty
@@ -158,7 +161,7 @@ class EditorService final : public IEditorService {
   void load_doc(ScenarioDoc d, std::optional<std::string> file_hash);
   std::string write_copy(const UserEventArgs& args,std::string_view protected_id);
   std::filesystem::path target_of(const UserEventArgs& args) const;
-  bool save_refused(const UserEventArgs& args, const std::filesystem::path& target) const;
+  bool save_refused(const UserEventArgs& args, const std::filesystem::path& target, bool* allow_replace = nullptr) const;
   std::string save_bytes(const UserEventArgs& args) const;
 
   EditorConfig cfg_;
@@ -189,6 +192,7 @@ class EditorService final : public IEditorService {
   std::vector<DocEditFn> queued_;
   EditError last_edit_error_ = EditError::NONE;
   SaveOutcome last_save_;
+  std::string save_error_;
   bool save_failed_ = false;                      // raise FILES_CHANGED at the next poll (see save())
   FileWatch watch_;
   mutable std::string policy_name_;               // identity() cache, valid for (doc revision, last_)

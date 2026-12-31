@@ -12,15 +12,19 @@
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <random>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <pharos/geo.hpp>
+#include <pharos/rng.hpp>
 
 #include "control/rrm/accounting.hpp"
 #include "control/rrm/pointing.hpp"
 #include "core/errors.hpp"
+#include "core/records/record_writer.hpp"
 #include "harness.hpp"
 
 using namespace rrmtest;
@@ -508,38 +512,112 @@ TEST_CASE("update_pending: RELEASED back to PENDING, stale release items (Algori
   CHECK(h.job(1).start_us == 100000);
 }
 
-TEST_CASE("relook through the resource manager: FAST creation, SKIP advance (8.11, EQ-08-029)",
-          "[rrm][TST-RRM-017]") {
-  SECTION("FAST, k_decl = 2, three misses from a look at 0: new jobs (t_rl, t_rl + T_min), t_rl = s_q + T_min") {
-    RunSpec s = default_spec(700000);
-    s.rrm.relook = rrm::RelookVariant::FAST;
-    s.tracks = {{.id = 1, .t_conf = 0, .k_decl = 2}};
-    s.miss_jobs = {1, 2, 3};
-    s.script.l1_confirmed = [](pl::L1Context& ctx, const sim::TrackView& v) {
-      REQUIRE(ctx.request_look(explicit_req(v.id, 0, 100000)).status == AS::OK);
+TEST_CASE("Random updates and cancellations leave only the last release live", "[rrm][TST-RRM-003]") {
+  RunSpec s = default_spec(300000);
+  s.tracks = {{.id = 1, .t_conf = 0}};
+  s.script.l1_confirmed = [](pl::L1Context& ctx, const sim::TrackView& v) {
+    REQUIRE(ctx.request_look(explicit_req(v.id, 180000, 280000)).status == AS::OK);
+  };
+  s.script.l1_complete = kNoComplete;
+  s.script.l1_init = [](pl::InitContext& ctx) {
+    for (int i = 1; i <= 59; ++i) REQUIRE(ctx.set_timer(pl::Layer::L1, i * 1000, i) == AS::OK);
+  };
+  std::mt19937 gen(42);
+  Time release = 180000;
+  std::vector<Time> replaced;  // earlier releases of the live job
+  JobId id = 1;
+  std::uint32_t version = 0;
+  int actions = 0;
+  s.script.l1_timer = [&](pl::L1Context& ctx, std::uint64_t) {
+    ++actions;
+    const Time before = release;
+    release = 100000 + gen() % 100000;
+    if (gen() % 4 == 0) {
+      REQUIRE(ctx.cancel_pending(1) == AS::OK);
+      REQUIRE_FALSE(ctx.pending_job(1).has_value());
+      REQUIRE(ctx.request_look(explicit_req(1, release, 280000)).status == AS::OK);
+      ++id;
+      version = 0;
+      replaced.clear();
+    } else {
+      pl::PendingUpdate u;
+      u.release_us = release;
+      REQUIRE(ctx.update_pending(1, u) == AS::OK);
+      ++version;
+      replaced.push_back(before);
+    }
+    const auto job = ctx.pending_job(1);
+    REQUIRE(job.has_value());
+    CHECK(job->state == JS::PENDING);
+    CHECK(job->version == version);
+    CHECK(job->release_us == release);
+  };
+  Harness h(s);
+  h.run();
+  REQUIRE(actions == 59);
+  // The live job had an earlier release, so a run that ignored the version would release it too soon.
+  REQUIRE(std::any_of(replaced.begin(), replaced.end(), [&](Time r) { return r < release; }));
+  CHECK(h.count("JOB_RELEASE") == 1);
+  CHECK(h.count("LOOK_START") == 1);
+  CHECK(h.job(id).start_us == release);
+}
+
+TEST_CASE("a policy can replace an expired job at its original deadline", "[rrm][TST-RRM-009]") {
+  for (const bool periodic : {false, true}) {
+    CAPTURE(periodic);
+    RunSpec s = default_spec(650000);
+    s.rrm.search = {.variant = rrm::SearchVariant::RESERVED, .phase_us = 0, .block_us = 600000,
+                    .block_period_us = 10000000};
+    s.tracks = {{.id = 1, .t_conf = 2000, .s_prev = 0}};
+    s.script.l1_confirmed = [periodic](pl::L1Context& ctx, const sim::TrackView& v) {
+      auto req = periodic ? pl::LookRequest{.track = v.id, .period_us = 250000}
+                          : explicit_req(v.id, 250000, 500000);
+      req.latest_start_us = 399999;
+      REQUIRE(ctx.request_look(req).status == AS::OK);
+    };
+    int calls = 0;
+    s.script.l1_discarded = [&](pl::L1Context& ctx, const pl::JobView& j) {
+      ++calls;
+      CHECK(ctx.now() == 400000);
+      CHECK(j.state == JS::DISCARDED);
+      CHECK(j.deadline_us == 500000);
+      REQUIRE(ctx.request_look(pl::LookRequest{.track = j.track, .period_us = 250000}).status == AS::OK);
     };
     s.script.l1_complete = kNoComplete;
     Harness h(s);
     h.run();
-    struct E { JobId id; Time r, d; };
-    for (const E& e : {E{2, 100000, 200000}, E{3, 200000, 300000}, E{4, 300000, 400000}}) {
-      INFO("JobId " << e.id);
-      const JobRecord& j = h.job(e.id);
-      CHECK(j.release_us == e.r);
-      CHECK(j.deadline_us == e.d);
-      CHECK(j.mode == pl::ReleaseMode::EXPLICIT);
-      CHECK(j.k == 2);
-      CHECK(j.expiry_us == kNoTime);
-    }
-    CHECK(h.count("RELOOK_CREATE") == 3);
-    CHECK(h.count("CLAMP_MIN_REVISIT") == 0);
+    REQUIRE(calls == 1);
+    REQUIRE(h.rrm().jobs().size() == 2);
+    CHECK(h.job(2).request_us == 400000);
+    CHECK(h.job(2).release_us == 500000);
+    CHECK(h.job(2).deadline_us == 750000);
+    CHECK(h.job(2).expiry_us == kNoTime);
+    CHECK(h.job(2).start_us == 600000);
   }
-  SECTION("SKIP + FAST: the advanced PERIODIC job keeps T and d_req; the latest_start expiry stays") {
+}
+
+TEST_CASE("REQ-RRM-030: the policy chooses the queue after a missed look", "[rrm][TST-RRM-025]") {
+  SECTION("the policy leaves no job") {
+    RunSpec s = default_spec(700000);
+    s.tracks = {{.id = 1, .t_conf = 0, .k_decl = 2}};
+    s.miss_jobs = {1};
+    s.script.l1_confirmed = [](pl::L1Context& ctx, const sim::TrackView& v) {
+      REQUIRE(ctx.request_look(explicit_req(v.id, 0, 100000)).status == AS::OK);
+    };
+    bool missed = false;
+    s.script.l1_complete = [&](pl::L1Context&, const sim::LookOutcome& o, const pl::JobView&) {
+      missed = !o.detected && !o.deleted;
+    };
+    Harness h(s);
+    h.run();
+    CHECK(missed);
+    CHECK(h.rrm().jobs().size() == 1);
+    CHECK(h.rrm().host_jobs().empty());
+  }
+  SECTION("the policy leaves one periodic job with or without a latest start") {
     for (const bool with_latest : {false, true}) {
       INFO("latest_start 300 000: " << with_latest);
       RunSpec s = default_spec(200000);
-      s.rrm.overload = rrm::OverloadVariant::SKIP;
-      s.rrm.relook = rrm::RelookVariant::FAST;
       s.tracks = {{.id = 1, .t_conf = 0}};
       s.miss_jobs = {1};
       s.script.l1_confirmed = [](pl::L1Context& ctx, const sim::TrackView& v) {
@@ -551,18 +629,20 @@ TEST_CASE("relook through the resource manager: FAST creation, SKIP advance (8.1
         if (with_latest) q.latest_start_us = 300000;
         const pl::RequestResult r = ctx.request_look(q);
         REQUIRE(r.status == AS::OK);
-        REQUIRE(ctx.job(r.job)->expiry_us == (with_latest ? 300001 : 450000));
+        REQUIRE(ctx.job(r.job)->expiry_us == (with_latest ? 300001 : kNoTime));
       };
       Harness h(s);
       h.run();
       const JobRecord& j = h.job(2);
-      CHECK(j.release_req_us == 100000);
-      CHECK(j.release_us == 100000);
-      CHECK(j.deadline_us == 350000);
-      CHECK(j.expiry_us == (with_latest ? 300001 : 350000));
+      REQUIRE(h.rrm().jobs().size() == 2);
+      REQUIRE(h.rrm().host_jobs().size() == 1);
+      CHECK(h.rrm().host_jobs().front().id == 2);
+      CHECK(j.release_req_us == 200000);
+      CHECK(j.release_us == 200000);
+      CHECK(j.deadline_us == 450000);
+      CHECK(j.expiry_us == (with_latest ? 300001 : kNoTime));
       CHECK(j.deadline_req_us == 450000);
       CHECK(j.period_us == 250000);
-      CHECK(h.count("RELOOK_ADVANCE") == 1);
     }
   }
 }
@@ -584,6 +664,7 @@ TEST_CASE("exceptions in hooks: E-PLG in both modes, sim::geo::DomainError is E-
       CHECK(e.error().cls == sim::core::ErrorClass::PLG);
       CHECK(e.error().t_us == 1000);
       CHECK(e.error().rule == "PLUGIN_EXCEPTION");
+      CHECK(e.error().message.view() == "ALG-EXT-TL1-v1 threw in on_track_confirmed: plug-in fault");
       CHECK(e.error().src == sim::core::Source::PLUGIN);
     }
     const auto err = h.rows("PLUGIN_ERROR");
@@ -591,22 +672,126 @@ TEST_CASE("exceptions in hooks: E-PLG in both modes, sim::geo::DomainError is E-
     CHECK(err[0].reason == "EXCEPTION");
     CHECK(err[0].tag == "on_track_confirmed");
   }
-  RunSpec s = default_spec(300000);
-  s.tracks = {{.id = 1, .t_conf = 1000}};
-  s.script.l1_confirmed = [](pl::L1Context& ctx, const sim::TrackView&) {
-    (void)sim::geo::enu_to_rbe(ctx.radar().geo().site, sim::Vec<3>{{0.0, 0.0, 0.0}});   // r < r_min: GEO_R_MIN
+  // The other texts: an exception without a text, and the exceptions with a numeric rule, whose text follows the ALG
+  // ID and the hook.
+  struct Thrown {
+    void (*raise)(const sim::geo::Site&);
+    sim::core::ErrorClass cls;
+    std::string_view rule, message;
+    std::size_t errors;   // PLUGIN_ERROR rows
   };
-  Harness h(s);
-  try {
-    h.run();
-    FAIL("the run did not stop");
-  } catch (const sim::core::RunAbort& e) {
-    CHECK(e.error().cls == sim::core::ErrorClass::NUM);
-    CHECK(e.error().t_us == 1000);
-    CHECK(e.error().rule == "GEO_R_MIN");
-    CHECK(e.error().src == sim::core::Source::PLUGIN);
+  const Thrown cases[] = {
+      {[](const sim::geo::Site&) { throw 5; }, sim::core::ErrorClass::PLG, "PLUGIN_EXCEPTION",
+       "ALG-EXT-TL1-v1 threw in on_track_confirmed", 1},
+      {[](const sim::geo::Site& site) { (void)sim::geo::enu_to_rbe(site, sim::Vec<3>{{0.0, 0.0, 0.0}}); },
+       sim::core::ErrorClass::NUM, "GEO_R_MIN",
+       "ALG-EXT-TL1-v1 on_track_confirmed: range must be at least 1 m and cannot be NaN", 0},
+      {[](const sim::geo::Site&) { throw sim::rng::DomainError("RNG_DOMAIN"); }, sim::core::ErrorClass::NUM,
+       "RNG_DOMAIN",
+       "ALG-EXT-TL1-v1 on_track_confirmed: arguments of a random draw must be inside its domain and cannot be NaN", 0},
+      {[](const sim::geo::Site&) { throw sim::core::records::EncodeError("timeline/COUNT", 2); },
+       sim::core::ErrorClass::NUM, "NONFINITE", "ALG-EXT-TL1-v1 on_track_confirmed: timeline/COUNT 2", 0},
+  };
+  for (const Thrown& c : cases) {
+    INFO(c.message);
+    RunSpec s = default_spec(300000);
+    s.tracks = {{.id = 1, .t_conf = 1000}};
+    s.script.l1_confirmed = [&c](pl::L1Context& ctx, const sim::TrackView&) { c.raise(ctx.radar().geo().site); };
+    Harness h(s);
+    try {
+      h.run();
+      FAIL("the run did not stop");
+    } catch (const sim::core::RunAbort& e) {
+      CHECK(e.error().cls == c.cls);
+      CHECK(e.error().t_us == 1000);
+      CHECK(e.error().rule == c.rule);
+      CHECK(e.error().message.view() == c.message);
+      CHECK(e.error().src == sim::core::Source::PLUGIN);
+    }
+    CHECK(h.count("PLUGIN_ERROR") == c.errors);
   }
-  CHECK(h.count("PLUGIN_ERROR") == 0);
+}
+
+namespace {
+
+// An L1 policy that fails: in its constructor, by reading an undeclared key in init, or at its first track.
+class FaultyL1 final : public pl::IPlugin, public pl::IRevisitPolicy {
+ public:
+  struct Fault {
+    std::string id;
+    std::string text;           // of the exception
+    std::string key;            // read in init
+    bool in_factory = false;
+  };
+  static inline Fault fault;    // of the next object
+  FaultyL1() {
+    if (fault.in_factory) throw std::runtime_error(fault.text);
+    meta_ = pl::PluginMeta{.alg_id = fault.id, .variant = "STANDARD", .short_name = "FAULTY",
+                           .layers = static_cast<pl::LayerMask>(pl::Layer::L1), .api_required = {1, 0},
+                           .l2_mode = pl::L2Mode::KEY, .requires_may_change = 0, .decision_kinds = {},
+                           .counters = {}, .params = {}, .citations = {}, .uses_rng = false,
+                           .reads_class_meta = false, .admission_release_rule = ""};
+  }
+  const pl::PluginMeta& meta() const override { return meta_; }
+  void init(pl::InitContext&, const pl::ParamSet& ps) override {
+    if (!fault.key.empty()) (void)ps.get_int(fault.key);
+  }
+  pl::IRevisitPolicy* l1() override { return this; }
+  void on_track_confirmed(pl::L1Context&, const sim::TrackView&) override { throw std::runtime_error(fault.text); }
+
+ private:
+  pl::PluginMeta meta_{};
+};
+
+}  // namespace
+
+TEST_CASE("The message of a stop keeps its cause and marks a cut within 200 bytes", "[rrm]") {
+  const auto message = [](FaultyL1::Fault fault) {
+    FaultyL1::fault = std::move(fault);
+    const std::string& id = FaultyL1::fault.id;
+    const pl::detail::Registration reg{id, {1, 0},
+                                       +[]() -> std::unique_ptr<pl::IPlugin> { return std::make_unique<FaultyL1>(); },
+                                       +[](const pl::ParamSet&) -> pl::MayChangeMask { return 0; },
+                                       &pl::detail::validate_none};
+    const pl::detail::Registration* const table[] = {&reg};
+    RunSpec s = default_spec(300000);
+    s.plugins = {id};
+    s.params[id] = std::make_shared<Params>();
+    s.tracks = {{.id = 1, .t_conf = 1000}};
+    try {
+      Harness h(s, table);
+      h.run();
+    } catch (const sim::core::RunAbort& e) {
+      return std::string(e.error().message.view());
+    }
+    return std::string("the run did not stop");
+  };
+  const auto id_with = [](std::size_t letters) { return "ALG-EXT-" + std::string(letters, 'A') + "-v1"; };
+  const std::string which = ", which is absent, undeclared or has another type";
+
+  // 61 + 10 + 18 + 2 = 91 bytes before the text leave 109: 106 letters and the three dots.
+  const std::string id61 = id_with(50);
+  std::string got = message({.id = id61, .text = std::string(121, 'x')});
+  CHECK(got.size() == 200);
+  CHECK(got == id61 + " threw in on_track_confirmed: " + std::string(106, 'x') + "...");
+  // 61 + 19 + 2 = 82 bytes before the text leave 118.
+  got = message({.id = id61, .text = std::string(121, 'x'), .in_factory = true});
+  CHECK(got.size() == 200);
+  CHECK(got == id61 + ": the factory threw: " + std::string(115, 'x') + "...");
+  // 43 + 12 bytes before the key and 49 after it leave 96.
+  const std::string id43 = id_with(32);
+  got = message({.id = id43, .key = std::string(120, 'k')});
+  CHECK(got.size() == 200);
+  CHECK(got == id43 + ": init read " + std::string(93, 'k') + "..." + which);
+  // With a short ID, a text of 120 bytes fits whole, and a longer one is cut to 120.
+  const std::string id14 = id_with(3);
+  CHECK(message({.id = id14, .text = std::string(120, 'x')}) == id14 + " threw in on_track_confirmed: " + std::string(120, 'x'));
+  CHECK(message({.id = id14, .key = std::string(120, 'k')}) == id14 + ": init read " + std::string(120, 'k') + which);
+  CHECK(message({.id = id14, .key = std::string(121, 'k')}) ==
+        id14 + ": init read " + std::string(117, 'k') + "..." + which);
+  // An ID longer than the whole message is cut to 80 bytes.
+  CHECK(message({.id = id_with(240), .text = "bad table"}) ==
+        "ALG-EXT-" + std::string(69, 'A') + "... threw in on_track_confirmed: bad table");
 }
 
 TEST_CASE("L2 keys: -0.0 and +0.0 tie and fall to (d, r, JobId); a NaN key is E-NUM (EQ-08-013)",
@@ -721,7 +906,42 @@ TEST_CASE("request_look: the first failing check in table order (8.6a.1)", "[rrm
   CHECK(got == want);
 }
 
-TEST_CASE("actions on a track whose look is running (J6); the SKIP late request (8.5.1)", "[rrm]") {
+TEST_CASE("request_look: a release mode other than EXPLICIT and PERIODIC is refused (8.6a.1)", "[rrm][TST-RRM-002]") {
+  RunSpec s = default_spec(300000);
+  s.tracks = {{.id = 1, .t_conf = 1000}};
+  pl::RequestResult got{};
+  s.script.l1_confirmed = [&got](pl::L1Context& ctx, const sim::TrackView&) {
+    pl::LookRequest q = explicit_req(1, 5000, 9000);   // valid times for EXPLICIT, period_us = kNoTime
+    q.mode = static_cast<pl::ReleaseMode>(2);
+    got = ctx.request_look(q);
+  };
+  s.script.l1_complete = kNoComplete;
+  SECTION("LENIENT: the run goes on without the job") {
+    s.host.error_mode = ph::ErrorMode::LENIENT;
+    Harness h(s);
+    h.run();
+    CHECK(got.status == AS::ERR_OUT_OF_RANGE);
+    CHECK(got.job == 0);
+    CHECK(h.rrm().jobs().size() == 0);
+    CHECK(h.count("W-PLG") == 1);
+  }
+  SECTION("STRICT: the run stops when the hook returns") {
+    s.host.error_mode = ph::ErrorMode::STRICT;
+    Harness h(s);
+    try {
+      h.run();
+      FAIL("the run did not stop");
+    } catch (const sim::core::RunAbort& e) {
+      CHECK(e.error().cls == sim::core::ErrorClass::PLG);
+      CHECK(e.error().rule == "PLUGIN_ERROR");
+      CHECK(e.error().t_us == 1000);
+    }
+    CHECK(got.status == AS::ERR_OUT_OF_RANGE);
+    CHECK(h.rrm().jobs().size() == 0);
+  }
+}
+
+TEST_CASE("actions on a track whose look is running (J6); a late periodic request (8.5.1)", "[rrm]") {
   SECTION("J6") {
     RunSpec s = default_spec(300000);
     s.host.error_mode = ph::ErrorMode::LENIENT;
@@ -743,11 +963,10 @@ TEST_CASE("actions on a track whose look is running (J6); the SKIP late request 
     h.run();
     CHECK(st == std::vector<AS>{AS::ERR_ALREADY_STARTED, AS::ERR_ALREADY_STARTED, AS::ERR_ALREADY_STARTED});
   }
-  SECTION("SKIP: refused at x, accepted 1 us before with x = d") {
+  SECTION("latest_start_us: refused at x, accepted 1 us before with x = d") {
     for (const Time at : {Time{1100000}, Time{1099999}}) {
       INFO("request at " << at);
       RunSpec s = default_spec(1200000);
-      s.rrm.overload = rrm::OverloadVariant::SKIP;
       s.host.error_mode = ph::ErrorMode::LENIENT;
       s.tracks = {{.id = 1, .t_conf = 0}};
       s.script.l1_confirmed = [at](pl::L1Context& ctx, const sim::TrackView& v) {
@@ -758,7 +977,8 @@ TEST_CASE("actions on a track whose look is running (J6); the SKIP late request 
       pl::RequestResult res{};
       std::optional<pl::JobView> job;
       s.script.l1_timer = [&res, &job](pl::L1Context& ctx, std::uint64_t) {
-        res = ctx.request_look(pl::LookRequest{.track = 1, .mode = pl::ReleaseMode::PERIODIC, .period_us = 250000});
+        res = ctx.request_look(pl::LookRequest{.track = 1, .mode = pl::ReleaseMode::PERIODIC, .period_us = 250000,
+                                              .latest_start_us = 1099999});
         if (res.status == AS::OK) job = ctx.job(res.job);
       };
       Harness h(s);
@@ -788,6 +1008,8 @@ TEST_CASE("metadata and parameter contracts after init; MXCSR around plug-in cal
     } catch (const sim::core::RunAbort& e) {
       CHECK(e.error().cls == sim::core::ErrorClass::PLG);
       CHECK(e.error().rule == "PARAM_ACCESS");
+      CHECK(e.error().message.view() ==
+            "ALG-EXT-TL1-v1: init read not_declared, which is absent, undeclared or has another type");
       CHECK(e.error().t_us == 0);
     }
   }
@@ -801,6 +1023,7 @@ TEST_CASE("metadata and parameter contracts after init; MXCSR around plug-in cal
     } catch (const sim::core::RunAbort& e) {
       CHECK(e.error().cls == sim::core::ErrorClass::PLG);
       CHECK(e.error().rule == "PLUGIN_META");
+      CHECK(e.error().message.view() == "ALG-EXT-TL1-v1: metadata after init: variant is not the selected one");
     }
   }
   SECTION("MXCSR_PLUGIN: a hook returns with other rounding bits") {

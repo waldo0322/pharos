@@ -55,7 +55,7 @@ double scheduled(std::int64_t frame_us, std::int64_t n_s) {
 double all_in(double rho_s, const std::vector<scn::TargetGrid>& grids, const std::vector<const scn::EdfClassTable*>& tables) {
   std::vector<scn::LoadTarget> lt;
   for (std::size_t i = 0; i < grids.size(); ++i) lt.push_back(scn::LoadTarget{&grids[i], tables[i]});
-  const scn::LoadSeries s = scn::load_series(rho_s, 1000, 0, kGrid, kEnd, lt);
+  const scn::LoadSeries s = scn::load_series(rho_s, sim::core::DwellRule{}, 0, kGrid, kEnd, lt);
   return s.u.at(100);
 }
 
@@ -255,7 +255,7 @@ TEST_CASE("REQ-SCN-018 / TST-SCN-020 (c): SCN-OVERLOAD-DEMO has W-HIGHLOAD and a
   CHECK(r.s->targets.size() == 300);
   REQUIRE(r.s->load.has_value());
   CHECK(r.s->load->max >= 1.1);
-  // The bound 1.2002400960384159 of REQ-SCN-018 is the historical one-band value (U-14). With table ladder:
+  // The bound 1.2002400960384159 of REQ-SCN-018 is the historical one-band value. With table ladder:
   // EQ-10-019 on the truth grids exactly, and at most rho_s + 300 x 2 000 us / 760 000 us, the shortest period.
   const double rho = 600000.0 / 999600.0;
   const LoadMax want = recomputed_max(*r.s, rho, kLadder, 180000000);
@@ -350,7 +350,7 @@ TEST_CASE("EQ-10-018 / EQ-10-019: band by true range, V(t) = alive and covered, 
   const double rho = scn::search_occupancy(env);
   CHECK(rho == 360000.0 / 999600.0);  // (n_s * C_s) / T_f with C_s = t_d + t_sw
   CHECK(rho == 0.36014405762304924);
-  const scn::LoadSeries s = scn::load_series(rho, 1000, 200, kGrid, 200000,
+  const scn::LoadSeries s = scn::load_series(rho, sim::core::DwellRule{}, 200, kGrid, 200000,
                                              {scn::LoadTarget{&g3, &t}, scn::LoadTarget{&g1, &t}, scn::LoadTarget{&g2, &t}});
   const double s0 = 1200.0 / 700000.0;
   const double s1 = 2200.0 / 900000.0;
@@ -370,6 +370,26 @@ TEST_CASE("EQ-10-018 / EQ-10-019: band by true range, V(t) = alive and covered, 
   CHECK(s.n_visible == std::vector<std::int64_t>{2, 3, 1, 2});
 }
 
+TEST_CASE("EQ-10-019 with BY-RANGE: a look costs k dwells of the length of the true range and one switch", "[scenario]") {
+  // Two dwells and one switch of 200 us every 500 ms: 2200, 3200 and 4200 us. The lengths change beyond 130 865.9 m and
+  // 205 814.1 m (the ranges of 1 and 1.5 ms dwells less the margin of 5 km).
+  const scn::EdfClassTable t = one_band(500000, 2);
+  const scn::TargetGrid g = grid(1, 0, {130865.0, 130867.0, 205813.0, 205815.0, 280000.0}, {1, 1, 1, 1, 1});
+  sim::core::DwellRule rule;
+  rule.longest_us = 2000;
+  const scn::LoadSeries s = scn::load_series(0.25, rule, 200, kGrid, 5 * kGrid, {scn::LoadTarget{&g, &t}});
+  REQUIRE(s.u.size() == 5);
+  CHECK(s.u[0] == 0.25 + 2200.0 / 500000.0);
+  CHECK(s.u[1] == 0.25 + 3200.0 / 500000.0);
+  CHECK(s.u[2] == 0.25 + 3200.0 / 500000.0);
+  CHECK(s.u[3] == 0.25 + 4200.0 / 500000.0);
+  CHECK(s.u[4] == 0.25 + 4200.0 / 500000.0);
+  // One length: the same 2200 us at every range.
+  const scn::LoadSeries one = scn::load_series(0.25, sim::core::DwellRule{}, 200, kGrid, 5 * kGrid,
+                                               {scn::LoadTarget{&g, &t}});
+  for (const double u : one.u) CHECK(u == 0.25 + 2200.0 / 500000.0);
+}
+
 TEST_CASE("10.5.4 summation order: rho_s first, then the targets of V(t) in ascending TargetId", "[scenario]") {
   const scn::TargetGrid g1 = grid(1, 0, {50000.0}, {1});
   const scn::TargetGrid g2 = grid(2, 0, {50000.0}, {1});
@@ -377,7 +397,7 @@ TEST_CASE("10.5.4 summation order: rho_s first, then the targets of V(t) in asce
   const scn::EdfClassTable t1 = one_band(300000, 3);  // share 0.01
   const scn::EdfClassTable t2 = one_band(700000, 2);  // 0.002857142857142857
   const scn::EdfClassTable t3 = one_band(900000, 3);  // 0.0033333333333333335
-  const scn::LoadSeries s = scn::load_series(0.0, 1000, 0, kGrid, kGrid,
+  const scn::LoadSeries s = scn::load_series(0.0, sim::core::DwellRule{}, 0, kGrid, kGrid,
                                              {scn::LoadTarget{&g3, &t3}, scn::LoadTarget{&g2, &t2}, scn::LoadTarget{&g1, &t1}});
   REQUIRE(s.u.size() == 1);
   CHECK(s.u[0] == 0.01619047619047619);  // 0x1.0943c76faa2ddp-6; descending order: 0.016190476190476193

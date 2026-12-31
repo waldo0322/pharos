@@ -184,6 +184,14 @@ TEST_CASE("loader accepts a good file and reports each schema violation", "[TV][
   CHECK_FALSE(load_errors(good + "\n[[data]]\npath = \"tools/x.json\"\nsha256 = \"0\"\nformat = \"JSON\"\n").empty());
 }
 
+TEST_CASE("the generator digest requires 64 lowercase hexadecimal digits", "[TV][harness]") {
+  const std::string zeros(64, '0');
+  CHECK(load_errors(replace(kGood, zeros, std::string(64, 'f'))).empty());
+  for (char bad : {'g', 'A'}) {
+    CHECK_FALSE(load_errors(replace(kGood, zeros, std::string(63, '0') + bad)).empty());
+  }
+}
+
 TEST_CASE("judge requires exactly the expected key set", "[TV][harness]") {
   const std::filesystem::path dir = write_tv("TV-TST-001", kGood);
   const tv::LoadResult r = tv::load_tv(dir, "TV-TST-001");

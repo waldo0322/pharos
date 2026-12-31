@@ -145,12 +145,11 @@ TEST_CASE("array keywords, const, enum, oneOf, minLength in code points, $ref", 
   CHECK_FALSE(valid(mm, "-0.5"));
 }
 
-// CH02 U-4 evidence: with MSVC 14.44, std::regex_search throws regex_error
+// With MSVC 14.44, std::regex_search throws regex_error
 // (error_stack) once the characters matched inside a repeated group add up to somewhere between about 300 and 600;
 // Python re does not, and jsonschema 4.23.0 calls this 601-character name valid. The checker counts an engine failure
-// as no match, so the verdicts differ. The check keeps the jsonschema verdict and is expected to fail until U-4 is
-// decided (own matcher for the subset, or a length bound in the schema).
-TEST_CASE("U-4: a group repeated 300 times (jsonschema: valid)", "[serial][schema][!shouldfail]") {
+// as no match. The expected failure records the difference from the jsonschema verdict.
+TEST_CASE("A group repeated 300 times (jsonschema: valid)", "[serial][schema][!shouldfail]") {
   const JsonSchema s = schema_of("{\"pattern\":\"^[a-z][a-z0-9_]*(\\\\.[a-z][a-z0-9_]*)+$\"}");
   std::string name = "a";
   for (int i = 0; i < 300; ++i) name += ".a";

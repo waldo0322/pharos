@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // tests/unit/radar/pdcalc_oracle.hpp. MDL-RAD-PDCALC-v1 (CH06 6.10), ORACLE only (ADR-9006), variant EXACT: the NCI
 // series (EQ-06-064, EQ-06-065), the BLAIR-OR look Pd (EQ-06-066 - EQ-06-068) and the required SNR (EQ-06-072).
-// SPEC-GAP: CH06 places this in tests/oracle/pdcalc.cpp, outside this unit's files; it lives under tests/unit/radar/.
 #pragma once
 
 #include <cstdint>

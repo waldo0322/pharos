@@ -42,7 +42,7 @@ struct RowGroup {
   bool reference_lock = false;           // Require an explicit unlock to edit reference fields.
   std::string title;                     // Visible group heading.
   std::string cls;                       // CLASS, PLUGIN_CLASS
-  std::string plugin;                    // PLUGIN, PLUGIN_CLASS: the short name s of alg.<s>
+  std::string plugin;                    // PLUGIN, PLUGIN_CLASS: the configuration prefix s of alg.<s>
   std::optional<ed::Section> element_section;  // ELEMENT
   std::size_t element = 0;
   std::string kind_value;                // ELEMENT: the element's kind

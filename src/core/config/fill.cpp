@@ -53,6 +53,31 @@ std::string inactive_text(const Element& e, const VariantMap& variants, bool var
   return "key is not used by this run (" + items + " not used)";
 }
 
+// Whether the atom reads the targets or groups, which target expansion replaces (CH10 10.1.8). The expanded file does
+// not tell whether such an atom held before. A model whose condition has one term on the targets and another on the
+// policy therefore stays in the run when the policy changes, even if only the term on the policy had selected it.
+bool reads_targets(const registry::Atom& a) {
+  switch (a.kind) {
+    case registry::AtomKind::kClass:
+    case registry::AtomKind::kKind:
+    case registry::AtomKind::kGroup:
+    case registry::AtomKind::kExplicitAtLeast: return true;
+    case registry::AtomKind::kKeyEq:
+    case registry::AtomKind::kDeclared:
+    case registry::AtomKind::kUndeclared:
+      return has_prefix(a.subject, "target.") || has_prefix(a.subject, "target_group.");
+    default: return false;
+  }
+}
+
+// Whether c can hold for the targets and groups before the expansion: all other atoms of one of its terms hold.
+bool holds_for_other_targets(const registry::Cond& c, const TreeContext& ctx) {
+  return std::any_of(c.terms.begin(), c.terms.end(), [&](const std::vector<registry::Atom>& term) {
+    return std::all_of(term.begin(), term.end(),
+                       [&](const registry::Atom& a) { return reads_targets(a) || registry::evaluate(a, ctx); });
+  });
+}
+
 const TomlValue* default_for(const Element& e, const TreeContext& ctx) {
   for (const ConditionalValue& cv : e.default_if) {
     if (ctx.evaluate(cv.when)) return &cv.value;
@@ -117,6 +142,10 @@ class Filler {
     }
     meta.set("kind", TomlValue::string("SCENARIO"));
     meta.set("format_version", TomlValue::string(std::to_string(kFormatMajor) + "." + std::to_string(kFormatMinor)));
+    // Empty tables such as [meta.campaign] have no header in the canonical file (10.1.8 rule 2).
+    std::erase_if(meta.as_table(), [](const serial::TomlMember& x) {
+      return x.value.is_table() && x.value.as_table().empty();
+    });
     c.set("meta", std::move(meta));
   }
 
@@ -138,8 +167,7 @@ class Filler {
         set_path(c, e.path, *v);
         continue;
       }
-      // SPEC-GAP: 10.5.3 defines <source> as where a value was set last; an undeclared key has none, so the
-      // registry (element keys use their element's position).
+      // Use the registry as the source of a missing global key. Element keys use the element's position (CH10 10.5.3).
       if ((e.required_if && ctx_.evaluate(*e.required_if)) || e.required()) required(e.path, Source::registry());
     }
   }
@@ -177,10 +205,11 @@ class Filler {
 
   // Class tables alg.<s>.<class> of the plugins in policy.plugins (CH10 10.2.4).
   void plugin_classes(TomlValue& c) {
-    std::set<std::string> listed;  // short names of the ALG items in U
+    std::set<std::string> listed;  // configuration prefixes of the ALG items in U
+    std::optional<std::vector<std::string>> referenced;
     for (const std::string& id : used_) {
       if (!registry::is_alg_id(id)) continue;
-      const std::string s = registry::short_name(id);
+      const std::string s = registry::config_prefix(id);
       listed.insert(s);
       const std::string prefix = "alg." + s + ".*.";
       for (const Element& e : schema_.elements()) {
@@ -195,7 +224,10 @@ class Filler {
             set_path(c, key, *e.default_value);
           } else {
             const Source src = d_.tree.find_path(table) != nullptr ? d_.source_of(table) : Source::registry();
-            required(key, src, "class " + cls + " can create tracks; " + id + " needs this class key");
+            if (!referenced) referenced = used_classes(d_, schema_, variants_, nullptr);
+            const std::string reason = contains(*referenced, cls) ? "class " + cls + " can create tracks"
+                                                                  : "the resolved file declares class " + cls;
+            required(key, src, reason + "; " + id + " needs this class key");
           }
         }
       }
@@ -229,6 +261,7 @@ class Filler {
       const TomlValue& el = arr->as_array()[i];
       const TreeContext ec = ctx_.for_element(section, el);
       TomlValue ce;
+      ce.set_pos(el.pos());  // stage S3 names the place of a group
       for (const Element& e : schema_.elements()) {
         if (e.scope != scope || !has_prefix(e.path, prefix)) continue;
         const std::string_view f = std::string_view(e.path).substr(prefix.size());
@@ -309,8 +342,8 @@ class Filler {
     }
   }
 
-  // CH10 10.1.4: [models] of C holds every item of U that has two or more variants, at its run variant; an item of
-  // one variant has no key to select it (10.1.7).
+  // CH10 10.1.4: [models] of C holds every item of U that has two or more variants, at its run variant.
+  // A declaration of the sole variant of an item is valid input and has no effect on C.
   void models(TomlValue& c) {
     TomlValue models;
     for (const std::string& id : used_) {
@@ -358,9 +391,7 @@ std::optional<TomlValue> element_default(const Element& e, const TreeContext& el
 }
 
 std::optional<TomlValue> member_default(const Element& target_field, const TomlValue& group, const TreeContext& ctx) {
-  // SPEC-GAP: 10.3.7 gives a member the registry default of a field its group does not write, but the target rows
-  // state some defaults only for the target kinds that read them (aircraft.markov.* for AIRCRAFT-RANDOM, 10.1.6a);
-  // the default is taken for a member of that kind.
+  // Evaluate missing member defaults as AIRCRAFT-RANDOM target fields (CH10 10.3.7, 10.1.6a).
   TomlValue member = group.is_table() ? group : TomlValue();
   member.set("kind", TomlValue::string("AIRCRAFT-RANDOM"));
   return element_default(target_field, ctx.for_element("target", member));
@@ -387,10 +418,6 @@ VariantMap select_variants(const Merged& d, const registry::Registry& reg, Valid
     }
     if (e->status != registry::Status::kActive) {
       fail(m.key + " is " + std::string(status_word(e->status)) + ", not ACTIVE");
-      continue;
-    }
-    if (e->variants.size() < 2) {
-      fail(m.key + " has no variant to select; [models] holds items of two or more variants (CH10 10.1.7)");
       continue;
     }
     const registry::Variant* var = e->find_variant(name);
@@ -430,7 +457,7 @@ void expand_class_inheritance(Merged& d, const Schema& schema, ValidationLog& lo
       continue;
     }
     if (ptable != nullptr && ptable->find("inherit") != nullptr) {
-      fail("parent class " + parent + " inherits itself; inheritance has one level (CH10 10.2.5)");
+      fail("parent class " + parent + " has a parent of its own; inheritance has one level (CH10 10.2.5)");
       continue;
     }
     for (const Element& e : schema.elements()) {
@@ -458,7 +485,6 @@ void expand_class_inheritance(Merged& d, const Schema& schema, ValidationLog& lo
         }
       }
     }
-    d.class_parents[m.key] = parent;
     d.origins.erase(key);
     m.value.erase("inherit");
   }
@@ -478,7 +504,9 @@ std::vector<std::string> used_items(const Merged& d, const Schema& schema, const
   }
   for (const std::string& f : forced) {
     const registry::Entry* e = reg.find(f);
-    if (e != nullptr && eligible(*e) && std::find(u.begin(), u.end(), f) == u.end()) u.push_back(f);
+    if (e == nullptr || !eligible(*e) || std::find(u.begin(), u.end(), f) != u.end()) continue;
+    const auto c = registry::parse_cond(e->used_if);
+    if (c && holds_for_other_targets(*c, ctx)) u.push_back(f);
   }
   std::sort(u.begin(), u.end());
   return u;
@@ -500,9 +528,13 @@ void check_used_variants(const Merged& d, const registry::Registry& reg, const V
   }
 }
 
-std::vector<std::string> used_classes(const Merged& d, const Schema& schema, const VariantMap& variants) {
+std::vector<std::string> used_classes(const Merged& d, const Schema& schema, const VariantMap& variants,
+                                      const TomlValue* retained) {
   const TreeContext ctx(d.tree, schema, variants);
   std::set<std::string> out;
+  if (retained != nullptr && retained->is_table()) {
+    for (const serial::TomlMember& cls : retained->as_table()) out.insert(cls.key);
+  }
   auto add = [&out](const TomlValue* v) {
     if (v != nullptr && v->is_string()) out.insert(v->as_string());
   };

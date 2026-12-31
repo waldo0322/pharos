@@ -79,12 +79,12 @@ TEST_CASE("Track marks: display position (EQ-13-024), 13.4.2 glyphs and labels, 
   REQUIRE(q.has_value());
   CHECK(s.tracks[0].pos.x == q->x);
   CHECK(s.tracks[0].pos.y == q->y);
-  // The leader ends at f(p_d + v T), T = gui.ppi.vel_leader_s = 30 s.
+  // The leader ends at f(p_d + v T), T = GuiParams::ppi_vel_leader_s = 30 s.
   const std::optional<Vec2d> le = display::ppi_leader_end(s.tracks[0].pred, 30.0, PpiRangeAxis::SLANT, 0.0);
   REQUIRE(s.tracks[0].leader_end.has_value());
   CHECK(s.tracks[0].leader_end->x == le->x);
   CHECK(s.tracks[0].ellipse.has_value());
-  // gui.track.predict = NONE shows the posterior position itself.
+  // GuiParams::track_predict = NONE shows the posterior position itself.
   w.ds.gui.track_predict = TrackPredict::NONE;
   const GeoScene n = scene_of(w.view(10'750'000), GeoScreen::PPI, PpiRangeAxis::GROUND);
   CHECK(n.tracks[0].pos.x == 50000.0);
@@ -102,7 +102,7 @@ TEST_CASE("Track marks: display position (EQ-13-024), 13.4.2 glyphs and labels, 
   CHECK(scene_of(ViewModel{}, GeoScreen::PPI).tracks.empty());
 }
 
-TEST_CASE("Ended tracks: x at the last posterior position with the end reason, during gui.track.ended_fade_us",
+TEST_CASE("Ended tracks: x at the last posterior position with the end reason, during track_ended_fade_us",
           "[gui_geo][scene]") {
   geo_test::World w;
   w.add_look(4, 18'000'000, 18'000'000, v3(40000, 60000, 1000));
@@ -134,7 +134,7 @@ TEST_CASE("Ended tracks: drawn from the row's position even when the store holds
   CHECK(s.tracks[0].look_row == kNoRow);
 }
 
-TEST_CASE("Trails: posterior positions of the last gui.ppi.trail_us, bounded by t_disp", "[gui_geo][scene]") {
+TEST_CASE("Trails: posterior positions of the last ppi_trail_us, bounded by t_disp", "[gui_geo][scene]") {
   geo_test::World w;
   w.add_track(3, TrackStatus::CONFIRMED, InitPhase::NONE, v3(50000, 50000, 0), v3(0, 0, 0), 35'000'000);
   for (int k = 1; k <= 40; ++k) {
@@ -298,19 +298,15 @@ TEST_CASE("C-scope detections of the last 5 s; the symbol comes from task_kind a
   w.add_det(9'000'000, 12 * d, 6 * d, 0.2 * d, 0.3 * d, "NONE", "SEARCH", 0);
   w.add_det(10'000'000, 13 * d, 7 * d, 0.2 * d, 0.3 * d, "CONSUMED", "TRACK", 5);
   w.add_det(10'500'000, 14 * d, 7 * d, 0.2 * d, 0.3 * d, "OPPORTUNISTIC", "TRACK", 6);
-  w.add_det(11'000'000, 15 * d, 8 * d, 0.2 * d, 0.3 * d, "NEW_TRACK", "SEARCH", 12);
   w.add_det(11'000'001, 16 * d, 8 * d, 0.2 * d, 0.3 * d, "OWN", "TRACK", 3);          // after t_disp
   const GeoScene s = scene_of(w.view(11'000'000), GeoScreen::C_SCOPE);
-  REQUIRE(s.detections.size() == 5);  // [t_disp - 5 s, t_disp]
+  REQUIRE(s.detections.size() == 4);  // [t_disp - 5 s, t_disp]
   CHECK(s.detections[0].filled);      // OWN, although truth_false_alarm says it is a false alarm
   CHECK(!s.detections[1].filled);     // NONE
   CHECK(s.detections[1].search);
   CHECK(!s.detections[2].filled);     // CONSUMED
   CHECK(s.detections[3].filled);      // OPPORTUNISTIC
-  CHECK(s.detections[4].filled);      // NEW_TRACK
-  CHECK(s.detections[4].search);
   CHECK(s.detections[1].assoc_track == 0);
-  CHECK(s.detections[4].assoc_track == 12);
   CHECK(std::fabs(s.detections[0].pos.x - 11.0) <= 1e-12);
   CHECK(std::fabs(s.detections[0].pos.y - 5.0) <= 1e-12);
   CHECK(std::fabs(s.detections[0].sigma_b_deg - 0.2) <= 1e-12);
@@ -339,7 +335,7 @@ TEST_CASE("TV-GUI-012 through the screens: the scene's ellipses on PPI GROUND an
     t.p_upd[static_cast<std::size_t>(display::cov_index(i, 3 + i))] = pv[i];
     t.p_upd[static_cast<std::size_t>(display::cov_index(3 + i, 3 + i))] = vv[i];
   }
-  const ViewModel vm = w.view(10'750'000);  // Delta = 0.75 s, gui.track.ellipse_prob = 0.95
+  const ViewModel vm = w.view(10'750'000);  // Delta = 0.75 s, GuiParams::track_ellipse_prob = 0.95
   const GeoScene g = scene_of(vm, GeoScreen::PPI, PpiRangeAxis::GROUND);
   REQUIRE(g.tracks.size() == 1);
   CHECK(std::fabs(g.gamma - 2.447747) <= printed(6));

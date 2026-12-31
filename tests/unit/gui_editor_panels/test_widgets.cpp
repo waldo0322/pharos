@@ -6,6 +6,7 @@
 #include "gui/editor/setup_pages.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <imgui_internal.h>
 
 #include <map>
 #include <set>
@@ -162,8 +163,8 @@ TEST_CASE("REQ-GUI-029: every embedded schema element gets the input of its 13.2
       for (const ed::FieldSpec* f : form.kind_fields(s, kind)) element_fields.insert(f);
     }
   }
-  std::set<std::string> offered;  // short names of the plug-ins the slots offer
-  for (const std::string& id : all_alg) offered.insert(sim::core::registry::short_name(id));
+  std::set<std::string> offered;  // configuration prefixes of the plug-ins the slots offer
+  for (const std::string& id : all_alg) offered.insert(sim::core::registry::config_prefix(id));
   int scenario_fields = 0;
   int not_offered = 0;
   for (const ed::FieldSpec& f : form.fields()) {
@@ -213,7 +214,7 @@ TEST_CASE("REQ-GUI-029 default view: EXPERIMENT-layer keys, file keys and messag
       for (const cfg::Message& m : v.result->messages) named = named || m.path == path;
       const auto page = ed::field_owner(f.path).page;
       const bool summary = page == ed::SetupPage::Run || page == ed::SetupPage::Recording || page == ed::SetupPage::Search ||
-          f.path.starts_with("site.") || f.path.starts_with("models.") || f.path == "radar.dwell_time_us" ||
+          f.path.starts_with("site.") || f.path.starts_with("models.") || f.path.starts_with("radar.dwell_") ||
           f.path == "track_class.*.dwells" || f.path.ends_with(".weight") || f.path == "evaluation.survival.report_times_s" ||
           f.path == "oracle.enabled";
       if (summary || f.element->layer == sim::core::registry::Layer::kExperiment || ed_e.doc()->find(path) != nullptr || named) {
@@ -390,6 +391,25 @@ TEST_CASE("REQ-GUI-006: screen edits are queued only in EDIT and READY", "[gui_e
   CHECK(act.events == std::vector<GuiEvent>{GuiEvent::EDIT_VALUE, GuiEvent::EDIT_VALUE});
   CHECK(act.args.front().key.empty());  // the queued edits, not one path (gui_editor_core)
   CHECK(e.doc()->find("run.end_us")->as_int() == 120'000'000);
+}
+
+TEST_CASE("The information about the dwell length rule uses the words of the page", "[gui_editor_panels][widgets]") {
+  const auto* model = test_registry().find("MDL-RAD-DWELL-v1");
+  REQUIRE(model);
+  HeadlessUi ui;
+  std::string text;
+  ui.frame([&] {
+    ImGui::LogToBuffer(0);
+    draw_registry_info(*model, sim::gui::Strings{});
+    text = GImGui->LogBuffer.c_str();
+    ImGui::LogFinish();
+  });
+  INFO(text);
+  CHECK(text.find("By range, a job takes its dwell length from the range predicted") != text.npos);
+  for (const char* code : {"BY-RANGE", "BLAIR", "CH06", "MDL-"}) {
+    INFO(code);
+    CHECK(text.find(code) == text.npos);
+  }
 }
 
 TEST_CASE("Band changes commit all three policy arrays together", "[gui_editor_panels][widgets]") {

@@ -33,6 +33,7 @@ std::optional<ConfigPath> parse_path(std::string_view text, std::string* why = n
 struct Assignment {
   std::string path;  // path text (10.1.3)
   serial::TomlValue value;
+  bool dropped = false;  // An unknown key in warning mode still needs a valid path and selector.
 };
 
 // --set <path>=<text> (CH10 10.1.3): the path is the text before the first '=', and <text> is read as the TOML

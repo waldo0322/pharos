@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
-// CH13 13.3b.2: TV-GUI-004 (pacing, EQ-13-008 to EQ-13-012; tv_gui_pacing.py, C3b and C8b from tv_gui_misc.py),
-// integer microseconds, exact. C3b is also run through the observer core in test_observer.cpp.
+// TV-GUI-004 pacing in integer microseconds, exact. test_observer.cpp also runs C3b through the observer core.
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -90,7 +89,7 @@ TEST_CASE("TV-GUI-004 C8, C8b: overflow bound and the 10^11 re-base", "[gui_shel
   CHECK(a.w_a == 100'000'000'000);
   CHECK(pacing::horizon(a, 3000, w) == 300'000'000'003);
   CHECK(before == 300'000'000'003);
-  for (std::int64_t s : {1000, 1'000'000}) {  // tv_gui_misc.py C8b for the other speeds
+  for (std::int64_t s : {1000, 1'000'000}) {  // C8b for the other speeds
     Anchor b{0, 0};
     const std::int64_t h0 = pacing::horizon(b, s, w);
     pacing::rebase(b, s, w);

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # scenarios/scn_demo_50ac.toml -- SCN-DEMO-50AC
-# Functional demonstration (GUI): 50 manoeuvring aircraft, scheduled search load 0.1.
-# Class values (altitude, speed, RCS and turn sets) and the MARKOV-CT distribution are registry values (CH10 10.6.2).
+# Functional demonstration (GUI): 50 maneuvering aircraft, scheduled search load 0.1.
+# Class values (altitude, speed, RCS and turn sets) and the MARKOV-CT distribution are registry values (CH10 10.6.5).
 [meta]
 kind = "SCENARIO"
 format_version = "1.0"

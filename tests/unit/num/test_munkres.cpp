@@ -77,7 +77,7 @@ TEST_CASE("N10: minimum cost equals exhaustive search on 2000 random matrices wi
     DynMat c(n, n);
     for (int i = 0; i < n; ++i) {
       for (int j = 0; j < n; ++j) {
-        // integer ties mixed with two-decimal values, as in tv_misc.py / vf_lin.py
+        // integer ties mixed with two-decimal values, as in tv_misc.py
         const double v = static_cast<double>(rng.below(4));
         c(i, j) = (rng.below(2) == 0) ? v : v + std::round(rng.uniform01() * 100.0) / 100.0;
       }

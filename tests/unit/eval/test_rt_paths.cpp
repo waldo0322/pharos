@@ -43,6 +43,7 @@ core::JobRecordView job(JobId id, JobKind kind, TrackId c, Time req, Time rr, Ti
   j.start_us = s;
   j.end_us = f;
   j.k = static_cast<std::int8_t>(k);
+  j.dwell_us = 1000;
   j.state = st;
   j.end_cause = cause;
   j.t_state_us = t_state;
@@ -96,7 +97,7 @@ TEST_CASE("rt_metrics on hand-made job records, with jobs and intervals at the r
                                          {3, 200'000, true, std::optional<Time>(200'000), post3}};
   const std::vector<double> q = {0.5, 0.95, 0.99};
   const double rho_s = 0.1;
-  const RtValues v = rt_metrics(js, stops, blocks, clamps, tracks, RtParams{1000, 0, rho_s, q}, kTEnd);
+  const RtValues v = rt_metrics(js, stops, blocks, clamps, tracks, RtParams{0, rho_s, q}, kTEnd);
 
   // EQ-11-029: J^DL = DONE {3, 4, 5, 9} + unexecuted past their deadline {6, 10}; misses {5 (late), 6, 10}.
   CHECK(metric(v, 27).a == 3.0);
@@ -188,7 +189,7 @@ TEST_CASE("count rows carry the group of their CH12 12.6.4 row; summary.csv has 
   const std::vector<StopSpan> stops = {{core::StopKind::DECISION, 500'000, 502'000}};
   const std::vector<ClampRec> clamps = {{1, 15'000, 20'000}};
   const std::vector<double> q = {0.5};
-  const RtValues v = rt_metrics(js, stops, {}, clamps, {}, RtParams{1000, 0, 0.1, q}, kTEnd);
+  const RtValues v = rt_metrics(js, stops, {}, clamps, {}, RtParams{0, 0.1, q}, kTEnd);
   const char* kinds[4] = {"KIND_TRACK", "KIND_INIT", "KIND_CONFIRM", "KIND_SEARCH"};
   std::vector<std::pair<std::string_view, std::string_view>> want;
   for (const char* name : {"N_LOOKS", "N_JOBS_DISCARDED", "N_JOBS_CANCELLED", "N_JOBS_UNSERVED"})

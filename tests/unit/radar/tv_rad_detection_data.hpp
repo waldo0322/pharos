@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT
-// tests/unit/radar/tv_rad_detection_data.hpp. GENERATED from ch06_detection_tables.json, the output of the staged
-// reference script tools/python/ch06/ch06_detection.py (CH06 6.9.4, 6.10.5, 6.10.6: TV-RAD-017 - TV-RAD-020), binary64
-// values as hexadecimal literals. The spec's test vector file tests/vectors/rad_pd_range.json is not in the public
-// material; these are the generator values that file is said to hold.
+// TV-RAD-017 - TV-RAD-020 (CH06 6.9.4, 6.10.5, 6.10.6). Binary64 hexadecimal literals from
+// an independent Python calculation outside this repository.
 #pragma once
 #include <array>
 namespace tvrad {

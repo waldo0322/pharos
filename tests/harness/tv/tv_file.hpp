@@ -60,8 +60,8 @@ struct TvFile {
   std::string generator_script;
   std::vector<Case> cases;
   std::vector<DataFile> data;
-  std::string file_sha256;    // SHA-256 of the file bytes (h_v of EQ-14-004)
-  std::string freeze_sha256;  // CH14 14.1.4 TV line hash
+  std::string file_sha256;    // SHA-256 of the file bytes
+  std::string freeze_sha256;  // hash of the canonical vector data
   std::filesystem::path repo_root;  // vectors_dir/../..: the tree whose product files (schemas/, scenarios/,
                                     // presets/) a binding may read as the code under test does
 

@@ -567,7 +567,7 @@ class Evaluator {
     try {
       return std::regex_search(s, n.pattern);
     } catch (const std::regex_error&) {
-      return false;  // SPEC-GAP: the spec does not say what a regex engine failure means; it counts as no match
+      return false;  // treat a regex engine failure as no match
     }
   }
 

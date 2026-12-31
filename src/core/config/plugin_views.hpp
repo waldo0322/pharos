@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cstdint>
+#include <initializer_list>
 #include <map>
 #include <memory>
 #include <span>
@@ -18,6 +19,7 @@
 
 #include "core/config/layers.hpp"
 #include "core/config/schema.hpp"
+#include "core/errors.hpp"
 #include "core/registry/registry.hpp"
 
 namespace sim::core::config {
@@ -55,11 +57,25 @@ class LeafTable {
 class AccessRecord {
  public:
   bool violated() const noexcept { return violated_; }
-  void clear() const noexcept { violated_ = false; }
-  void note() const noexcept { violated_ = true; }
+  std::string_view refused_key() const noexcept { return key_.view(); }   // the key of the first violation
+  void clear() const noexcept {
+    violated_ = false;
+    key_.clear();
+  }
+  // From now on a refused read of this object is noted in `other`, which so keeps the first one of both objects.
+  void note_in(const AccessRecord& other) const noexcept { other_ = &other; }
+  // A refused read. The parts together are the key; they are copied, because a plug-in may pass a temporary string.
+  void note(std::initializer_list<std::string_view> parts) const noexcept {
+    if (other_ != nullptr) return other_->note(parts);
+    if (violated_) return;
+    violated_ = true;
+    key_ = plugin_text(parts);
+  }
 
  private:
+  mutable const AccessRecord* other_ = nullptr;
   mutable bool violated_ = false;
+  mutable PluginText key_;
 };
 
 // ParamSet of one plug-in: alg.<s>.<key> and, with cls, alg.<s>.<cls>.<key> of C, typed by the plug-in's
@@ -67,7 +83,7 @@ class AccessRecord {
 // stage S2 and the plug-in host's init() both use it.
 class ConfigParamSet final : public plugin::ParamSet, public AccessRecord {
  public:
-  ConfigParamSet(const serial::TomlValue& c, const Schema& schema, std::string_view short_name,
+  ConfigParamSet(const serial::TomlValue& c, const Schema& schema, std::string_view config_prefix,
                  std::span<const std::string> classes);
   // A set filled value by value instead of from C, for runs assembled in code and for plug-ins whose keys are not
   // in the configuration schema (test plug-ins). The declared keys are the keys set; classes are the track classes

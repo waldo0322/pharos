@@ -2,7 +2,7 @@
 // Colour definition of CH13 13.4.3 (REQ-GUI-044 (1) inspects this file): the 15 colour tokens and the 4 theme
 // backgrounds with their sRGB values (TV-GUI-009), the "use on DARK" usage column, the WCAG 2.1 relative luminance
 // (EQ-13-018) and contrast ratio (EQ-13-019), and the usage rules 1, 2 and 5. No other file of the GUI writes a colour
-// value. The palette is the Okabe-Ito set; its hex values are normative (open item U-3).
+// value. The palette is the Okabe-Ito set; its hex values are normative.
 #pragma once
 
 #include <array>
@@ -89,7 +89,7 @@ constexpr const ColorInfo& color_info(Color c) noexcept { return kColors[static_
 constexpr Rgb8 rgb(Color c) noexcept { return color_info(c).rgb; }
 constexpr std::string_view to_token(Color c) noexcept { return color_info(c).name; }
 
-// A blended colour in 8-bit sRGB units, not rounded (tv_gui_contrast.py blends this way).
+// A blended colour in 8-bit sRGB units, not rounded.
 struct RgbF {
   double r, g, b;
 };

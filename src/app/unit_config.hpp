@@ -33,7 +33,7 @@ namespace sim::app {
 
 struct PluginUnit {                  // one element of policy.plugins, plug-in order (CH10 10.2.4)
   std::string alg_id;
-  std::string short_name;            // the <s> of alg.<s>.* (registry short name)
+  std::string config_prefix;         // the <s> of alg.<s>.*
   std::string variant;               // [models] variant of the ALG item
   std::vector<std::string> layers;   // registry layers of the item (L1, L2, L3)
 };

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # Appendix C. References
 
-Describes PHAROS v1.0.1.
+Describes PHAROS v1.1.0.
 
 This appendix lists the works PHAROS cites, alphabetically by key. A citation in the registry, source code, a model card or a manifest starts with this key. A semicolon separates two citations.
 
@@ -197,8 +197,6 @@ In `blair1996tr, eq. (2.2), p. 2-2`, the key is `blair1996tr`. The rest points t
 
 - <a id="singer1970estimating"></a>`singer1970estimating` R. A. Singer (1970). [*Estimating Optimal Tracking Filter Performance for Manned Maneuvering Targets*](https://doi.org/10.1109/TAES.1970.310128). IEEE Transactions on Aerospace and Electronic Systems, AES-6(4), 473–483.
 
-- <a id="stafford1990multifunction"></a>`stafford1990multifunction` W. K. Stafford (1990). [*Real Time Control of a Multifunction Electronically Scanned Adaptive Radar (MESAR)*](https://ieeexplore.ieee.org/document/191190/). IEE Colloquium on Real-Time Management of Adaptive Radar Systems, pp. 7/1–7/5.
-
 - <a id="steele2014splitmix"></a>`steele2014splitmix` G. L. Steele Jr., D. Lea and C. H. Flood (2014). [*Fast Splittable Pseudorandom Number Generators*](https://doi.org/10.1145/2660193.2660195). Proceedings of the 2014 ACM International Conference on Object Oriented Programming Systems Languages & Applications (OOPSLA), pp. 453–472.
 
 - <a id="swerling1960probability"></a>`swerling1960probability` P. Swerling (1960). [*Probability of Detection for Fluctuating Targets*](https://doi.org/10.1109/TIT.1960.1057561). IRE Transactions on Information Theory, 6(2), 269–308.
@@ -214,7 +212,5 @@ In `blair1996tr, eq. (2.2), p. 2-2`, the key is `blair1996tr`. The rest points t
 - <a id="vigna-splitmix64"></a>`vigna-splitmix64` S. Vigna (2015). [*SplitMix64*](https://prng.di.unimi.it/splitmix.c). Reference implementation, `splitmix.c`, University of Milan.
 
 - <a id="w3c-wcag21"></a>`w3c-wcag21` World Wide Web Consortium (2025). [*Web Content Accessibility Guidelines (WCAG) 2.1*](https://www.w3.org/TR/2025/REC-WCAG21-20250506/). W3C Recommendation, May 6, 2025.
-
-- <a id="watson1993revisit"></a>`watson1993revisit` G. A. Watson and W. D. Blair (1993). [*Revisit Calculation and Waveform Control for a Multifunction Radar*](https://doi.org/10.1109/CDC.1993.325105). Proceedings of the 32nd IEEE Conference on Decision and Control, vol. 1, pp. 456–461.
 
 - <a id="watson1994tracking"></a>`watson1994tracking` G. A. Watson and W. D. Blair (1994). [*Tracking Performance of a Phased Array Radar with Revisit Time Controlled Using the IMM Algorithm*](https://doi.org/10.1109/NRC.1994.328112). Proceedings of the 1994 IEEE National Radar Conference, pp. 160–165.

@@ -54,6 +54,8 @@ void headers(std::initializer_list<const char*> tips) {
 std::string setting_key(const JsonNode& n) {
   if (!n.path.starts_with("config.resolved.")) return {};
   std::string key = n.path.substr(std::string_view("config.resolved.").size());
+  constexpr std::string_view model = "models[\"";
+  if (key.starts_with(model) && key.ends_with("\"]")) key = "models." + key.substr(model.size(), key.size() - model.size() - 2);
   // The Setup glossary uses schema names for array members and named track classes.
   for (auto open = key.find('['); open != key.npos; open = key.find('[', open)) {
     const auto close = key.find(']', open);
@@ -66,7 +68,10 @@ std::string setting_key(const JsonNode& n) {
     const auto member = key.find('.', group.size());
     if (member != key.npos) key.replace(group.size(), member - group.size(), "class");
   }
-  std::replace(key.begin(), key.end(), '.', '_');
+  for (char& c : key) {
+    if (c == '.' || c == '-') c = '_';
+    else if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + ('a' - 'A'));
+  }
   return key;
 }
 
@@ -82,6 +87,17 @@ std::optional<tables::TargetLocation> finding_location(const ValidationMessage& 
       where = tables::target_location(m.text.substr(start, m.text.find(' ', start) - start));
   }
   return where;
+}
+
+// The reason at the end of "<severity> <rule> <source> <setting> = <value>: <reason>". A text in the value can hold ": ".
+std::string_view recorded_reason(std::string_view line) {
+  bool quoted = false;
+  for (std::size_t i = 0; i < line.size(); ++i) {
+    if (quoted && line[i] == '\\') ++i;
+    else if (line[i] == '"') quoted = !quoted;
+    else if (!quoted && line.substr(i).starts_with(": ")) return line.substr(i + 2);
+  }
+  return line;
 }
 
 FindingText finding_text(const ValidationMessage& m, const Strings& strings, const serial::Value* record) {
@@ -105,9 +121,11 @@ FindingText finding_text(const ValidationMessage& m, const Strings& strings, con
     }
     return {strings.tr("variant.v_w_minsep.name"), input, "Two targets come closer than the configured minimum separation."};
   }
-  const auto separator = m.text.find(": ");
-  auto description = separator == m.text.npos ? m.text : m.text.substr(separator + 2);
+  if (!where && input != "Scenario inputs")
+    if (auto unused = unused_setting(input, m.path, m.text); !unused.empty()) return {input + " check", input, unused};
+  auto description = std::string(recorded_reason(m.text));
   if (description.empty() || description == "-") description = "A recorded input check requires review.";
+  else description = where ? target_finding(m.rule, input, description) : plain_reason(m.rule, description);
   return {input + " check", input, description};
 }
 
@@ -729,6 +747,21 @@ std::string ManifestPanel::caption(const JsonNode& n, const Strings& labels) con
   return caption;
 }
 
+namespace {
+
+// The name that tells the unit of a value: the member name at the end of its path, for example radar.dwell_max_us of
+// models[3].params["radar.dwell_max_us"], and the array's name for an element.
+std::string_view quantity_of(std::string_view path) {
+  if (path.ends_with(']') && !path.ends_with("\"]")) path = path.substr(0, path.rfind('['));
+  if (path.ends_with("\"]")) {
+    path.remove_suffix(2);
+    path = path.substr(path.rfind('"') + 1);
+  }
+  return path;
+}
+
+}  // namespace
+
 std::string ManifestPanel::display_value(std::size_t i) const {
   const auto& node = tree_.nodes()[i];
   if (node.path == "run.policy_name" && !policy_.empty()) return policy_;
@@ -767,14 +800,20 @@ std::string ManifestPanel::display_value(std::size_t i) const {
   if (node.kind == serial::Kind::kBool) return node.text == "true" ? "Yes" : "No";
 
   if (node.kind == serial::Kind::kString) {
-    const auto value = variant_text(node.text);
+    const auto value = variant_text(node.text, node.path.starts_with("config.resolved.models") ? node.label : std::string{});
     if (value.recognized) return value.name;
   }
-  auto path = std::string_view(node.path);
-  if (path.ends_with(']')) path = path.substr(0, path.rfind('['));
+  const auto path = quantity_of(node.path);
+  // lambda_per_s is the unitless probability of disappearance in one second.
+  if (path.ends_with("_per_s"))
+    if (auto number = cell_real(node.text)) return plain_number(*number);
   for (auto [suffix, unit] : units) {
     if (!path.ends_with(suffix) || node.text.empty()) continue;
-    if (suffix == "_us") if (auto time = cell_int(node.text)) return time_readout(*time);
+    if (suffix == "_us") if (auto time = cell_int(node.text)) {
+      if (node.path.starts_with("config.resolved.") || node.path.starts_with("models[")) return setting_duration(*time);
+      // The record calls a point in time t_us, t_max_us, ... and a duration by what it measures.
+      return path.substr(path.rfind('.') + 1).starts_with("t_") ? time_readout(*time) : duration_readout(*time);
+    }
     if (auto number = cell_real(node.text)) return plain_number(*number) + " " + std::string(unit);
   }
   return node.kind == serial::Kind::kString ? node.text : tree_.value_text(i);
@@ -882,12 +921,24 @@ void ManifestPanel::draw_validation(PanelContext& ctx) {
   check_rows_ = 0;
   for (const auto& [rule, members] : groups) {
     if (members.size() > 1) {
+      tables::ValidationCounts counts;
+      for (const auto i : members) {
+        if (messages_[i].cls.starts_with("E-")) ++counts.errors;
+        if (messages_[i].cls.starts_with("W-")) ++counts.warnings;
+      }
       ++check_rows_;
       ImGui::TableNextRow();
+      ImGui::TableSetColumnIndex(0);
+      ImGui::TextUnformatted(counts.errors ? "Error" : counts.warnings ? "Warning" : "Finding");
       ImGui::TableSetColumnIndex(1);
-      const auto group = std::format("{} ({})###{}", finding_text(messages_[members.front()], s, record).rule, members.size(), rule);
+      auto title = finding_text(messages_[members.front()], s, record).rule;
+      if (std::ranges::any_of(members, [&](auto i) { return finding_text(messages_[i], s, record).rule != title; }))
+        title = counts.errors == members.size() ? "Input errors" :
+                counts.warnings == members.size() ? "Input warnings" : "Input errors and warnings";
+      const auto group = std::format("{} ({})###{}", title, members.size(), rule);
       const bool open = ui::disclosure(group.c_str());
-      if (rule == "SCN_MINSEP") tip("A one-way check evaluates separation from the named target’s direction.");
+      if (rule == "SCN_MINSEP")
+        tip("Two targets are too close when their difference in range and both differences in angle are below the minimum separation.");
       if (!open) continue;
     }
     for (const auto index : members) {

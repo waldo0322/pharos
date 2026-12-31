@@ -47,7 +47,7 @@ GroundPoint ground_point(bool flat, double rg_m, double hs_m, double alpha_f_deg
 
 // Algorithm 10.2 for every group of C in file order, after the explicit targets are in ctx. Appends the accepted
 // members to ctx, and one GroupStats per group and one MemberRecord per member. Stops between members when
-// ctx.stop_requested() (CH10 10.1.5).
+// ctx.stop_requested().
 void generate_groups(S3Context& ctx, const serial::TomlValue& c, std::vector<GroupStats>& stats,
                      std::vector<MemberRecord>& members);
 

@@ -164,7 +164,7 @@ std::vector<std::string> campaign_reasons(const CampaignManifestInputs& in) {
   for (std::string_view t : kReasonOrder) {
     if (std::find(seen.begin(), seen.end(), t) != seen.end()) out.emplace_back(t);
   }
-  // A run reason outside the Algorithm 12.3 list keeps its first-seen place after the eleven (CH12 12.10.2).
+  // A run reason outside the Algorithm 12.3 list keeps its first-seen place after the eight (CH12 12.10.2).
   for (const std::string& t : seen) {
     if (std::find(std::begin(kReasonOrder), std::end(kReasonOrder), t) == std::end(kReasonOrder)) out.push_back(t);
   }
@@ -232,16 +232,36 @@ CampaignWarning warn_emptycell(std::int64_t cell) {
   return campaign_warning("W-EMPTYCELL", cell, "n_targets", "0", "no evaluated target in the cell");
 }
 
-CampaignWarning warn_bootundef(std::int64_t cell, std::int64_t metric_index, std::int64_t count,
-                               std::int64_t replicates) {
-  return campaign_warning("W-BOOTUNDEF", cell, "e", std::to_string(metric_index),
-                          "undefined bootstrap replicates " + std::to_string(count) + " of " +
-                              std::to_string(replicates));
+namespace {
+
+std::string undefined_text(std::int64_t count, std::int64_t replicates) {
+  return "undefined bootstrap replicates " + std::to_string(count) + " of " + std::to_string(replicates);
+}
+
+}  // namespace
+
+CampaignWarning warn_bootundef(std::int64_t cell, std::int64_t metric_index, std::string_view row_kind,
+                               std::string_view group, std::optional<std::int64_t> count, std::int64_t replicates) {
+  std::string text = count ? undefined_text(*count, replicates) : std::string("no runs for the bootstrap");
+  text += " in the ";
+  text += row_kind;
+  text += " row of group ";
+  text += group;
+  return campaign_warning("W-BOOTUNDEF", cell, "e", std::to_string(metric_index), text);
+}
+
+CampaignWarning warn_bootundef_pair(std::int64_t cell_a, std::int64_t cell_b, std::int64_t metric_index,
+                                    std::int64_t count, std::int64_t replicates) {
+  return campaign_warning("W-BOOTUNDEF", std::nullopt, "e", std::to_string(metric_index),
+                          undefined_text(count, replicates) + " for the pair cell_a = " + std::to_string(cell_a) +
+                              ", cell_b = " + std::to_string(cell_b) + "; its paired interval is dropped");
 }
 
 CampaignWarning warn_aborted(std::int64_t cell, std::int64_t n_stopped) {
   return campaign_warning("W-ABORTED", cell, "n_abort", std::to_string(n_stopped),
-                          "stopped runs are excluded from aggregation");
+                          "stopped runs are left out of the cell estimates; decision limits count them with assumed "
+                          "outcomes; in pairs of stage-one runs the failure fraction counts all their targets as failed "
+                          "and the other metrics get no estimate");
 }
 
 Value build_campaign_manifest(const CampaignManifestInputs& in) {

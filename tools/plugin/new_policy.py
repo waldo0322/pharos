@@ -4,19 +4,16 @@ import argparse
 from pathlib import Path
 import json
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "tools/registry"))
-import gen
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from policy_folders import REG, checked, gen, join_registry
 from policy_name import PolicyName, config_prefix
 
-REG = "registry/alg.toml"
 EXT = "cmake/ExtensionPolicies.cmake"
 EXAMPLE = "ALG-EXT-CLASSFP-v1"
 ALG = r"ALG-EXT-[A-Z0-9]+(?:-[A-Z0-9]+)*-v1"
@@ -35,13 +32,6 @@ def chosen_layers(value, example, label):
     if not layers or not set(layers) <= INTERFACES.keys() or len(layers) != len(set(layers)):
         raise ValueError(f"Invalid {label}. Select at least one of L1, L2, L3 without duplicates, for example L1,L3.")
     return [layer for layer in INTERFACES if layer in layers]
-
-
-def checked(root, rel):
-    path = root / rel
-    if path.resolve() != path or not path.is_relative_to(root):
-        raise ValueError(f"Linked path {rel}. Use a regular file or folder inside this copy.")
-    return path
 
 
 def boundaries(name):
@@ -79,15 +69,9 @@ def new_entry(entries, name, ident, layers, title, test_id, weighted):
     return body
 
 
-def has_maintainer_docs(root):
-    return (root / "docs/B_glossary.md").is_file()
-
-
-def next_test_id(root):
-    used = set()
+def next_test_id(root, registry):
+    used = set(re.findall(rb"\bTST-ALG-9[0-9]{2}\b", registry))
     folders = [("registry", ("*.toml",)), ("tests", ("*.cpp", "*.hpp")), ("src/plugins", ("*.cpp",))]
-    if has_maintainer_docs(root):
-        folders.append(("docs", ("*.md",)))
     for folder, patterns in folders:
         for pattern in patterns:
             for path in (root / folder).rglob(pattern):
@@ -131,7 +115,7 @@ def policy_source(root, policy, ident, layers, prefix, mask, weighted, unified):
     return re.sub("|".join(map(re.escape, tokens)), lambda m: tokens[m[0]], cpp), event_mask
 
 
-def files_for_policy(root, policy, ident, layers, title, test_id, weighted, unified):
+def files_for_policy(root, policy, ident, layers, test_id, weighted, unified):
     name = policy.folder
     prefix = config_prefix(ident)
     mask = " | ".join(f"static_cast<LayerMask>(Layer::{layer})" for layer in layers)
@@ -139,7 +123,7 @@ def files_for_policy(root, policy, ident, layers, title, test_id, weighted, unif
     rules = {"L1": "Implement the L1 hooks and replace this sentence with your tracking request rule.",
              "L2": "L2 schedules larger class weights first." if weighted else "L2 assigns equal dispatch keys.",
              "L3": "L3 admits tracks without issuing actions."}
-    readme = (f"<!-- SPDX-License-Identifier: MIT -->\n# {ident}\n\n{title}.\n\n## EXT:rule\n\n"
+    readme = (f"<!-- SPDX-License-Identifier: MIT -->\n# {ident}\n\n## EXT:rule\n\n"
               + " ".join(rules[layer] for layer in layers)
               + f"\n\nVariant STANDARD. No parameters are declared. New parameter keys start with `{prefix}`.\n"
               + f"\nRegistration test `{test_id}` checks the factory, metadata and interface accessors.\n")
@@ -174,42 +158,13 @@ TEST_CASE("{test_id} {name} registration", "[{name}]") {{
     return {name + ".cpp": cpp.encode(), "README.md": readme.encode(), "test_registration.cpp": test.encode()}
 
 
-def registry_trial(root, trial, registry, new_test=None):
-    old = {}
-    folders = ["registry", "schemas"]
-    with_docs = has_maintainer_docs(root)
-    if with_docs:
-        folders.append("docs")
-        # The full verifier resolves local validation IDs against the owner's test.
-        for test in (root / "src/plugins").glob("*/test_registration.cpp"):
-            rel = test.relative_to(root)
-            (trial / rel).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(checked(root, rel), trial / rel)
-        if new_test:
-            rel, data = new_test
-            (trial / rel).parent.mkdir(parents=True, exist_ok=True)
-            (trial / rel).write_bytes(data)
-    for rel in folders:
-        for path in (root / rel).rglob("*"):
-            if not path.is_file():
-                continue
-            key = path.relative_to(root).as_posix()
-            old[key] = checked(root, key).read_bytes()
-            dest = trial / key
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_bytes(old[key])
-    dest = trial / "tools/registry/doc_scope.toml"
-    dest.parent.mkdir(parents=True)
-    shutil.copyfile(root / "tools/registry/doc_scope.toml", dest)
-    (trial / REG).write_bytes(registry)
-    for tool in ("gen.py", "verify.py"):
-        cmd = [sys.executable, "-I", "-B", str(root / "tools/registry" / tool), "--tree", str(trial)]
-        if not with_docs:
-            cmd.extend(["--only", "schema" if tool == "gen.py" else "owners"])
-        result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        if result.returncode:
-            sys.stderr.buffer.write(result.stdout)
-            raise ValueError(f"Registry {tool} failed (exit {result.returncode}). Correct the reported registry or document error and retry.")
+def registry_trial(root, trial, registry):
+    old = join_registry(root, trial, registry)
+    cmd = [sys.executable, "-I", "-B", str(root / "tools/registry/verify.py"), "--tree", str(trial), "--only", "owners"]
+    result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if result.returncode:
+        sys.stderr.buffer.write(result.stdout)
+        raise ValueError(f"Registry verify.py failed (exit {result.returncode}). Correct the reported registry or schema error and retry.")
     changes = []
     for key, before in old.items():
         after = (trial / key).read_bytes()
@@ -220,22 +175,32 @@ def registry_trial(root, trial, registry, new_test=None):
 
 def change(root, args):
     policy = PolicyName.parse(args.name)
-    reg_path, ext_path = (checked(root, rel) for rel in (REG, EXT))
-    registry, cmake = reg_path.read_bytes(), ext_path.read_bytes()
-    entries = tomllib.loads(registry.decode())["entry"]
+    if args.policies:
+        place, reg, ext, src = Path(args.policies).resolve(), "registry.toml", "policies.cmake", Path()
+        if ";" in args.policies or place.is_relative_to(root):
+            raise ValueError(f"-Policies '{args.policies}': choose one folder outside the checkout.")
+    else:
+        place, reg, ext, src = root, REG, EXT, Path("src/plugins")
+    reg_path, ext_path = (checked(place, rel) for rel in (reg, ext))
+    registry, cmake = (p.read_bytes() if p.exists() or not args.policies else None for p in (reg_path, ext_path))
+    base = checked(root, REG).read_bytes() + b"\n" if args.policies else b""
+    try:
+        entries = tomllib.loads((base + (registry or b"")).decode())["entry"]
+    except tomllib.TOMLDecodeError as error:
+        raise ValueError(f"Invalid {reg_path}: {error}. Correct the entry and retry.") from None
     removing = args.action == "remove"
     name = policy.existing_folder(entries) if removing else policy.folder
-    folder = checked(root, "src/plugins/" + name)
+    folder = checked(place, src / name)
     if removing:
         if name == "ext_classfp" or any(not e["id"].startswith("ALG-EXT-") and
                 any(p.startswith(f"src/plugins/{name}/") for p in e.get("code", [])) for e in entries):
             raise ValueError(f"'{name}' is a supplied policy. Remove only a policy you created with -Name.")
-        if not folder.is_dir():
-            raise ValueError(f"Policy folder '{name}' does not exist. Check the folder name in src/plugins.")
+        if not folder.is_dir() or registry is None or cmake is None:
+            raise ValueError(f"Policy '{name}' does not exist or lacks its registration. Check {folder}, {reg} and {ext}.")
         leaves = ["README.md", name + ".cpp"]
-        if f"src/plugins/{name}/test_registration.cpp".encode() in cmake:
+        if f"/{name}/test_registration.cpp".encode() in cmake:
             leaves.append("test_registration.cpp")
-        owned = [checked(root, folder.relative_to(root) / leaf) for leaf in leaves]
+        owned = [checked(place, src / name / leaf) for leaf in leaves]
         if any(path.exists() and not path.is_file() for path in owned):
             raise ValueError(f"A policy source path under '{name}' is a directory. Preserve its contents and restore the source path before removal.")
         changed_reg = edit_block(registry, name)
@@ -243,38 +208,39 @@ def change(root, args):
     else:
         ident = args.id if args.id is not None else policy.ident
         if any(e["id"] == ident for e in entries):
-            raise ValueError(f"ID '{ident}' already exists in registry/alg.toml. Choose an unused ID.")
+            raise ValueError(f"ID '{ident}' already exists. Choose an unused ID.")
         if not re.fullmatch(ALG, ident):
             raise ValueError(f"Invalid extension ID '{ident}'. Use ALG-EXT-<UPPERCASE-NAME>-v1.")
-        for candidate in (folder, root / "src/plugins" / policy.stem):
+        for candidate in (folder, root / "src/plugins" / name, root / "src/plugins" / policy.stem):
             if candidate.exists():
-                raise ValueError(f"Folder src/plugins/{candidate.name} already exists. Choose an unused name.")
+                raise ValueError(f"Folder {candidate} already exists. Choose an unused name.")
         if any(re.search(r'\.short_name\s*=\s*"' + re.escape(policy.short) + '"', p.read_text("utf-8"))
-               for p in (root / "src/plugins").glob("*/*.cpp")):
+               for parent in {root / "src/plugins", place / src} for p in parent.glob("*/*.cpp")):
             raise ValueError(f"Short name '{policy.short}' is in use. Choose an unused name.")
         example = args.source == "example"
         unified = args.roles is not None
         layers = chosen_layers(args.roles if unified else args.layers, example, "roles" if unified else "layers")
         weighted = example and "L2" in layers
         title = "Fixed priority by class weight" if weighted else "Replace this title with the policy rule"
-        test_id = next_test_id(root)
-        files = files_for_policy(root, policy, ident, layers, title, test_id, weighted, unified)
-        changed_reg = edit_block(registry, name, new_entry(registry, name, ident, layers, title, test_id, weighted))
-        changed_ext = edit_block(cmake, name, f"""sim_add_plugin(NAME {name} ALG_ID {ident} SOURCES {name}.cpp)
-target_sources(pu_rrm_tests PRIVATE src/plugins/{name}/test_registration.cpp)
+        test_id = next_test_id(root, registry or b"")
+        files = files_for_policy(root, policy, ident, layers, test_id, weighted, unified)
+        body = new_entry(base or registry, name, ident, layers, title, test_id, weighted)
+        changed_reg = edit_block(registry or b"", name, body)
+        changed_ext = edit_block(cmake or b"", name, f"""sim_add_plugin(NAME {name} ALG_ID {ident} SOURCES {name}.cpp)
+target_sources(pu_rrm_tests PRIVATE "${{SIM_PLUGIN_ROOT}}/{name}/test_registration.cpp")
 target_link_libraries(pu_rrm_tests PRIVATE sim_plugin_{name})
 add_test(NAME plugin_{name} COMMAND pu_rrm_tests "[{name}]")""")
 
-    work = checked(root, "out")
+    work = place if args.policies else checked(root, "out")
+    if args.policies:
+        place.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=work if work.exists() else root) as temp:
         stage = Path(temp)
-        new_test = None if removing else (folder.relative_to(root) / "test_registration.cpp",
-                                          files["test_registration.cpp"])
-        changes = registry_trial(root, stage, changed_reg, new_test)
+        changes = registry_trial(root, stage, base + changed_reg)
         # Compare against the bytes used to derive the edit, including if another writer
         # changed the registry before the trial copied the rest of the tree.
-        changes = [(key, registry if key == REG else old, new) for key, old, new in changes]
-        changes.append((EXT, cmake, changed_ext))
+        changes = [(reg, registry, changed_reg), (ext, cmake, changed_ext)] + (
+            [] if args.policies else [item for item in changes if item[0] != REG])
         saved = stage / "policy"
         if removing:
             saved.mkdir()
@@ -297,7 +263,7 @@ add_test(NAME plugin_{name} COMMAND pu_rrm_tests "[{name}]")""")
                         path.rename(saved / path.name)
                 if not any(folder.iterdir()):
                     folder.rmdir()
-            gen.publish(str(root), changes)
+            gen.publish(str(place), changes)
         except BaseException:
             if removing:
                 folder.mkdir(exist_ok=True)
@@ -309,19 +275,22 @@ add_test(NAME plugin_{name} COMMAND pu_rrm_tests "[{name}]")""")
     if removing:
         print(f"Removed policy {name}.")
     else:
-        print(f"Created src/plugins/{name}/ with ID {ident}, short name {policy.short}, layers {','.join(layers)}.")
+        print(f"Created {(src / name).as_posix()}/ with ID {ident}, short name {policy.short}, layers {','.join(layers)}.")
         print("Interface: " + ("IPolicy (unified hooks)." if unified else "separate layer interfaces."))
         print(f"Use {config_prefix(ident)}<key> for parameters. Registration test {test_id}.")
         if "L1" not in layers:
             print("Select one L1 owner alongside this policy. try_policy keeps a compatible baseline L1 owner or adds ALG-EDF-v1.")
-        print(f"powershell -NoProfile -ExecutionPolicy Bypass -File tools\\plugin\\try_policy.ps1 -Name {name}")
+        option = f' -Policies "{place}"' if args.policies else ""
+        print(f"powershell -NoProfile -ExecutionPolicy Bypass -File tools\\plugin\\try_policy.ps1 -Name {name}{option}")
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=("add", "remove"))
     parser.add_argument("name", help="1-32 lower-case letters, digits and single internal underscores, starting with a letter; optional ext_ prefix")
     parser.add_argument("--id", help="Override ALG-EXT-<NAME>-v1. Configuration keys follow the selected ID.")
+    parser.add_argument("--policies", help="One policy folder outside the checkout.")
     parser.add_argument("--from", dest="source", choices=("example", "template"), default="example",
                         help="Use class-weight L2 dispatch (example, default) or empty hooks (template).")
     mode = parser.add_mutually_exclusive_group()
@@ -330,7 +299,5 @@ if __name__ == "__main__":
                       help="Generate IPolicy hooks sharing one PolicyContext. Select distinct roles from L1,L2,L3.")
     try:
         change(ROOT, parser.parse_args())
-    except tomllib.TOMLDecodeError as error:
-        sys.exit(f"Invalid registry/alg.toml: {error}. Correct the entry and retry.")
     except (ValueError, OSError, gen.R.InputError) as error:
         sys.exit(str(error) + (" Check the named path and retry." if isinstance(error, (OSError, gen.R.InputError)) else ""))

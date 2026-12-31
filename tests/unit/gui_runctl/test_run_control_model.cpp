@@ -208,7 +208,7 @@ TEST_CASE("13.2.4 speed list: twelve steps, labels, off-list speeds", "[gui_runc
     CHECK(speed_label(kSpeedSteps[i], en) == labels[i]);
   }
   CHECK_FALSE(speed_index(750));
-  CHECK(speed_label(750, en) == "\xC3\x97" "0.75");  // gui.pacing.speed_permille = 750 shows as its own factor
+  CHECK(speed_label(750, en) == "\xC3\x97" "0.75");  // GuiParams::pacing_speed_permille = 750 shows as its own factor
   RunControlFacts f = ready_facts();
   f.speed_pm = 1000;
   CHECK_FALSE(choose_speed(1000, f));  // already set
@@ -404,6 +404,14 @@ TEST_CASE("screen text of a live run: progress, lag, snapshots with exact copies
   REQUIRE(find_row(t2, Field::ENGINE_SPEED) != nullptr);
   CHECK(find_row(t2, Field::ENGINE_SPEED)->text == "×10");
   CHECK(exact_of(t2, Field::ENGINE_SPEED).empty());
+  // a duration shorter than a millisecond keeps its microseconds
+  SnapshotHeader hs = h2;
+  hs.lag_w_us = 400;
+  hs.drop_us = 25;
+  f.head = &hs;
+  t2 = screen_text(f, clock, en);
+  CHECK(find_row(t2, Field::LAG)->text == "0.0004 s");
+  CHECK(find_row(t2, Field::DROP)->text == "0.000025 s");
   // a paused engine processes nothing
   SnapshotHeader hp = h2;
   hp.run_state = RunState::PAUSED;

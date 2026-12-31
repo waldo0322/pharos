@@ -2,6 +2,7 @@
 // src/core/config/schema.cpp (sim_core). See schema.hpp.
 #include "core/config/schema.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <utility>
@@ -488,6 +489,11 @@ const std::optional<TomlValue>& Element::class_default(std::string_view cls) con
   return default_value;
 }
 
+const std::optional<TomlValue>& Element::class_reference(std::string_view cls) const noexcept {
+  const auto& own = class_default(cls);
+  return !own && path.starts_with("track_class.") ? class_default("aircraft") : own;
+}
+
 const RangeSpec& Element::class_range(std::string_view cls) const noexcept {
   for (const ClassSpec& c : class_values) {
     if (c.cls == cls) return c.range;
@@ -573,20 +579,31 @@ SchemaMatch Schema::match(std::string_view path) const {
   return {};
 }
 
-bool Schema::is_table(std::string_view path) const {
-  if (tables_.contains(std::string(path))) return true;
+bool Schema::is_table(std::string_view path, std::uint8_t file_bit) const {
+  const auto allowed = [&](const std::string& table) {
+    if (!tables_.contains(table)) return false;
+    if (file_bit == 0) return true;
+    const std::string prefix = table + ".";
+    return std::any_of(elements_.begin(), elements_.end(), [&](const Element& e) {
+      return e.allows(file_bit) && e.path.starts_with(prefix);
+    });
+  };
+  if (allowed(std::string(path))) return true;
   const auto seg = segments(path);
   if (seg.size() >= 2 && seg[0] == "track_class") {
     std::string p = "track_class.*";
     if (seg.size() > 2) p += "." + join_from(seg, 2);
-    return tables_.contains(p);
+    return allowed(p);
   }
   if (seg.size() >= 3 && seg[0] == "alg") {
     std::string p = "alg." + std::string(seg[1]) + ".*";
     if (seg.size() > 3) p += "." + join_from(seg, 3);
-    return tables_.contains(p);
+    return allowed(p);
   }
-  if (seg.size() >= 2 && seg[0] == "target_group") return is_pass_through_table(join_from(seg, 1));
+  if (seg.size() >= 2 && seg[0] == "target_group") {
+    const std::string field = join_from(seg, 1);
+    return is_pass_through_table(field) && (file_bit == 0 || allowed("target." + field));
+  }
   return false;
 }
 

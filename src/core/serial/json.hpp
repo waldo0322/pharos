@@ -111,8 +111,7 @@ struct JsonParseResult {
 // (9007199254740993 is read as 9007199254740992). Numbers outside the binary64 range are errors, and so is a
 // non-zero literal that rounds to zero (1e-400, 2e-324; 3e-324 is read as 5e-324). A leading byte order mark and
 // more than kJsonMaxDepth nested arrays or objects are errors; scalars inside the innermost container do not count.
-// SPEC-GAP: the spec sets no nesting limit; 512 keeps the recursive reader far from the stack limit and far
-// above the nesting of the CH12 documents.
+// Limit nesting to bound the recursive reader's stack use.
 inline constexpr int kJsonMaxDepth = 512;
 JsonParseResult parse_json(std::string_view text);
 

@@ -50,7 +50,9 @@ ImVec2 iv(Vec2d p) noexcept { return ImVec2(static_cast<float>(p.x), static_cast
 class PpiPanel final : public RunObservation {
  public:
   void draw(PanelContext& ctx) override;
-  Restore bookmark() override { return remember(st_.layers, st_.follow, st_.fit_pending, cam_, axis_, moved_, fit_w_, fit_h_); }
+  Restore bookmark() override {
+    return remember(st_.layers, st_.follow, st_.fit_pending, cam_, axis_, moved_, fit_w_, fit_h_, fit_range_m_);
+  }
   bool on_shortcut(PanelShortcut k, PanelContext& ctx) override { return st_.shortcut(k, ctx); }
 
  private:
@@ -62,6 +64,7 @@ class PpiPanel final : public RunObservation {
   gv::PpiCamera cam_;
   bool moved_ = false;       // the user zoomed, panned or followed since the last fit
   double fit_w_ = 0.0, fit_h_ = 0.0;  // canvas size of the last fit
+  double fit_range_m_ = 0.0;          // MapRanges::fit_m of the last fit
 };
 
 // FOV edges, range rings and receive-window rings (13.2.5). Returns their labels (km text,
@@ -70,6 +73,7 @@ std::vector<gv::LabelItem> PpiPanel::static_layers(ImDrawList* dl, const ViewMod
                                                    const gv::DrawStyle& ds, const Strings& str) const {
   const RunStatic& rs = *vm.rs;
   const GuiParams& g = vm.gui != nullptr ? *vm.gui : rs.gui;
+  const gv::MapRanges ranges = gv::map_ranges(rs, g);
   const display::PpiView v = gv::ppi_view(cam_, c);
   const auto drawn = [&](Layer l) { return gv::layer_drawn(st_.layers, l, gv::GeoScreen::PPI, vm.truth_shown); };
   const ImU32 line = im_color(line_color(ds.theme));
@@ -82,10 +86,9 @@ std::vector<gv::LabelItem> PpiPanel::static_layers(ImDrawList* dl, const ViewMod
   const auto on_canvas = [&c](Vec2d p) { return p.x >= c.x0 && p.x <= c.x0 + c.w && p.y >= c.y0 && p.y <= c.y0 + c.h; };
 
   if (drawn(Layer::FOV)) {
-    const double far = std::max(rs.radar.r_max_m, g.ppi_max_range_m);
     const Vec2d o = display::to_screen(v, Vec2d{0.0, 0.0});
     for (const double side : {-1.0, 1.0}) {
-      const Vec2d e = display::to_screen(v, display::ppi_polar(far, af + side * rs.radar.b_max_rad));
+      const Vec2d e = display::to_screen(v, display::ppi_polar(ranges.fit_m, af + side * rs.radar.b_max_rad));
       dl->AddLine(iv(o), iv(e), line, thin);
       if (side > 0) for (double part : {.65, .4, .2}) {
         const Vec2d anchor{o.x + part * (e.x-o.x), o.y + part * (e.y-o.y)};
@@ -95,13 +98,13 @@ std::vector<gv::LabelItem> PpiPanel::static_layers(ImDrawList* dl, const ViewMod
   }
   if (drawn(Layer::RECEIVE_WINDOW)) {
     const std::pair<double, const char*> rings[] = {{rs.radar.r_min_m, str.tr("geo.note.minimum")},
-                                                    {rs.radar.r_max_m, str.tr("geo.note.maximum")}};
+                                                    {ranges.window_m, str.tr("geo.note.maximum")}};
     for (const auto& [rho, name] : rings) {
       if (!(rho > 0.0)) continue;
       display::draw_ppi_ring(dl, v, rho, true, ds.theme, thin);
       // The receive-window ring is drawn around the full plot. Its visible arc may lie outside the field of view.
       for (int sample = 0; sample < 72; ++sample) {
-        const double side = rho == rs.radar.r_max_m ? 1.0 : -1.0;
+        const double side = rho == ranges.window_m ? 1.0 : -1.0;
         const double angle = af + side * (rs.radar.b_max_rad + .04) + sample * std::numbers::pi / 36;
         const Vec2d p = display::to_screen(v, display::ppi_polar(rho, angle));
         if (on_canvas(p)) {
@@ -160,7 +163,7 @@ void PpiPanel::draw(PanelContext& ctx) {
     if (draw_map_viewpoint) draw_map_viewpoint();
     if (compact_controls) ImGui::EndPopup();
   }
-  gv::map_status(st_, vm, investigation);
+  gv::map_status(st_, vm, investigation, ctx.str);
   if (draw_map_viewpoint) vm.truth_shown = ctx.navigation->frame().view.truth_shown;
 
   gv::build_scene(vm, gv::SceneOptions{gv::GeoScreen::PPI, axis_, st_.layers}, st_.bw, st_.scene);
@@ -180,13 +183,16 @@ void PpiPanel::draw(PanelContext& ctx) {
   const ImGuiIO& io = ImGui::GetIO();
   const Vec2d mouse{io.MousePos.x, io.MousePos.y};
 
-  // Home fits the field of view; until the user moves the view, a docking or window resize fits it again.
-  if (st_.fit_pending || (!moved_ && (c.w != fit_w_ || c.h != fit_h_))) {
-    cam_ = gv::fit_camera(c, rs.radar.alpha_f_rad, rs.radar.b_max_rad, std::max(rs.radar.r_max_m, g.ppi_max_range_m));
+  const gv::MapRanges ranges = gv::map_ranges(rs, g);
+  // Home fits the field of view; until the user moves the view, a docking or window resize or another run's range
+  // fits it again.
+  if (st_.fit_pending || (!moved_ && (c.w != fit_w_ || c.h != fit_h_ || ranges.fit_m != fit_range_m_))) {
+    cam_ = gv::fit_camera(c, rs.radar.alpha_f_rad, rs.radar.b_max_rad, ranges.fit_m);
     st_.fit_pending = false;
     moved_ = false;
     fit_w_ = c.w;
     fit_h_ = c.h;
+    fit_range_m_ = ranges.fit_m;
   }
   if (hovered && io.MouseWheel != 0.0f) {
     cam_ = gv::zoom_camera(cam_, c, mouse, std::pow(kWheelZoom, io.MouseWheel));
@@ -211,7 +217,7 @@ void PpiPanel::draw(PanelContext& ctx) {
   dl->AddRectFilled(p0, p1, im_color(display::plot_background(ds.theme)));
   const std::vector<gv::LabelItem> static_labels = static_layers(dl, vm, c, ds, ctx.str);
   const auto drawn = [&](Layer l) { return gv::layer_drawn(st_.layers, l, gv::GeoScreen::PPI, vm.truth_shown); };
-  if (drawn(Layer::WEDGES)) gv::draw_ppi_wedges(dl, st_.scene, v, g.ppi_max_range_m, ds);
+  if (drawn(Layer::WEDGES)) gv::draw_ppi_wedges(dl, st_.scene, v, ranges.beam_m, ds);
   if (drawn(Layer::GATE) && st_.scene.gate) gv::draw_ppi_gate(dl, *st_.scene.gate, v, ds);
   const gv::Box bounds{c.x0, c.y0, c.x0 + c.w, c.y0 + c.h};
   std::vector<gv::Box> occupied;
@@ -223,7 +229,7 @@ void PpiPanel::draw(PanelContext& ctx) {
   if (hovered) {
     hit = gv::nearest_pick(st_.picks, mouse, ds.pick_px());
     if (!hit && drawn(Layer::WEDGES)) {
-      hit = gv::wedge_pick(gv::GeoScreen::PPI, st_.scene, display::from_screen(v, mouse), mouse, g.ppi_max_range_m);
+      hit = gv::wedge_pick(gv::GeoScreen::PPI, st_.scene, display::from_screen(v, mouse), mouse, ranges.beam_m);
     }
   }
   const float slop = kClickSlopPx * ctx.scale;
@@ -234,7 +240,7 @@ void PpiPanel::draw(PanelContext& ctx) {
   const auto lo = display::from_screen(v, {c.x0, c.y0 + c.h});
   const auto hi = display::from_screen(v, {c.x0 + c.w, c.y0});
   gv::draw_legend(st_.scene, st_.layers, gv::GeoScreen::PPI, vm.truth_shown, ds, ctx.str,
-                  {std::min(lo.x,hi.x),std::min(lo.y,hi.y),std::max(lo.x,hi.x),std::max(lo.y,hi.y)}, g.ppi_max_range_m, rs.radar);
+                  {std::min(lo.x,hi.x),std::min(lo.y,hi.y),std::max(lo.x,hi.x),std::max(lo.y,hi.y)}, ranges, rs.radar);
   ImGui::PopID();
 }
 

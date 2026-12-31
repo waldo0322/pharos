@@ -59,7 +59,7 @@ struct S3Context {
 
   // S_req for p* with the run's fluctuation, computed once per p*.
   std::optional<CueSnr> snr_for(double p_star);
-  // CH10 10.1.5: the cancel request is checked between stages and between targets. True when S3 stops here.
+  // The cancel request is checked between stages and between targets. True when S3 stops here.
   bool stop_requested();
 };
 
@@ -83,6 +83,7 @@ struct TargetCheck {
 // (the generator passes a scratch log per attempt and keeps the messages of the accepted attempt only).
 // explicit_target adds SCN_SPAWN_COVERAGE / W-SPAWNOUT and SCN_NEVER_COVERED (10.5.2: explicit targets); an explicit
 // target with origin.kind = GROUP (a member of a re-read FULL file, 10.1.8) is not judged by SCN_NEVER_COVERED.
+// The grid is null after an error in the record itself and for a path that is not finite.
 TargetCheck check_target(S3Context& ctx, S3Log& log, const serial::TomlValue& el, bool explicit_target);
 
 // Writes derived.spawn_range_m, derived.spawn_bearing_deg, derived.spawn_elev_deg (10.4.4) into the element.

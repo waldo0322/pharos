@@ -23,8 +23,7 @@ bool is_config_hash(std::string_view hex) noexcept;
 
 // <out> of EQ-13-006 (Algorithm 13.4 step 1): out_root + "/h" + hex12(H_cfg). nullopt when out_root is empty or
 // config_hash is not an H_cfg text.
-// SPEC-GAP: Algorithm 13.4 concatenates "/h" literally; a root that already ends in '/' or '\' gets no second
-// separator, so a drive root "D:\" stays "D:\h<hex12>".
+// Reuse a trailing separator when appending the hash folder.
 std::optional<std::string> out_folder(std::string_view out_root, std::string_view config_hash);
 
 // CH12 12.1.1 run_id of a single run: <scenario_id>/s<M>-r<rho> with rho padded to at least 5 digits.
@@ -49,9 +48,7 @@ struct StartTarget {
   bool overwrite = false; // RunSpec::overwrite
 };
 // choice NONE: session.out_root; OVERWRITE: session.out_root with overwrite; OTHER_ROOT: other_root without
-// overwrite. SPEC-GAP: 13.3a.2 does not say whether the other root replaces session.out_root; with
-// session_after_choice() it does, so the computed folder on RUN-CONTROL is where the run goes, and an overwrite after
-// a second collision stays in the root that collided.
+// overwrite. session_after_choice keeps the selected root for any further collision.
 StartTarget start_target(UserEventArgs::StartChoice choice, std::string_view session_out_root,
                          std::string_view other_root);
 // session.out_root after the user answered the existing-folder question (unchanged unless OTHER_ROOT with a root).

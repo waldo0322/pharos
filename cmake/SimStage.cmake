@@ -21,7 +21,9 @@ endif()
 set(_stage_cmds "")
 foreach(_d IN ITEMS registry presets scenarios campaigns schemas tests/vectors tests/oracle tests/golden
                     tests/scenarios)
-  if(IS_DIRECTORY "${CMAKE_SOURCE_DIR}/${_d}")
+  if(PHAROS_POLICY_FOLDERS AND _d MATCHES "^(registry|schemas)$")
+    list(APPEND _stage_cmds COMMAND "${CMAKE_COMMAND}" -E copy_directory_if_different "${_reg_input}/${_d}" "${_d}")
+  elseif(IS_DIRECTORY "${CMAKE_SOURCE_DIR}/${_d}")
     list(APPEND _stage_cmds COMMAND "${CMAKE_COMMAND}" -E copy_directory_if_different "${_stage_src}/${_d}" "${_d}")
   endif()
 endforeach()
@@ -31,3 +33,6 @@ add_custom_target(sim_stage ALL
   WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
   COMMENT "sim_stage: deployment folders of the tree -> build folder (CH02 2.10.2)"
   VERBATIM)
+if(PHAROS_POLICY_FOLDERS)
+  add_dependencies(sim_stage sim_regtool_run)
+endif()

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # 00 Document guide
 
-Describes PHAROS v1.0.1.
+Describes PHAROS v1.1.0.
 
 ## 0.1 Purpose
 
@@ -9,7 +9,7 @@ The design specification defines what PHAROS computes and in what order. It give
 Use this chapter to trace an identifier from the code or a run, read a parameter table or check a calculation against its source.
 
 PHAROS compares real-time policies for scheduling observation jobs on one phased-array radar antenna.
-Each job, or *look*, holds the antenna from start to finish and includes one or more transmit-and-receive intervals called *dwells*.
+Each job, or *look*, holds the antenna from start to finish and includes one or more transmit-and-receive intervals called *dwells*. The [radar](06_radar_sensor_model.md#mdl-rad-dwell-v1) sets one duration for all dwells in a look. It can differ between looks.
 The tracker uses observations to update a *track*, its estimate of a target's position and motion.
 
 ## 0.2 Scope
@@ -36,7 +36,7 @@ The registry lists the models, algorithms and infrastructure in PHAROS. The two 
 ## 0.4 Reference-document catalogue
 
 A row without a link has no public text. Search the repository for the full identifier, though some IDs appear only as labels.
-For example, the [radar registry](../../registry/rad.toml) lists [EQ-06-012](06_radar_sensor_model.md#eq-06-012) under `MDL-RAD-DWELL-v1`, and [dwell.hpp](../../src/world/radar/dwell.hpp) cites it.
+For example, the [radar registry](../../registry/rad.toml) lists the [dwell rule](06_radar_sensor_model.md#eq-06-092) and [EQ-06-012](06_radar_sensor_model.md#eq-06-012) under `MDL-RAD-DWELL-v1`, and [dwell.hpp](../../src/world/radar/dwell.hpp) cites the latter.
 Numbers of sections, equations, requirements and test vectors never change. A number missing from a sequence is unused.
 
 | ID | What to look up |
@@ -144,7 +144,7 @@ An en dash marks an inclusive range, as in ADR-0131–ADR-0138.
 
 ### 0.6.2 Requirement format
 
-Each chapter lists its requirements in tables. The sentence with "shall" is the obligation, **Acceptance** states the condition to check, and **Test** names the public test that checks it by file and tag. "Not tested in v1.0.1." means that no public test checks the condition.
+Each chapter lists its requirements in tables. The sentence with "shall" is the obligation, **Acceptance** states the condition to check, and **Test** names the public test that checks it by file and tag. "Not tested in the public suite." means that no public test checks the condition.
 
 For example, the [timing test](../../tests/unit/radar/test_link_waveform.cpp) carries both [`REQ-RAD-003`](06_radar_sensor_model.md#req-rad-003) and `TST-RAD-004`. For dwell counts $k$ from 1 to 5, it checks that [`look_end_us`](../../src/world/radar/dwell.cpp) adds $k \times 1000$ µs to the first dwell start.
 
@@ -158,14 +158,14 @@ The registry connects each item to its chapter, code, parameters and tests. Here
 |---|---|
 | `chapter = "CH06"`, `role = "WORLD"`, `result_impact = "RESULT"` | CH06 defines the radar model for dwell timing, which can affect the result. |
 | `status = "ACTIVE"`, `used_if = "always"` | The item is available and every run uses it. |
-| `default_variant = "BLAIR"` | Its only variant is implemented and belongs to the `STANDARD` class. The configuration table `[models]` accepts no selector for this item. |
-| `equations`, `code` | [dwell.cpp](../../src/world/radar/dwell.cpp) implements EQ-06-012 for the look end time. |
+| `default_variant = "BY-RANGE"` | The default uses predicted slant range. Select `MDL-RAD-DWELL-v1 = "BLAIR"` in `[models]` for a fixed length. Both variants are `STANDARD`. |
+| `equations`, `code` | [dwell_rule.hpp](../../src/core/dwell_rule.hpp) implements [EQ-06-092](06_radar_sensor_model.md#eq-06-092) for the duration per dwell. [dwell.cpp](../../src/world/radar/dwell.cpp) implements EQ-06-012 for the look end time. |
 | `validation.tv`, `validation.tst` | [TV-RAD-006](../../tests/unit/radar/test_link_waveform.cpp) checks timing within a look. TST-RAD-004 tags several tests, including the [duration test](#062-requirement-format). |
-| `basis = "SOURCE"`, `deviation = ["PRM-604"]` | The entry attributes the timing rule to [Blair and Watson (1996)](C_references.md#blair1996tr) and lists PRM-604 as a deviation. |
+| `basis = "DESIGN"`, `deviation = ["PRM-604"]` | [Blair and Watson (1996)](C_references.md#blair1996tr) use a fixed 1 ms interval. Selecting the duration from range is a [design choice](#010-evidence-tags-and-evidence-types) of PHAROS. [CH06](06_radar_sensor_model.md#mdl-rad-dwell-v1) explains it and PRM-604. |
 
 Every entry also states its domain of validity (`domain`), numerical methods (`numeric`), random draws (`rng`) and approximations (`approx`).
 
-**Deviations in a run.** The model card shows `-` under **Deviations** for every supplied item, even one with deviations. Read `deviation` in the registry entry or `models[].deviations` in the [run manifest](../../schemas/manifest.schema.json).
+**Deviations in a run.** The model card lists under **Deviations** what `deviation` holds in the registry entry of each item, including deviations of variants that the run does not use. The [run manifest](../../schemas/manifest.schema.json) keeps the same list in `models[].deviations`.
 
 Use the following fields to determine whether and how a run uses an item.
 
@@ -179,7 +179,7 @@ Use the following fields to determine whether and how a run uses an item.
 | When does the item apply? | `used_if` | Only active items have this condition. For example, `always` applies to every run and `plugin ALG-DM-v1` requires that plug-in. |
 | Can the variant mark a run [exploratory](../user_guide.md#what-a-change-does-to-the-standing-of-a-run)? | `class` | An omitted class means `STANDARD`, which adds no reason. `VALIDATION` and `EXPERIMENTAL` follow [0.7](#07-parameter-tables). A default variant can be experimental, as in `ALG-MWMR-v1:DOC`. |
 
-**Selecting a variant.** In `[models]`, give the item ID and variant name, as in `MDL-RRM-SEARCH-v1 = "NONE"`. The item must be active and have at least two variants. PHAROS rejects a variant without code, such as `MDL-RRM-TIMELINE-v1:PLANNED`, with `CFG_MODEL_ID`.
+**Selecting a variant.** In `[models]`, give the item ID and variant name, as in `MDL-RRM-SEARCH-v1 = "NONE"`. The item must be active. Naming its only variant is valid and adds no entry to the resolved `[models]` table. PHAROS rejects a variant without code, such as `MDL-RRM-TIMELINE-v1:PLANNED`, with `CFG_MODEL_ID`.
 
 **Items in a run.** A run uses an active item when its `used_if` condition holds. Test references (`ORACLE`) are always excluded. The manifest's `models` array lists the items used.
 
@@ -189,7 +189,7 @@ For a parameter, a `class` string applies to the whole key. A `class` table assi
 
 ### 0.6.4 Equation numbers
 
-In [EQ-06-012](06_radar_sensor_model.md#eq-06-012), `06` points to CH06 and `012` identifies the equation there. It gives the look end time as the first dwell start plus $k t_d$, where $k$ is the dwell count and $t_d$ is the dwell duration. A number next to a citation, such as `eq. (2.8)`, belongs to the cited work.
+In [EQ-06-012](06_radar_sensor_model.md#eq-06-012), `06` points to CH06 and `012` identifies the equation there. It gives the look end time as the first dwell start plus $k t_{d,J}$, where $k$ is the dwell count and $t_{d,J}$ is the duration of each dwell in job $J$. A number next to a citation, such as `eq. (2.8)`, belongs to the cited work.
 
 ### 0.6.5 Normative sources
 
@@ -204,7 +204,7 @@ In [EQ-06-012](06_radar_sensor_model.md#eq-06-012), `06` points to CH06 and `012
 
 The executable contains the registry and configuration schema as they were at build time. Rebuild it after editing them.
 
-`pharos.exe --version` reports the release (`tool.code.tag`, or `tool.code.commit` for an untagged revision), the specification (`tool.spec_version`, default `1.0.0`) and the plug-in interface (`plugin_api`, `1.0`).
+`pharos.exe --version` reports the release (`tool.code.tag`, or `tool.code.commit` for an untagged revision), the specification (`tool.spec_version`, default `1.0.0`) and the plug-in interface (`plugin_api`, `1.1`).
 
 ## 0.7 Parameter tables
 
@@ -212,11 +212,11 @@ A parameter's **layer** tells you what you are changing. The layer and the **cla
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
-| `radar.dwell_time_us` | $t_d$ | Radar time per dwell | µs | `int64` | 1000 | — | [Blair and Watson (1996)](C_references.md#blair1996tr), pp. 2-1 and 6-1 | [P] | `REFERENCE` |
+| `radar.dwell_time_us` | $t_{\min}$ | Shortest dwell, or fixed length for `BLAIR` | µs | `int64` | 1000 | [1, 1000000] | [Blair and Watson (1996)](C_references.md#blair1996tr), pp. 2-1 and 6-1 | [P] | `REFERENCE` |
 
-**Read across the row.** The key names the setting in the configuration and the symbol names it in equations. The default is 1000 µs (1 ms). The dash means the schema specifies no numeric range. The [sensor check](../../src/world/radar/config_check.cpp) still requires at least 1 µs.
+**Read across the row.** The key names the setting in the configuration and the symbol names it in equations. The default shortest dwell is 1000 µs (1 ms). The schema permits 1 to 1,000,000 µs. The [receive window](04_coordinates_earth.md#452-range-window) also has to fit a full echo, so waveform 8 requires at least 188 µs.
 
-At the default duration, a job with two dwells and zero switching time holds the antenna for 2000 µs. Changing the dwell duration changes the time used by both the scheduler and the sensor.
+With the default [range rule](06_radar_sensor_model.md#eq-06-092) and zero switching time, a two-dwell job holds the antenna for 2000 µs at a predicted range of 100 km and 3000 µs at 150 km.
 
 **Source** gives the [citation or design decision](#011-citations) behind the setting. The [evidence tag](#010-evidence-tags-and-evidence-types) [P] means the primary source gives the value directly.
 For a registry parameter, **Unit**, **Type**, **Default**, **Allowed range**, **Tag** and **Layer** come from the [declaration](../../registry/rad.toml).
@@ -242,7 +242,7 @@ For example, `track_class.<class>.dwells` in the registry and `track_class.*.dwe
 
 To form `<s>` in a plug-in key, drop `ALG-` and the version suffix from the algorithm ID, lowercase the name and replace hyphens with underscores. For `ALG-EXT-DEMO-v1`, use `alg.ext_demo.` as the prefix.
 
-`scope` identifies the object the key belongs to. `files` lists the places that accept it. For example, the dwell duration is global and can come from a scenario, a preset, a campaign override or the command line.
+`scope` identifies the object the key belongs to. `files` lists the places that accept it. For example, the shortest dwell setting is global and can come from a scenario, a preset, a campaign override or the command line.
 
 Open `config.resolved.toml` for the complete configuration a run used. The model card lists selected parameters. An asterisk (`*`) means PHAROS detected a change from the default.
 
@@ -300,8 +300,6 @@ A validation or experimental **variant or enumeration value** never adds `REFERE
 
 A change to an experimental **key** can add two reasons. Setting `evaluation.acc.maneuver_hold_us` to `5` changes its reference default of `0` and adds both `EXPERIMENTAL_VARIANT` and `REFERENCE_CHANGED`.
 
-**Limitation.** PHAROS v1.0.1 does not report every change of these kinds. The [user guide](../user_guide.md#what-a-change-does-to-the-standing-of-a-run) lists the settings to check in `config.resolved.toml`.
-
 ## 0.8 Units and numeric notation
 
 A key's suffix usually indicates its unit, as in `radar.dwell_time_us`. Use the **Unit** column to confirm it. A dash (`-` in the registry, — in a table) means no unit. Comma-separated units follow the component order. For example, `us,mps2` pairs a time in microseconds with an acceleration in m/s².
@@ -324,7 +322,7 @@ The signal-to-noise ratio (SNR) is a power ratio. A power ratio $p$ is $10\log_{
 
 ### 0.8a INF-CONST-v1: Physical constants
 
-[INF-CONST-v1](../../registry/doc.toml) has role `INF`, status `ACTIVE`, result impact `RESULT` and basis `SOURCE`. It applies to every run. With `STANDARD` as its only variant, it has no `[models]` selector.
+[INF-CONST-v1](../../registry/doc.toml) has role `INF`, status `ACTIVE`, result impact `RESULT` and basis `SOURCE`. It applies to every run. With `STANDARD` as its only variant, it needs no entry in `[models]`.
 The table gives the 64-bit floating-point (binary64) values in [constants.hpp](../../src/core/constants.hpp). For the C++ name, replace `const.` with `sim::constants::` and each remaining dot with `::`.
 
 | Constant | Symbol | Meaning | Unit | Value | Source |
@@ -335,7 +333,7 @@ The table gives the 64-bit floating-point (binary64) values in [constants.hpp](.
 | `const.wgs84.inv_f` | $1/f$ | WGS 84 inverse flattening | — | `298.257223563` | [NIMA (2000)](C_references.md#nima2000wgs84), table 3.1 [P] |
 
 `[INFO]` **Range example.** PHAROS uses $c$ from the table for the [receive window](../../src/core/geo/coverage.cpp). It keeps the benchmark's tabulated [range bin widths](../../src/world/radar/waveform.cpp), which correspond to $3 \times 10^8$ m/s (PRM-603).
-For waveform 8 the pulse duration $\tau_e$ is 93.6 µs. With a dwell duration $t_d$ of 1000 µs, the window extends from $c\tau_e/2 \approx 14{,}030.3$ m to $c(t_d-\tau_e)/2 \approx 135{,}865.9$ m. The full dwell corresponds to $ct_d/2 \approx 149{,}896.2$ m [D].
+For waveform 8 the pulse duration $\tau_e$ is 93.6 µs. With the default shortest dwell length $t_d$ of 1000 µs, the window extends from $c\tau_e/2 \approx 14{,}030.3$ m to $c(t_d-\tau_e)/2 \approx 135{,}865.9$ m. The full dwell corresponds to $ct_d/2 \approx 149{,}896.2$ m [D].
 
 The [constants tests](../../tests/unit/base/test_constants.cpp) tagged `[base][const]` compare all four values bit for bit and check the three distances to within 0.05 m.
 The registry lists TST-GEO-002 for this item. It checks a [coordinate conversion](../../tests/unit/geo/test_frames.cpp) that uses both WGS 84 values, $a$ and $1/f$ (TV-GEO-001).
@@ -344,7 +342,7 @@ The registry lists TST-GEO-002 for this item. It checks a [coordinate conversion
 
 **Time.** PHAROS stores time since run start as a signed 64-bit count of microseconds (`Time`). Valid times lie in $[0,2^{62})$ µs. In an optional job time field, `kNoTime` (−1) means no time is set.
 
-For [time arithmetic](../../src/core/time.hpp), both addends and their sum must lie in that range. Each multiplication factor must lie in $[0,2^{31})$. An invalid sum or operand stops the run with `E-RES` and rule `TIME_OVERFLOW`.
+For [time arithmetic](../../src/core/time.hpp), both addends and their sum must lie in that range. Each multiplication factor must lie in $[0,2^{31})$. `time_add` and `time_mul` return −1 for an invalid sum, product or operand. On that return value, the [wrappers](../../src/core/errors.hpp) `time_add_or_abort` and `time_mul_or_abort` stop the run with `E-RES` and rule `TIME_OVERFLOW`.
 
 Use the [time conversions](../../include/pharos/types.hpp) at the boundary between the timeline and physical calculations. For example, `target.rcs.tau_c_s` is a correlation time in floating-point seconds.
 

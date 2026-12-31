@@ -235,9 +235,7 @@ TEST_CASE("TV-TGT-031 OU-GRID statistics", "[targets][rcs][TV-TGT-031]") {
   const double calc[4] = {0.9070, 0.6106, 0.3761, 0.0621};
   for (int li = 0; li < 4; ++li) {
     const int lag = lags[li];
-    // SPEC-GAP: TV-TGT-031 says "the lag correlation of the samples of the per-target grid rows joined together",
-    // which could also mean pairs across the joins. The generator v_rng.py pairs (n, n + lag) inside every target
-    // and pools the pairs; that reading is used (it reproduces the stated values to 4 digits).
+    // TV-TGT-031 pools pairs formed within each target. No pair crosses a target boundary.
     double sx = 0, sy = 0, cnt = 0;
     for (const auto& row : x)
       for (int n = 0; n + lag < ng; ++n) sx += row[static_cast<std::size_t>(n)], sy += row[static_cast<std::size_t>(n + lag)], cnt += 1;

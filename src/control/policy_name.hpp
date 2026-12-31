@@ -16,8 +16,8 @@ struct PolicyOwnerName {
   bool policy_interface = false;
 };
 
-// CH08 8.6.2. Role order is L1, L2, L3. The same owner can occupy nonadjacent roles.
-// Callers can supply display names or the recorded short names from plug-in metadata.
+// CH08 8.6.2: visit L1, L2 and L3 in order. If any owner uses IPolicy, include each ALG ID once.
+// Otherwise collapse adjacent equal names. The host supplies EDF for an unowned L2.
 inline std::string compose_policy_name(const std::array<PolicyOwnerName, 3>& owners) {
   const bool legacy = !owners[0].policy_interface && !owners[1].policy_interface && !owners[2].policy_interface;
   std::string result;

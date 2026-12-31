@@ -70,7 +70,7 @@ class GuiFsm {
   std::optional<GuiState> remembered() const noexcept { return remembered_; }  // set while in REPLAY / COMPARE
   FsmStep apply(GuiEvent e, const EventAttrs& a);
 
-  // 13.3a.4: 65 pairs are defined; every other pair is ignored.
+  // 13.3a.4: 66 pairs are defined; every other pair is ignored.
   static bool defined(GuiState s, GuiEvent e) noexcept;
 
  private:

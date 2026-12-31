@@ -267,8 +267,8 @@ void TrackManagement::Outputs::track_end(const TrackEndRecord& r) {
     const bool cov = r.reason == EndReason::COVERAGE_EXIT;
     EventRow row(cov ? Event::COVERAGE_EXIT : Event::TRACK_DELETE, r.t_us);
     row.track(r.track);
-    // CH12 12.3.2: the predicted (r, b, e) of COVERAGE_EXIT and sigma_r, sigma_ang of TRACK_DELETE are empty outside
-    // the CH04 4.4.5 domain (range below 1 m or zenith).
+    // CH12 12.3.2: below 1 m, COVERAGE_EXIT omits predicted (r, b, e). TRACK_DELETE omits sigma_r and
+    // sigma_ang below 1 m and at the zenith (rho < 1e-6 r).
     if (cov) {
       row.reason(rec::token(static_cast<rec::CovReason>(static_cast<std::uint16_t>(r.cov_reason))));
       if (!std::isnan(r.r_m)) row.f1(r.r_m).f2(r.b_rad).f3(r.e_rad);
@@ -305,8 +305,7 @@ void TrackManagement::Outputs::look_outcome(const LookOutcome& o, const LookFact
     c.set(lk::det_id, d.id);
     c.set(lk::snr_lin, d.snr_lin);
     c.set_nan_missing(lk::nis, o.nis);
-    // SPEC-GAP: nis_dim is not defined for looks.csv; it is the dimension of d2_c, always 3 (EQ-07-032),
-    // as updates.csv nis_dim.
+    // nis_dim counts all three gate components even for a partial update (CH07 7.2.2, EQ-07-032).
     c.set(lk::nis_dim, kGateDim);
     c.set(lk::meas_t_us, d.t_meas_us);
     c.set(lk::meas_r_m, d.range_m);
@@ -358,9 +357,8 @@ void TrackManagement::Outputs::unassociated(DetectionId det, JobId job, Time t) 
 }
 
 void TrackManagement::Outputs::look_of_ended_track(JobId job, TrackId id, Time) {
-  // SPEC-GAP: CH12 12.5.2 gives the dispatcher columns 38 - 97 of "a look for which track management makes no
-  // LookOutcome", which the dispatcher cannot tell at its LOOK_END step. Track management sends the empty cells of
-  // every TRACK, INIT and CONFIRM look it is handed, this one included; the dispatcher those of every other job.
+  // A safeguard: the host excludes that a track ends while its look runs (TrackManager::process_look).
+  // For an ended track, track management supplies empty look cells from detected through delete_reason.
   rec::RowCells<rec::cols::Looks> c;
   c.set_missing_range(lk::detected, lk::delete_reason);
   bus_.row_part(core::file_id::kLooks, rec::looks_key(job, id), c.part(lk::detected, lk::delete_reason));
@@ -390,9 +388,8 @@ void TrackManagement::Outputs::update_part(const TrackRecord& r) {
   c.set(up::innov_r_m, r.nu_first.v[0]);
   c.set(up::innov_b_rad, r.nu_first.v[1]);
   c.set(up::innov_e_rad, r.nu_first.v[2]);
-  // SPEC-GAP: S_c of d2_c is not symmetrised (EQ-07-032 order) and its Cholesky factorisation reads the
-  // lower triangle; innov_cov_ij (i <= j) is written from S_ji, the element the statistic used, so that nis is
-  // recomputed from the logged cells (REQ-LOG-028).
+  // Log the lower triangle used by the Cholesky factorization so the row reproduces the gate statistic
+  // (EQ-07-032, CH12 12.5.4).
   const Mat<3, 3>& s = r.s_first;
   c.set(up::innov_cov_00, s.m[0][0]);
   c.set(up::innov_cov_01, s.m[1][0]);

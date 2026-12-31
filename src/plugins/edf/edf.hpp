@@ -28,7 +28,6 @@ class EdfPlugin final : public plugin::IPlugin, public plugin::IRevisitPolicy {
 
   void on_track_confirmed(plugin::L1Context& ctx, const TrackView& v) override;
   void on_look_complete(plugin::L1Context& ctx, const LookOutcome& o, const plugin::JobView& job) override;
-  void on_job_discarded(plugin::L1Context& ctx, const plugin::JobView& job) override;
   void on_track_deleted(plugin::L1Context& ctx, TrackId id, EndReason reason) override;
 
   // EQ-09-004 band index of range R for the bands with lower edges `edges` (edges[0] = 0, strictly increasing).

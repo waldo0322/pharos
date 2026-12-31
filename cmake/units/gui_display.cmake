@@ -13,7 +13,7 @@
 # jac_rbe_wrt_enu, rad_to_deg), serial (EQ-12-001 and TOML number text), base; num's bw_table_read (CH06 6.4.5) is
 # header-only and needs no library. The draw library adds the pinned Dear ImGui + ImPlot of gui_skeleton.
 # Minimal unit list: "base;geo;serial;gui_skeleton;gui_shell;gui_display". The tests take the BLAIR-PI two-way
-# beamwidth table of TV-GUI-008 from the radar unit when it is configured ("num;kernel;targets;radar" before
+# beamwidth table of TV-GUI-008 from the radar unit when it is configured ("num;kernel;targets;eval_stats;radar" before
 # gui_display); without it that one test case is not compiled.
 pilot_unit(gui_display
   SOURCES src/gui/display/number_text.cpp

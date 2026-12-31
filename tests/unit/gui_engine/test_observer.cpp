@@ -2,7 +2,7 @@
 // tests/unit/gui_engine/test_observer.cpp: the GUI observer without an engine. The Algorithm 13.1 call points are
 // driven by hand with a read view over hand-made state (engine_test_util.hpp); the snapshots are taken from the
 // triple buffer as the render thread would. Covers the 13.3b.4 content (beam and jobs, tracks, evaluation, truth,
-// counters, open bins, increments), the RunStatic copy with the resolved gui.* values, the
+// counters, open bins, increments), the RunStatic copy with the GuiParams values, the
 // LOOK_END step filter through the view (Algorithm 13.5 at_step), the STOP_USER rules of 13.1.3 and the observer
 // failure of 13.1.3.
 #include <catch2/catch_test_macros.hpp>
@@ -63,6 +63,7 @@ app::RunStatic run_static() {
   r.radar.tau_e_us = 40.0;
   r.radar.r_min_m = 1500.0;
   r.radar.r_max_m = 150'000.0;
+  r.radar.r_max_long_m = 300'000.0;
   r.radar.eta = {13.0, 9.0, 7.5};
   r.radar.b_max_rad = 1.0;
   r.radar.e_max_rad = 0.9;
@@ -80,6 +81,7 @@ app::RunStatic run_static() {
   r.classes = {app::ClassStatic{"aircraft", 1.5, 2}};
   r.tau_del = 0.05;
   r.targets = {app::TargetStatic{1, "aircraft", "t", 0, 60'000'000}};
+  r.target_range_max_m = 240'000.0;
   r.plugins = {app::PluginStatic{"ALG-EDF-v1", "STANDARD", "EDF", 1, {"decisions", "drops"}}};
   r.models = {app::ModelStatic{"MDL-TGT-BLAIR6-v1", "RECON-FIG"}};
   r.rt_quantiles = {0.5, 0.9};
@@ -123,6 +125,7 @@ gtest::FakeView busy_view() {
             gtest::job_view(6, JobKind::CONFIRM, 3, JobState::PENDING, 1'200'000, 2'200'000, 1),
             gtest::job_view(7, JobKind::SEARCH, 0, JobState::RELEASED, 900'000, 1'900'000, 1)};
   v.jobs[0].start_us = 1'000'000;
+  v.jobs[1].exec_us = 3'500;   // one dwell of 1.5 ms after the beam switch of 2 ms
   v.dwells = {sim::core::RunningDwell{50'000.0, 0.1, 0.05, 1'002'000}, sim::core::RunningDwell{50'001.0, 0.11, 0.051, 1'003'000}};
   v.ids = {2, 3};
   v.views = {gtest::track_view(2, sim::TrackStatus::CONFIRMED, "aircraft"), gtest::track_view(3, sim::TrackStatus::INIT, "aircraft")};
@@ -166,6 +169,7 @@ TEST_CASE("gui_run_static: every RunStatic member reaches the GUI copy; the [gui
   CHECK(g.radar.tau_e_us == 40.0);
   CHECK(g.radar.r_min_m == 1500.0);
   CHECK(g.radar.r_max_m == 150'000.0);
+  CHECK(g.radar.r_max_long_m == 300'000.0);
   CHECK(g.radar.eta == r.radar.eta);
   CHECK(g.radar.b_max_rad == 1.0);
   CHECK(g.radar.e_max_rad == 0.9);
@@ -192,6 +196,7 @@ TEST_CASE("gui_run_static: every RunStatic member reaches the GUI copy; the [gui
   CHECK(g.targets[0].cls == "aircraft");
   CHECK(g.targets[0].label == "t");
   CHECK(g.targets[0].t_end_us == 60'000'000);
+  CHECK(g.target_range_max_m == 240'000.0);
   REQUIRE(g.plugins.size() == 1);
   CHECK(g.plugins[0].alg_id == "ALG-EDF-v1");
   CHECK(g.plugins[0].variant == "STANDARD");
@@ -282,6 +287,7 @@ TEST_CASE("GuiObserver: START carries the RunStatic copy and empty tables; INSTA
   CHECK(s->unstarted[0].id == 6);
   CHECK(s->unstarted[0].track == 3);                     // a CONFIRM job keeps its real TrackId
   CHECK(s->unstarted[0].state == sim::plugin::JobState::PENDING);
+  CHECK(s->unstarted[0].exec_us == 3'500);               // the time of the look itself
   CHECK(s->unstarted[1].state == sim::plugin::JobState::RELEASED);
 
   // tracks with the display init_phase, the upper triangle of P and the class
@@ -314,7 +320,7 @@ TEST_CASE("GuiObserver: START carries the RunStatic copy and empty tables; INSTA
   CHECK(gui::cell_as_float(s->truth[0].cells[cols::truth::p_e_m.no - 1]) == 1234.5);
   CHECK(s->truth[0].state == sim::eval::TargetEvalState::FAILED);
   CHECK(s->truth[0].t_in_us == 100'000);
-  // ended within gui.track.ended_fade_us = 2 s
+  // ended within GuiParams::track_ended_fade_us = 2 s
   REQUIRE(s->ended.size() == 1);
   CHECK(s->ended[0].id == 1);
   // counters: DEADLINE_MISS separate, names as string indices; plug-in counter name from RunStatic

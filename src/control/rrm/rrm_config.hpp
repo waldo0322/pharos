@@ -13,6 +13,7 @@
 #include <pharos/types.hpp>
 
 #include "control/rrm/rrm_types.hpp"
+#include "core/dwell_rule.hpp"
 
 namespace sim::control::rrm {
 
@@ -29,7 +30,7 @@ struct SearchConfig {                                  // MDL-RRM-SEARCH-v1 (8.8
 struct RrmConfig {
   Time t_end_us = 0;                                   // T_end (run.end_us); never shown to plugins (8.6.3)
   // CH06 MDL-RAD-DWELL-v1, read only (8.2.5)
-  Time dwell_us = 1000;                                // radar.dwell_time_us, t_d
+  core::DwellRule dwell;                               // shortest and longest dwell and the choice between (EQ-06-092)
   int max_dwells_per_look = 5;                         // radar.max_dwells_per_look, k_max (range [1, 5])
   Time min_revisit_us = 100000;                        // radar.min_set_interval_us, T_min
   Time beam_switch_us = 0;                             // radar.beam_switch_us, t_sw (8.3.7)
@@ -41,13 +42,11 @@ struct RrmConfig {
   Time acq_deadline_us = 100000;                       // track_mgmt.acq_deadline_us, D_acq
   // variants
   TimelineVariant timeline = TimelineVariant::WORK_CONSERVING;
-  OverloadVariant overload = OverloadVariant::DEFER_MINREV;
   PointingVariant pointing = PointingVariant::LOOK_START;
   DecisionOverheadVariant decision_overhead = DecisionOverheadVariant::ZERO;
-  RelookVariant relook = RelookVariant::NOMINAL;
   // threshold management (8.10)
   double pfa = 1.0e-6;                                 // radar_control.pfa_lin
-  LookCombine look_combine = LookCombine::BLAIR_OR;    // MDL-RAD-LOOKCOMB-v1 (CH06)
+  LookCombine look_combine = LookCombine::NCI;    // MDL-RAD-LOOKCOMB-v1 (CH06)
   // dwell commands (8.3a.3)
   double track_gate_half_m = 775.0;                    // radar.range.track_gate_half_m
   SearchConfig search;
@@ -56,8 +55,7 @@ struct RrmConfig {
 
 // The E-CFG combinations of CH08 8.16.3 that only depend on this configuration (and the domains of the keys this unit
 // reads), including the HOLD-DECLARED combination for the unimplemented PLANNED variant. Returns the reason text of
-// the first rule that fails, or nullopt. SPEC-GAP: CH10 owns the configuration checks and their message templates;
-// the texts here are pilot choices.
+// the first rule that fails, or nullopt. These local checks return their own messages.
 std::optional<std::string> check_config(const RrmConfig& c);
 
 // Search occupancy rho_s of EQ-08-025 (SCHEDULED: n_s C_s / T_f, RESERVED: B_s / P_s, NONE: 0).

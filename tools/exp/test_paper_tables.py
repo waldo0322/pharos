@@ -81,6 +81,16 @@ class Renderer(unittest.TestCase):
         self.assertEqual((row["off_search_occupancy"], row["on_search_occupancy"]), ("0.25000", "0.75000"))
         self.assertTrue(any(r["kind"]=="measure" and r["e"]=="27" for r in excluded))
 
+    def test_cross_world_deadline_and_load_checks(self):
+        off, on = self.audits
+        on.discarded[1] = "0.1"
+        off.desc[2,"6"]["estimate"] = "0.01"
+        on.desc[3,"86"]["estimate"] = "0.2"
+        tables, excluded = pt.collect(self.audits)
+        for e, expected in (("27", {0,4,5}), ("42", {0,1,2,4,5})):
+            self.assertEqual({r["on_cell"] for r in tables["search"] if r["e"] == e}, expected)
+        self.assertTrue(any("discarded tracking looks per run=0.1" in r["reason"] for r in excluded))
+
     def test_ineligible_cells_never_enter_a_difference(self):
         a = self.audits[0]
         a.bad_cells.update(a.cells)
@@ -151,7 +161,8 @@ class Renderer(unittest.TestCase):
         sizes = {r["file"]:int(r["bytes"]) for r in entries}
         self.assertEqual(set(sizes), {
             "failure.csv", "causes.csv", "timing_resources.csv", "context.csv", "paired.csv",
-            "search.csv", "load_bands.csv", "run_hashes.csv", "exclusions.csv", "provenance.txt", "files.csv",
+            "search.csv", "load_bands.csv", "run_hashes.csv", "stream_hashes.csv", "exclusions.csv",
+            "provenance.txt", "files.csv",
         })
         self.assertEqual(sizes,{p.name:p.stat().st_size for p in out.iterdir()})
         for entry in entries:
@@ -165,6 +176,7 @@ class Renderer(unittest.TestCase):
             expected_lines.extend([f"{cid}.launch_sha256: {receipt_hash}", f"{cid}.campaign_path: {name}",
                                    f"{cid}.campaign_sha256: {pt.sha256(audit.fixture)}", f"{cid}.runs: 60"])
         expected_lines.append("run_hashes_sha256: " + pt.sha256(out/"run_hashes.csv"))
+        expected_lines.append("stream_hashes_sha256: " + pt.sha256(out/"stream_hashes.csv"))
         self.assertEqual((out/"provenance.txt").read_bytes(), ("\n".join(expected_lines) + "\n").encode("ascii"))
         for table in (p for p in out.glob("*.csv") if p.name != "files.csv"):
             data = list(pt.rows(table))
@@ -178,6 +190,26 @@ class Renderer(unittest.TestCase):
         self.assertEqual([(r["world"], r["cell"], r["run_index"]) for r in hashes], expected)
         manifest = json.loads((self.inputs[0][0]/"c00000/r00000/manifest.json").read_bytes())
         self.assertEqual(hashes[0]["result_hash"], manifest["results"]["result_hash"])
+        streams = list(pt.rows(out/"stream_hashes.csv"))
+        for row, ref in zip(streams, hashes, strict=True):
+            path = self.root / row["campaign"] / f"c{int(row['cell']):05d}" / f"r{int(row['run_index']):05d}"
+            results = json.loads((path / "manifest.json").read_bytes())["results"]
+            prefixes = {k: results["streams"][k]["digest"][:16] for k in ("truth", "timeline", "meas", "track")}
+            self.assertEqual(row, {**ref, **prefixes})
+
+    def test_invalid_stream_digest(self):
+        for bad in (None, "a" * 16, "0" * 63 + "z"):
+            self.audits[0].run_streams[0, 0]["track"]["digest"] = bad
+            with self.subTest(digest=bad), self.assertRaisesRegex(ValueError, "track.digest"):
+                list(pt.run_hash_rows(self.audits))
+
+    def test_published_exclusion_text(self):
+        for audit in self.audits:
+            audit.manifest["tool"]["code"]["tag"] = "v1.0.0"
+        out = self.root / "paper-exclusions"
+        pt.render(self.audits, out, self.log, dry=True)
+        row = next(r for r in pt.rows(out / "exclusions.csv") if r["kind"] == "pair" and r["e"] == "27")
+        self.assertEqual(row["reason"], "different L1 item or parameters; comparable=0")
 
 
 if __name__ == "__main__":

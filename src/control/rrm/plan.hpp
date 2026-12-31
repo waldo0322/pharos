@@ -33,8 +33,7 @@ struct PlanVerdict {
 
 // entries: the submitted list; facts[i]: the facts of entries[i].job, nullopt if no such job exists (fails P0).
 // t: call time; busy_until: u(t), the end of the current look, stop or block (t if the beam is FREE).
-// SPEC-GAP: P5 tests the nominal blocks phi + m P_s for all m >= 0, not cut at T_end: the check may not read T_end
-// (8.3.5, P4 removed), and the TimelineView shows nominal block times for the same reason (8.15.4).
+// P5 tests nominal reserved blocks without clipping them to the scenario end.
 [[nodiscard]] PlanVerdict check_plan(std::span<const plugin::PlanEntry> entries,
                                      std::span<const std::optional<PlanJobFacts>> facts, Time t, Time busy_until,
                                      const std::optional<PlanBlocks>& blocks, Time t_min_us);

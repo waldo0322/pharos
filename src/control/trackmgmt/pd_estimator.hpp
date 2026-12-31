@@ -17,9 +17,7 @@
 
 namespace sim::control {
 
-// The 7.9.4 sample, plus g (EQ-07-048 at the sample's waveform, range and angles).
-// SPEC-GAP: the 7.9.4 struct has no g field; g depends only on the sample fields and run constants, so it is
-// computed once when the sample is made and kept with it.
+// CH07 7.9.2: each sample stores g from its waveform, range and angles (EQ-07-048).
 struct PdEstSample {
   int waveform = 0;
   double r_hat_m = 0.0;
@@ -34,8 +32,7 @@ struct PdEstSample {
   std::int64_t look_no = 0;  // bookkeeping only (own look number), not used by the estimator
 };
 
-// RingBuffer<PdEstSample> of 7.9.4: the newest `capacity` samples in time order; a push into a full buffer drops the
-// oldest sample, which is the "drop the oldest down to N_w" rule of 7.9.4.
+// Keep the newest N_w samples in time order, dropping the oldest on a push into a full buffer (7.9.2).
 class SampleWindow {
  public:
   void reset(std::size_t capacity);   // empty, with room for `capacity` samples (allocates)
@@ -96,7 +93,7 @@ class PdEstimator {
   // EQ-07-052 by N6 (fmin, end-point comparison, real bisection) with the 7.9.4 rules; prev is the current state.
   [[nodiscard]] PdEstFit fit(const SampleWindow& w, const PdEstState& prev) const;
 
-  // Window and freeze rules of 7.9.4. A hit look moves the miss run into the window, adds its sample, trims to N_w
+  // Window and freeze rules of 7.9.2. A hit look moves the miss run into the window, adds its sample, trims to N_w
   // and re-estimates; a miss look adds its sample to the miss run. Returns the fit when one was made.
   PdEstFit insert(PdEstState& st, const PdEstSample& s, bool hit) const;
   // Opportunistic detection (7.6.6): moves the miss run into the window, trims and re-estimates.

@@ -16,13 +16,14 @@
 # (MODE-UNION, the default; COMBINED; COMMON-MAX) are built in the tracker unit (src/control/tracker/gate.*,
 # TrackerConfig::gate_form) and bound in the binding table.
 # BLAIR-CAL selects the calibrated conversion for single and combined measurements.
-# Variants without code: MDL-VV-HARNESS-v1 (TRUTH-POINT, TRUTH-OFFSET, ENGINE-LOOP). Not listed although part of the
-# code exists:
+# MDL-VV-HARNESS-v1: TRUTH-POINT and TRUTH-OFFSET exist only in tests/unit/app/test_harness_vv.cpp.
+# ENGINE-LOOP is not implemented. No run can select these variants.
+# Other variants with code but no binding:
 #   MDL-EVL-LOST-v1:ANGULAR, MDL-EVL-SAMPLE-v1:POST-UPDATE: the evaluator computes both, the binding table has no
 #     row for them.
 # MDL-RRM-TIMELINE-v1:PLANNED is a planned variant without implementation in this version and is not listed.
 # The oracle item MDL-RAD-PDCALC-v1 is never in U (CH10 10.1.6a); its variant EXACT is the radar unit's test oracle
-# (tests/unit/radar/pdcalc_oracle.*, the place CH06 names as tests/oracle/pdcalc.cpp).
+# (tests/unit/radar/pdcalc_oracle.*).
 
 [bound]
 "ALG-DM-v1" = ["INVERSE-DEADLINE"]
@@ -52,14 +53,14 @@
 "MDL-PLN-SNR-v1" = ["LINK-R4"]
 "MDL-RAD-DETECT-v1" = ["BLAIR-IQ"]
 "MDL-RAD-DOPPLER-v1" = ["MATCHED", "RESIDUAL"]
-"MDL-RAD-DWELL-v1" = ["BLAIR"]
+"MDL-RAD-DWELL-v1" = ["BY-RANGE", "BLAIR"]
 "MDL-RAD-DWELLTIMING-v1" = ["SEQUENTIAL"]
 "MDL-RAD-ENERGY-v1" = ["BLAIR"]
 "MDL-RAD-FA-v1" = ["OFF", "ON"]
 "MDL-RAD-LINK-v1" = ["PUBLISHED", "EXACT"]
 "MDL-RAD-LOOKCOMB-v1" = ["NCI", "BLAIR-OR"]
 "MDL-RAD-MONOPULSE-v1" = ["BLAIR-SIGNAL", "GAUSS-249", "BLAIR-CAL"]
-"MDL-RAD-MULTITGT-v1" = ["SUPERPOSE-ALL"]
+"MDL-RAD-MULTITGT-v1" = ["SUPERPOSE-ALL", "OWN-ECHO"]
 "MDL-RAD-PATTERN-v1" = ["BLAIR-PI", "GAUSS"]
 "MDL-RAD-PDCALC-v1" = ["EXACT"]
 "MDL-RAD-RANGE-v1" = ["GATE-RELATIVE", "ABS-GRID", "SNR-GAUSS"]
@@ -70,10 +71,10 @@
 "MDL-RRM-DISPATCH-v1" = ["NP-EDF"]
 "MDL-RRM-HOSTJOB-v1" = ["STANDARD"]
 "MDL-RRM-JOB-v1" = ["BLAIR"]
-"MDL-RRM-OVERLOAD-v1" = ["DEFER-MINREV", "SKIP", "CATCHUP"]
+"MDL-RRM-OVERLOAD-v1" = ["DEFER-MINREV"]
 "MDL-RRM-PFA-v1" = ["DECLARED"]
 "MDL-RRM-POINTING-v1" = ["LOOK-START", "REQUEST-TIME"]
-"MDL-RRM-RELOOK-v1" = ["NOMINAL", "FAST"]
+"MDL-RRM-RELOOK-v1" = ["NOMINAL"]
 "MDL-RRM-SEARCH-v1" = ["SCHEDULED", "RESERVED", "NONE"]
 "MDL-RRM-TIMELINE-v1" = ["WORK-CONSERVING"]
 "MDL-SCN-ARC-v1" = ["STANDARD"]

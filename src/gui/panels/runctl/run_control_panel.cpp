@@ -17,6 +17,7 @@
 
 #include <imgui.h>
 
+#include "core/utf8_path.hpp"
 #include "gui/display/colors.hpp"
 #include "gui/app/navigation_ui.hpp"
 #include "gui/display/draw/theme_style.hpp"
@@ -61,7 +62,7 @@ void info_row(const char* name, std::string_view value, bool path = false, const
     ImGui::TextWrapped("%s", name);
     ImGui::TableNextColumn();
     if (path && ImGui::CalcTextSize(value.data(), value.data() + value.size()).x > ImGui::GetContentRegionAvail().x) {
-      const auto full = std::filesystem::u8path(value);
+      const auto full = core::path_from_utf8(value);
       const auto short_path = (full.root_path() / L"…" / full.filename()).u8string();
       ui::status_slot(std::string(short_path.begin(), short_path.end()));
     } else {
@@ -77,7 +78,7 @@ void info_row(const char* name, std::string_view value, bool path = false, const
 void folder_path(const char* name, const char* action, std::string_view path, PanelContext& ctx) {
   if (ImGui::CalcTextSize(path.data(), path.data() + path.size()).x > ImGui::GetContentRegionAvail().x * .55f) {
     ImGui::TextUnformatted(name);
-    const auto full = std::filesystem::u8path(path);
+    const auto full = core::path_from_utf8(path);
     const auto shortened = (full.root_path() / L"…" / full.filename()).u8string();
     if (ImGui::CalcTextSize(path.data(), path.data() + path.size()).x <= ImGui::GetContentRegionAvail().x)
       ImGui::TextUnformatted(path.data(), path.data() + path.size());
@@ -125,56 +126,54 @@ void display_settings(PanelContext& ctx) {
   if (!ctx.vm.gui || !ui::disclosure("Display settings")) return;
   const auto& g = *ctx.vm.gui;
   if (!ImGui::BeginTable("display settings", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) return;
-  auto row = [&](const char* name, const char*, std::string value, const char* unit) {
+  auto row = [&](const char* name, std::string value, const char* unit) {
     ImGui::TableNextRow();
     ImGui::TableNextColumn();
     ImGui::TextUnformatted(name);
-    ImGui::SetItemTooltip("%s. This setting controls the live display.", name);
+    ImGui::SetItemTooltip("Built-in value of the live display.");
     ImGui::TableNextColumn();
     ImGui::Text("%s %s", value.c_str(), unit);
     if (ImGui::IsItemClicked()) ctx.actions.copy_text(value);
   };
-  row("Starting speed", "gui.pacing.speed_permille", speed_factor_text(g.pacing_speed_permille), "");
-  row("Maximum pace delay", "gui.pacing.max_lag_us", setting_text(g.pacing_max_lag_us), "µs");
-  row("Snapshot period", "gui.snapshot_period_us", setting_text(g.snapshot_period_us), "µs");
-  row("Dwell buffer capacity", "gui.dwell_ring_size", setting_text(g.dwell_ring_size), "records");
-  row("Dwell truth buffer capacity", "gui.dwell_truth_ring_size", setting_text(g.dwell_truth_ring_size), "records");
-  row("Look buffer capacity", "gui.look_ring_size", setting_text(g.look_ring_size), "records");
-  row("Detection buffer capacity", "gui.det_ring_size", setting_text(g.det_ring_size), "records");
-  row("Event buffer capacity", "gui.event_ring_size", setting_text(g.event_ring_size), "records");
-  row("Evaluation buffer capacity", "gui.eval_ring_size", setting_text(g.eval_ring_size), "records");
-  row("Truth buffer capacity", "gui.truth_ring_size", setting_text(g.truth_ring_size), "records");
-  row("Target trail sampling interval", "gui.truth_trail_every", setting_text(g.truth_trail_every), "");
-  row("History capacity · dwells", "gui.history.max_dwells", setting_text(g.history_max_dwells), "records");
-  row("History capacity · dwell truth", "gui.history.max_dwell_truth", setting_text(g.history_max_dwell_truth), "records");
-  row("History capacity · looks", "gui.history.max_looks", setting_text(g.history_max_looks), "records");
-  row("History capacity · events", "gui.history.max_events", setting_text(g.history_max_events), "records");
-  row("History capacity · truth", "gui.history.max_truth", setting_text(g.history_max_truth), "records");
-  row("History capacity · dets", "gui.history.max_dets", setting_text(g.history_max_dets), "records");
-  row("History capacity · eval", "gui.history.max_eval", setting_text(g.history_max_eval), "records");
-  row("Timeline history", "gui.gantt.window_past_us", setting_text(g.gantt_window_past_us), "µs");
-  row("Timeline look-ahead", "gui.gantt.window_future_us", setting_text(g.gantt_window_future_us), "µs");
-  row("Maximum queue rows", "gui.gantt.max_queue_rows", setting_text(g.gantt_max_queue_rows), "");
-  row("Recent beam wedges", "gui.ppi.wedge_count", setting_text(g.ppi_wedge_count), "");
-  row("Trail duration", "gui.ppi.trail_us", setting_text(g.ppi_trail_us), "µs");
-  row("Ended track visibility", "gui.track.ended_fade_us", setting_text(g.track_ended_fade_us), "µs");
-  row("Beam occupancy interval", "gui.util_bin_us", setting_text(g.util_bin_us), "µs");
-  row("Series sampling limit", "gui.series.max_points_per_px", setting_text(g.series_max_points_per_px), "points/px");
-  row("Minimum dwell width", "gui.gantt.min_px_per_dwell", setting_text(g.gantt_min_px_per_dwell), "px/dwell");
-  row("Map range", "gui.ppi.max_range_m", setting_text(g.ppi_max_range_m), "m");
-  row("Range ring spacing", "gui.ppi.ring_step_m", setting_text(g.ppi_ring_step_m), "m");
-  row("Velocity leader duration", "gui.ppi.vel_leader_s", setting_text(g.ppi_vel_leader_s), "s");
-  row("Uncertainty ellipse probability", "gui.track.ellipse_prob", setting_text(g.track_ellipse_prob), "prob.");
-  row("Table refresh rate", "gui.text_refresh_hz", setting_text(g.text_refresh_hz), "Hz");
-  row("Paused startup", "gui.pacing.start_paused", g.pacing_start_paused ? "On" : "Off", "");
-  row("Analyst view at start", "gui.truth.show", g.truth_show ? "On" : "Off", "");
-  row("Extrapolate target positions", "gui.truth.extrapolate", g.truth_extrapolate ? "On" : "Off", "");
-  row("Event detail", "gui.console.level", g.console_level == ConsoleLevel::L2 ? "L2" :
+  row("Maximum pace delay", setting_text(g.pacing_max_lag_us), "µs");
+  row("Snapshot period", setting_text(g.snapshot_period_us), "µs");
+  row("Dwell buffer capacity", setting_text(g.dwell_ring_size), "records");
+  row("Dwell truth buffer capacity", setting_text(g.dwell_truth_ring_size), "records");
+  row("Look buffer capacity", setting_text(g.look_ring_size), "records");
+  row("Detection buffer capacity", setting_text(g.det_ring_size), "records");
+  row("Event buffer capacity", setting_text(g.event_ring_size), "records");
+  row("Evaluation buffer capacity", setting_text(g.eval_ring_size), "records");
+  row("Truth buffer capacity", setting_text(g.truth_ring_size), "records");
+  row("Target trail sampling interval", setting_text(g.truth_trail_every), "");
+  row("History capacity · dwells", setting_text(g.history_max_dwells), "records");
+  row("History capacity · dwell truth", setting_text(g.history_max_dwell_truth), "records");
+  row("History capacity · looks", setting_text(g.history_max_looks), "records");
+  row("History capacity · events", setting_text(g.history_max_events), "records");
+  row("History capacity · truth", setting_text(g.history_max_truth), "records");
+  row("History capacity · dets", setting_text(g.history_max_dets), "records");
+  row("History capacity · eval", setting_text(g.history_max_eval), "records");
+  row("Timeline history", setting_text(g.gantt_window_past_us), "µs");
+  row("Timeline look-ahead", setting_text(g.gantt_window_future_us), "µs");
+  row("Maximum queue rows", setting_text(g.gantt_max_queue_rows), "");
+  row("Recent beam wedges", setting_text(g.ppi_wedge_count), "");
+  row("Trail duration", setting_text(g.ppi_trail_us), "µs");
+  row("Ended track visibility", setting_text(g.track_ended_fade_us), "µs");
+  row("Beam occupancy interval", setting_text(g.util_bin_us), "µs");
+  row("Series sampling limit", setting_text(g.series_max_points_per_px), "points/px");
+  row("Minimum dwell width", setting_text(g.gantt_min_px_per_dwell), "px/dwell");
+  row("Map range", setting_text(g.ppi_max_range_m), "m");
+  row("Range ring spacing", setting_text(g.ppi_ring_step_m), "m");
+  row("Velocity leader duration", setting_text(g.ppi_vel_leader_s), "s");
+  row("Uncertainty ellipse probability", setting_text(g.track_ellipse_prob), "prob.");
+  row("Table refresh rate", setting_text(g.text_refresh_hz), "Hz");
+  row("Analyst view at start", g.truth_show ? "On" : "Off", "");
+  row("Extrapolate target positions", g.truth_extrapolate ? "On" : "Off", "");
+  row("Event detail", g.console_level == ConsoleLevel::L2 ? "L2" :
       g.console_level == ConsoleLevel::L1 ? "L1" : "L3", "");
-  row("Timeline rows", "gui.gantt.rows", g.gantt_rows == GanttRows::KIND ? "Job kind" :
-      g.gantt_rows == GanttRows::BEAM ? "Shared beam" : "Selected track", "");
-  row("Range", "gui.ppi.range_axis", g.ppi_range_axis == PpiRangeAxis::SLANT ? "Slant range" : "Ground range", "");
-  row("Track prediction", "gui.track.predict", g.track_predict == TrackPredict::CV ? "Constant velocity" : "None", "");
+  row("Timeline rows at start", g.gantt_rows == GanttRows::KIND ? "Job kind" :
+      g.gantt_rows == GanttRows::BEAM ? "Shared antenna" : "Selected track", "");
+  row("Range axis at start", g.ppi_range_axis == PpiRangeAxis::SLANT ? "Slant range" : "Ground range", "");
+  row("Track prediction", g.track_predict == TrackPredict::CV ? "Constant velocity" : "None", "");
   ImGui::EndTable();
 }
 
@@ -247,7 +246,7 @@ void RunControlPanel::draw(PanelContext& ctx) {
         folder_path("Temporary run folder", ctx.str.tr("recovery.copy_temporary"), ctx.recovery_folder, ctx);
       }
     } else if (!folder.empty()) {
-      const auto path = std::filesystem::u8path(folder);
+      const auto path = core::path_from_utf8(folder);
       std::error_code ec;
       if (std::filesystem::is_directory(path, ec)) {
         folder_path("Run folder", "Copy run folder path", folder, ctx);

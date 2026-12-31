@@ -145,7 +145,7 @@ TEST_CASE("TV-RAD-011 monopulse slope (secant over +-theta_1w/2, origin)", "[rad
 
 TEST_CASE("TV-RAD-012 first sidelobe, sidelobe SNR and Pd", "[radar][pattern][TV-RAD-012][REQ-RAD-008]") {
   const double kap = pattern_kappa(PatternVariant::BLAIR_PI);
-  // Golden-section maximisation of |S_b(d, 0)| on [2.5, 4.5] deg (as ch06_misc4.py).
+  // Golden-section maximization of |S_b(d, 0)| on [2.5, 4.5] deg.
   double a = deg(2.5);
   double b = deg(4.5);
   const double gr = (std::sqrt(5.0) - 1.0) / 2.0;

@@ -5,7 +5,7 @@
 #pragma once
 // src/eval/summary.hpp (sim_eval). The run side of CH11 11.12: EvalTargetRecord values of one target (TargetResult)
 // and the RunEvalSummary rows (CH12 12.6.4: 84 metric rows in ascending e, then the 27 count rows without WARN_COUNT)
-// built from the target rows by the per-target numerator / denominator table of CH11 11.12, from rt_metrics and from
+// built from the target rows by the per-target terms (target_term in stats/target_terms.cpp), from rt_metrics and from
 // the evaluator's run totals; the QUANT multisets for quant.csv (CH12 12.6.6).
 
 #include <cstdint>

@@ -312,7 +312,7 @@ ScreenText screen_text(const RunControlFacts& f, const RunClock& clock, const St
         value_row(Field::T_END, str.tr("runctl.label.t_end"), seconds(f.t_end_us), std::to_string(f.t_end_us)));
   }
   if (const std::optional<std::int64_t> w = clock.elapsed_us(f)) {
-    t.progress.rows.push_back(value_row(Field::WALL, str.tr("runctl.label.wall"), seconds(*w), std::to_string(*w)));
+    t.progress.rows.push_back(value_row(Field::WALL, str.tr("runctl.label.wall"), duration_readout(*w), std::to_string(*w)));
   }
   if (live_run(f) && f.head->run_state != RunState::FINALIZING) {
     // A paused engine processes nothing; otherwise the realised rate of the last second. Display-only (13.4.4).
@@ -328,9 +328,9 @@ ScreenText screen_text(const RunControlFacts& f, const RunClock& clock, const St
   t.lag.title = str.tr("runctl.section.lag");
   t.snapshots.title = str.tr("runctl.section.snapshots");
   if (live_run(f)) {
-    t.lag.rows.push_back(value_row(Field::LAG, str.tr("runctl.label.lag"), time_readout(f.head->lag_w_us),
+    t.lag.rows.push_back(value_row(Field::LAG, str.tr("runctl.label.lag"), duration_readout(f.head->lag_w_us),
                                    std::to_string(f.head->lag_w_us)));
-    t.lag.rows.push_back(value_row(Field::DROP, str.tr("runctl.label.drop"), time_readout(f.head->drop_us),
+    t.lag.rows.push_back(value_row(Field::DROP, str.tr("runctl.label.drop"), duration_readout(f.head->drop_us),
                                    std::to_string(f.head->drop_us)));
     const std::string pub = std::to_string(f.head->seq);
     const std::string con = std::to_string(f.consumed);

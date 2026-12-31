@@ -33,7 +33,7 @@ ImFont* build_screen_font(const FontBlob& base, const FontBlob& hangul) {
   ImFontAtlas* atlas = ImGui::GetIO().Fonts;
   const float size_px = static_cast<float>(kBaseFontPx);  // reference size; the drawn size is
                                                           // style.FontSizeBase x FontScaleMain x FontScaleDpi
-  // U-1 (CH13): the pinned Dear ImGui 1.93.1 WIP (docking) has the dynamic atlas
+  // The pinned Dear ImGui 1.93.1 WIP (docking) has the dynamic atlas
   // (IMGUI_HAS_TEXTURES); with a renderer that sets ImGuiBackendFlags_RendererHasTextures, as
   // backends/imgui_impl_dx11.cpp does, glyphs are rasterised on demand and ImFontConfig::GlyphRanges
   // is only read on the legacy path. No glyph ranges are given, so the merge order alone decides

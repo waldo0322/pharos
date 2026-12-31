@@ -36,7 +36,11 @@ bool CompareSession::open(const std::filesystem::path& a, const std::filesystem:
     w->bytes_total = f[i].folder.csv_bytes();
     Worker* p = w.get();
     p->thread = std::thread([p, rf = std::move(f[i].folder), rs = run_static_]() mutable {
-      p->ok = p->index->build(std::move(rf), &p->cancel, &p->bytes_done, rs);
+      try {
+        p->ok = p->index->build(std::move(rf), &p->cancel, &p->bytes_done, rs);
+      } catch (...) {
+        p->ok = false;
+      }
       p->finished.store(true, std::memory_order_release);
     });
     sides_[i].worker = std::move(w);
@@ -106,6 +110,7 @@ void CompareSession::collect(bool block) {
     } else if (!axis_failed_) {
       axis_failed_ = true;
       axis_error_ = s.worker->index->error();
+      if (axis_error_.empty()) axis_error_ = "The recording could not be read for comparison.";
       axis_error_side_ = i == 0 ? Side::A : Side::B;
     }
     s.worker.reset();

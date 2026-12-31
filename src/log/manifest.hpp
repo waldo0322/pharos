@@ -48,8 +48,7 @@ std::string manifest_digest(const serial::Value& m);
 // null, and every member whose name they refuse (not UTF-8, or equal to an earlier name of the same object) is
 // removed, in written order (members in their order, elements ascending). Returns the RFC 6901 pointer of the first
 // refusal, nullopt when m was writable as it was. Afterwards write_json and manifest_digest cannot fail on m.
-// SPEC-GAP: the pointer of a refused member name is that of the member for a duplicate name and that of its object
-// for a name that is not UTF-8 (a pointer holding that name could not be written as run.stop.message).
+// The JSON Pointer identifies the duplicate member or, for an invalid UTF-8 name, its containing object.
 std::optional<std::string> clear_unwritable(serial::Value& m);
 
 // The tail of CH02 Algorithm 2.8 on a built object: the writer pass (clear_unwritable), the schema check and the
@@ -59,7 +58,8 @@ std::optional<std::string> clear_unwritable(serial::Value& m);
 // A refusal is reported before the schema check runs (CH02 2.8.7), whatever the place of
 // a schema failure. Never throws for a manifest defect. t_end_us: T_end of the run, the run.stop.t_us of a stop
 // raised here when no earlier stop exists and the run reached SCENARIO_END (status OK); -1 otherwise (CH02 2.8.7).
-ManifestResult finish_manifest(serial::Value m, const serial::JsonSchema& schema, Time t_end_us);
+ManifestResult finish_manifest(serial::Value m, const serial::JsonSchema& schema, Time t_end_us,
+                               const hash::ResultSummary& results);
 
 // build_manifest + finish_manifest.
 ManifestResult write_manifest(const ManifestRequest& req, const serial::JsonSchema& schema);

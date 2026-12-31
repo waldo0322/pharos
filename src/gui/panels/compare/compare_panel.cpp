@@ -8,6 +8,7 @@
 #include "gui/model/truth_filter.hpp"
 #include <cstdint>
 #include <system_error>
+#include <tuple>
 #include <utility>
 
 #include <imgui.h>
@@ -44,7 +45,7 @@ std::size_t fingerprint_length(std::string_view a, std::string_view b, std::size
 }
 
 void tip(const Strings& str, std::string_view key) {
-  if (const auto* tip = str.find("compare.tip." + std::string(key))) ImGui::SetItemTooltip("%s", tip->en);
+  ImGui::SetItemTooltip("%s", str.tr(key));
 }
 
 std::string field_key(std::string path) {
@@ -61,18 +62,11 @@ std::string setting_name(const Strings& strings, const std::string& path) {
   if (path == "target_group") return "Target groups";
   if (path == "models.MDL-RRM-SEARCH-v1") return "Search method";
   if (path == "models.MDL-TGT-AIRRAND-v1") return "Target maneuver model";
-  if (path == "models.MDL-RRM-OVERLOAD-v1") return "Overload handling";
   if (path == "models.MDL-RRM-DECOVH-v1") return "Scheduling overhead";
   if (path == "models.ALG-WB-v1") return "WB variant";
   if (path == "models.ALG-VKB-v1") return "VKB variant";
   if (path.starts_with("models.")) return "Model selection";
   return "Recorded setting · " + path.substr(path.rfind('.') + 1);
-}
-
-std::string deadline_conclusion(DeadlineCheck check, const std::string& reason) {
-  if (check == DeadlineCheck::Comparable) return "Comparable";
-  return std::string(check == DeadlineCheck::Different ? "Not comparable" : "Unknown") +
-      (reason.empty() ? "" : ": " + reason);
 }
 
 // The world check can exclude an inactive input. It still belongs to its
@@ -82,9 +76,9 @@ bool policy_setting(const KeyDiff& difference) {
 }
 
 // TableHeader keeps native keyboard, resize and reorder behavior.
-void headers(const Strings& str, std::initializer_list<const char*> keys) {
+void headers(const Strings& str, std::initializer_list<std::string_view> keys) {
   ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
-  for (const auto* key : keys) {
+  for (const auto key : keys) {
     ImGui::TableNextColumn();
     ImGui::TableHeader(ImGui::TableGetColumnName());
     tip(str, key);
@@ -200,8 +194,11 @@ void ComparePanel::draw_pair(PanelContext& ctx, CompareSession& s) {
   auto requested = std::exchange(pending_tab_, std::nullopt);
   if (requested && !enabled(*requested)) requested.reset();
   if (!enabled(tab_)) requested = CompareTab::SUMMARY;
-  constexpr std::array reports{std::pair{CompareTab::SUMMARY, "summary"}, std::pair{CompareTab::TARGETS, "targets"},
-                               std::pair{CompareTab::KEYS, "keys"}, std::pair{CompareTab::TIME, "time"}};
+  constexpr std::array reports{
+      std::tuple{CompareTab::SUMMARY, "summary", K("compare.tip.tab.summary")},
+      std::tuple{CompareTab::TARGETS, "targets", K("compare.tip.tab.targets")},
+      std::tuple{CompareTab::KEYS, "keys", K("compare.tip.tab.keys")},
+      std::tuple{CompareTab::TIME, "time", K("compare.tip.tab.time")}};
   if (ImGui::BeginTable("##report_navigation", 2, ImGuiTableFlags_NoSavedSettings | ImGuiTableFlags_NoPadOuterX)) {
     ImGui::TableSetupColumn("Reports", ImGuiTableColumnFlags_WidthStretch);
     const auto viewpoint_width = ImGui::CalcTextSize("Viewpoint  Radar observations").x + 2 * ImGui::GetFrameHeight();
@@ -211,7 +208,7 @@ void ComparePanel::draw_pair(PanelContext& ctx, CompareSession& s) {
     CompareTab selected = tab_;
     float tabs_width = 0;
     std::string current_page;
-    for (const auto& [tab,key] : reports) {
+    for (const auto& [tab, key, hint] : reports) {
       const char* name = ctx.str.tr("compare.tab." + std::string(key));
       tabs_width += ui::tab_width(name);
       if (tab == requested.value_or(tab_)) current_page = name;
@@ -220,7 +217,7 @@ void ComparePanel::draw_pair(PanelContext& ctx, CompareSession& s) {
     const bool overflow = tabs_width > ImGui::GetContentRegionAvail().x;
     const bool menu = overflow && ui::value_combo("##compare_pages", current_page.c_str(),
         std::min(ImGui::GetContentRegionAvail().x, ui::tab_width(current_page.c_str()) + ImGui::GetFrameHeight()));
-    if (!overflow || menu) for (const auto& [tab, key] : reports) {
+    if (!overflow || menu) for (const auto& [tab, key, hint] : reports) {
       auto label = std::string(ctx.str.tr("compare.tab." + std::string(key)));
       if (tab == CompareTab::TIME && s.axis_phase() == AxisPhase::INDEXING)
         label += " (indexing " + std::to_string(static_cast<int>(s.axis_progress() * 100)) + " %)";
@@ -230,7 +227,7 @@ void ComparePanel::draw_pair(PanelContext& ctx, CompareSession& s) {
           ui::tab(label.c_str(), requested.value_or(tab_) == tab, tab == CompareTab::SUMMARY)) selected = tab;
       ImGui::EndDisabled();
       const auto& reason = tab == CompareTab::TIME ? axis_reason : world_reason;
-      field_help(enabled(tab) ? ctx.str.tr("compare.tip.tab." + std::string(key)) : reason.c_str());
+      field_help(enabled(tab) ? ctx.str.tr(hint) : reason.c_str());
     }
     if (menu) ImGui::EndCombo();
     selected = requested.value_or(selected);
@@ -426,6 +423,7 @@ void ComparePanel::banner_list(PanelContext& ctx, CompareSession& session) {
   std::string summary = "Comparison checks";
   if (!checks_open_) {
     summary += " · Simulated worlds: " + std::string(worlds);
+    if (!r.search.reason.empty()) summary += " · Search share: " + r.search.status;
     if (r.same_folder) summary += " · Same folder on both sides";
     if (v.policy_only && outside.empty()) {
       const bool dispatch_only = r.role_changes[0] == "Same" && r.role_changes[2] == "Same" &&
@@ -459,12 +457,12 @@ void ComparePanel::banner_list(PanelContext& ctx, CompareSession& session) {
     ImGui::TableNextColumn();
     ImGui::SetNextItemOpen(info_);
     info_ = ui::disclosure("Run information");
-    tip(ctx.str, "card.details");
+    tip(ctx.str, K("compare.tip.card.details"));
     ImGui::TableNextColumn();
     check_offset = ImGui::GetCursorScreenPos().x - start_x;
     ImGui::SetNextItemOpen(checks_open_);
     checks_open_ = ui::disclosure((summary + "###checks").c_str());
-    tip(ctx.str, "check.title");
+    tip(ctx.str, K("compare.tip.check.title"));
     ImGui::EndTable();
   }
   if (info_ && begin_identity_table("##run_information")) {
@@ -519,7 +517,7 @@ void ComparePanel::banner_list(PanelContext& ctx, CompareSession& session) {
         side_notice(ctx, side);
         session.request(side, CardAction::ShowFolder);
       }
-      tip(ctx.str, "card.folder");
+      tip(ctx.str, K("compare.tip.card.folder"));
       ImGui::PopID();
     }
     ImGui::EndTable();
@@ -531,7 +529,7 @@ void ComparePanel::banner_list(PanelContext& ctx, CompareSession& session) {
     if (ImGui::BeginTable("##checks_table", 2, ImGuiTableFlags_SizingStretchProp)) {
       const auto requested_label = ctx.str.tr("compare.check.requested_deadlines");
       float label_width = 0;
-      for (const char* label : {"Simulated worlds", "Deadlines", requested_label, "Requested periods",
+      for (const char* label : {"Simulated worlds", "Search share", "Requested utilization", "Deadlines", requested_label, "Requested periods",
                                 "Settings outside the policy", "Builds", "Scheduling overhead", "Results identical", "Linked playback"})
         label_width = std::max(label_width, ImGui::CalcTextSize(label).x);
       ImGui::TableSetupColumn("Check", ImGuiTableColumnFlags_WidthFixed, label_width);
@@ -557,11 +555,14 @@ void ComparePanel::banner_list(PanelContext& ctx, CompareSession& session) {
         }
         ImGui::PopID();
       }
-      check("Deadlines", deadline_conclusion(r.deadlines, r.deadline_reason));
+      check("Search share", r.search.conclusion());
+      field_help(ctx.str.tr("compare.overview.search_tip"));
+      check("Deadlines", r.deadlines.conclusion());
       field_help(ctx.str.tr("compare.overview.gate_tip"));
-      if (r.requested_deadlines != r.deadlines ||
-          (r.requested_deadlines == DeadlineCheck::Unknown && r.deadline_reason != r.requested_deadline_reason))
-        check(requested_label, deadline_conclusion(r.requested_deadlines, r.requested_deadline_reason));
+      if (r.requested_deadlines.conclusion() != r.deadlines.conclusion())
+        check(requested_label, r.requested_deadlines.conclusion());
+      check("Requested utilization", r.utilization.conclusion());
+      field_help(ctx.str.tr("compare.overview.utilization_tip"));
       if (v.static_table_differs) check("Requested periods", "Different");
       if (outside.empty()) check("Settings outside the policy", "None differ");
       else {
@@ -618,8 +619,10 @@ void ComparePanel::keys_tab(PanelContext& ctx, const CompareReport& r) {
     for (int i = 0; i < 3; ++i) {
       std::string changes;
       for (const auto& [recorded, key] : {std::pair{"Same", "same"}, {"Owner changed", "owner"},
-          {"Variant changed", "variant"}, {"Parameters changed", "params"}, {"Owned roles changed", "layers"},
-          {"Interface changed", "interface"}, {"Subscriptions changed", "events"}, {"Ownership unavailable", "unknown"}}) {
+          {"Variant changed", "variant"}, {"Parameters changed", "params"}, {"Class dwell counts changed", "dwells"},
+          {"Owned roles changed", "layers"},
+          {"Interface changed", "interface"}, {"Subscriptions changed", "events"},
+          {"Policy folder changed", "folder"}, {"Ownership unavailable", "unknown"}}) {
         if (r.role_changes[i].find(recorded) == std::string::npos) continue;
         if (!changes.empty()) changes += " · ";
         changes += s.tr("compare.role." + std::string(key));
@@ -698,21 +701,13 @@ void ComparePanel::keys_tab(PanelContext& ctx, const CompareReport& r) {
                          ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingStretchSame))
     return;
   for (const auto* name : {"Setting", "Baseline A", "Candidate B", "Difference type"}) ImGui::TableSetupColumn(name);
-  headers(s, {"keys.key", "side.a", "side.b", "keys.class"});
+  headers(s, {K("compare.tip.keys.key"), K("compare.tip.side.a"), K("compare.tip.side.b"), K("compare.tip.keys.class")});
   const auto line = [&](const std::string& path, const std::string& name, const std::string& kind, const std::string& a,
                         const std::string& b, const std::string& sa, const std::string& sb) {
     ImGui::PushID(path.c_str());
     const bool indistinguishable = sa == sb && sa != "Unavailable" && a != b && !a.empty() && !b.empty();
     const auto distinct_value = [&](const std::string& raw, const std::string& shown) {
-      if (!indistinguishable) return shown;
-      if (path.ends_with("_us")) {
-        const auto value = input_value_text(raw, Side::A);
-        Time us{};
-        const auto end = value.data() + value.size();
-        const auto parsed = std::from_chars(value.data(), end, us);
-        if (parsed.ec == std::errc{} && parsed.ptr == end) return grouped_integer(us) + " µs";
-      }
-      return raw;
+      return indistinguishable ? raw : shown;
     };
     const std::array labels{name, kind, distinct_value(a, sa), distinct_value(b, sb)};
     const std::array raw{path, kind, a, b};
@@ -744,7 +739,7 @@ void ComparePanel::keys_tab(PanelContext& ctx, const CompareReport& r) {
       } else if (i >= 2) {
         const auto parsed = serial::parse_json(raw[i]);
         if (parsed.ok && parsed.value.is_string()) {
-          const auto variant = variant_text(parsed.value.as_string());
+          const auto variant = variant_text(parsed.value.as_string(), path.starts_with("models.") ? path.substr(7) : std::string{});
           if (variant.recognized) field_help(variant.tooltip);
         }
       }
@@ -794,11 +789,13 @@ void ComparePanel::keys_tab(PanelContext& ctx, const CompareReport& r) {
         const auto end = value.data() + value.size();
         const auto parsed = std::from_chars(value.data(), end, t);
         if (parsed.ec == std::errc{} && parsed.ptr == end)
-          value = time_readout(t);
+          value = setting_duration(t);
       };
       seconds(sa);
       seconds(sb);
     }
+    sa = with_setting_unit(d.path, std::move(sa));
+    sb = with_setting_unit(d.path, std::move(sb));
     if (d.path.starts_with("models.")) {
       const auto display_variant = [&](const std::optional<std::string>& raw, std::string& shown) {
         if (!raw) return;
@@ -855,7 +852,7 @@ void ComparePanel::summary_tab(PanelContext& ctx, const CompareReport& r) {
     all_metrics_ = false;
     clear_copy();
   }
-  tip(s, "overview.glance");
+  tip(s, K("compare.tip.overview.glance"));
   if (ui::tab("All metrics", all_metrics_, false, ui::TabLevel::Nested) && !all_metrics_) {
     all_metrics_ = true;
     clear_copy();
@@ -868,7 +865,7 @@ void ComparePanel::summary_tab(PanelContext& ctx, const CompareReport& r) {
     if (std::exchange(focus_search_, false)) ImGui::SetKeyboardFocusHere();
     if (ImGui::InputTextWithHint("##filter", "e.g. revisit", metric_filter_.data(), metric_filter_.size()))
       clear_copy();
-    tip(s, "view.search");
+    tip(s, K("compare.tip.view.search"));
   }
   const auto note = std::string("One run per side. No confidence interval is shown.");
   const float copy_width = ImGui::CalcTextSize("Copy exact value").x + 2 * ImGui::GetStyle().FramePadding.x;
@@ -994,8 +991,10 @@ void ComparePanel::summary_tab(PanelContext& ctx, const CompareReport& r) {
         std::max(ImGui::CalcTextSize(samples[i]).x, ImGui::CalcTextSize(names[i]).x));
   }
   ImGui::TableSetupScrollFreeze(0, 1);
-  constexpr std::array hints{"summary.metric", "summary.group", "summary.statistic", "summary.unit", "side.a", "side.b",
-                             "summary.delta", "overview.direction"};
+  constexpr std::array hints{K("compare.tip.summary.metric"), K("compare.tip.summary.group"),
+                             K("compare.tip.summary.statistic"), K("compare.tip.summary.unit"),
+                             K("compare.tip.side.a"), K("compare.tip.side.b"),
+                             K("compare.tip.summary.delta"), K("compare.tip.overview.direction")};
   ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
   for (int i = 0; i < static_cast<int>(hints.size()); ++i) {
     if ((i == 1 && !show_group) || (i == 2 && !all_metrics_)) continue;
@@ -1016,14 +1015,10 @@ void ComparePanel::summary_tab(PanelContext& ctx, const CompareReport& r) {
       cell(val, exact, i >= 3 && i <= 5);
       ImGui::PopID();
     };
-    const bool deadline = row.e && (*row.e == 7 || (*row.e >= 27 && *row.e <= 31) ||
-                                      *row.e == 69 || *row.e == 70 || *row.e == 83);
+    const auto& check = r.check_for(row.e.value_or(0));
     output(0, label, row.metric);
     auto definition = metric_tooltip(s, row);
-    if (deadline) {
-      const auto gate = *row.e == 83 ? r.requested_deadlines : r.deadlines;
-      definition += " Deadlines: " + deadline_conclusion(gate, *row.e == 83 ? r.requested_deadline_reason : r.deadline_reason);
-    }
+    if (!check.reason.empty()) definition += " " + check.conclusion();
     field_help(definition.c_str());
     if (show_group) output(1, group, row.group);
     if (all_metrics_) {
@@ -1031,7 +1026,7 @@ void ComparePanel::summary_tab(PanelContext& ctx, const CompareReport& r) {
           std::string_view(conditions[0]);
       const auto stat = display::summary_statistic(row.metric, row.form, label, percentile);
       output(7, stat, row.form);
-      if (stat == "Share") field_help(row.form == "MEAN" ? "Share of the measured run duration spent in this beam activity." :
+      if (stat == "Share") field_help(row.form == "MEAN" ? "Share of the measured run duration spent in this antenna activity." :
                             "Pooled over the whole run: the total numerator divided by the total denominator.");
     }
     output(2, unit, unit);
@@ -1077,9 +1072,9 @@ void ComparePanel::summary_tab(PanelContext& ctx, const CompareReport& r) {
         field_help(readout.hint.c_str());
     }
     ImGui::TableNextColumn();
-    const auto direction = metric_direction(row.metric);
+    const auto direction = metric_direction(row, check);
     ImGui::TextWrapped("%s", direction.data());
-    field_help(direction == "Descriptive" ? "Describes the load or the pacing; neither direction is better by itself." :
+    field_help(!check.reason.empty() ? check.reason.c_str() : direction == "Descriptive" ? "Describes the load or the pacing; neither direction is better by itself." :
         direction == "—" ? "No direction is stated for this metric." : "Interpret the difference under comparable inputs.");
     ImGui::PopID();
   }
@@ -1158,7 +1153,7 @@ void ComparePanel::targets_tab(PanelContext& ctx, const CompareReport& r) {
     }
     ImGui::EndCombo();
   }
-  tip(s, "targets.counts");
+  tip(s, K("compare.tip.targets.counts"));
   ui::same_line_if_fits("Find target  e.g. ac-8");
   ui::label_control("Find target");
   ImGui::SetNextItemWidth(12 * ImGui::GetFontSize());
@@ -1185,7 +1180,8 @@ void ComparePanel::targets_tab(PanelContext& ctx, const CompareReport& r) {
         ui::table_column((std::string(side) + " cause").c_str(), false, "Never confirmed");
       }
       ImGui::TableSetupScrollFreeze(0, 1);
-      headers(s, {"targets.target", "targets.state", "targets.cause", "targets.state", "targets.cause"});
+      headers(s, {K("compare.tip.targets.target"), K("compare.tip.targets.state"), K("compare.tip.targets.cause"),
+                  K("compare.tip.targets.state"), K("compare.tip.targets.cause")});
       for (const auto& l : t.lines) {
         if (!matches(l)) continue;
         ImGui::TableNextColumn();
@@ -1314,12 +1310,12 @@ void ComparePanel::time_tab(PanelContext& ctx, CompareSession& s) {
         const auto& run = r.runs[side_index(side)];
         if (linked_.settings.view != 1) {
           ImGui::Text("%s · %s", side_name(side), run.policy_name.c_str());
-          tip(str, "time.run_line");
+          tip(str, K("compare.tip.time.run_line"));
         }
         if (!maps && vm.t_disp_us < s.t_disp(ctx.vm.wall_us)) {
           ImGui::SameLine();
           ImGui::Text("Held at %s", time_readout(vm.t_disp_us).c_str());
-          tip(str, "view.held");
+          tip(str, K("compare.tip.view.held"));
         }
         PlaybackActions actions(s, side, ctx.actions);
         if (linked_.settings.view == 0 && ImGui::GetFontSize() > 20.f &&

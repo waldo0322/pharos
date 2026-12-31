@@ -17,7 +17,7 @@ namespace sim::eval::stats {
 // Aggregation form of a metric row (CH11 EQ-11-040, 11.10.10; CH12 batch_cells.csv column form).
 enum class Form : std::uint8_t { kRatio, kRms, kMean, kQuant, kKm, kAj };
 
-// Interval method token (CH11 11.10.4 table; CH12 ci_method).
+// Interval method token (CH11 11.10.1 table; CH12 ci_method).
 enum class CiMethod : std::uint8_t { kCp, kBootPct, kT, kDecMax, kMcNemar, kNone };
 
 // Cell decision (CH11 EQ-11-045).

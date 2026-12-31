@@ -27,8 +27,8 @@ double HostRadarView::scan_loss_amp_lin(double b_rad, double e_rad) const {
 }
 double HostRadarView::stc_gain_lin(double r_m) const { return model_ ? model_->stc_gain_lin(r_m) : kNaN; }
 
-Time HostRadarView::host_look_us() const {   // k_init t_d + t_sw
-  return rrm::exec_time(cfg().init_dwells, cfg().dwell_us, cfg().beam_switch_us);
+Time HostRadarView::host_look_us() const {   // k_init t_max + t_sw
+  return rrm::exec_time(cfg().init_dwells, cfg().dwell.longest_us, cfg().beam_switch_us);
 }
 
 plugin::SearchInfo HostRadarView::search() const {

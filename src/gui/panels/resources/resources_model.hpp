@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The RESOURCES screen without a window (CH13 13.2.9): per frame it feeds the record log and the occupancy history
 // from the view model, hands a calculation to the metrics worker when the previous one has finished (at most
-// gui.text_refresh_hz times per second, 13.3b.7), takes finished results, samples the plug-in view of U_nom, and
+// GuiParams::text_refresh_hz times per second, 13.3b.7), takes finished results, samples the plug-in view of U_nom, and
 // rebuilds the screen's tables. Every string the screen shows comes from here, with its exact copy string, so the
 // content is testable without Dear ImGui and the panel only lays it out.
 //
@@ -93,11 +93,10 @@ class ResourcesModel {
   ResourcesView view_;
 
   std::uint64_t run_key_ = 0;
-  std::uint64_t key_serial_ = 0;          // bumped when the stores restart under the same RunStatic
-  std::uint64_t look_received_ = 0, event_received_ = 0, occ_received_ = 0;
   std::uint64_t sampled_seq_ = 0;
   std::uint64_t submitted_version_ = ~std::uint64_t{0};
   Time submitted_t_cut_ = -1;
+  std::optional<JobId> submitted_running_;
   bool in_flight_ = false;
   bool final_submitted_ = false;
   bool l3_rows_ = false;

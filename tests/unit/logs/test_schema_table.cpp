@@ -45,7 +45,7 @@ TEST_CASE("schema table: thirteen files in name order with the CH12 column count
   const std::map<std::string_view, std::pair<std::size_t, int>> expect = {
       {"detections.csv", {29, 3}}, {"dwells.csv", {45, 3}},    {"eval_events.csv", {17, 1}},
       {"events.csv", {17, 1}},     {"gospa.csv", {9, 2}},      {"grid_err.csv", {8, 2}},
-      {"looks.csv", {125, 2}},     {"quant.csv", {4, 0}},      {"summary.csv", {12, 0}},
+      {"looks.csv", {126, 2}},     {"quant.csv", {4, 0}},      {"summary.csv", {12, 0}},
       {"targets.csv", {80, 0}},    {"tracks.csv", {32, 1}},    {"truth.csv", {17, 2}},
       {"updates.csv", {61, 3}}};
   for (std::size_t i = 0; i < s.size(); ++i) {
@@ -56,7 +56,7 @@ TEST_CASE("schema table: thirteen files in name order with the CH12 column count
     REQUIRE(expect.count(s[i].file) == 1);
     CHECK(s[i].columns.size() == expect.at(s[i].file).first);
     CHECK(s[i].min_level == expect.at(s[i].file).second);
-    CHECK(s[i].version == "1.0");
+    CHECK(s[i].version == (s[i].file == "looks.csv" ? "1.1" : "1.0"));   // dwell_us is a column of version 1.1
     CHECK(s[i].columns[0].name == "run");
     CHECK(s[i].columns[0].type == rec::ColType::INT64);
     CHECK_FALSE(s[i].columns[0].nullable);
@@ -75,8 +75,9 @@ TEST_CASE("schema table: thirteen files in name order with the CH12 column count
 }
 
 TEST_CASE("schema table: the generated column handles match the table", "[logs][schema]") {
-  static_assert(rec::cols::Looks::kId == fid::kLooks && rec::cols::Looks::kCount == 125);
+  static_assert(rec::cols::Looks::kId == fid::kLooks && rec::cols::Looks::kCount == 126);
   static_assert(rec::cols::looks::cov_00.no == 68 && rec::cols::looks::cov_55.no == 88);
+  static_assert(rec::cols::looks::man3.no == 125 && rec::cols::looks::dwell_us.no == 126);
   static_assert(rec::cols::dwells::truth_merged.no == 45 && rec::cols::targets::class_.no == 3);
   static_assert(rec::cols::Dwells::kCount == 45 && rec::cols::Targets::kCount == 80);
   static_assert(rec::cols::targets::covexit_residual_us.no == 68 && rec::cols::dwells::truth_illum.no == 40);

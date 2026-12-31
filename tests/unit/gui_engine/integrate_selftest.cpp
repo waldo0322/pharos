@@ -186,7 +186,7 @@ void IntegrateSelfTest::build_steps() {
                         }, {}, {}});
   steps_.push_back(Step{"validated again", state_is(GuiState::READY), {}, {}});
   steps_.push_back(Step{"start the second run", [](gui::ShellCore& c, int) {
-                          c.set_speed(0);  // the replay's gui.* (13.3.1 apply moment) set the speed of its run
+                          c.set_speed(0);  // the replay's GuiParams (13.3.1 apply moment) set the speed of its run
                           c.raise(GuiEvent::START, {});
                           return true;
                         }, {}, {}});

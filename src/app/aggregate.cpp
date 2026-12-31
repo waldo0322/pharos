@@ -10,6 +10,7 @@
 #include <set>
 #include <utility>
 
+#include "app/policy_comparison.hpp"
 #include "core/serial/csv.hpp"
 #include "eval/stats/bootstrap.hpp"
 #include "eval/stats/decision.hpp"
@@ -36,15 +37,6 @@ std::optional<Form> form_of(std::string_view token) noexcept {
 // Accuracy metrics a paired comparison filters by the common survival set (CH11 11.10.7, EQ-11-023).
 bool accuracy_metric(std::int64_t e) noexcept { return (e >= 10 && e <= 26) || (e >= 64 && e <= 67) || e == 82; }
 
-// The deadline metrics of batch_pairs.csv comparable (CH12 12.10.3 column 18): 7, 27 - 31, 69, 70, 83.
-bool deadline_metric(std::int64_t e) noexcept {
-  return e == 7 || (e >= 27 && e <= 31) || e == 69 || e == 70 || e == 83;
-}
-
-// The share below which the realized search occupancy is low against the declared rho_s (CH12 12.10.3 column 22,
-// ADR-1111).
-constexpr double kSearchShareFloor = 0.99;
-
 // The runs of one cell while its rows are made (one or two cells are held at a time).
 struct CellRuns {
   const CellSetup* setup = nullptr;
@@ -52,6 +44,7 @@ struct CellRuns {
   std::vector<const RunData*> runs;   // ascending run number
   std::vector<const RunData*> ok;     // status OK, ascending
   std::string_view l1_identity;       // common to all OK runs, empty if unknown or inconsistent
+  bool single_target_stage1 = false;  // info.single_target over the stage-1 runs alone, the runs of the pairs
   stats::CellInfo info;
   std::vector<std::string> classes;   // classes of the evaluated targets of the OK runs, ASCII order
 };
@@ -118,10 +111,11 @@ void clear_interval(stats::MetricRow& row) {
   row.method = stats::CiMethod::kNone;
 }
 
-// The number of undefined bootstrap replicates of a DESC row (W-BOOTUNDEF <count>, CH12 12.10.2).
-std::int64_t undefined_replicates(Form form, double p, std::span<const RunMetric> used, std::int64_t e,
-                                  stats::IndexCache& cache) {
-  if (used.empty()) return 0;
+// The number of undefined bootstrap replicates of a row (W-BOOTUNDEF <omitted>, CH12 12.10.2); nullopt without a run
+// to resample.
+std::optional<std::int64_t> undefined_replicates(Form form, double p, std::span<const RunMetric> used, std::int64_t e,
+                                                 stats::IndexCache& cache) {
+  if (used.empty()) return std::nullopt;
   const stats::ResampleIndices& ix = cache.get(e, static_cast<std::int64_t>(used.size()));
   std::optional<stats::QuantPool> pool;
   if (form == Form::kQuant) pool.emplace(used);
@@ -208,10 +202,15 @@ class Aggregator {
       info.stage_max = std::max<std::int64_t>(info.stage_max, r.stage);
       info.exploratory = info.exploratory || r.exploratory;
     }
-    // 11.10.4 method table: N_rho <= 1 in every OK run; a cell without any OK run is not single-target.
+    // 11.10.1 method table: N_rho <= 1 in every OK run; a cell without any OK run is not single-target. The same rule
+    // over the OK runs of stage 1 serves the pairs, which take no other runs (11.10.7).
     info.single_target = !c.ok.empty();
+    c.single_target_stage1 = std::any_of(c.ok.begin(), c.ok.end(), [](const RunData* r) { return r->stage == 1; });
     for (const RunData* r : c.ok) {
-      if (evaluated_targets(*r) > 1) info.single_target = false;
+      if (evaluated_targets(*r) > 1) {
+        info.single_target = false;
+        if (r->stage == 1) c.single_target_stage1 = false;
+      }
       for (const std::string& cls : stats::classes_of(r->targets)) classes.insert(cls);
     }
     c.classes.assign(classes.begin(), classes.end());
@@ -263,15 +262,19 @@ class Aggregator {
   }
 
   // ------------------------------------------------------------------------------------------------ one cell
-  void add_row(CellRuns& c, stats::MetricRow row, std::string form, std::int64_t undef = 0) {
+  void add_row(CellRuns& c, stats::MetricRow row, std::string form, std::optional<std::int64_t> undef = 0) {
     if (row.warnings.empty_cell && !empty_warned_) {
       out_.warnings.push_back(log::warn_emptycell(c.info.cell));
       empty_warned_ = true;
     }
-    if (row.warnings.boot_undef && row.e) {
-      out_.warnings.push_back(log::warn_bootundef(c.info.cell, *row.e, undef, in_.params.n_boot));
+    if (!in_.intervals && row.kind == stats::RowKind::kDesc) {
+      clear_interval(row);
+      row.warnings.boot_undef = false;   // an interval that nobody asked for cannot be lost
     }
-    if (!in_.intervals && row.kind == stats::RowKind::kDesc) clear_interval(row);
+    if (row.warnings.boot_undef && row.e) {
+      const std::string_view kind = row.kind == stats::RowKind::kDesc ? "DESC" : "DECISION";
+      out_.warnings.push_back(log::warn_bootundef(c.info.cell, *row.e, kind, row.group, undef, in_.params.n_boot));
+    }
     out_.cells.push_back(CellRow{std::move(row), std::move(form)});
   }
 
@@ -298,7 +301,7 @@ class Aggregator {
       spec.no_interval = def.form == "COUNT" || (def.e && stats::metric_info(*def.e).no_interval) || !in_.intervals;
       stats::MetricRow row = stats::desc_row(c.info, spec, runs, in_.params, cache_);
       row.e = def.e;
-      std::int64_t undef = 0;
+      std::optional<std::int64_t> undef = 0;
       if (row.warnings.boot_undef) undef = undefined_desc(spec, runs);
       add_row(c, std::move(row), def.form, undef);
     }
@@ -330,7 +333,7 @@ class Aggregator {
         spec.p = m.form == Form::kQuant ? quant_level(s, e) : 0.0;
         spec.no_interval = m.no_interval || !in_.intervals;
         stats::MetricRow row = stats::desc_row(c.info, spec, runs, in_.params, cache_);
-        std::int64_t undef = 0;
+        std::optional<std::int64_t> undef = 0;
         if (row.warnings.boot_undef) undef = undefined_desc(spec, runs);
         add_row(c, std::move(row), def->form, undef);
       }
@@ -344,17 +347,27 @@ class Aggregator {
   // search_share_low of a cell (CH12 12.10.3 column 22): the sum of the metric-38 and metric-39 ALL DESC estimates
   // is below 0.99 rho_s; false for rho_s = 0 or an undefined estimate. Written on every row of the cell.
   void search_share(const CellRuns& c, std::size_t first) {
-    const stats::MetricRow* searched = find_row(c.info.cell, stats::RowKind::kDesc, 38, "ALL");
-    const stats::MetricRow* reserved = find_row(c.info.cell, stats::RowKind::kDesc, 39, "ALL");
-    const double rho_s = c.setup->rho_s;
-    const bool low = rho_s != 0.0 && searched != nullptr && reserved != nullptr && searched->estimate &&
-                     reserved->estimate && *searched->estimate + *reserved->estimate < kSearchShareFloor * rho_s;
+    auto& v = comparisons_[c.info.cell];
+    v.label = "Cell " + std::to_string(c.info.cell);
+    v.nominal = c.setup->rho_s;
+    for (std::size_t i = first; i < out_.cells.size(); ++i) {
+      const auto& r = out_.cells[i].row;
+      if (r.kind != stats::RowKind::kDesc) continue;
+      if (r.metric == "N_JOBS_DISCARDED" && r.group == "KIND_TRACK") v.discarded = r.estimate;
+      if (r.group != "ALL") continue;
+      if (r.e == 38) v.search = r.estimate;
+      if (r.e == 39) v.reserved = r.estimate;
+      if (r.e == 84) v.postponed = r.estimate;
+      if (r.e == 85) v.canceled = r.estimate;
+      if (r.e == 86) v.nonimplicit = r.estimate;
+      if (r.e == 6) v.f3 = r.estimate;
+    }
+    const bool low = v.search_share_low();
     for (std::size_t i = first; i < out_.cells.size(); ++i) out_.cells[i].search_share_low = low;
-    search_low_[c.info.cell] = low;
   }
 
   // The ensemble time series of CH12 12.10.3 needs every OK run of the cell to have exactly one targets.csv row
-  // whose state is not EXCLUDED (the statistical single-target cell of 11.10.4 is info.single_target).
+  // whose state is not EXCLUDED (the statistical single-target cell of 11.10.1 is info.single_target).
   static bool timeseries_cell(const CellRuns& c) {
     return !c.ok.empty() && std::all_of(c.ok.begin(), c.ok.end(), [](const RunData* r) {
       return std::count_if(r->targets.begin(), r->targets.end(), [](const stats::TargetRow& t) {
@@ -369,7 +382,7 @@ class Aggregator {
     throw stats::StatsError("AGG_METRIC_ROW");
   }
 
-  std::int64_t undefined_desc(const stats::RowSpec& spec, std::span<const RunMetric> runs) {
+  std::optional<std::int64_t> undefined_desc(const stats::RowSpec& spec, std::span<const RunMetric> runs) {
     std::vector<RunMetric> used;
     for (const RunMetric& r : runs)
       if (spec.form != Form::kMean || r.has_y) used.push_back(r);
@@ -427,7 +440,7 @@ class Aggregator {
         all.push_back(d);
       }
       const stats::CellDecision pooled = stats::decide_cell(e, all, a_s, in_.params.f_max, in_.params, cache_);
-      std::int64_t undef = 0;
+      std::optional<std::int64_t> undef = 0;
       if (pooled.warnings.boot_undef) undef = undefined_decision(e, all);
       add_row(c, stats::decision_row(c.info, e, def->metric, "ALL", pooled), "RATIO", undef);
       std::vector<stats::CellDecision> per_class;
@@ -447,7 +460,7 @@ class Aggregator {
           runs.push_back(d);
         }
         per_class.push_back(stats::decide_cell(e, runs, a_s, in_.params.f_max, in_.params, cache_));
-        std::int64_t cu = 0;
+        std::optional<std::int64_t> cu = 0;
         if (per_class.back().warnings.boot_undef) cu = undefined_decision(e, runs);
         add_row(c, stats::decision_row(c.info, e, def->metric, "CLASS:" + cls, per_class.back()), "RATIO", cu);
       }
@@ -469,8 +482,9 @@ class Aggregator {
     }
   }
 
-  // Undefined replicates of the D+ ratio of a multi-target decision (the bootstrap term of EQ-11-044).
-  std::int64_t undefined_decision(std::int64_t e, std::span<const stats::DecisionRun> runs) {
+  // Undefined replicates of the D+ ratio of a multi-target decision (the bootstrap term of EQ-11-044); nullopt when
+  // every run was rejected.
+  std::optional<std::int64_t> undefined_decision(std::int64_t e, std::span<const stats::DecisionRun> runs) {
     std::vector<RunMetric> d;
     for (const stats::DecisionRun& r : runs) {
       if (r.status == stats::RunStatus::kRejected) continue;
@@ -579,6 +593,7 @@ class Aggregator {
               pt.estimate = est->estimate;
               pt.decision = dec->decision.value_or(stats::Decision::kUndecided);
               pt.stage = dec->stage_max;
+              pt.search_share_low = comparisons_.at(nu).search_share_low();
             }
             axis.push_back(pt);
           }
@@ -639,7 +654,7 @@ class Aggregator {
     // Each cell's estimate at its own level (theta_A and theta_B of EQ-11-047, evaluation.rt.quantiles of each cell).
     spec.p_a = spec.form == Form::kQuant ? quant_level(s, e) : 0.0;
     spec.p_b = spec.form == Form::kQuant ? quant_level(sb, e) : 0.0;
-    spec.single_target = a.info.single_target && b.info.single_target;
+    spec.single_target = a.single_target_stage1 && b.single_target_stage1;
     spec.exploratory = a.info.exploratory || b.info.exploratory;
     if (accuracy_metric(e)) {
       // EQ-11-023: the common runs use the target rows that both cells keep, each by its own sample sets, summed again
@@ -667,27 +682,13 @@ class Aggregator {
       row.ci_hi.reset();
       row.ci_level.reset();
       row.method = stats::CiMethod::kNone;
+    } else if (row.warnings.boot_undef) {
+      out_.warnings.push_back(
+          log::warn_bootundef_pair(row.cell_a, row.cell_b, row.e, row.n_undef, in_.params.n_boot));
     }
-    out_.pairs.push_back(PairCsvRow{std::move(row), comparable(a, b, e)});
-  }
-
-  // comparable (CH12 12.10.3 column 18): false when either cell has search_share_low; a deadline metric also needs
-  // defined zero ALL DESC estimates of the gate metrics in both cells and the same recorded L1 owner and parameters in both
-  // arms. The gates are 84 - 86; metric 83 is measured against the requested deadline, which changes after the request
-  // (84, 85) do not bias, so it needs only 86, the share of requests under another deadline rule.
-  bool comparable(const CellRuns& a, const CellRuns& b, std::int64_t e) const {
-    if (search_low_.at(a.info.cell) || search_low_.at(b.info.cell)) return false;
-    if (!deadline_metric(e)) return true;
-    const std::vector<std::int64_t> gates =
-        e == 83 ? std::vector<std::int64_t>{86} : std::vector<std::int64_t>{84, 85, 86};
-    const auto gates_zero = [&](std::int64_t cell) {
-      for (const std::int64_t g : gates) {
-        const stats::MetricRow* r = find_row(cell, stats::RowKind::kDesc, g, "ALL");
-        if (r == nullptr || !r->estimate || *r->estimate != 0.0) return false;
-      }
-      return true;
-    };
-    return !a.l1_identity.empty() && a.l1_identity == b.l1_identity && gates_zero(a.info.cell) && gates_zero(b.info.cell);
+    auto check = check_comparison(comparisons_.at(a.info.cell), comparisons_.at(b.info.cell),
+                                  a.l1_identity, b.l1_identity, comparison_rule(e));
+    out_.pairs.push_back(PairCsvRow{std::move(row), check.reason.empty(), std::move(check.reason)});
   }
 
   static const RunData* find_run(const CellRuns& c, std::int64_t run) {
@@ -700,7 +701,7 @@ class Aggregator {
   stats::IndexCache cache_;
   std::optional<std::string> first_identity_;
   std::map<std::int64_t, RowIndex> row_index_;
-  std::map<std::int64_t, bool> search_low_;   // search_share_low of every cell with rows
+  std::map<std::int64_t, ComparisonValues> comparisons_;
   bool empty_warned_ = false;
   AggregateResult out_;
 };
@@ -854,7 +855,8 @@ BatchText batch_pairs_csv(std::span<const PairCsvRow> rows) {
 BatchText batch_capacity_csv(std::span<const stats::CapacityRow> rows) {
   BatchText out;
   out.text = header({"cap", "arm", "e", "criterion", "n", "cell", "estimate", "decision", "stage", "n_star_pt",
-                     "n_star_cons", "below_grid_pt", "below_grid_cons", "above_grid_pt", "above_grid_cons"});
+                     "n_star_cons", "below_grid_pt", "below_grid_cons", "above_grid_pt", "above_grid_cons",
+                     "search_share_low"});
   serial::CsvRow row;
   for (const stats::CapacityRow& c : rows) {
     std::vector<stats::CapacityPoint> pts = c.points;
@@ -878,6 +880,7 @@ BatchText batch_capacity_csv(std::span<const stats::CapacityRow> rows) {
       row.add_bool(c.value.below_grid_cons);
       row.add_bool(c.value.above_grid_pt);
       row.add_bool(c.value.above_grid_cons);
+      row.add_bool(p.search_share_low);
       out.text += row.finish();
       ++out.rows;
     }

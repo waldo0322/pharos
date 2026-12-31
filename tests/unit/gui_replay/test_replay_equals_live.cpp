@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <mutex>
 #include <random>
+#include <set>
 #include <sstream>
 #include <thread>
 #include <vector>
@@ -61,9 +62,18 @@ class SampleClock final : public IWallClock {
   std::atomic<std::int64_t> time_{0};
 };
 
+// Antenna times that a dump does not hold: of each waiting job, of each dwell on the maps, and of the running look with
+// its end and the time until which the beam is busy.
+struct LookTimes {
+  std::vector<Time> waiting;
+  std::vector<Time> dwells;
+  Time running = 0, end = 0, busy_until = 0;
+};
+
 struct LiveSample {
   ViewDump dump;
   std::vector<InitPhase> phases;  // init_phase per track (not a dump member; checked as well)
+  LookTimes times;
 };
 
 struct Tally {
@@ -88,7 +98,7 @@ bool same_array(const auto& a, const auto& b) {
 }
 
 void compare_dumps(const LiveSample& live, const ViewDump& rep, const std::vector<InitPhase>& rep_phases,
-             const ReplayConditions& c, Tally& tl) {
+             const LookTimes& rep_times, const ReplayConditions& c, Tally& tl) {
   const ViewDump& l = live.dump;
   const Time t = l.t_disp_us;
   // tracks: the set and the status always; the posterior under its condition; p_exist, misses, P_D always
@@ -117,12 +127,16 @@ void compare_dumps(const LiveSample& live, const ViewDump& rep, const std::vecto
     tl.field(a.id == b.id, "job id", t, a.id);
     if (std::find(c.job_unequal.begin(), c.job_unequal.end(), a.id) == c.job_unequal.end()) {
       tl.field(a.r_us == b.r_us && a.d_us == b.d_us && a.k == b.k && a.state == b.state, "job values", t, a.id);
+      tl.field(live.times.waiting[i] == rep_times.waiting[i], "time of a waiting look", t, a.id);
     } else {
       ++tl.excluded;
     }
   }
   tl.field(l.beam.state == rep.beam.state, "beam state", t, 0);
   tl.field(l.beam.running_job_id == rep.beam.running_job_id, "beam running job", t, 0);
+  tl.field(live.times.running == rep_times.running && live.times.end == rep_times.end &&
+               live.times.busy_until == rep_times.busy_until,
+           "time of the running look", t, 0);
   if (c.wedges_equal) {
     tl.field(l.wedges.size() == rep.wedges.size(), "wedge count", t, l.wedges.size());
     for (std::size_t i = 0; i < std::min(l.wedges.size(), rep.wedges.size()); ++i) {
@@ -131,6 +145,8 @@ void compare_dumps(const LiveSample& live, const ViewDump& rep, const std::vecto
       tl.field(a.t_us == b.t_us && same_real(a.r_hat_m, b.r_hat_m) && same_real(a.b_hat_rad, b.b_hat_rad) &&
                    same_real(a.e_hat_rad, b.e_hat_rad),
                "wedge", t, static_cast<std::uint64_t>(a.t_us));
+      tl.field(live.times.dwells[i] > 0 && live.times.dwells[i] == rep_times.dwells[i], "length of a dwell", t,
+               static_cast<std::uint64_t>(a.t_us));
     }
   } else {
     tl.excluded += l.wedges.size();
@@ -154,12 +170,26 @@ std::vector<InitPhase> phases_of(const ViewModel& vm) {
   return p;
 }
 
+LookTimes look_times_of(const ViewModel& vm) {
+  LookTimes x;
+  for (const JobRow& j : vm.unstarted) x.waiting.push_back(j.exec_us);
+  for (const Wedge& w : vm.wedges) x.dwells.push_back(w.dwell_us);
+  if (vm.beam != nullptr && vm.beam->has_running) {
+    x.running = vm.beam->running.job.exec_us;
+    x.end = vm.beam->running.job.end_us;
+    x.busy_until = vm.beam->busy_until_us;
+  }
+  return x;
+}
+
 }  // namespace
 
 TEST_CASE("REQ-GUI-019 / TST-GUI-013: replay equals live at 50 random times of one run (twin source, L3)",
           "[gui_replay][REQ-GUI-019]") {
   TwinConfig cfg;
-  cfg.folder = fresh_dir("twin") / "SCN-TWIN" / "s20261111-r00003";
+  SECTION("one dwell length") {}
+  SECTION("dwell lengths by range") { cfg.dwell_by_range = true; }
+  cfg.folder = fresh_dir(cfg.dwell_by_range ? "twin_by_range" : "twin") / "SCN-TWIN" / "s20261111-r00003";
   GuiParams& g = cfg.gui;
   g.dwell_ring_size = g.dwell_truth_ring_size = g.look_ring_size = g.det_ring_size = 16384;
   g.event_ring_size = g.eval_ring_size = g.truth_ring_size = 16384;
@@ -189,8 +219,10 @@ TEST_CASE("REQ-GUI-019 / TST-GUI-013: replay equals live at 50 random times of o
     if (sn != nullptr && sn->head.seq != last_seq) {
       last_seq = sn->head.seq;
       builder.build(vm, sn, session.stores(), false, clock.now_us(), ds, GuiState::RUNNING);
-      if (sn->head.boundary == Boundary::INSTANT && vm.t_disp_us >= 0) samples.push_back({dump_view(vm), phases_of(vm)});
-      if (sn->head.boundary == Boundary::END) end_sample = LiveSample{dump_view(vm), phases_of(vm)};
+      if (sn->head.boundary == Boundary::INSTANT && vm.t_disp_us >= 0) {
+        samples.push_back({dump_view(vm), phases_of(vm), look_times_of(vm)});
+      }
+      if (sn->head.boundary == Boundary::END) end_sample = LiveSample{dump_view(vm), phases_of(vm), look_times_of(vm)};
     }
     if (done) {
       ev.clear();
@@ -230,7 +262,7 @@ TEST_CASE("REQ-GUI-019 / TST-GUI-013: replay equals live at 50 random times of o
     rv.truth_shown = true;
     replay.fill(rv, w);
     REQUIRE(rv.t_disp_us == s.dump.t_disp_us);
-    compare_dumps(s, dump_view(rv), phases_of(rv), ix.conditions_at(rv.t_disp_us), tl);
+    compare_dumps(s, dump_view(rv), phases_of(rv), look_times_of(rv), ix.conditions_at(rv.t_disp_us), tl);
     tracks_seen += s.dump.tracks.size();
     jobs_seen += s.dump.jobs.size();
     for (const InitPhase p : s.phases) acquire_seen += p == InitPhase::ACQUIRE ? 1 : 0;
@@ -250,6 +282,7 @@ TEST_CASE("REQ-GUI-019 / TST-GUI-013: replay equals live at 50 random times of o
   // Beyond the 50 times of TST-GUI-013: every INSTANT snapshot the render thread took.
   Tally all;
   std::uint64_t all_acquire = 0, all_stop = 0, all_block = 0;
+  std::set<Time> lengths;  // dwells of the waiting jobs
   for (const LiveSample& s : samples) {
     replay.seek(s.dump.t_disp_us, ++w);
     ViewModel rv;
@@ -257,13 +290,15 @@ TEST_CASE("REQ-GUI-019 / TST-GUI-013: replay equals live at 50 random times of o
     rv.gui = &ds.gui;
     rv.truth_shown = true;
     replay.fill(rv, w);
-    compare_dumps(s, dump_view(rv), phases_of(rv), ix.conditions_at(rv.t_disp_us), all);
+    compare_dumps(s, dump_view(rv), phases_of(rv), look_times_of(rv), ix.conditions_at(rv.t_disp_us), all);
+    for (std::size_t i = 0; i < s.dump.jobs.size(); ++i) lengths.insert(s.times.waiting[i] / s.dump.jobs[i].k);
     for (const InitPhase p : s.phases) all_acquire += p == InitPhase::ACQUIRE ? 1 : 0;
     all_stop += s.dump.beam.state == BeamStateCode::OVERHEAD ? 1 : 0;
     all_block += s.dump.beam.state == BeamStateCode::RESERVED ? 1 : 0;
   }
   INFO(all.log.str());
   CHECK(all.mismatched == 0);
+  CHECK(lengths == (cfg.dwell_by_range ? std::set<Time>{1000, 2000, 3000} : std::set<Time>{1000}));
   WARN("all " << samples.size() << " snapshots: " << all.compared << " fields compared, " << all.excluded << " excluded, "
               << all.mismatched << " different; " << all_acquire << " ACQUIRE tracks, " << all_stop << " stop and "
               << all_block << " block samples");
@@ -279,7 +314,7 @@ TEST_CASE("REQ-GUI-019 / TST-GUI-013: replay equals live at 50 random times of o
   Tally te;
   LiveSample end = *end_sample;
   end.dump.t_disp_us = ix.t_end();
-  compare_dumps(end, dump_view(rv), phases_of(rv), ix.conditions_at(ix.t_end()), te);
+  compare_dumps(end, dump_view(rv), phases_of(rv), look_times_of(rv), ix.conditions_at(ix.t_end()), te);
   INFO(te.log.str());
   CHECK(te.mismatched == 0);
   CHECK(end.dump.tracks.empty());
@@ -287,7 +322,7 @@ TEST_CASE("REQ-GUI-019 / TST-GUI-013: replay equals live at 50 random times of o
 }
 
 // The live-builder defect the comparison above found (fixed in src/gui/model/view_model.cpp): 13.2.5 / 13.2.15, the
-// wedge list is the last gui.ppi.wedge_count dwells by start, including the started dwells of the running look. With
+// wedge list is the last GuiParams::ppi_wedge_count dwells by start, including the started dwells of the running look. With
 // two finished dwells in the store and one started dwell, N_w = 16 gives 3 wedges.
 TEST_CASE("gui_shell LiveViewBuilder: the wedge list keeps the last N_w dwells while the store is short",
           "[gui_replay]") {

@@ -16,7 +16,7 @@
 #
 # Allowed dependencies of sim_eval (CH02 2.1.3): sim_world (units targets, radar), sim_core (kernel, records,
 # services), sim_base (base, num, geo), sim_api. Nothing of sim_control. Configure with
-# -Units "base;num;geo;kernel;records;targets;radar;services;eval_core".
+# -Units "base;num;geo;kernel;records;targets;eval_stats;radar;services;eval_core".
 pilot_unit(eval_core
   SOURCES
     src/eval/lost.cpp

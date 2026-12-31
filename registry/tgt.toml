@@ -23,7 +23,7 @@ chapter = "CH05"
 domain = "The conditions of CH05 5.4.2 - 5.4.4; out of range is E-CFG."
 numeric = ["NONE"]
 rng = [{ purpose = 2, entity = "TargetId", index = "0", draws = "MARKOV-CT: 4 uniform per turn cycle; SINGER-LAT: 1 normal (2 uniform) per grid node; WEAVE: none" }]
-validation = { tv = ["TV-TGT-011", "TV-TGT-012", "TV-TGT-013", "TV-TGT-014"], tst = [] }
+validation = { tv = ["TV-TGT-002", "TV-TGT-011", "TV-TGT-012", "TV-TGT-013", "TV-TGT-014"], tst = [] }
 approx = "The truncation of SINGER-LAT moves the marginal away from Gaussian; for sigma_m <= a_lat,max / 3 the truncated share is at most 0.27% [D]."
 code = ["src/world/target/aircraft_rand.cpp"]
 equations = ["EQ-05-024", "EQ-05-025", "EQ-05-026", "EQ-05-027"]
@@ -60,7 +60,8 @@ citations = ["blair1996tr, p. 4-1, p. 4-2, p. 4-6", "blair1996tr, p. 4-1", "sing
   optional = true
   range = "[0.5, 3600]"
   source = "blair1996tr, p. 4-1, p. 4-2, p. 4-6"
-  tag = "P"
+  tag = "A"
+  tags = ["P", "A"]
   layer = "REFERENCE"
   card = false
   hash = true
@@ -247,7 +248,7 @@ citations = ["blair1996tr, p. 4-1, p. 4-2, p. 4-6", "blair1996tr, p. 4-1", "sing
   optional = true
   range = "[-3.141592653589793, 3.141592653589793]"
   source = "nrl-tcl"
-  tag = "P"
+  tag = "A"
   layer = "REFERENCE"
   class = "EXPERIMENTAL"
   card = false
@@ -313,11 +314,11 @@ adr = ["ADR-0030", "ADR-0055"]
 default_variant = "LATERAL"
 used_if = "class AIRCRAFT"
 chapter = "CH05"
-domain = "v >= v_min (target_model.aircraft.min_speed_mps) and |gamma| <= 80 deg; a violation at any grid node is E-CFG at scenario resolution (ADR-0055). Closed-form segments (CH05 5.2.5) have no grid nodes and are checked with their start state, since speed, path angle and altitude are constant inside them. A FLAT straight segment (entered without condition 2) changes altitude linearly, so the altitude of its end state is checked too. A grid node with a non-finite position or velocity (an RK4 stage outside the domain of EQ-05-010) is also a domain violation; that node and the nodes after it get no altitude or class-limit check."
+domain = "v >= v_min (target_model.aircraft.min_speed_mps, with a relative margin of 1e-5 for the calculated speed of a node) and |gamma| <= 80 deg; a violation at any grid node is E-CFG at scenario resolution (ADR-0055). Closed-form segments (CH05 5.2.5) have no grid nodes and are checked with their start state, since speed, path angle and altitude are constant inside them. A FLAT straight segment (entered without condition 2) changes altitude linearly, so the altitude of its end state is checked too. A checked state whose position, velocity or acceleration is not finite (for example after an RK4 stage outside the domain of EQ-05-010) is also a domain violation. It gets no class-limit check, and no other check either if its position or velocity is not finite. Later states are still checked."
 numeric = ["N9", "EQ-05-013", "EQ-05-014"]
 rng = []
 validation = { tv = ["TV-TGT-005", "TV-TGT-006", "TV-TGT-007", "TV-TGT-010"], tst = [] }
-approx = "Point-mass kinematics: no bank or attitude dynamics, angle of attack, thrust or drag model (PRM-510). Turn entry and exit are linear ramps. The sphere-ellipsoid difference follows the bound of MDL-GEO-EARTH-v1 (drop difference at most 4.83 m at 135 km tangent-plane distance, table under EQ-04-027)."
+approx = "Point-mass kinematics: no bank or attitude dynamics, angle of attack, thrust or drag model (PRM-510). Turn entry and exit are linear ramps. The sphere-ellipsoid difference is that of MDL-GEO-EARTH-v1 (height difference in the checked samples at most 4.83 m at 135 km from the site and 21.62 m at 286 km, table under EQ-04-027)."
 code = ["src/world/target/aircraft_seg.cpp"]
 equations = ["EQ-05-009", "EQ-05-010", "EQ-05-011", "EQ-05-012", "EQ-05-013", "EQ-05-014", "EQ-05-015", "EQ-05-016", "EQ-05-017", "EQ-05-019", "EQ-05-021", "EQ-04-024", "EQ-04-025"]
 citations = ["blair1996tr, p. 4-1", "li2003survey1"]
@@ -438,7 +439,7 @@ citations = ["blair1996tr, p. 4-1", "li2003survey1"]
   meaning_en = "initial ground coordinate (site ENU)"
   unit = "m"
   type = "float64"
-  range = "[-200000, 200000]"
+  range = "[-500000, 500000]"
   layer = "SCENARIO"
   card = false
   hash = true
@@ -456,7 +457,7 @@ citations = ["blair1996tr, p. 4-1", "li2003survey1"]
   meaning_en = "initial ground coordinate (site ENU)"
   unit = "m"
   type = "float64"
-  range = "[-200000, 200000]"
+  range = "[-500000, 500000]"
   layer = "SCENARIO"
   card = false
   hash = true
@@ -636,7 +637,7 @@ domain = "The tables are used as they are; a target number outside them is E-CFG
 numeric = ["NONE"]
 rng = []
 validation = { tv = ["TV-TGT-007", "TV-TGT-008", "TV-TGT-009", "TV-TGT-035"], tst = [] }
-approx = "Reading error (time +-0.15 s, acceleration +-0.4 m/s^2, position +-0.2 km) and fit residuals (table of CH05 5.3.7). The difference from the original trajectory files is unknown."
+approx = "Estimated reading errors without a public record (time +-0.15 s, acceleration +-0.4 m/s^2, position +-0.2 km) and fit residuals (table of CH05 5.3.7). The difference from the original trajectory files is unknown."
 code = ["src/world/target/blair6.cpp"]
 equations = ["EQ-05-018", "EQ-05-022", "EQ-05-023", "EQ-05-009", "EQ-05-010", "EQ-05-011", "EQ-05-012", "EQ-05-013", "EQ-05-014", "EQ-05-015", "EQ-05-016", "EQ-05-017", "EQ-05-019"]
 citations = ["blair1996tr, sec. 4, tab. 6.1, p. 6-2, p. 7-1, fig. 4.1–4.6", "kirubarajan1998immpdaf, fig. 2, fig. 4, fig. 5, fig. 7"]
@@ -671,7 +672,7 @@ chapter = "CH05"
 domain = "A missing R_cue is E-CFG."
 numeric = ["NONE"]
 rng = [{ purpose = 9, entity = "TargetId", index = "0", draws = "2 uniform01 per attempt (1 to 64 attempts)" }]
-validation = { tv = ["TV-TGT-032"], tst = [] }
+validation = { tv = ["TV-TGT-032", "TV-SCN-008"], tst = [] }
 approx = "No search detection probability, search delay or false-alarm cues (PRM-517). Angle errors are sampled uniformly within the cell until the scan-limit and line-of-sight checks pass, with truth angles used after 64 rejections (ADR-0033)."
 code = ["src/world/target/cue.cpp"]
 equations = ["EQ-05-060", "EQ-05-061", "EQ-05-062"]
@@ -690,7 +691,7 @@ citations = ["blair1996tr, p. 5-1"]
   meaning_en = "cue range"
   unit = "m"
   type = "float64"
-  range = "[1000, 200000]"
+  range = "[1000, 500000]"
   layer = "SCENARIO"
   card = false
   hash = true
@@ -755,7 +756,7 @@ used_if = "always"
 chapter = "CH05"
 domain = "The conditions and combination rules of CH05 5.8.2. Values out of range are E-CFG."
 numeric = ["NONE"]
-rng = [{ purpose = 3, entity = "TargetId", index = "illumination count", draws = "INDEPENDENT: one gamma(K) per call (scan type) or k (pulse type)" }, { purpose = 3, entity = "TargetId", index = "correlation grid index n", draws = "OU-GRID (experimental): K complex_normal (2K normal) per grid cell" }]
+rng = [{ purpose = 3, entity = "TargetId", index = "illumination count", draws = "SW0 draws nothing. INDEPENDENT: one gamma(K) per call (scan type) or k (pulse type)" }, { purpose = 3, entity = "TargetId", index = "correlation grid index n", draws = "SW0 draws nothing. OU-GRID (experimental): K complex_normal (2K normal) per grid cell" }]
 validation = { tv = ["TV-TGT-028", "TV-TGT-030", "TV-TGT-031"], tst = [] }
 approx = "The grid-cell quantization of OU-GRID (experimental, CH05 5.8.2); the change of fluctuation correlation with aspect angle is not modeled."
 code = ["src/world/target/rcs_fluct.cpp"]
@@ -783,7 +784,8 @@ citations = ["vankeuk1993phased, eq. (6), p. 187, p. 190, p. 193"]
   type = "float64"
   range = "[0.25, 1000]"
   source = "vankeuk1993phased, eq. (6); vankeuk1993phased, p. 193"
-  tag = "P"
+  tag = "A"
+  tags = ["P", "D", "A"]
   layer = "REFERENCE"
   class = "EXPERIMENTAL"
   card = false
@@ -812,7 +814,7 @@ used_if = "always"
 chapter = "CH05"
 domain = "Mean RCS >= 0; sigma = 0 is allowed (zero signal)."
 numeric = ["NONE"]
-rng = [{ purpose = 3, entity = "TargetId", index = "illumination count", draws = "INDEPENDENT: one gamma(K) per call (scan type) or k (pulse type)" }, { purpose = 3, entity = "TargetId", index = "correlation grid index n", draws = "OU-GRID (experimental): K complex_normal (2K normal) per grid cell" }]
+rng = [{ purpose = 3, entity = "TargetId", index = "illumination count", draws = "SW0 draws nothing. INDEPENDENT: one gamma(K) per call (scan type) or k (pulse type)" }, { purpose = 3, entity = "TargetId", index = "correlation grid index n", draws = "SW0 draws nothing. OU-GRID (experimental): K complex_normal (2K normal) per grid cell" }]
 validation = { tv = ["TV-TGT-028", "TV-TGT-029"], tst = [] }
 approx = "none"
 code = ["src/world/target/rcs_fluct.cpp"]
@@ -867,7 +869,7 @@ chapter = "CH05"
 domain = "none"
 numeric = ["NONE"]
 rng = []
-validation = { tv = [], tst = ["TST-TGT-020"] }
+validation = { tv = ["TV-TGT-028"], tst = ["TST-TGT-020"] }
 approx = "none"
 code = ["src/world/target/rcs_mean.cpp"]
 equations = []
@@ -883,7 +885,7 @@ citations = ["blair1996tr, sec. 4, p. 7-1"]
   [[entry.param]]
   key = "target.rcs_mean_m2"
   symbol = "bar sigma"
-  meaning_en = "mean RCS (declared value, CH05 5.7.1)"
+  meaning_en = "mean RCS declared for the target"
   unit = "m2"
   type = "float64"
   range = "[1e-6, 1e4]"
@@ -916,10 +918,10 @@ default_variant = "RK4-HERMITE5"
 used_if = "always"
 chapter = "CH05"
 domain = "h is an internal constant, a positive integer number of microseconds."
-numeric = ["N7", "N9", "EQ-05-003", "EQ-05-004"]
+numeric = ["N9", "EQ-05-003", "EQ-05-004"]
 rng = []
 validation = { tv = ["TV-TGT-001", "TV-TGT-003", "TV-TGT-005"], tst = [] }
-approx = "Fixed-step RK4 with fifth-order Hermite interpolation at the aircraft step of 50 000 us. Against a Dormand-Prince reference at 3 000 random times on each of the reconstructed Blair targets T1, T4, T5 and T6 the maximum difference is 1.22e-5 m in position, 3.45e-7 m/s in velocity and 1.45e-5 m/s^2 in acceleration; the test bounds are 1e-4 m, 1e-5 m/s and 1e-4 m/s^2 [D] (TV-TGT-003)."
+approx = "Fixed-step RK4 with fifth-order Hermite interpolation at the aircraft step of 50 000 us. Against a Dormand-Prince reference at 3 000 random times on each of the reconstructed Blair targets T1, T4, T5 and T6 the maximum difference is 1.199e-5 m in position, 3.473e-7 m/s in velocity and 1.392e-5 m/s^2 in acceleration; the test bounds are 1e-4 m, 1e-5 m/s and 1e-4 m/s^2 [D] (TV-TGT-003)."
 code = ["src/world/target/truth_grid.cpp"]
 equations = ["EQ-05-002", "EQ-05-003", "EQ-05-004", "EQ-05-005", "EQ-05-006", "EQ-05-008"]
 citations = []

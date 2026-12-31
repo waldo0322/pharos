@@ -5,8 +5,6 @@
 #pragma once
 // src/core/records/meas_records.hpp (internal, truth side). Records of the stream meas/1 (CH12 12.8.3) and
 // their encoders. Fields in table order with the CH12 field names. Angles are BE rad.
-// SPEC-GAP: these encoders are sim_world code (CH02 2.2.2, 2.2.5); see truth_records.hpp for where the tree keeps
-// them and why the guard above is enough until they move.
 
 #include <cstdint>
 #include <span>

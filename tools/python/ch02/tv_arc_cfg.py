@@ -2,7 +2,7 @@
 # tv_arc_cfg.py -- TV-ARC-001 (configuration hash, EQ-02-002) and the cross-check of CH12 TV-LOG-002 row 1.
 # Usage: python -I tools/python/ch02/tv_arc_cfg.py
 import sys, os
-sys.dont_write_bytecode = True  # no __pycache__ under tools/ (appendix F F.4.6)
+sys.dont_write_bytecode = True  # no __pycache__ under tools/
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.stdout.reconfigure(encoding='utf-8')
 import tomllib

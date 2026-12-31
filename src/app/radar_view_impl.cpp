@@ -45,8 +45,7 @@ RadarViewImpl::RadarViewImpl(const control::rrm::RrmConfig& rrm_cfg, const wr::R
             control::rrm::ThresholdTable(rrm_cfg.pfa, rrm_cfg.look_combine, rrm_cfg.max_dwells_per_look),
             radar_constants(radar_cfg.ref, may_change), &model_) {}
 
-// SPEC-GAP: RadarView::beamwidth_rad has an axis argument, while CH06 6.4.5 gives one table per pattern variant: the
-// BE-SEPARABLE axis factor is the same function on both axes, so both axes read the same table.
+// Both axes read the same one-way or two-way beamwidth table (CH06 6.4.5).
 double RadarViewImpl::Model::beamwidth_rad(int /*axis*/, bool two_way, double off_broadside_rad) const {
   return num::bw_table_read(two_way ? pattern_.two_way() : pattern_.one_way(), off_broadside_rad);
 }

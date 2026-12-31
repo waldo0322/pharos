@@ -107,8 +107,7 @@ std::string display_path(const TomlValue& tree, std::string_view key) {
   const auto [p, ec] = std::from_chars(key.data() + br + 1, key.data() + close, index);
   if (ec != std::errc() || p != key.data() + close) return std::string(key);
   const std::string_view section = key.substr(0, br);
-  // SPEC-GAP: 10.5.3 writes target paths with the element's name; an element without a valid name is written by
-  // its index (a selector starts with a letter, so the two cannot clash).
+  // Use the element index when its name cannot serve as a selector in a message path (CH10 10.5.3).
   std::string label = std::to_string(index);
   if (const TomlValue* arr = tree.find(section); arr != nullptr && arr->is_array() && index < arr->as_array().size()) {
     const TomlValue* name = arr->as_array()[index].find("name");
@@ -171,6 +170,7 @@ void merge_assignment(Merged& d, const Layer& layer, const Assignment& a, Valida
     if (i == 0 && is_element_section(seg.name)) {
       return fail("elements of " + seg.name + " are chosen with a selector; layers 4 and 5 add no element");
     }
+    if (a.dropped) continue;
     const std::string next_key = join_key(key, seg.name);
     if (last) {
       TomlValue* existing = cur->find(seg.name);

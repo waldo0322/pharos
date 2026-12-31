@@ -84,7 +84,7 @@ std::optional<std::size_t> newest_look_row(const RecordStore& looks, TrackId id,
 // CH12 task_kind token -> job kind; nullopt for an unknown token (or "?" before the string arrived).
 std::optional<JobKindCode> kind_from_token(std::string_view token) noexcept;
 // 13.2.6: the detection symbol comes from the control-software columns only. A detection
-// the tracker used (assoc OWN, OPPORTUNISTIC, NEW_TRACK) is a filled dot, one it did not (NONE, CONSUMED) an outline.
+// the tracker used (assoc OWN, OPPORTUNISTIC) is a filled dot, one it did not (NONE, CONSUMED) an outline.
 bool detection_filled(std::string_view assoc) noexcept;
 
 struct TrackMark {
@@ -98,7 +98,7 @@ struct TrackMark {
   std::size_t row = kNoRow;                // index in vm.tracks (live) or vm.ended (ended)
   std::size_t look_row = kNoRow;           // newest LOOK row with t_term <= t_disp found in the trail window
   display::DisplayPrediction pred;         // EQ-13-024 (live tracks)
-  std::optional<Vec2d> leader_end;         // f(p_d + v T), T = gui.ppi.vel_leader_s
+  std::optional<Vec2d> leader_end;         // f(p_d + v T), T = GuiParams::ppi_vel_leader_s
   std::optional<display::Ellipse> ellipse; // EQ-13-025 - 027, 030 on this screen
   std::vector<Vec2d> trail;                // posterior positions in the trail window, oldest first
 };
@@ -134,6 +134,7 @@ struct WedgeItem {
   display::WedgeGeometry geo;              // EQ-13-017; PPI: plot axis of the screen, scopes: SLANT
   display::Footprint footprint;            // EQ-13-017 footprint (C-scope)
   std::size_t dwell_row = kNoRow;          // the DWELL record of this dwell
+  Time dwell_us = 0;                       // length of the dwell; 0: unknown
   TrackId track = 0;                       // the dwell's track (0 for search)
   bool selected = false;
 };
@@ -157,7 +158,7 @@ struct SceneOptions {
 struct GeoScene {
   std::size_t tracks_without_position = 0;
   Time t_disp_us = 0;                      // max(0, vm.t_disp_us)
-  double gamma = 0.0;                      // gamma_P of gui.track.ellipse_prob
+  double gamma = 0.0;                      // gamma_P of GuiParams::track_ellipse_prob
   std::vector<WedgeItem> wedges;           // oldest first (drawing order)
   std::optional<WedgeItem> gate;           // latest started dwell of the running look
   std::vector<TrackMark> tracks;           // live tracks by TrackId, then ended tracks by TrackId

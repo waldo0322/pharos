@@ -27,6 +27,23 @@ std::string single_run_folder(std::string_view scenario_id, std::int64_t master_
 std::filesystem::path work_folder(const std::filesystem::path& run_dir);
 std::filesystem::path trash_folder(const std::filesystem::path& run_dir);
 
+// Resolve links and short names even when the last part of the output path does not exist yet.
+std::filesystem::path real_output_folder(const std::filesystem::path& dir);
+// Create only the parent, then lock <name>.lock beside the real run or campaign folder (CH12 12.1.1).
+[[nodiscard]] platform::FileLock lock_output(const std::filesystem::path& dir);
+// Why a command cannot write to a "run" or "campaign" whose lock it did not get, for the E-IO OUTPUT_CREATE line.
+std::string lock_refusal(const platform::FileLock& lock, std::string_view what);
+
+// The lock for a command that adds files to a finished run folder (CH12 12.1.1). manifest: the text of its manifest.json.
+// A campaign run at its recorded c<cell>/r<run> takes the lock of the folder two levels above it.
+struct RunLock {
+  platform::FileLock file;
+  std::filesystem::path dir;   // the real run folder for reading the manifest and writing the cards
+  std::string name;   // the run path or campaign ID that the lock covers
+  std::string busy;   // why the command has to stop while another program holds the lock, else empty
+};
+[[nodiscard]] RunLock lock_finished_run(const std::filesystem::path& run_dir, std::string_view manifest);
+
 // CH02 Algorithm 2.3 "if path + '.tmp' exists: delete it recursively; create path + '.tmp'": removes a stale work
 // folder and creates a new empty one (parents included). false on failure (the caller reports E-IO OUTPUT_CREATE).
 bool open_work_folder(const std::filesystem::path& run_dir) noexcept;
@@ -53,17 +70,18 @@ std::optional<DoneLines> parse_done(std::string_view text);
 // nullopt when they agree.
 std::optional<std::string> done_contradiction(const DoneLines& done, const serial::Value& manifest);
 
-// Algorithm 12.1, last steps: delete a leftover <name>.trash; with overwrite, move an existing <name> to
-// <name>.trash; rename <name>.tmp to <name> (write-through), retrying a sharing or access failure up to
-// kRenameRetries times kRenameRetryMs apart; on final failure move <name>.trash back to <name> and keep <name>.tmp;
-// delete <name>.trash. The two recursive deletes of <name>.trash retry a sharing or access failure in the same way
-// (Algorithm 12.1, last comment). Returns true when the work folder now has the final name.
+// Algorithm 12.1, last steps: after single-run recovery, discard leftover .trash from a completed replacement.
+// With overwrite, move the destination to .trash. Publish .tmp with a write-through rename. On failure keep .tmp
+// and try once to restore the displaced folder. Report a failed restoration and leave .trash for recovery.
+// Only the publication rename and the two .trash deletes retry a busy failure, kRenameRetries times kRenameRetryMs
+// apart.
 inline constexpr int kRenameRetries = 10;
 inline constexpr int kRenameRetryMs = 100;
 struct RenameOutcome {
   bool renamed = false;
   int retries = 0;                    // rename retries used (wall clock only; never in a result, CH12 12.1.3)
-  platform::IoResult last{};          // the last rename result
+  platform::IoResult last{};          // the last rename result before restoration
+  std::optional<platform::IoResult> restore{};   // present when restoration was attempted
   int delete_retries = 0;             // retries of the two .trash deletes together
   bool trash_left = false;            // a .trash folder could not be deleted (it stays; the next run tries again)
 };
@@ -71,7 +89,7 @@ RenameOutcome publish_run_folder(const std::filesystem::path& run_dir, bool over
 
 // The recursive delete of a folder with the outcome classes of the platform layer: ok (deleted, or not there), busy
 // (a sharing, lock or access failure: another process holds a file below it), failed. The tree may be partly
-// deleted after a failure.
+// deleted after a failure. DONE goes first, so what a failed deletion leaves is never taken for a run.
 platform::IoResult remove_tree(const std::filesystem::path& dir) noexcept;
 
 // The platform steps of publish_run_folder: the write-through rename, the wait between attempts and the recursive

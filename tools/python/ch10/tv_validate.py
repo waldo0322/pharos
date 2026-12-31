@@ -4,12 +4,13 @@
 #     inf/nan/1e400, duplicate key, table then array of tables, 64-bit overflow).
 #   * the base file and the inputs of rows 9, 10, 19 - 22 parse as TOML 1.0;
 #   * row 22: end of the first turn of SCN-ARC-SINGLE (t_off,1 + tau_f, EQ-10-010) and the second-turn start used;
-#   * row 20: with arc.turns = [] the arc slant range stays at 150 000 m, outside the receive window of
-#     waveform 8 (135 865.9 m, CH04 EQ-04-037).
+#   * rows 20 and 23: with arc.turns = [] the arc slant range stays at 150 000 m, outside the receive window of
+#     waveform 8 with a 1 ms dwell (135 865.9 m, CH04 EQ-04-037) and inside the one with a 2 ms dwell (285 762.2 m);
+#   * row 24: the same at 290 000 m, outside both.
 # Rules beyond S0 are expected outcomes of the chapter rules, not computed here.
 # Run: python -I tools/python/ch10/tv_validate.py
 import datetime, json, math, os, sys, tomllib
-sys.dont_write_bytecode = True  # no __pycache__ under tools/ (appendix F F.4.6)
+sys.dont_write_bytecode = True  # no __pycache__ under tools/
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tv_arc import expand_arc, simulate, FALL_US
 
@@ -34,7 +35,7 @@ end_us = 180_000_000
 MDL-RRM-SEARCH-v1 = "NONE"
 
 [track_class.aircraft]
-dwells = 2                  # declared k; equal to the EDF band k below (rule 11 of CFG_COMBINATION)
+dwells = 2                  # used when the policy requests k = 0
 
 [alg.edf.aircraft]
 band_edges_m = [0.0]
@@ -117,6 +118,9 @@ def main():
     s20 = simulate(ex20, 180_000_000)
     rr = [s[1] for s in s20]
     out['20'] = dict(R_min=min(rr), R_max=max(rr), outside_rx=all(x > 135865.9419656 for x in rr))
+    out['23'] = dict(inside_rx_2ms=all(14030.2869144 < x < 285762.1709656 for x in rr))
+    r24 = [s[1] for s in simulate(expand_arc(290_000.0, 10000.0, 280.0, 0.0, 'CW', [], 180_000_000), 180_000_000)]
+    out['24'] = dict(R_min=min(r24), R_max=max(r24), outside_rx_2ms=all(x > 285762.1709656 for x in r24))
     for k, v in out.items():
         print(k, v)
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tv_validate_out.json'), 'w', encoding='utf-8') as fh:

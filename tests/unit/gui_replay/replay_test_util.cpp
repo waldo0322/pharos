@@ -136,7 +136,9 @@ void FolderWriter::finish(const FinishSpec& spec) {
   for (const sim::log::FileStats& f : files) {
     Value e = Value::object();
     e.set("path", Value::string(f.path));
-    e.set("schema", Value::string("1.0"));
+    for (const rec::FileSchema& s : rec::log_schemas()) {
+      if (s.file == f.path) e.set("schema", Value::string(std::string(s.version)));
+    }
     e.set("rows", Value::integer(static_cast<std::int64_t>(f.rows)));
     e.set("bytes", Value::integer(static_cast<std::int64_t>(f.bytes)));
     e.set("sha256", Value::string(sim::hash::to_hex(f.sha256)));

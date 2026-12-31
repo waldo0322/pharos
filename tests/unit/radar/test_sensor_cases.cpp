@@ -7,7 +7,11 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <optional>
+#include <random>
+#include <span>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -16,6 +20,7 @@
 #include <pharos/geo.hpp>
 
 #include "core/errors.hpp"
+#include "core/geo/errors.hpp"
 #include "radar_test_util.hpp"
 #include "world/radar/detect.hpp"
 #include "world/radar/monopulse.hpp"
@@ -108,9 +113,12 @@ void check_same_look(const LookReturn& ra, const TruthSidecar& sa, const LookRet
   REQUIRE(ra.k == rb.k);
   CHECK(ra.look_start_us == rb.look_start_us);
   CHECK(ra.combine == rb.combine);
-  for (std::size_t i = 0; i < ra.k; ++i) {
+  for (std::size_t i = 0; i < ra.dwells.size(); ++i) {
     const sim::core::DwellReturn& a = ra.dwells[i];
     const sim::core::DwellReturn& b = rb.dwells[i];
+    CHECK(a.key.start_us == b.key.start_us);
+    CHECK(a.key.idx == b.key.idx);
+    CHECK(a.executed == b.executed);
     CHECK(a.n_bins_gate == b.n_bins_gate);
     CHECK(a.n_bins_computed == b.n_bins_computed);
     CHECK(bits(a.energy_j) == bits(b.energy_j));
@@ -134,6 +142,142 @@ void check_same_look(const LookReturn& ra, const TruthSidecar& sa, const LookRet
 }  // namespace
 
 // ---------------------------------------------------------------------------------------------------------------------
+TEST_CASE("REQ-RAD-038 OWN-ECHO matches a single target in a shared bin", "[radar][sensor][REQ-RAD-038]") {
+  const PointTarget a{.id = 7, .e_rad = deg(15.0), .rcs_mean_m2 = 100.0};
+  for (const Combine comb : {Combine::NCI, Combine::BLAIR_OR}) {
+    for (const int k : {1, 3}) {
+      for (const auto fa : {FalseAlarmVariant::OFF, FalseAlarmVariant::ON}) {
+        RadarConfig cfg{};
+        cfg.combine = comb;
+        cfg.false_alarm = fa;
+        LookSpec l{};
+        l.k = k;
+        l.threshold = comb == Combine::NCI ? threshold_nci(k, 1e-2).eta : threshold_dwell(1e-2).value;
+        // The reference sensor uses SUPERPOSE-ALL over A alone.
+        Harness alone(cfg, {a}, 9, 9, RcsFluctVariant::SW1);
+        LookReturn reference;
+        TruthSidecar truth;
+        radartest::run_look(*alone.sensor, l, reference, truth);
+        REQUIRE(truth.rows.size() == static_cast<std::size_t>(k));
+        REQUIRE_FALSE(truth.det.empty());
+        for (const TargetId id : {2u, 19u}) {
+          CAPTURE(comb, k, fa, id);
+          const PointTarget b{.id = id, .range_m = 100010.0, .e_rad = a.e_rad, .rcs_mean_m2 = 4.0};
+          const std::vector<PointTarget> scene = id < a.id ? std::vector{b, a} : std::vector{a, b};
+          RadarConfig own = cfg;
+          own.multi_target = MultiTargetVariant::OWN_ECHO;
+          Harness pair(own, scene, 9, 9, RcsFluctVariant::SW1);
+          LookReturn ret;
+          TruthSidecar side;
+          l.target = a.id;
+          radartest::run_look(*pair.sensor, l, ret, side);
+          check_same_look(reference, truth, ret, side);
+          CHECK(pair.sensor->illum_count(a.id) == 1);
+          CHECK(pair.sensor->illum_count(b.id) == 0);
+          CHECK(pair.rcs_slot.draws == alone.rcs_slot.draws);
+          CHECK(pair.rx_slot.draws == alone.rx_slot.draws);
+          CHECK(pair.phase_slot.draws == static_cast<std::uint64_t>(k));
+          CHECK(pair.fa_slot.draws == alone.fa_slot.draws);
+          CHECK((pair.fa_slot.draws > 0) == (fa == FalseAlarmVariant::ON));
+          for (const auto& w : pair.bus.w) CHECK(w.code != "W-SAMEBIN");
+
+          // The default ignores the argument. Both targets contribute in every dwell.
+          Harness all(cfg, scene, 9, 9, RcsFluctVariant::SW1);
+          Harness unspecified(cfg, scene, 9, 9, RcsFluctVariant::SW1);
+          radartest::run_look(*all.sensor, l, ret, side);
+          LookReturn other;
+          TruthSidecar both;
+          l.target = sim::world::kNoTarget;
+          radartest::run_look(*unspecified.sensor, l, other, both);
+          check_same_look(ret, side, other, both);
+          int merged = 0;
+          for (const auto& d : side.det) {
+            if (d.false_alarm) continue;
+            CHECK(d.merged);
+            CHECK(d.n_contrib == 2);
+            ++merged;
+          }
+          CHECK(merged == (comb == Combine::NCI ? 1 : k));
+          int warnings = 0;
+          for (const auto& w : all.bus.w)
+            if (w.code == "W-SAMEBIN") ++warnings;
+          CHECK(warnings == k);
+        }
+      }
+    }
+  }
+}
+
+TEST_CASE("OWN-ECHO keeps false alarms when only the neighbor is in the gate", "[radar][sensor][REQ-RAD-038]") {
+  for (const auto comb : {Combine::NCI, Combine::BLAIR_OR}) {
+    RadarConfig cfg{};
+    cfg.combine = comb;
+    cfg.false_alarm = FalseAlarmVariant::ON;
+    const PointTarget a{.id = 7, .range_m = 102000.0, .e_rad = deg(15.0)};
+    const PointTarget b{.id = 11, .e_rad = a.e_rad, .rcs_mean_m2 = 100.0};
+    Harness alone(cfg, {a}, 9, 9);
+    cfg.multi_target = MultiTargetVariant::OWN_ECHO;
+    Harness pair(cfg, {a, b}, 9, 9);
+    LookSpec l{};
+    l.target = a.id;
+    l.k = 3;
+    l.threshold = comb == Combine::NCI ? threshold_nci(3, 1e-2).eta : threshold_dwell(1e-2).value;
+    int alarms = 0;
+    for (int i = 0; i < 64; ++i) {
+      l.t_s += 100000;
+      LookReturn reference, ret;
+      TruthSidecar truth, side;
+      radartest::run_look(*alone.sensor, l, reference, truth);
+      radartest::run_look(*pair.sensor, l, ret, side);
+      check_same_look(reference, truth, ret, side);
+      CHECK(side.rows.empty());
+      for (const auto& d : side.det) {
+        CHECK(d.false_alarm);
+        CHECK(d.provenance == sim::world::kNoTarget);
+        CHECK(d.n_contrib == 0);
+        ++alarms;
+      }
+    }
+    CHECK(alarms > 0);
+    CHECK(pair.sensor->illum_count(b.id) == 0);
+  }
+}
+
+TEST_CASE("REQ-RAD-038 OWN-ECHO never substitutes a neighbor", "[radar][sensor][REQ-RAD-038]") {
+  RadarConfig cfg{};
+  cfg.multi_target = MultiTargetVariant::OWN_ECHO;
+  LookSpec l{};
+  l.target = 7;
+  PointTarget a{.id = l.target, .e_rad = l.e_hat};
+  const PointTarget b{.id = 11, .e_rad = l.e_hat, .rcs_mean_m2 = 100.0};
+  SECTION("outside the gate") { a.range_m += 1000.0; }
+  SECTION("ended") { a.t_stop_us = l.t_s; }
+  SECTION("before spawn") { a.t_spawn_us = l.t_s + l.t_d; }
+  SECTION("missing or unknown target") {
+    for (const TargetId id : {sim::world::kNoTarget, 9u}) {
+      Harness h(cfg, {a, b}, 9, 9);
+      const auto error = abort_of([&] { h.sensor->begin_look(l.t_s, 1, l.t_d, id); });
+      CHECK(error.cls == sim::core::ErrorClass::RES);
+      CHECK(error.rule == "INTERNAL");
+      CHECK(error.src == sim::core::Source::SENSOR);
+      CHECK(error.t_us == l.t_s);
+    }
+    return;
+  }
+  Harness h(cfg, {a, b}, 9, 9, RcsFluctVariant::SW1);
+  LookReturn ret;
+  TruthSidecar side;
+  radartest::run_look(*h.sensor, l, ret, side);
+  CHECK(ret.look_det.empty());
+  CHECK(ret.dwells[0].det.empty());
+  CHECK(side.rows.empty());
+  CHECK(side.det.empty());
+  CHECK(h.rcs_slot.draws == 0);
+  CHECK(h.phase_slot.draws == 0);
+  CHECK(h.sensor->illum_count(a.id) == 0);
+  CHECK(h.sensor->illum_count(b.id) == 0);
+}
+
 TEST_CASE("REQ-RAD-029 results do not depend on when the sensor and the truth are called (CH05 TargetSim)",
           "[radar][sensor][REQ-RAD-029]") {
   namespace tg = sim::world::target;
@@ -209,7 +353,7 @@ TEST_CASE("REQ-RAD-029 results do not depend on when the sensor and the truth ar
     TruthSidecar sa, sb;
     radartest::run_look(a, l, ra, sa);
     disturb(t_s);
-    b.begin_look(l.t_s, 3);
+    b.begin_look(l.t_s, 3, l.t_d, sim::world::kNoTarget);
     for (int i = 0; i < 3; ++i) {
       disturb(t_s + 1000 * i);
       b.execute_dwell(radartest::make_cmd(l, i));
@@ -328,13 +472,23 @@ TEST_CASE("sensor_target_coverage is geo::coverage with the waveform's tau_e and
         CHECK(a.reason == b.reason);
       }
     }
-    // The points exercise every outcome.
     const sim::Vec<3> in = sim::geo::rbe_to_enu(g.site, sim::geo::Rbe{100000.0, 0.0, deg(15.0)});
     const sim::Vec<3> fov = sim::geo::rbe_to_enu(g.site, sim::geo::Rbe{100000.0, deg(70.0), deg(15.0)});
     const sim::Vec<3> rxw = sim::geo::rbe_to_enu(g.site, sim::geo::Rbe{200000.0, 0.0, deg(15.0)});
     CHECK(sensor_target_coverage(g, in, 8).inside);
     CHECK(sensor_target_coverage(g, fov, 8).reason == sim::geo::CoverageReason::FovAngle);
     CHECK(sensor_target_coverage(g, rxw, 8).reason == sim::geo::CoverageReason::RangeWindow);
+  }
+  {
+    const auto g = sim::geo::make_geo_config(radartest::make_geo().site, sim::geo::EarthVariant::CurvedSphere,
+                                             sim::geo::LosVariant::Spherical, -39e-9, sim::to_seconds(1000));
+    const auto x = sim::geo::rbe_to_enu(g.site, sim::geo::Rbe{100000.0, 0.0, deg(-1.0)});
+    const auto a = sensor_target_coverage(g, x, 8);
+    const auto b = sim::geo::coverage(g, x, waveform(8).tau_e_s, 0.0);
+    CHECK_FALSE(a.inside);
+    CHECK_FALSE(b.inside);
+    CHECK(a.reason == sim::geo::CoverageReason::EarthBlock);
+    CHECK(b.reason == sim::geo::CoverageReason::EarthBlock);
   }
 }
 
@@ -629,8 +783,8 @@ TEST_CASE("command checks: kind, track gate, begin_look agreement, dwell twice (
   Harness fresh(c, {t}, 1, 1);
   LookSpec l{};
   expect_cmd(abort_of([&] { fresh.sensor->execute_dwell(radartest::make_cmd(l, 0)); }));
-  // look start and k differ from begin_look.
-  h.sensor->begin_look(l.t_s, 1);
+  // look start, k and dwell length differ from begin_look.
+  h.sensor->begin_look(l.t_s, 1, l.t_d, sim::world::kNoTarget);
   sim::core::DwellCommand other = radartest::make_cmd(l, 0);
   other.look_start_us = l.t_s + 1000;
   other.key.start_us = l.t_s + 1000;
@@ -638,10 +792,12 @@ TEST_CASE("command checks: kind, track gate, begin_look agreement, dwell twice (
   LookSpec l2{};
   l2.k = 2;
   l2.threshold = threshold_nci(2, 1e-6).eta;
-  h.sensor->begin_look(l2.t_s, 1);
+  h.sensor->begin_look(l2.t_s, 1, l2.t_d, sim::world::kNoTarget);
   expect_cmd(abort_of([&] { h.sensor->execute_dwell(radartest::make_cmd(l2, 0)); }));  // look_k 2 against k 1
+  h.sensor->begin_look(l2.t_s, 2, 1500, sim::world::kNoTarget);
+  expect_cmd(abort_of([&] { h.sensor->execute_dwell(radartest::make_cmd(l2, 0)); }));  // dwells of 1000 us against 1500
   // The same dwell twice.
-  h.sensor->begin_look(l2.t_s, 2);
+  h.sensor->begin_look(l2.t_s, 2, l2.t_d, sim::world::kNoTarget);
   h.sensor->execute_dwell(radartest::make_cmd(l2, 0));
   expect_cmd(abort_of([&] { h.sensor->execute_dwell(radartest::make_cmd(l2, 0)); }));
 }
@@ -665,6 +821,193 @@ TEST_CASE("ABS-GRID range through the sensor (TV-RAD-005 row R = 100 030 m)", "[
   REQUIRE(ret.dwells[0].det.size() == 1);
   CHECK(ret.dwells[0].det[0].bin == 1111);
   CHECK(ret.dwells[0].det[0].range_m == 99990.0);  // 1111 x 90
+}
+
+namespace {
+
+constexpr RangeVariant kRangeRules[3] = {RangeVariant::GATE_RELATIVE, RangeVariant::ABS_GRID, RangeVariant::SNR_GAUSS};
+
+// Targets 1, 2, ... at constant ENU positions. The slant range of (0, R, 0) is R without rounding, so a case can lie
+// exactly on the edge of the gate.
+class FixedTargets final : public sim::world::ITargetSim {
+ public:
+  explicit FixedTargets(std::vector<sim::Vec<3>> p) : p_(std::move(p)) {
+    for (std::size_t q = 0; q < p_.size(); ++q) ids_.push_back(static_cast<TargetId>(q + 1));
+  }
+  std::uint32_t target_count() const override { return static_cast<std::uint32_t>(p_.size()); }
+  std::span<const TargetId> target_ids() const override { return ids_; }
+  sim::world::TruthState query(TargetId, Time) const override { return {}; }  // the sensor reads the ENU view only
+  sim::world::TruthStateEnu query_enu(TargetId n, Time t_us) const override {
+    sim::world::TruthStateEnu s{};
+    s.t_us = t_us;
+    s.target_id = n;
+    s.cls = sim::world::TargetClass::AIRCRAFT;
+    s.alive = true;
+    s.p_enu_m = p_[static_cast<std::size_t>(n) - 1];
+    s.rcs_mean_m2 = 1.0;
+    return s;
+  }
+  sim::world::Lifetime lifetime(TargetId) const override { return {0, Time{1} << 61}; }
+  std::optional<sim::world::CueEvent> cue(TargetId) const override { return std::nullopt; }
+
+ private:
+  std::vector<sim::Vec<3>> p_;
+  std::vector<TargetId> ids_;
+};
+
+sim::Vec<3> north(double r) { return sim::Vec<3>{{0.0, r, 0.0}}; }
+
+// The truth rows of a one-dwell look commanded to (r_hat, 0 deg, 0 deg) with the gate of 775 m and the bin spacing of
+// 90 m. t_d is the length of the dwell and of its receive window.
+std::vector<sim::world::TruthRow> rows_of(RangeVariant v, const FixedTargets& t, double r_hat_m, Time t_d = 1000) {
+  RadarConfig c = cfg_or();
+  c.range = v;
+  Harness h(c, {}, 1, 1);
+  RadarSensor sensor(h.setup(c, 1, 1), t, h.rcs, h.bus);
+  LookSpec l{};
+  l.e_hat = 0.0;
+  l.r_hat = r_hat_m;
+  l.t_d = t_d;
+  LookReturn ret;
+  TruthSidecar side;
+  radartest::run_look(sensor, l, ret, side);
+  return side.rows;
+}
+
+}  // namespace
+
+TEST_CASE("targets at both edges of the gate, for every range rule (EQ-06-034, EQ-06-038)", "[radar][sensor]") {
+  // The relative rules keep |R - r_hat| <= 775 m. ABS-GRID rounds R / 90 m to a bin, halves up, and keeps the bins with
+  // a center within 775 m of the command: [99 225, 100 755) m for r_hat = 100 000 m, [59 265, 60 795) m for 60 000 m.
+  // At 60 000 m each gate holds ranges that the other one excludes.
+  constexpr int kOut = -1000;
+  struct Case {
+    double range_m;
+    int rel, abs;  // bin of the relative rules and of ABS-GRID, or kOut without a row
+  };
+  struct Command {
+    double r_hat_m;
+    std::vector<Case> cases;
+  };
+  const auto below = [](double r) { return std::nextafter(r, 0.0); };
+  const auto above = [](double r) { return std::nextafter(r, 1e9); };
+  const std::vector<Command> commands = {{100000.0,
+                                          {{99224.999, kOut, kOut},
+                                           {below(99225.0), kOut, kOut},
+                                           {99225.0, -9, 1103},
+                                           {100000.0, 0, 1111},
+                                           {below(100755.0), 8, 1119},
+                                           {100755.0, 8, kOut},
+                                           {100775.0, 9, kOut},
+                                           {above(100775.0), kOut, kOut},
+                                           {100775.001, kOut, kOut}}},
+                                         {60000.0,
+                                          {{below(59225.0), kOut, kOut},
+                                           {59225.0, -9, kOut},
+                                           {below(59265.0), -8, kOut},
+                                           {59265.0, -8, 659},
+                                           {60000.0, 0, 667},
+                                           {60775.0, 9, 675},
+                                           {above(60775.0), kOut, 675},
+                                           {below(60795.0), kOut, 675},
+                                           {60795.0, kOut, kOut}}}};
+  for (const auto& [r_hat, cases] : commands) {
+    std::vector<sim::Vec<3>> p;
+    for (const Case& c : cases) p.push_back(north(c.range_m));
+    // In the gate, but at 61 deg bearing and therefore outside the field of view.
+    p.push_back(sim::Vec<3>{{r_hat * std::sin(deg(61.0)), r_hat * std::cos(deg(61.0)), 0.0}});
+    const FixedTargets targets(p);
+    for (const RangeVariant v : kRangeRules) {
+      CAPTURE(r_hat, static_cast<int>(v));
+      std::vector<std::pair<TargetId, int>> want;
+      for (std::size_t q = 0; q < cases.size(); ++q) {
+        const int j = v == RangeVariant::ABS_GRID ? cases[q].abs : cases[q].rel;
+        if (j != kOut) want.emplace_back(static_cast<TargetId>(q + 1), j);
+      }
+      std::vector<std::pair<TargetId, int>> got;
+      for (const sim::world::TruthRow& r : rows_of(v, targets, r_hat)) got.emplace_back(r.target, r.bin);
+      CHECK(got == want);
+    }
+  }
+}
+
+TEST_CASE("a dwell holds exactly the covered targets in the gate, for every range rule (EQ-06-039)",
+          "[radar][sensor]") {
+  // Every second target lies within 2 km of the commanded range. The directions reach beyond the field of view and the
+  // ranges beyond the receive window on both sides.
+  const sim::geo::GeoConfig g = radartest::make_geo();
+  std::mt19937_64 rng(20270202);
+  const auto uniform = [&](double lo, double hi) {
+    return lo + (hi - lo) * (static_cast<double>(rng() >> 11) * 0x1.0p-53);
+  };
+  for (const double r_hat : {14500.0, 60000.0, 135500.0}) {
+    std::vector<sim::Vec<3>> p;
+    for (int q = 0; q < 400; ++q) {
+      const double r = q % 2 == 0 ? r_hat + uniform(-2000.0, 2000.0) : uniform(5000.0, 160000.0);
+      p.push_back(sim::geo::rbe_to_enu(g.site, sim::geo::Rbe{r, deg(uniform(-80.0, 80.0)), deg(uniform(-60.0, 85.0))}));
+    }
+    const FixedTargets targets(p);
+    for (const RangeVariant v : kRangeRules) {
+      CAPTURE(r_hat, static_cast<int>(v));
+      const GateBinsResult gate = gate_bins(v, r_hat, 775.0, 90.0);
+      REQUIRE(gate.ok);
+      std::vector<std::pair<TargetId, int>> want;
+      std::size_t n_covered = 0;
+      std::size_t n_gate = 0;
+      for (std::size_t q = 0; q < p.size(); ++q) {
+        const bool covered = sim::geo::coverage(g, p[q], waveform(8).tau_e_s, 0.0).inside;
+        const BinAssign ba =
+            assign_bin(v, sim::geo::enu_to_rbe(g.site, p[q]).range_m, r_hat, 775.0, 90.0, gate.bins);
+        n_covered += covered ? 1u : 0u;
+        n_gate += ba.in_gate ? 1u : 0u;
+        if (covered && ba.in_gate) want.emplace_back(static_cast<TargetId>(q + 1), ba.j);
+      }
+      REQUIRE(want.size() >= 10);
+      REQUIRE(n_covered > want.size());  // covered targets outside the gate
+      REQUIRE(n_gate > want.size());     // targets in the gate outside the coverage
+      std::vector<std::pair<TargetId, int>> got;
+      for (const sim::world::TruthRow& r : rows_of(v, targets, r_hat)) got.emplace_back(r.target, r.bin);
+      CHECK(got == want);
+    }
+  }
+}
+
+TEST_CASE("only a position without a range and an unrepresentable bin of a covered target stop a dwell",
+          "[radar][sensor]") {
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  const double inf = std::numeric_limits<double>::infinity();
+  for (const RangeVariant v : kRangeRules) {
+    CAPTURE(static_cast<int>(v));
+    // A NaN position has no range (CH04 EQ-04-009), so it stops the run although no gate can hold it.
+    for (const sim::Vec<3>& p : {sim::Vec<3>{{nan, 50000.0, 0.0}}, sim::Vec<3>{{0.0, inf, nan}}}) {
+      std::string_view rule;
+      try {
+        (void)rows_of(v, FixedTargets({north(100000.0), p}), 100000.0);
+      } catch (const sim::geo::DomainError& e) {
+        rule = e.rule;
+      }
+      CHECK(rule == "GEO_R_MIN");
+    }
+    // An infinite range is outside the receive window.
+    CHECK(rows_of(v, FixedTargets({north(inf)}), 100000.0).empty());
+    // Within 1 m of the site there is a range but no direction: the target is in the gate of a command at 500 m and
+    // outside the coverage.
+    CHECK(rows_of(v, FixedTargets({north(0.5), north(0.0)}), 500.0).empty());
+    // 2e11 m is bin 2.2e9 of ABS-GRID, beyond int32_t. Without coverage the target is skipped.
+    const FixedTargets distant({north(2e11)});
+    CHECK(rows_of(v, distant, 100000.0).empty());
+    // With a dwell of 2000 s the receive window reaches 3e11 m and covers it. The relative rules find it outside the
+    // gate and need no bin.
+    if (v == RangeVariant::ABS_GRID) {
+      const sim::core::RunError e = abort_of([&] { (void)rows_of(v, distant, 100000.0, 2000000000); });
+      CHECK(e.cls == sim::core::ErrorClass::NUM);
+      CHECK(e.rule == "RAD_RANGE_BIN");
+      CHECK(e.src == sim::core::Source::SENSOR);
+      CHECK(e.t_us == LookSpec{}.t_s);
+    } else {
+      CHECK(rows_of(v, distant, 100000.0, 2000000000).empty());
+    }
+  }
 }
 
 #if defined(PHAROS_TEST_HOOKS)
@@ -750,7 +1093,7 @@ TEST_CASE("Sensor errors name the SENSOR source; the sensor writes nothing but w
   LookSpec l{};
   sim::core::DwellCommand cmd = radartest::make_cmd(l, 0);
   cmd.waveform = 9;
-  h.sensor->begin_look(l.t_s, 1);
+  h.sensor->begin_look(l.t_s, 1, l.t_d, sim::world::kNoTarget);
   const sim::core::RunError e = abort_of([&] { h.sensor->execute_dwell(cmd); });
   CHECK(e.src == sim::core::Source::SENSOR);
   CHECK(e.t_us == l.t_s);

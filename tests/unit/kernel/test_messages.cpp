@@ -28,6 +28,7 @@ using namespace sim::core;
 SIM_FIELD_TYPE(DwellCommand, key, DwellKey);
 SIM_FIELD_TYPE(DwellCommand, look_start_us, Time);
 SIM_FIELD_TYPE(DwellCommand, look_k, std::uint8_t);
+SIM_FIELD_TYPE(DwellCommand, dwell_us, Time);
 SIM_FIELD_TYPE(DwellCommand, kind, DwellKind);
 SIM_FIELD_TYPE(DwellCommand, b_hat_rad, double);
 SIM_FIELD_TYPE(DwellCommand, e_hat_rad, double);
@@ -194,7 +195,8 @@ TEST_CASE("Every field of messages.hpp satisfies EQ-02-008 (units of CH06 6.13.1
   const Field fields[] = {
       SIM_FIELD(DwellKey, start_us, "us"),           SIM_FIELD(DwellKey, idx, "-"),
       SIM_FIELD(DwellCommand, key, "-"),             SIM_FIELD(DwellCommand, look_start_us, "us"),
-      SIM_FIELD(DwellCommand, look_k, "-"),          SIM_FIELD(DwellCommand, kind, "-"),
+      SIM_FIELD(DwellCommand, look_k, "-"),          SIM_FIELD(DwellCommand, dwell_us, "us"),
+      SIM_FIELD(DwellCommand, kind, "-"),
       SIM_FIELD(DwellCommand, b_hat_rad, "rad"),     SIM_FIELD(DwellCommand, e_hat_rad, "rad"),
       SIM_FIELD(DwellCommand, r_hat_m, "m"),         SIM_FIELD(DwellCommand, gate_half_m, "m"),
       SIM_FIELD(DwellCommand, waveform, "-"),        SIM_FIELD(DwellCommand, threshold_lin, "-"),
@@ -317,7 +319,7 @@ TEST_CASE("The identifier scanner finds forbidden identifiers in code only", "[k
   CHECK(truth_hits("std::uint32_t provenance;\n").size() == 1);
 }
 
-TEST_CASE("TST-ARC-003 style identifier check of messages.hpp (CH02 Algorithm 2.2)", "[kernel][messages]") {
+TEST_CASE("TST-ARC-003 style identifier check of messages.hpp (CH02 Algorithm 2.2)", "[kernel][messages][REQ-RAD-014]") {
   namespace fs = std::filesystem;
   // __FILE__ is the absolute path of this source as Ninja passes it; /utf-8 makes it UTF-8.
   const fs::path here(reinterpret_cast<const char8_t*>(__FILE__));

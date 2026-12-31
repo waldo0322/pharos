@@ -1,6 +1,8 @@
 PHAROS verification
-Commit: 3593e77ade47d26f40da20a1b337d8214ff97a1a
-Date: 2026-12-09
+Release: v1.1.0
+Sources: src/ has the Git tree 28804d63d33b60c54c137270760871db95e84c47 (git rev-parse v1.1.0:src).
+         Only documents and records were changed after this build.
+Date: 2026-12-31
 Working directory: win-release build root
 Commands:
   .\bin\pharos.exe --verify vectors
@@ -68,7 +70,7 @@ PASS TV-SCN-008 vector: 14 cases
 NOT-RUN TV-SCN-009 vector: handled by the CTest unit tests
 PASS TV-SCN-010 vector: 2 cases
 PASS TV-SCN-011 vector: 4 cases
-PASS TV-SCN-012 vector: 22 cases
+PASS TV-SCN-012 vector: 24 cases
 PASS TV-SCN-015 vector: 1 cases
 PASS TV-SCN-016 vector: 9 cases
 NOT-RUN TV-SCN-017 vector: handled by the CTest unit tests
@@ -77,7 +79,7 @@ NOT-RUN TV-VV-001 vector: handled by the CTest unit tests
 summary rows=67 pass=62 fail=0 not_run=5 skip=0
 
 > .\bin\pharos.exe --verify smoke
-PASS EQ-02-001 registry: H_reg 96b58b4bde21c08300de1043d4959414e915ba80578229222d5b7824d23cfa26
+PASS EQ-02-001 registry: H_reg de72bec44b1e9359a75465c5bc300460535bde31f6e4febdd5e37b972099c4d8
 PASS EQ-02-010 options: Release options valid
 SKIP SCN-ARC-SINGLE golden: no folder tests/golden/SCN-ARC-SINGLE
 SKIP SCN-BLAIR-T1 golden: no folder tests/golden/SCN-BLAIR-T1

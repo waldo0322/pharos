@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # 06 Radar sensor model
 
-Describes PHAROS v1.0.1.
+Describes PHAROS v1.1.0.
 
 ## 6.1 Scope and principles
 
@@ -9,8 +9,8 @@ A radar *look* is the observation made for one job. Each look consists of one or
 
 The sensor takes one command per dwell and returns the measurements at look end. It processes the look in six steps.
 
-1. **Command.** Read the beam direction, range gate, waveform and threshold. Use the [dwell start](#mdl-rad-dwelltiming-v1) as the observation time for target motion.
-2. **Targets.** At that instant, keep live targets in [coverage](04_coordinates_earth.md#eq-04-038) and in the [range gate](#mdl-rad-range-v1). Assign each to one range bin.
+1. **Command.** Read the beam direction, range gate, dwell length, waveform and threshold. Use the [dwell start](#mdl-rad-dwelltiming-v1) as the observation time for target motion.
+2. **Targets.** Among the live targets selected by the [echo model](#mdl-rad-multitgt-v1), keep those in [coverage](04_coordinates_earth.md#eq-04-038) and in the [range gate](#mdl-rad-range-v1) at that instant. Assign each to one range bin.
 3. **Echo strength.** Apply the [radar equation](#mdl-rad-link-v1) to the target's reflecting area. Account for the [antenna pattern](#mdl-rad-pattern-v1), [scan loss](#mdl-rad-scanloss-v1) and [Doppler mismatch](#mdl-rad-doppler-v1).
 4. **Channel samples.** Within each bin, add the [complex echoes](#652-channel-samples) of all [contributors](#mdl-rad-multitgt-v1), then add receiver noise.
 5. **Detection.** [Test the observed power](#mdl-rad-detect-v1) per bin, across the look or separately for each dwell. With [thermal false alarms](#mdl-rad-fa-v1) enabled, also sample detections in eligible empty bins.
@@ -31,13 +31,13 @@ At `LOOK_END`, the sensor returns a [`LookReturn`](../../src/core/messages.hpp) 
 | [MDL-RAD-LINK-v1](#mdl-rad-link-v1) | Link signal-to-noise ratio (SNR) and voltage scale | `PUBLISHED` | [6.2](#62-radar-constants-and-link-budget-mdl-rad-link-v1-mdl-rad-stc-v1) |
 | [MDL-RAD-STC-v1](#mdl-rad-stc-v1) | Short-range gain | `BLAIR` | [6.2](#62-radar-constants-and-link-budget-mdl-rad-link-v1-mdl-rad-stc-v1) |
 | [MDL-RAD-WAVEFORM-v1](#mdl-rad-waveform-v1) | Pulse and bin dimensions | `BLAIR8` | [6.3](#63-waveforms-dwells-and-timing-mdl-rad-waveform-v1-mdl-rad-dwell-v1-mdl-rad-dwelltiming-v1) |
-| [MDL-RAD-DWELL-v1](#mdl-rad-dwell-v1) | Look duration and spacing | `BLAIR` | [6.3](#63-waveforms-dwells-and-timing-mdl-rad-waveform-v1-mdl-rad-dwell-v1-mdl-rad-dwelltiming-v1) |
+| [MDL-RAD-DWELL-v1](#mdl-rad-dwell-v1) | Look duration and spacing | `BY-RANGE` | [6.3](#63-waveforms-dwells-and-timing-mdl-rad-waveform-v1-mdl-rad-dwell-v1-mdl-rad-dwelltiming-v1) |
 | [MDL-RAD-DWELLTIMING-v1](#mdl-rad-dwelltiming-v1) | Truth times and measurement tags | `SEQUENTIAL` | [6.3](#63-waveforms-dwells-and-timing-mdl-rad-waveform-v1-mdl-rad-dwell-v1-mdl-rad-dwelltiming-v1) |
 | [MDL-RAD-PATTERN-v1](#mdl-rad-pattern-v1) | Voltage response, pointing loss and beamwidth | `BLAIR-PI` | [6.4](#64-antenna-pattern-mdl-rad-pattern-v1) |
 | [MDL-RAD-SCANLOSS-v1](#mdl-rad-scanloss-v1) | Additional steering loss | `BLAIR` | [6.4a](#64a-scan-loss-mdl-rad-scanloss-v1) |
 | [MDL-RAD-MONOPULSE-v1](#mdl-rad-monopulse-v1) | Channel samples and angle estimates | `BLAIR-CAL` | [6.5](#651-target-term), [6.8](#68-monopulse-angle-measurements-mdl-rad-monopulse-v1) |
 | [MDL-RAD-RANGE-v1](#mdl-rad-range-v1) | Range gate, bins and range estimate | `GATE-RELATIVE` | [6.6](#66-range-gates-and-range-measurements-mdl-rad-range-v1) |
-| [MDL-RAD-MULTITGT-v1](#mdl-rad-multitgt-v1) | Superposition and origin of a return | `SUPERPOSE-ALL` | [6.6a](#66a-multiple-targets-within-the-beam-and-gate-mdl-rad-multitgt-v1) |
+| [MDL-RAD-MULTITGT-v1](#mdl-rad-multitgt-v1) | Which echoes enter each bin and which target supplies the origin | `SUPERPOSE-ALL` | [6.6a](#66a-multiple-targets-within-the-beam-and-gate-mdl-rad-multitgt-v1) |
 | [MDL-RAD-DOPPLER-v1](#mdl-rad-doppler-v1) | Response to range rate error | `MATCHED` | [6.6b](#66b-doppler-mdl-rad-doppler-v1) |
 | [MDL-RAD-DETECT-v1](#mdl-rad-detect-v1) | Statistic and threshold | `BLAIR-IQ` | [6.7](#67-detection-mdl-rad-detect-v1-mdl-rad-fa-v1) |
 | [MDL-RAD-FA-v1](#mdl-rad-fa-v1) | Sampled false alarms | `OFF` | [6.7](#67-detection-mdl-rad-detect-v1-mdl-rad-fa-v1) |
@@ -45,13 +45,13 @@ At `LOOK_END`, the sensor returns a [`LookReturn`](../../src/core/messages.hpp) 
 | [MDL-RAD-PDCALC-v1](#mdl-rad-pdcalc-v1) | Detection probability and required SNR | `EXACT` | [6.10](#610-analytical-detection-probability-mdl-rad-pdcalc-v1) |
 | [MDL-RAD-ENERGY-v1](#mdl-rad-energy-v1) | Energy and beam time | `BLAIR` | [6.12](#612-energy-and-radar-time-mdl-rad-energy-v1) |
 
-The [model bindings](../../src/app/bindings/model_bindings.cpp) give the tracker the same false-alarm setting, the resource manager the same dwell combination and the evaluator the same antenna pattern. [MDL-RAD-PDCALC-v1](#mdl-rad-pdcalc-v1) supplies an offline reference for detection probability.
+The [model bindings](../../src/app/bindings/model_bindings.cpp) give the tracker the same false-alarm and target echo settings, the resource manager the same dwell combination and the evaluator the same antenna pattern. [MDL-RAD-PDCALC-v1](#mdl-rad-pdcalc-v1) supplies an offline reference for detection probability.
 
 ### 6.1.3 Notation
 
 | Symbol | Meaning | Unit |
 |---|---|---|
-| $`t_s`$, $`t_d`$ | First dwell start (`look_start_us`), dwell duration | µs |
+| $`t_s`$, $`t_{d,J}`$ | First dwell start (`look_start_us`), duration of each dwell in look $`J`$ (also $`t_d`$) | µs |
 | $`\tau_e`$, $`\tau_s`$ | Pulse and subpulse durations | s |
 | $`\Delta r`$ | Bin spacing | m |
 | $`k`$, $`i`$ | Dwell count, index from 0 through $`k-1`$ | — |
@@ -181,14 +181,14 @@ For example, [TV-RAD-017](#tv-rad-017) uses waveform 8, 100 km, a 1 m² mean RCS
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
-| `radar.pt_w` | $`P_t`$ | Peak transmit power | W | `float64` | 1000000.0 | — | [Blair and Watson (1996)](C_references.md#blair1996tr), table 2.1 | [P] | `REFERENCE` |
-| `radar.gain_lin` | $`G_t=G_r`$ | Broadside gain | — | `float64` | 4752.0 | — | [Blair and Watson (1996)](C_references.md#blair1996tr), table 2.1, eq. (2.4) | [P] | `REFERENCE` |
-| `radar.n_elem` | $`N_x=N_y`$ | Elements per side | — | `int64` | 55 | — | [Blair and Watson (1996)](C_references.md#blair1996tr), p. 2-2, eq. (2.22) | [P] | `REFERENCE` |
-| `radar.wavelength_m` | $`\lambda`$ | Wavelength | m | `float64` | 0.075 | — | [Blair and Watson (1996)](C_references.md#blair1996tr), table 2.1 | [P] | `REFERENCE` |
-| `radar.prop_factor_lin` | $`F_t=F_r`$ | Propagation factor | — | `float64` | 1.0 | — | [Blair and Watson (1996)](C_references.md#blair1996tr), table 2.1 | [P] | `REFERENCE` |
-| `radar.loss_tot_lin` | $`L_{tot}`$ | Total loss factor | — | `float64` | 144.5 | — | [Blair and Watson (1996)](C_references.md#blair1996tr), table 2.1 | [P] | `REFERENCE` |
-| `radar.t0_k` | $`T_0`$ | Reference temperature | K | `float64` | 290.0 | — | [Blair and Watson (1996)](C_references.md#blair1996tr), table 2.1 | [P] | `REFERENCE` |
-| `radar.noise_figure_lin` | $`F_n`$ | Receiver noise figure | — | `float64` | 2.0 | — | [Blair and Watson (1996)](C_references.md#blair1996tr), table 2.1 | [P] | `REFERENCE` |
+| `radar.pt_w` | $`P_t`$ | Peak transmit power | W | `float64` | 1000000.0 | (0, inf) | [Blair and Watson (1996)](C_references.md#blair1996tr), table 2.1 | [P] | `REFERENCE` |
+| `radar.gain_lin` | $`G_t=G_r`$ | Broadside gain | — | `float64` | 4752.0 | (0, inf) | [Blair and Watson (1996)](C_references.md#blair1996tr), table 2.1, eq. (2.4) | [P] | `REFERENCE` |
+| `radar.n_elem` | $`N_x=N_y`$ | Elements per side | — | `int64` | 55 | [1, inf) | [Blair and Watson (1996)](C_references.md#blair1996tr), p. 2-2, eq. (2.22) | [P] | `REFERENCE` |
+| `radar.wavelength_m` | $`\lambda`$ | Wavelength | m | `float64` | 0.075 | (0, inf) | [Blair and Watson (1996)](C_references.md#blair1996tr), table 2.1 | [P] | `REFERENCE` |
+| `radar.prop_factor_lin` | $`F_t=F_r`$ | Propagation factor | — | `float64` | 1.0 | (0, inf) | [Blair and Watson (1996)](C_references.md#blair1996tr), table 2.1 | [P] | `REFERENCE` |
+| `radar.loss_tot_lin` | $`L_{tot}`$ | Total loss factor | — | `float64` | 144.5 | (0, inf) | [Blair and Watson (1996)](C_references.md#blair1996tr), table 2.1 | [P] | `REFERENCE` |
+| `radar.t0_k` | $`T_0`$ | Reference temperature | K | `float64` | 290.0 | (0, inf) | [Blair and Watson (1996)](C_references.md#blair1996tr), table 2.1 | [P] | `REFERENCE` |
+| `radar.noise_figure_lin` | $`F_n`$ | Receiver noise figure | — | `float64` | 2.0 | (0, inf) | [Blair and Watson (1996)](C_references.md#blair1996tr), table 2.1 | [P] | `REFERENCE` |
 | `radar.omega0_db` | $`\Omega_0`$ | Published value in dB for the record | dB | `float64` | 257.6 | 257.6 (fixed) | [Blair and Watson (1996)](C_references.md#blair1996tr), eq. (2.8), p. 2-3 | [P] | `REFERENCE` |
 
 The [internal constants](../../src/world/radar/radar_params.hpp) have no configuration keys.
@@ -224,12 +224,12 @@ G_{stc}(R)=\begin{cases}
 \end{cases}
 ```
 
-$`R_{stc}`$ is the range where attenuation ends. Below that range, for positive $`e`$, divide once to get $`q=R/R_{stc}`$. Start at $`q`$ and multiply by $`q`$ another $`e-1`$ times. For fixed mean RCS and pulse duration, mean link SNR below $`R_{stc}`$ varies as $`R^{e-4}`$. At the defaults this gives $`1/R`$ below 30 km [D].
+$`R_{stc}`$ is the range where attenuation ends. A value of zero disables attenuation. Below that range, for positive $`e`$, divide once to get $`q=R/R_{stc}`$. Start at $`q`$ and multiply by $`q`$ another $`e-1`$ times. For fixed mean RCS and pulse duration, mean link SNR below $`R_{stc}`$ varies as $`R^{e-4}`$. At the defaults this gives $`1/R`$ below 30 km [D].
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
-| `radar.stc.range_m` | $`R_{stc}`$ | End of short-range attenuation | m | `float64` | 30000.0 | — | [Blair and Watson (1996)](C_references.md#blair1996tr), eq. (2.2) | [P] | `REFERENCE` |
-| `radar.stc.exponent` | $`e`$ | Power exponent | — | `int64` | 3 | — | [Blair and Watson (1996)](C_references.md#blair1996tr), eq. (2.2) | [P] | `REFERENCE` |
+| `radar.stc.range_m` | $`R_{stc}`$ | End of short-range attenuation | m | `float64` | 30000.0 | [0, inf) | [Blair and Watson (1996)](C_references.md#blair1996tr), eq. (2.2) | [P] | `REFERENCE` |
+| `radar.stc.exponent` | $`e`$ | Power exponent | — | `int64` | 3 | [0, 8] | [Blair and Watson (1996)](C_references.md#blair1996tr), eq. (2.2) | [P] | `REFERENCE` |
 
 **Record of MDL-RAD-STC-v1** ([registry](../../registry/rad.toml))
 
@@ -317,42 +317,85 @@ Index the fixed table at $`w-1`$. The three configuration arrays must reproduce 
 | Tests | [TV-RAD-001](#tv-rad-001), [TV-RAD-003](#tv-rad-003), [TV-RRM-019](#tv-rrm-019), [TV-SCN-016](#tv-scn-016) |
 
 <a id="mdl-rad-dwell-v1"></a>
-### MDL-RAD-DWELL-v1 Dwell duration, set size and set spacing
+### MDL-RAD-DWELL-v1 Dwell length, set size and set spacing
 
-PHAROS models one coded pulse per dwell so a command covers one echo interval [A]. A look corresponds to a dwell set in [Blair and Watson (1996)](C_references.md#blair1996tr), pp. 2-1 and 5-1 [P]. Dwell duration, maximum set size and minimum spacing between look starts are run settings.
-PHAROS assumes zero beam switching time by default.
+A look corresponds to a dwell set in [Blair and Watson (1996)](C_references.md#blair1996tr), pp. 2-1 and 5-1 [P]. Each dwell sends one coded pulse, then listens for the echo. A more distant target needs more time for the round trip. Listening longer costs antenna time but adds no transmitted energy or gain to the [link equation](#eq-06-007).
+
+**The radar chooses the dwell length.** A policy cannot set it. For a fair comparison, keep the waveform, dwell rule, search load, sensor and tracker the same for every policy. A campaign with `campaign.arm_role = "POLICY"` [refuses arms that differ in a setting outside the policy](10_scenarios.md#1086-execution-and-resumption). Through the [plug-in interface](08_resource_management.md#inf-pluginapi-v1), a policy can set a tracking look's release, deadline and dwell count. Its layers and permissions determine whether it can also choose the next job, retry or give up. Every dwell in job $`J`$ lasts $`t_{d,J}`$ µs.
+
+**Selection.** Under `BY-RANGE` (default), the host predicts the track's ENU position at the later of the effective release and the current time. Let $`R`$ be the norm of that position in meters. For `TRACK`, `INIT` and `CONFIRM`, allow time for the full echo from $`R+M`$, then round up in steps of $`\Delta`$ from the shortest duration $`t_{\min}`$ and cap the result at $`t_{\max}`$ [A]. The [job rules](08_resource_management.md#eq-08-001) specify when to repeat this calculation.
+
+<a id="eq-06-092"></a>
+**EQ-06-092 Dwell length from predicted slant range** [D] from the [receive window](04_coordinates_earth.md#eq-04-037) and the common timing settings [A]
+
+```math
+\begin{aligned}
+D(R)&=\left(\frac{2(R+M)}{c}+\tau_e\right)10^6,\\
+t_{d,J}&=\begin{cases}
+t_{\max} & R\ \text{nonfinite or } D(R)\ge t_{\max},\\
+t_{\min} & D(R)\le t_{\min},\\
+\min\!\left(t_{\max},\,t_{\min}+\Delta
+\left\lceil\frac{D(R)-t_{\min}}{\Delta}\right\rceil\right) & \text{otherwise}.
+\end{cases}
+\end{aligned}
+```
+
+Use binary64 with $`c=299{,}792{,}458`$ m/s and $`\tau_e=93.6\times10^{-6}`$ s. Check for nonfinite range first. Compute the round trip in seconds, add the pulse duration, then convert to µs. Test the cap before converting a step count to an integer. If the last step would overshoot the cap, use the cap. With equal limits skip prediction. The `BLAIR` variant always uses `radar.dwell_time_us` for both limits.
+
+With the defaults, the two transitions occur at $`R_1`$ and $`R_2`$, the upper receive limits for 1 and 1.5 ms minus the margin, respectively. The table rounds distances to the nearest meter [D].
+
+| Predicted slant range | Duration per dwell | Farthest complete echo |
+|---|---:|---:|
+| $`R\le R_1`$ (about 130.866 km) | 1.0 ms | 135.866 km |
+| $`R_1\lt R\le R_2`$ (through about 205.814 km) | 1.5 ms | 210.814 km |
+| $`R\gt R_2`$ | 2.0 ms | 285.762 km |
+
+At an exact transition the shorter dwell suffices. Use [EQ-06-092](#eq-06-092) with unrounded inputs for comparisons. The lower receive limit stays at 14.030 km. The sensor tests the **true** range at each dwell start against that look's window. It discards an echo that runs past dwell end. It does not place the echo at a false range in a later dwell (second-time-around echo, PRM-405).
+
+**Choice of defaults.** The shortest dwell comes from the published benchmark [P]. The step, maximum and margin are engineering choices [A] shared by all policies.
+
+- The 500 µs step adds about 75 km of reach. Above the minimum, rounding up costs less than one step per dwell. A target moving radially at 600 m/s crosses that distance in about 125 s [D], although prediction errors near a boundary can change the length on successive looks.
+- At long range [received power](#eq-06-007) falls with the inverse fourth power of true range. The 2 ms maximum ends reception at about 285.8 km to bound the cost of distant looks. Detection near this limit depends on the target and dwell count. At 281 km, a 10 m² target gives detection probabilities of 0.232 with one dwell and 0.771 with five. At 5 m², five give 0.485 [D]. These [detection probabilities](#eq-06-064) assume one occupied bin, mean cross sections as stated, `SW3`, `NCI`, the `PUBLISHED` link constant, unit pattern gain, no other loss and false-alarm probability $`10^{-6}`$.
+- The 5 km margin adds 33.36 µs before rounding [D]. At 132 km it moves the dwell from 1 to 1.5 ms. Allowing 775 m for the far half of the default range gate leaves about 4.2 km for outward motion and prediction error, or about 7 s at 600 m/s with no other error. These 7 s run from the time for which the range is predicted to the start of the last dwell, so they include waiting, switching and the earlier dwells of the look. Above 280.762 km the cap cuts into the margin. The gate is tested separately, so a delayed look can still miss.
+
+`SEARCH` uses the shortest dwell and reserved blocks use its time grid. Neither generates echoes. For potential coverage outside a look, use the longest dwell ([CH04 4.5.3](04_coordinates_earth.md#eq-04-038)).
 
 <a id="eq-06-012"></a>
 **EQ-06-012 Look end time** [D]
 
 ```math
-t_{end}=t_s+k\,t_d
+t_{end}=t_s+k\,t_{d,J}
 ```
 
-Multiply the dwell count $`k`$ by the dwell duration $`t_d`$ in integer microseconds, then add the first dwell start $`t_s`$. The waveform sets the pulse duration within each dwell. The dwell itself always lasts $`t_d`$.
-PHAROS also uses $`t_d`$ as the pulse repetition interval [A] ([receive window](04_coordinates_earth.md#eq-04-037), ADR-0021, ADR-9014).
-The resource manager enforces $`T_{min}`$ between job starts on the same track by constraining release times ([EQ-08-002](08_resource_management.md#eq-08-002)).
+Multiply the dwell count $`k`$ by the selected duration in integer microseconds, then add the first dwell start $`t_s`$. In formulas for a single look, $`t_d`$ denotes $`t_{d,J}`$.
+PHAROS also uses $`t_d`$ as the pulse repetition interval within the look [A] ([receive window](04_coordinates_earth.md#eq-04-037), ADR-0021, ADR-9014).
+The resource manager enforces $`T_{min}`$ between job starts on the same track by constraining release times ([EQ-08-002](08_resource_management.md#eq-08-002)). Zero disables this spacing constraint.
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
-| `radar.dwell_time_us` | $`t_d`$ | Beam time per dwell | µs | `int64` | 1000 | — | [Blair and Watson (1996)](C_references.md#blair1996tr), p. 2-1, p. 6-1 | [P] | `REFERENCE` |
+| `radar.dwell_time_us` | $`t_{\min}`$ | Shortest dwell, or fixed length for `BLAIR` | µs | `int64` | 1000 | [1, 1000000] | [Blair and Watson (1996)](C_references.md#blair1996tr), p. 2-1, p. 6-1 | [P] | `REFERENCE` |
+| `radar.dwell_step_us` | $`\Delta`$ | Step from the shortest dwell (`BY-RANGE`) | µs | `int64` | 500 | [1, 1000000] | Range spacing above | [A] | `REFERENCE` |
+| `radar.dwell_max_us` | $`t_{\max}`$ | Longest dwell (`BY-RANGE`) | µs | `int64` | 2000 | [1, 1000000] | Antenna time limit above | [A] | `REFERENCE` |
+| `radar.dwell_margin_m` | $`M`$ | Extra range for reception (`BY-RANGE`) | m | `float64` | 5000.0 | [0, 100000] | Gate and motion allowance above | [A] | `REFERENCE` |
 | `radar.max_dwells_per_look` | $`k_{max}`$ | Dwell limit per look | — | `int64` | 5 | [1, 5] | [Blair and Watson (1996)](C_references.md#blair1996tr), p. 2-1, p. 5-1 | [P] | `REFERENCE` |
-| `radar.min_set_interval_us` | $`T_{min}`$ | Minimum start spacing on one track | µs | `int64` | 100000 | — | [Blair and Watson (1996)](C_references.md#blair1996tr), p. 2-1 and [van Keuk and Blackman (1993)](C_references.md#vankeuk1993phased), p. 191 | [P] | `REFERENCE` |
+| `radar.min_set_interval_us` | $`T_{min}`$ | Minimum start spacing on one track | µs | `int64` | 100000 | [0, 2147483647] | [Blair and Watson (1996)](C_references.md#blair1996tr), p. 2-1 and [van Keuk and Blackman (1993)](C_references.md#vankeuk1993phased), p. 191 | [P] | `REFERENCE` |
 
 **Record of MDL-RAD-DWELL-v1** ([registry](../../registry/rad.toml))
 
 | Field | Specification |
 |---|---|
-| Variants | `BLAIR` (default) charges the same duration for each dwell. |
-| Domain and errors | $`t_d<1`$ µs or $`k_{max}`$ outside 1–5 gives `E-CFG CFG_RANGE`. A class dwell count above $`k_{max}`$ gives `E-CFG CFG_CROSS_KEY`. The sensor rejects $`k`$ outside $`1,\ldots,k_{max}`$ at look start or in a command with `E-RES SENSOR_CMD`. |
+| Variants | `BY-RANGE` (default) uses [EQ-06-092](#eq-06-092). `BLAIR` uses one length, as in the [benchmark preset](../../presets/blair96_radar.toml). Both are `STANDARD`. |
+| Domain and errors | A value outside the ranges above gives `E-CFG CFG_RANGE`. S2 reports `E-CFG CFG_CROSS_KEY` if the shortest dwell exceeds the longest under `BY-RANGE`, the shortest dwell cannot fit a [full echo](04_coordinates_earth.md#452-range-window), the dwell count of a used class, an active EDF band or an initialization look exceeds $`k_{max}`$, or an active EDF band period falls below $`T_{min}`$. The sensor rejects $`k`$ outside $`1,\ldots,k_{max}`$ at look start or in a command with `E-RES SENSOR_CMD`. |
 | Deviations | PRM-604 applies the benchmark's single-target interval per track. |
-| Code | [dwell.cpp](../../src/world/radar/dwell.cpp) |
+| Code | Duration selection in [dwell_rule.hpp](../../src/core/dwell_rule.hpp) and look timing in [dwell.cpp](../../src/world/radar/dwell.cpp) |
 | Tests | [TV-RAD-006](#tv-rad-006), [TST-RAD-004](#tst-rad-004) |
 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
-| <a id="req-rad-003"></a>REQ-RAD-003 | The sensor shall charge the resolved $`t_d`$ per dwell independently of waveform. | At the default duration, $`t_{end}-t_s=1000k`$ µs exactly for $`k=1,\ldots,5`$. | [test_link_waveform.cpp](../../tests/unit/radar/test_link_waveform.cpp) `[REQ-RAD-003]` checks the timing helper, which takes no waveform argument. |
+| <a id="req-rad-003"></a>REQ-RAD-003 | The sensor shall charge the resolved $`t_d`$ per dwell independently of waveform. | For a 1,000 µs dwell, $`t_{end}-t_s=1000k`$ µs exactly for $`k=1,\ldots,5`$. | [test_link_waveform.cpp](../../tests/unit/radar/test_link_waveform.cpp) `[REQ-RAD-003]` checks the timing helper, which takes no waveform argument. |
 | <a id="req-rad-004"></a>REQ-RAD-004 | Configuration validation shall reject a maximum dwell count outside 1–5. | `CFG_RANGE` for 0, 6 and 7. Accept 1 and 5. | [test_sensor.cpp](../../tests/unit/radar/test_sensor.cpp) `[REQ-RAD-004]` checks `check_radar_config`. |
+| <a id="req-rad-036"></a>REQ-RAD-036 | Under `BY-RANGE` the dwell length shall follow [EQ-06-092](#eq-06-092). `BLAIR` shall give $`t_{min}`$ at every range. | Exact durations at the last range of each step and at the next representable range, for the default settings and for other steps, limits and margins. | [test_dwell_rule.cpp](../../tests/unit/base/test_dwell_rule.cpp) `[dwell_rule]` |
+| <a id="req-rad-037"></a>REQ-RAD-037 | The sensor shall use the receive window of the open look for echoes, false alarms and time tags, whatever the look before it. | A target outside the window of its look gives no echo and one inside gives its echo, for looks of different duration in succession. | [test_look_window.cpp](../../tests/unit/radar/test_look_window.cpp) `[look_window]` |
 
 <a id="mdl-rad-dwelltiming-v1"></a>
 ### MDL-RAD-DWELLTIMING-v1 Truth-evaluation times and measurement timestamps
@@ -383,7 +426,7 @@ For example, with two dwells of 1001 µs starting at 10,000 and 11,001 µs, the 
 
 | Field | Specification |
 |---|---|
-| Variants | `SEQUENTIAL` (default) advances by one dwell duration per sample. |
+| Variants | `SEQUENTIAL` (default) advances by one dwell length per sample. |
 | Domain and errors | For [EQ-06-012](#eq-06-012) through [EQ-06-014](#eq-06-014) use [checked time arithmetic](00_document_guide.md#09-time-and-coordinate-conventions). Each multiplication operand must lie in $`[0,2^{31})`$, each addend and sum in $`[0,2^{62})`$. A violation gives `E-RES TIME_OVERFLOW`. |
 | Deviations | PRM-606 separates the dwell instants. PRM-607 queries truth at microsecond resolution. |
 | Code | [timing.cpp](../../src/world/radar/timing.cpp) |
@@ -392,7 +435,7 @@ For example, with two dwells of 1001 µs starting at 10,000 and 11,001 µs, the 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
 | <a id="req-rad-005"></a>REQ-RAD-005 | The sensor shall sample each dwell's target position at [EQ-06-013](#eq-06-013). | Exact integer µs for $`k=1,2,3,5`$ in the helper and all three truth rows in the sensor case. | [test_link_waveform.cpp](../../tests/unit/radar/test_link_waveform.cpp) `[TV-RAD-006]` and [test_sensor.cpp](../../tests/unit/radar/test_sensor.cpp) `[REQ-RAD-021]`. |
-| <a id="req-rad-006"></a>REQ-RAD-006 | The sensor shall tag every detection by [EQ-06-014](#eq-06-014). | Exact integer µs for three `BLAIR-OR` detections and a four-dwell `NCI` detection at $`t_s+1500`$ µs. | [test_sensor.cpp](../../tests/unit/radar/test_sensor.cpp) `[REQ-RAD-021]` and `[REQ-RAD-022]`. [test_link_waveform.cpp](../../tests/unit/radar/test_link_waveform.cpp) `[TV-RAD-006]` checks the `NCI` helper. |
+| <a id="req-rad-006"></a>REQ-RAD-006 | The sensor shall tag every detection by [EQ-06-014](#eq-06-014). | Exact integer µs for three `BLAIR-OR` detections and a four-dwell `NCI` detection with 1,000 µs dwells at $`t_s+1500`$ µs. | [test_sensor.cpp](../../tests/unit/radar/test_sensor.cpp) `[REQ-RAD-021]` and `[REQ-RAD-022]`. [test_link_waveform.cpp](../../tests/unit/radar/test_link_waveform.cpp) `[TV-RAD-006]` checks the `NCI` helper. |
 
 ## 6.4 Antenna pattern (MDL-RAD-PATTERN-v1)
 
@@ -631,8 +674,8 @@ This setting is independent of [scan loss](#mdl-rad-scanloss-v1).
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
-| `radar.pattern.norm_const_lin` | $`c_N`$ | Voltage normalization constant | — | `float64` | 1.43 | — | [Blair and Watson (1996)](C_references.md#blair1996tr), eq. (2.16)–(2.17), p. 2-6 | [P] | `REFERENCE` |
-| `radar.pattern.squint0_deg` | $`\theta_{sq0}`$ | Broadside squint | deg | `float64` | 0.9 | — | [Blair and Watson (1996)](C_references.md#blair1996tr), p. 2-7 | [P] | `REFERENCE` |
+| `radar.pattern.norm_const_lin` | $`c_N`$ | Voltage normalization constant | — | `float64` | 1.43 | (0, inf) | [Blair and Watson (1996)](C_references.md#blair1996tr), eq. (2.16)–(2.17), p. 2-6 | [P] | `REFERENCE` |
+| `radar.pattern.squint0_deg` | $`\theta_{sq0}`$ | Broadside squint | deg | `float64` | 0.9 | (0, inf) | [Blair and Watson (1996)](C_references.md#blair1996tr), p. 2-7 | [P] | `REFERENCE` |
 | `radar.pattern.angle_arg` | — | Axis convention | — | `enum{BE-SEPARABLE, UV-EXACT}` | BE-SEPARABLE | — | [Blair and Watson (1996)](C_references.md#blair1996tr), p. 2-7 | [P] | `REFERENCE` |
 | `radar.pattern.norm` | — | Axis scaling | — | `enum{PUBLISHED, UNIT-BORESIGHT}` | PUBLISHED | — | Keep the benchmark constant for reference comparisons (ADR-0061) | [A] | `REFERENCE` |
 
@@ -642,7 +685,7 @@ This setting is independent of [scan loss](#mdl-rad-scanloss-v1).
 |---|---|
 | Variants | `BLAIR-PI` (default) forms all three voltage patterns [P] + [D]. `GAUSS` (experimental) approximates the sum pattern [D]. |
 | Domain and errors | A command outside [EQ-04-036](04_coordinates_earth.md#eq-04-036) gives `E-RES SENSOR_CMD`. See the [monopulse record](#mdl-rad-monopulse-v1) for allowed pattern and conversion pairs (ADR-0063, ADR-9029). |
-| Numerical method | An unbracketed root aborts table construction with `E-NUM RAD_BW_BRACKET` at the failing node and power. |
+| Numerical method | If a half-power root is unbracketed at any node, S3 rejects the combination of array size, squint and normalization constant with `E-CFG CFG_COMBINATION`. The table builder reports the failing node and power internally (`RAD_BW_BRACKET`). |
 | Deviations | PRM-608 distinguishes the published scale from unity. PRM-609 corrects the element argument. PRM-610 keeps the element equation, which gives only 0.51 dB of one-way loss at 90° [D]. The source states a 140° element beamwidth (p. 2-5) [P]. PRM-611 takes beamwidths from the pattern. |
 | Code | [pattern.cpp](../../src/world/radar/pattern.cpp) |
 | Tests | [TV-RAD-007](#tv-rad-007), [TV-RAD-008](#tv-rad-008), [TV-RAD-009](#tv-rad-009), [TV-RAD-010](#tv-rad-010), [TV-RAD-011](#tv-rad-011), [TV-RAD-012](#tv-rad-012), [TV-RAD-037](#tv-rad-037), [TV-RAD-038](#tv-rad-038) |
@@ -760,16 +803,16 @@ RCS draws use purpose 3 and follow [MDL-TGT-RCSFLUCT-v1](05_target_models.md#mdl
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
 | <a id="req-rad-009"></a>REQ-RAD-009 | The sensor shall form [EQ-06-030](#eq-06-030) and [EQ-06-031](#eq-06-031) with one noise vector per evaluated bin and dwell. | Two noiseless echoes give six components and power within $`10^{-6}`$ relative. The noise test pools 10 million and 100 million single-dwell bins for the mean of 1. This and the three-case exceedance test require a joint Bonferroni-adjusted $`p>0.01`$. | [test_monopulse.cpp](../../tests/unit/radar/test_monopulse.cpp) `[TV-RAD-024]` and [test_mc.cpp](../../tests/unit/radar/test_mc.cpp) `[TV-RAD-027]`. |
-| <a id="req-rad-010"></a>REQ-RAD-010 | The sensor shall key phase and receiver noise by purposes 5 and 4 as in [6.5.3](#653-random-number-use). | Both keys match exactly. Relative errors are at most $`10^{-14}`$ for seven normals and $`10^{-12}`$ for phase. Four one-bin dwells with one contributor each use 4 phase draws and 48 receiver draws. Paired range modes use 12 or 14 receiver draws per evaluated bin and dwell. | [test_range_doppler.cpp](../../tests/unit/radar/test_range_doppler.cpp) `[TV-RAD-036]` checks one key per purpose and the draws. [test_sensor.cpp](../../tests/unit/radar/test_sensor.cpp) `[REQ-RAD-010]` and `[REQ-RAD-034]` check counters. |
+| <a id="req-rad-010"></a>REQ-RAD-010 | The sensor shall key phase and receiver noise by purposes 5 and 4 as in [6.5.3](#653-random-number-use). | Both keys match exactly. Relative errors are at most $`10^{-14}`$ for seven normals and $`10^{-12}`$ for phase. Four one-bin dwells with one contributor each use 4 phase draws and 48 receiver draws. Paired range modes use 12 or 14 receiver draws per evaluated bin and dwell. | [test_range_doppler.cpp](../../tests/unit/radar/test_range_doppler.cpp) `[REQ-RAD-010]` checks one key per purpose and the draws. [test_sensor.cpp](../../tests/unit/radar/test_sensor.cpp) `[REQ-RAD-010]` and `[REQ-RAD-034]` check counters. |
 
 ## 6.6 Range gates and range measurements (MDL-RAD-RANGE-v1)
 
 <a id="mdl-rad-range-v1"></a>
 ### MDL-RAD-RANGE-v1 Range gates, bin sets, and range measurements
 
-At dwell start the sensor checks each covered target against the range gate and assigns each accepted target to a bin. After detection it reports a range (`Detection.range_m`) and a standard deviation (`Detection.sigma_r_m`) for the bin.
+At dwell start the sensor tests the live targets selected by the [echo model](#mdl-rad-multitgt-v1) for coverage and range-gate membership. It assigns each accepted target to a bin. After detection it reports a range (`Detection.range_m`) and a standard deviation (`Detection.sigma_r_m`) for the bin.
 
-**1. Which targets are in the gate?** Let $`\hat r`$ be the commanded range, $`h_g`$ the gate half-length, $`\Delta r`$ the bin spacing and $`R`$ the target's true slant range, all in meters. Build the gate's bin limits once per command. Apply the following tests to targets that pass coverage.
+**1. Which targets are in the gate?** Let $`\hat r`$ be the commanded range, $`h_g`$ the gate half-length, $`\Delta r`$ the bin spacing and $`R`$ the target's true slant range, all in meters. Build the gate's bin limits once per command. Apply the following tests to selected targets that pass coverage.
 
 <a id="eq-06-034"></a>
 **EQ-06-034 Relative gate, [Blair and Watson (1996)](C_references.md#blair1996tr), p. 2-5, eq. (2.14)** [P]
@@ -923,7 +966,7 @@ Only `SNR-GAUSS` uses the two `snr_` keys below. The tracker defaults to `FIRST-
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
-| `radar.range.track_gate_half_m` | $`h_g`$ | Gate half-length | m | `float64` | 775.0 | — | [Blair and Watson (1996)](C_references.md#blair1996tr), p. 2-5, eq. (2.14) | [P] | `REFERENCE` |
+| `radar.range.track_gate_half_m` | $`h_g`$ | Gate half-length | m | `float64` | 775.0 | (0, inf) | [Blair and Watson (1996)](C_references.md#blair1996tr), p. 2-5, eq. (2.14) | [P] | `REFERENCE` |
 | `radar.range.snr_k_lin` | $`k_R`$ | Noise coefficient | — | `float64` | 1.0 | (0, 1] | [Curry (2005)](C_references.md#curry2005performance), eq. (8.6), p. 168 | [P] | `REFERENCE` |
 | `radar.range.snr_fixed_frac_lin` | $`f_F`$ | Fixed error as a fraction of bin spacing | — | `float64` | 0.0 | [0, 0.1] | Zero isolates the SNR-dependent error (ADR-9005) | [A] | `REFERENCE` |
 
@@ -951,22 +994,33 @@ Only `SNR-GAUSS` uses the two `snr_` keys below. The tracker defaults to `FIRST-
 <a id="mdl-rad-multitgt-v1"></a>
 ### MDL-RAD-MULTITGT-v1 Multiple targets within the beam and gate
 
-A look can receive echoes from targets other than the one the tracker intends to observe. Test each target independently of `track_id`, then form one complex return per bin and channel.
+The [run context](../../src/app/run_context.cpp) identifies the target $`n_J`$ whose cue opened the track scheduled for look $`J`$. Let $`\mathcal N`$ be the run's target IDs. Select the set $`\mathcal N_J`$ once per look, then test its members at each dwell start.
+
+- `SUPERPOSE-ALL` (default) admits echoes from any qualifying target, including neighbors in sidelobes. Their complex voltages add before receiver noise.
+- `OWN-ECHO` (validation) tests only $`n_J`$. Skip all other targets before querying their state or drawing RCS or phase. They contribute no truth rows and their illumination counters stay unchanged. If $`n_J`$ fails a test, the dwell has no target contribution. The usual receiver noise and [false-alarm rules](#mdl-rad-fa-v1) still apply.
+
+The same choice determines the [candidate tracks](07_tracker_track_management.md#761-principles) for association. See the [model guide](../model_guide.md#own-echo) for when to use the validation setting.
 
 <a id="eq-06-039"></a>
-**EQ-06-039 Contributing targets** [A] to include neighbors and sidelobe echoes within coverage (ADR-0027)
+**EQ-06-039 Contributing targets** [A] to select echoes before summation (ADR-0027)
 
 ```math
 \begin{aligned}
-\mathcal T&=\{n\mid\mathrm{alive}(n,t_i^{tr})\land C(\mathbf p_n(t_i^{tr});\tau_e,0)\land\mathrm{GATE}(n)\},\\
+\mathcal N_J&=\begin{cases}
+\mathcal N&\text{SUPERPOSE-ALL},\\
+\{n_J\}&\text{OWN-ECHO},
+\end{cases}\\
+\mathcal T&=\{n\in\mathcal N_J\mid\mathrm{alive}(n,t_i^{tr})\land C(\mathbf p_n(t_i^{tr});\tau_e,0)\land\mathrm{GATE}(n)\},\\
 \mathcal T_j&=\{n\in\mathcal T\mid j_n=j\}.
 \end{aligned}
 ```
 
-1. Visit targets in increasing `TargetId`. For each [live target](05_target_models.md#eq-05-059), query its ENU position $`\mathbf p_n`$ and velocity at $`t_i^{tr}`$.
+1. Visit members of $`\mathcal N_J`$ in increasing `TargetId`. For each [live target](05_target_models.md#eq-05-059), query its ENU position $`\mathbf p_n`$ and velocity at $`t_i^{tr}`$.
 2. Evaluate the [coverage test](04_coordinates_earth.md#eq-04-038) $`C`$ with that position, the commanded pulse duration $`\tau_e`$ and zero margin. Skip a target that fails.
 3. Convert each accepted position to range, bearing and elevation. Apply [6.6](#mdl-rad-range-v1) for `GATE` and bin $`j_n`$. Skip a target outside the gate. Compute range rate for the remaining targets. Apply no cutoff based on distance from the beam center.
 4. Retain one truth row per contributor in visit order. Sort the channel contributions by bin number, then target ID, for the [channel sums](#652-channel-samples).
+
+The order of the coverage and gate tests does not change $`\mathcal T`$. The program tests the gate first ([6.13.3](#6133-execution-procedure)) because this test takes less time and excludes most targets.
 
 **Example.** At 30 km with waveform 8 and a 4 m² mean RCS, the mean link SNR is 44.2485 dB. At the first bearing sidelobe of the broadside sum pattern, the two-way gain is −41.8911 dB under `PUBLISHED`. The mean SNR there is still 2.3574 dB [D].
 
@@ -1007,24 +1061,25 @@ p_n=\bar\Re_n\Sigma_n^4 c_s^2 c_{d,n}^2
 
 Start from [EQ-06-007](#eq-06-007) with the cached look-start mean and current range. Multiply successively by $`\Sigma_n`$ four times, the command's $`c_s`$ twice and $`c_{d,n}`$ twice.
 The internal threshold `kSameBinWarnLin` is $`p_{warn}=1`$ (0 dB) to count echoes at least as strong as mean noise [A] (ADR-0027). At look end issue the warnings in increasing dwell and bin order before measuring detections. In `events.csv`, `i1` holds the dwell start in µs and `i2` the bin number. The warning leaves the samples unchanged.
-For example, two targets that occupy a bin in different dwells can produce one merged `NCI` detection without a same-bin warning.
+Under `SUPERPOSE-ALL`, two targets that occupy a bin in different dwells can produce one merged `NCI` detection without a same-bin warning. Under `OWN-ECHO`, the union in [EQ-06-040](#eq-06-040) contains at most one ID. Neither a merged detection nor `W-SAMEBIN` is possible.
 
 **Record of MDL-RAD-MULTITGT-v1** ([registry](../../registry/rad.toml))
 
 | Field | Specification |
 |---|---|
-| Variants | `SUPERPOSE-ALL` (default) retains complex interference between unresolved echoes [A] to model a shared receiver channel. |
-| Domain and errors | Target IDs must increase strictly. A violation gives `E-RES INTERNAL` at construction. |
+| Variants | `SUPERPOSE-ALL` (default) retains complex interference between unresolved echoes [A]. `OWN-ECHO` (`VALIDATION`) isolates the intended target [A]. |
+| Domain and errors | Target IDs must increase strictly at construction. `OWN-ECHO` requires a known target at look start. Either violation gives `E-RES INTERNAL`. |
 | Random draws | [Section 6.5.3](#653-random-number-use) specifies the phase, RCS and receiver streams. |
 | Deviations | PRM-407 excludes echoes outside the field of view. PRM-616 combines unresolved targets. PRM-617 includes sidelobes. PRM-626 allows the signal to drop abruptly at the field-of-view boundary. |
-| Code | [multitarget.cpp](../../src/world/radar/multitarget.cpp) |
-| Tests | [TV-RAD-012](#tv-rad-012), [TV-RAD-024](#tv-rad-024) |
+| Code | [Coverage](../../src/world/radar/multitarget.cpp), [contributions](../../src/world/radar/radar_sensor.cpp), [target selection](../../src/app/run_context.cpp), [association](../../src/control/trackmgmt/track_manager.cpp) |
+| Tests | [TV-RAD-012](#tv-rad-012), [TV-RAD-024](#tv-rad-024), [TST-RAD-007](#tst-rad-007) |
 | Sources | [Blair and Watson (1996)](C_references.md#blair1996tr), p. A-3, eqs. (A.1)–(A.4), for the linear combination of voltages [P]. |
 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
 | <a id="req-rad-013"></a>REQ-RAD-013 | The sensor shall sum complex voltages within each channel before adding noise once per bin and dwell. | Two-target components and power within $`10^{-6}`$ relative and ratios within $`10^{-4}`$ relative. The sensor case reports two contributors and a merged return. Equal magnitudes select the lower ID. | [test_monopulse.cpp](../../tests/unit/radar/test_monopulse.cpp) `[TV-RAD-024]`, [test_sensor.cpp](../../tests/unit/radar/test_sensor.cpp) `[REQ-RAD-011]` and [test_sensor_cases.cpp](../../tests/unit/radar/test_sensor_cases.cpp) `[sensor]`, [EQ-06-040](#eq-06-040) tie case. |
-| <a id="req-rad-014"></a>REQ-RAD-014 | `DwellReturn` and `Detection` shall exclude target identity, true state, RCS and origin labels. The sensor shall return the origin only in `TruthSidecar`. | Zero such fields in the [control messages](../../src/core/messages.hpp). | [test_messages.cpp](../../tests/unit/kernel/test_messages.cpp) `[kernel][messages]` scans the header for truth identifiers including `TargetId`, `rcs_m2` and `provenance`. |
+| <a id="req-rad-014"></a>REQ-RAD-014 | `DwellReturn` and `Detection` shall exclude target identity, true state, RCS and origin labels. The sensor shall return the origin only in `TruthSidecar`. | Zero such fields in the [control messages](../../src/core/messages.hpp). | [test_messages.cpp](../../tests/unit/kernel/test_messages.cpp) `[REQ-RAD-014]` scans the header for truth identifiers including `TargetId`, `rcs_m2` and `provenance`. |
+| <a id="req-rad-038"></a>REQ-RAD-038 | Under `OWN-ECHO` only the cue target shall contribute and only the scheduled track may receive detections. | Match the look, target ID, illumination history, seed, run index and next [detection ID](12_logs_manifest.md#1242-detectionscsv). All return and sidecar fields equal the single-target reference with either look rule, 1 or 3 dwells, false alarms off or on and either ID order. Zero neighbor illuminations, assignments or updates. Unknown or missing target gives `E-RES INTERNAL`. | [Sensor](../../tests/unit/radar/test_sensor_cases.cpp), [tracker](../../tests/unit/tracker/test_manager_rules.cpp), [test hook](../../tests/unit/tracker/test_gate_bypass.cpp) and [run assembly](../../tests/unit/app/test_run_assembly.cpp) `[REQ-RAD-038]`. |
 
 ## 6.6b Doppler (MDL-RAD-DOPPLER-v1)
 
@@ -1154,8 +1209,8 @@ A thermal false alarm is a detection from a bin with no contributing target in t
 | `BLAIR-OR` | One per dwell | 1 | Dwell $`i`$ | $`t_i^{tr}`$ | $`i`$ |
 | `NCI` | One per look | $`k`$ | Dwell 0 | $`t_s`$ | 0 |
 
-**Eligible bins.** Walk $`\mathcal J`$ in increasing order. Skip every bin evaluated in [6.5.3](#653-random-number-use), including the entire union for `NCI`. Compute the remaining centers with [EQ-06-035](#eq-06-035) or [EQ-06-037](#eq-06-037). Keep each bin whose center lies within the [receive window](04_coordinates_earth.md#eq-04-037), including its endpoints. Denote the ordered list of bin numbers by $`\mathcal E`$ and its length by $`n_e`$. The filter leaves `n_bins_gate` unchanged.
-For example, with 19 empty relative bins at 90 m spacing and the gate centered 400 m below the upper receive limit, indices −9 through 4 remain. The count draw therefore uses 14 trials [D]. At the default 1 ms dwell duration, the waveform 8 receive window can hold at most 1,354 centers spaced 90 m apart [D]. A longer dwell extends that window.
+**Eligible bins.** Walk $`\mathcal J`$ in increasing order. Skip every bin evaluated in [6.5.3](#653-random-number-use), including the entire union for `NCI`. Compute the remaining centers with [EQ-06-035](#eq-06-035) or [EQ-06-037](#eq-06-037). Keep each bin whose center lies within the look's [receive window](04_coordinates_earth.md#eq-04-037), including its endpoints. Denote the ordered list of bin numbers by $`\mathcal E`$ and its length by $`n_e`$. The filter leaves `n_bins_gate` unchanged.
+For example, with 19 empty relative bins at 90 m spacing and the gate centered 400 m below the upper receive limit, indices −9 through 4 remain. The count draw therefore uses 14 trials [D]. For a 1 ms dwell, the waveform 8 receive window can hold at most 1,354 centers spaced 90 m apart [D]. A longer dwell extends that window.
 
 <a id="eq-06-046"></a>
 **EQ-06-046 Count, conditional power and dwell allocation** [D]
@@ -1187,7 +1242,7 @@ Here $`Z`$ is the total noise power of a selected bin. Conditioning on a thresho
 
 Both paths use the angle conversion for detections without a target ([6.8.4](#684-variants)) and the bin center for range. Set `TruthDet.false_alarm` and sort the complete candidate list by increasing bin before assigning detection IDs. For `BLAIR-OR` this sort is per dwell.
 
-**Association constraints.** `IPDA-PDA` requires false alarms `ON` and opportunistic updates `OFF`. It excludes `BLAIR-OR` when the maximum dwell count for this check is at least two. Violations give `E-CFG CFG_COMBINATION`. If the policy can change `K`, use `radar.max_dwells_per_look`. Otherwise take the largest dwell count among active classes and algorithms, including `track_mgmt.init_dwells` when confirmation differs from `IMMEDIATE` ([CH10](10_scenarios.md)).
+**Association constraints.** `IPDA-PDA` requires false alarms `ON` and opportunistic updates `OFF`. It excludes `BLAIR-OR` when the maximum dwell count for this check is at least two. Violations give `E-CFG CFG_COMBINATION`. By default, `radar_control.policy_may_change` includes `K`, so the policy can request up to `radar.max_dwells_per_look` dwells. Use that maximum even if all configured counts are one. If the scenario withholds `K`, take the largest count among the used classes and active algorithm tables, including `track_mgmt.init_dwells` when confirmation differs from `IMMEDIATE` ([CH10](10_scenarios.md)).
 
 **Record of MDL-RAD-FA-v1** ([registry](../../registry/rad.toml))
 
@@ -1202,7 +1257,7 @@ Both paths use the angle conversion for detections without a target ([6.8.4](#68
 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
-| <a id="req-rad-018"></a>REQ-RAD-018 | With `ON` the sensor shall generate sampled false alarms by [EQ-06-046](#eq-06-046) in `FA_SAMPLE` order. | At $`k_t=3`$, $`P_{fa}=10^{-6}`$, all 200,000 sampled totals exceed threshold, split sums agree within $`10^{-12}`$ relative and the conditional-mean test requires $`p>0.01`$. Paired sensor cases compare bin, power, elevation and draw counts for equality. | [test_mc.cpp](../../tests/unit/radar/test_mc.cpp) `[TV-RAD-028]` for power, [test_sensor.cpp](../../tests/unit/radar/test_sensor.cpp) `[fa]` for repeatability and [test_sensor_cases.cpp](../../tests/unit/radar/test_sensor_cases.cpp) `[fa]` for window filtering. Empirical count distribution for 69 bins — Not tested in v1.0.1. |
+| <a id="req-rad-018"></a>REQ-RAD-018 | With `ON` the sensor shall generate sampled false alarms by [EQ-06-046](#eq-06-046) in `FA_SAMPLE` order. | At $`k_t=3`$, $`P_{fa}=10^{-6}`$, all 200,000 sampled totals exceed threshold, split sums agree within $`10^{-12}`$ relative and the conditional-mean test requires $`p>0.01`$. Paired sensor cases compare bin, power, elevation and draw counts for equality. | [test_mc.cpp](../../tests/unit/radar/test_mc.cpp) `[TV-RAD-028]` for power, [test_sensor.cpp](../../tests/unit/radar/test_sensor.cpp) `[fa]` for repeatability and [test_sensor_cases.cpp](../../tests/unit/radar/test_sensor_cases.cpp) `[fa]` for window filtering. Empirical count distribution for 69 bins — Not tested in the public suite. |
 
 ## 6.8 Monopulse angle measurements (MDL-RAD-MONOPULSE-v1)
 
@@ -1393,8 +1448,8 @@ In both Gaussian paths reconstruct $`r_a=k_m^a(x_m^a-x_p^a)/F`$ and then $`\hat\
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
-| `radar.monopulse.km0_prad` | $`k_{m0}`$ | Broadside slope for linear and Gaussian conversion | rad⁻¹ | `float64` | 48.0 | — | [Blair and Watson (1996)](C_references.md#blair1996tr), eqs. (2.47)–(2.48) | [P] | `REFERENCE` |
-| `radar.monopulse.r_max_lin` | $`r_{max}`$ | Cap to limit uncertainty outside the source domain | — | `float64` | 2.0 | — | Source p. 2-12, ADR-0041 | [A] | `REFERENCE` |
+| `radar.monopulse.km0_prad` | $`k_{m0}`$ | Broadside slope for linear and Gaussian conversion | rad⁻¹ | `float64` | 48.0 | (0, inf) | [Blair and Watson (1996)](C_references.md#blair1996tr), eqs. (2.47)–(2.48) | [P] | `REFERENCE` |
+| `radar.monopulse.r_max_lin` | $`r_{max}`$ | Cap to limit uncertainty outside the source domain | — | `float64` | 2.0 | (0, inf) | Source p. 2-12, ADR-0041 | [A] | `REFERENCE` |
 | `radar.monopulse.sigma_model` | — | Ratio term to compare the source estimate with first-order propagation | — | `enum{BLAIR-249, OFFAXIS}` | BLAIR-249 | — | Source eqs. (2.49)–(2.50) | [A] | `REFERENCE` |
 
 **Record of MDL-RAD-MONOPULSE-v1** ([registry](../../registry/rad.toml))
@@ -1631,9 +1686,9 @@ H(P_3(\bar S))&\text{SW4},\\
 \end{cases}
 ```
 
-For zero mean, return $`H(e^{-\eta})`$ directly for all cases. Otherwise the expectation uses $`K=1`$ for SW1 or 2 for SW3, with $`\theta=\bar S/K`$. The test helper uses quadrature for these two cases even for one dwell.
+For a mean below $`10^{-300}`$, return $`H(e^{-\eta})`$ directly for all cases. Otherwise the expectation uses $`K=1`$ for SW1 or 2 for SW3, with $`\theta=\bar S/K`$. The test helper uses quadrature for these two cases even for one dwell.
 
-**Quadrature.** Use 11 panels up to $`x_c=\eta+10\sqrt{\eta}+10`$. Set $`e_0=0`$ and $`e_p=x_c 2^{p-11}`$ for $`p=1,\ldots,11`$. In panel $`p`$, put $`a=e_{p-1}`$, $`b=e_p`$ and $`h_p=0.5(b-a)`$. With Gauss–Legendre nodes $`t_\nu`$ and weights $`w_\nu`$, the evaluation point is $`\xi_{p\nu}=h_p t_\nu+0.5(b+a)`$. The tail uses Gauss–Laguerre nodes $`y_\nu`$ and weights $`\omega_\nu`$ for weight $`e^{-y}`$.
+**Quadrature.** Start with 11 panels up to $`x_c=\eta+10\sqrt{\eta}+10`$. At low mean SNR the density concentrates near zero. Halve the first panel repeatedly until its width is at most $`\theta`$. For the resulting $`N`$ panels, set $`e_0=0`$ and $`e_p=x_c 2^{p-N}`$ for $`p=1,\ldots,N`$. In panel $`p`$, put $`a=e_{p-1}`$, $`b=e_p`$ and $`h_p=0.5(b-a)`$. With Gauss–Legendre nodes $`t_\nu`$ and weights $`w_\nu`$, the evaluation point is $`\xi_{p\nu}=h_p t_\nu+0.5(b+a)`$. The tail uses Gauss–Laguerre nodes $`y_\nu`$ and weights $`\omega_\nu`$ for weight $`e^{-y}`$.
 
 <a id="eq-06-068"></a>
 **EQ-06-068 Shared-signal expectation** [A] to resolve the low end with short panels and integrate the remaining tail (ADR-0062)
@@ -1643,7 +1698,7 @@ For zero mean, return $`H(e^{-\eta})`$ directly for all cases. Otherwise the exp
 g(x)&=\exp((K-1)\ln x-x/\theta-K\ln\theta),\quad x>0,\\
 L&=\exp(-x_c/\theta-K\ln\theta)\,\theta,\qquad x_\nu=x_c+\theta y_\nu,\\
 \mathbb E_x[f(x)]&\approx
-\sum_{p=1}^{11}\sum_{\nu=1}^{16} h_p w_\nu f(\xi_{p\nu})g(\xi_{p\nu})
+\sum_{p=1}^{N}\sum_{\nu=1}^{16} h_p w_\nu f(\xi_{p\nu})g(\xi_{p\nu})
 +\sum_{\nu=1}^{32} L\omega_\nu f(x_\nu)x_\nu^{K-1}.
 \end{aligned}
 ```
@@ -1651,7 +1706,7 @@ L&=\exp(-x_c/\theta-K\ln\theta)\,\theta,\qquad x_\nu=x_c+\theta y_\nu,\\
 Here $`g`$ is the gamma density. Use the [binary64 nodes and weights](../../tests/unit/radar/pdcalc_oracle.cpp) in the order given.
 Start one total at zero and add each term left to right, in panel and then node order. Continue into the tail in array order, using 1 or $`x_\nu`$ for the last factor. Clamp the result as in [6.10.2](#6102-exact-nci-series).
 
-**Domain.** For SW1 and SW3 use this quadrature at $`\bar S\ge10^{-2.5}`$ (−25 dB). At smaller positive means the signal density can become too narrow for the first panel to resolve [D].
+**Low-SNR check.** For one dwell at $`P_{fa}=10^{-6}`$, [test_detect_pd.cpp](../../tests/unit/radar/test_detect_pd.cpp) compares SW1 and SW3 with [EQ-06-066](#eq-06-066) at mean SNRs of $`10^{-7},10^{-4},10^{-3}`$ and at and below the zero-mean cutoff. The absolute tolerance is $`10^{-10}`$.
 
 #### 6.10.5 Required SNR
 
@@ -1663,13 +1718,13 @@ P_d(\bar S_{req})=P_d^*,\qquad
 s_{req}=10\log_{10}\bar S_{req}\quad\text{in dB}.
 ```
 
-Hold the other inputs fixed. At each trial level $`s`$ in dB, `req_snr_db` evaluates $`P_d`$ at `pow(10.0, s / 10.0)`. The reference always starts with $`l=-30`$ and $`h=80`$ dB. For `BLAIR-OR` with SW1 or SW3 this starts below the recommended quadrature range ([6.10.3](#6103-exact-blair-or)). The lower endpoint probability must be below $`P_d^*`$ and the upper one above $`P_d^*`$, or the calculation throws `std::runtime_error`. While $`h-l>10^{-9}`$ dB, evaluate the midpoint $`s=l+0.5(h-l)`$. Replace $`l`$ by $`s`$ if the probability is below $`P_d^*`$, and $`h`$ by $`s`$ otherwise. Return the final midpoint.
+Hold the other inputs fixed. At each trial level $`s`$ in dB, `req_snr_db` evaluates $`P_d`$ at `pow(10.0, s / 10.0)`. The reference always starts with $`l=-30`$ and $`h=80`$ dB. The lower endpoint probability must be below $`P_d^*`$ and the upper one above $`P_d^*`$, or the calculation throws `std::runtime_error`. While $`h-l>10^{-9}`$ dB, evaluate the midpoint $`s=l+0.5(h-l)`$. Replace $`l`$ by $`s`$ if the probability is below $`P_d^*`$, and $`h`$ by $`s`$ otherwise. Return the final midpoint.
 
 For example, for SW3 at $`P_{fa}=10^{-6}`$ and $`P_d^*=0.9`$, [TV-RAD-018](#tv-rad-018) gives 17.296 dB for one dwell with either rule. For five dwells the per-dwell figures are 11.759 dB for `NCI` and 14.978 dB for `BLAIR-OR`. Against MATLAB `detectability`, the [recorded](../../results/VALIDATION/unit_tests.txt) maximum absolute `NCI` differences over the test cases for SW0, SW1, SW3 and SW4 are 0.113598, 0.0170381, 0.0134965 and 0.0733097 dB, respectively [D].
 
 #### 6.10.6 Test vectors: $`P_d`$ versus range
 
-[TV-RAD-019](#tv-rad-019) evaluates [EQ-06-007](#eq-06-007) at 13 ranges from 20 to 140 km in steps of 10 km, for mean RCS values 1, 0.1 and 0.01 m². Use waveform 8, the `PUBLISHED` link constant, unit pattern gain, reference STC and $`P_{fa}=10^{-6}`$. These are link calculations without a receive-window check. The 140 km point is outside the default [receive window](04_coordinates_earth.md#452-range-window).
+[TV-RAD-019](#tv-rad-019) evaluates [EQ-06-007](#eq-06-007) at 13 ranges from 20 to 140 km in steps of 10 km, for mean RCS values 1, 0.1 and 0.01 m². Use waveform 8, the `PUBLISHED` link constant, unit pattern gain, reference STC and $`P_{fa}=10^{-6}`$. These are link calculations without a receive-window check. The 140 km point is outside the 1 ms [receive window](04_coordinates_earth.md#452-range-window) but inside the 1.5 ms window selected for a prediction of 140 km.
 
 | Mean RCS | Range | Rule | Case | Dwells | $`P_d`$ [D] |
 |---|---:|---|---|---:|---:|
@@ -1685,7 +1740,7 @@ For example, for SW3 at $`P_{fa}=10^{-6}`$ and $`P_d^*=0.9`$, [TV-RAD-018](#tv-r
 | Field | Specification |
 |---|---|
 | Variants | `EXACT` (default) uses the series and, for shared fluctuations under `BLAIR-OR`, quadrature. |
-| Domain and errors | Declared inputs are $`\bar S\ge0`$, $`1\le k\le5`$ and $`10^{-12}\le P_{fa}\le10^{-2}`$. For `BLAIR-OR` with SW1 or SW3, use zero or $`\bar S\ge10^{-2.5}`$ for accuracy ([6.10.3](#6103-exact-blair-or)). A failed `q_inverse` call or series threshold check throws `std::runtime_error`. A `threshold_dwell` input outside $`(0,1)`$ throws `std::domain_error` in `pd_look`. |
+| Domain and errors | Declared inputs are $`\bar S\ge0`$, $`1\le k\le5`$ and $`10^{-12}\le P_{fa}\le10^{-2}`$. The helper checks only some of these limits. A failed `q_inverse` call or series threshold check throws `std::runtime_error`. A `threshold_dwell` input outside $`(0,1)`$ throws `std::domain_error` in `pd_look`. |
 | Deviations | PRM-014 distinguishes the integration model from the MATLAB `detectability` comparison. |
 | Code | [pdcalc_oracle.cpp](../../tests/unit/radar/pdcalc_oracle.cpp) and [pdcalc_oracle.hpp](../../tests/unit/radar/pdcalc_oracle.hpp) |
 | Tests | [TV-RAD-016](#tv-rad-016), [TV-RAD-017](#tv-rad-017), [TV-RAD-018](#tv-rad-018), [TV-RAD-019](#tv-rad-019), [TV-RAD-020](#tv-rad-020), [TV-RAD-031](#tv-rad-031) |
@@ -1709,7 +1764,7 @@ The sensor reports the transmit energy of each executed dwell in `DwellReturn.en
 E_d=P_t\,\tau_e(w),\qquad E_{look}=k E_d,\qquad T_{look}=k t_d .
 ```
 
-$`P_t`$ is the configured peak power in W, $`\tau_e(w)`$ the pulse duration in seconds for waveform $`w`$, and $`t_d`$ the dwell duration in µs. A look of $`k`$ dwells uses $`E_{look}`$ joules and $`T_{look}`$ µs of beam time. In a configured run all dwells use the same waveform. For example, with the reference 1 MW, waveform 8 at 93.6 µs and $`t_d=1000`$ µs, each dwell costs 93.6 J. Consecutive full dwells give a duty factor of 9.36% and average transmit power of 93.6 kW [D].
+$`P_t`$ is the configured peak power in W, $`\tau_e(w)`$ the pulse duration in seconds for waveform $`w`$, and $`t_d`$ the duration of one dwell in this look (µs). A look of $`k`$ dwells uses $`E_{look}`$ joules and $`T_{look}`$ µs of dwell time, excluding the beam switch. In a configured run all dwells use the same waveform. For example, with the reference 1 MW, waveform 8 at 93.6 µs and $`t_d=1000`$ µs, each dwell costs 93.6 J. Consecutive full dwells give a duty factor of 9.36% and average transmit power of 93.6 kW [D].
 
 The [evaluator](../../src/eval/evaluator.cpp) adds energy and radar time over the looks spent on a target ([CH11 EQ-11-034](11_evaluation_metrics.md#eq-11-034)).
 
@@ -1738,7 +1793,7 @@ The caller supplies two reusable buffers. `LookReturn` goes to track management.
 
 The declarations in [types.hpp](../../include/pharos/types.hpp), [messages.hpp](../../src/core/messages.hpp) and [truth_sidecar.hpp](../../src/world/radar/truth_sidecar.hpp) specify the field types. Times are integer µs. Ranges and rates are in m and m/s, and output angles are in bearing and elevation radians.
 
-**Command contract.** `DwellCommand.key` pairs the dwell start with its zero-based index. `look_start_us` is the first dwell start. The command also carries the predicted direction, range and range rate, gate half-length, waveform, linear threshold and job and track IDs. A zero `track_id` means no track. This ID never selects a target.
+**Command contract.** `DwellCommand.key` pairs the dwell start with its zero-based index. `look_start_us` is the first dwell start. The command also carries the duration of each dwell (`dwell_us`), predicted direction, range and range rate, gate half-length, waveform, linear threshold and job and track IDs. A zero `track_id` means no track. The sensor never uses this field to select targets. The run context supplies the target separately at look start. Neither the command nor the return carries a target ID.
 
 `check_command` stops at the first failed check, in this order. Each failed predicate gives `E-RES SENSOR_CMD` from `SENSOR` at `key.start_us`.
 
@@ -1749,7 +1804,7 @@ The declarations in [types.hpp](../../include/pharos/types.hpp), [messages.hpp](
 | 3 | The waveform number is 1 through 8. This checks a table index. Run configuration selects waveform 8 ([6.3](#63-waveforms-dwells-and-timing-mdl-rad-waveform-v1-mdl-rad-dwell-v1-mdl-rad-dwelltiming-v1)). |
 | 4 | `look_k` is at least 1 and at most the configured maximum. |
 | 5 | `key.idx` is less than `look_k`. |
-| 6 | `look_start_us` and `look_k` match the open look. |
+| 6 | `look_start_us`, `look_k` and `dwell_us` match the open look. |
 | 7 | The indexed dwell slot is still absent. |
 | 8 | `key.start_us` equals `dwell_start_us(look_start_us, key.idx, td)`. |
 | 9 | `threshold_lin` is finite and strictly positive. |
@@ -1769,7 +1824,9 @@ Each `DwellReturn` reports the gate's bin count in `n_bins_gate` and the [count 
 
 ### 6.13.2 Interface
 
-[IRadarSensor](../../src/world/radar/sensor_api.hpp) defines the three calls. [RadarSensor](../../src/world/radar/radar_sensor.hpp) takes `RadarSensorSetup` and references to the target simulator, RCS sampler and record sink. These services outlive the sensor. The setup supplies the resolved [radar configuration](../../src/world/radar/radar_params.hpp), geometry, master seed, run index, optional draw counters and run-start error time.
+[IRadarSensor](../../src/world/radar/sensor_api.hpp) defines the three calls. At each cue the run context saves its target by `cue_id`. At `TRACK_INIT` it uses the recorded source cue to associate that target with the new track. It passes the result as the fourth argument of `begin_look(start, count, duration, target)`. Only `OWN-ECHO` reads that argument. The sensor retains the selected index for `execute_dwell(cmd)`.
+
+[RadarSensor](../../src/world/radar/radar_sensor.hpp) takes `RadarSensorSetup` and references to the target simulator, RCS sampler and record sink. These services outlive the sensor. The setup supplies the resolved [radar configuration](../../src/world/radar/radar_params.hpp), geometry, master seed, run index, optional draw counters and run-start error time.
 
 **Initialization.** Check the resolved settings with `check_radar_config`. A failure gives `E-RES INTERNAL` at setup start. Build the antenna pattern and compute the link and amplitude constants. The [target ID list](05_target_models.md#513-query-api) stays fixed for the run. Start with no look open, `ts = 0`, `k = 0` and detection ID 1.
 
@@ -1778,20 +1835,29 @@ Each `DwellReturn` reports the gate's bin count in `n_bins_gate` and the [count 
 The procedures follow [radar_sensor.cpp](../../src/world/radar/radar_sensor.cpp). They omit branches enabled only in tests. A failure stops the operation immediately. `CMD(t)` means `E-RES SENSOR_CMD` at time `t`. `NUM(rule,t)` means `E-NUM` with the indicated rule and time. Use checked time operations for dwell start, look end and the sum of starts for the mean time tag ([CH00 0.9](00_document_guide.md#09-time-and-coordinate-conventions), `E-RES TIME_OVERFLOW`).
 
 **Open the look.** Initialize `look_no` and each target's `touched_stamp` and `rcs_stamp` to zero at run start. A valid `begin_look` resets the look even if one is already open. Each dwell slot holds a command and its contributions until look end.
+Use the duration `td` of this look for the local geometry `geo`, including echo eligibility and empty-bin filtering under both `NCI` and `BLAIR-OR`.
 
 ```text
-BEGIN_LOOK(start, count)
+BEGIN_LOOK(start, count, duration, target)
     if count < 1 or count > configured maximum: CMD(start)
+    if duration < 1: CMD(start)
     open = true
     ts = start
     k = count
+    td = duration
+    if variant is OWN-ECHO:
+        if target is kNoTarget or absent from ids: stop with E-RES INTERNAL at start
+        positions = the single position of target in ids
+    else:
+        positions = all positions in ids
+    geo = copy of geometry with dwell length td / 1e6 seconds
     look_no = look_no + 1
     mark every raw slot absent
     clear rows
     clear touched
 ```
 
-**Execute one dwell.** Check the gate before computing range rate or drawing a target sample. Even if the target first contributes later, use its [mean RCS](05_target_models.md#mdl-tgt-rcsmean-v1) at $`t_s`$.
+**Execute one dwell.** Check the gate and then the coverage before computing range rate or drawing a target sample. A failed bin assignment stops the run only for a covered target. A NaN range goes on to the coverage test, which stops the run with `GEO_R_MIN`. Even if the target first contributes later, use its [mean RCS](05_target_models.md#mdl-tgt-rcsmean-v1) at $`t_s`$.
 
 ```text
 EXECUTE_DWELL(cmd)
@@ -1810,17 +1876,18 @@ EXECUTE_DWELL(cmd)
     cs = scan_factor(scan variant, cmd.b_hat_rad, cmd.e_hat_rad, site tilt)
     D.row_begin = size(rows)
 
-    for p in increasing position in the target ID span:
+    for p in positions in increasing order:
         n = ids[p]
         life = targets.lifetime(n)
         if D.tt outside [life.t_spawn_us, life.t_stop_us): continue
         q = targets.query_enu(n, D.tt)
-        if sensor_target_coverage(geo, q.position, cmd.waveform) rejects: continue
-        (R, B, E) = enu_to_rbe(site, q.position)
+        R = slant_range(q.position)
         a = assign_bin(range variant, R, cmd.r_hat_m, cmd.gate_half_m,
                        wf.dr_m, D.bins)
+        if assignment succeeded and not a.in_gate and R is not NaN: continue
+        if sensor_target_coverage(geo, q.position, cmd.waveform) rejects: continue
         if assignment failed: NUM(RAD_RANGE_BIN, t)
-        if not a.in_gate: continue
+        (R, B, E) = enu_to_rbe(site, q.position)
         j = a.j
         vr = range_rate(q.position, q.velocity)
         if touched_stamp[p] != look_no:
@@ -2121,8 +2188,8 @@ The registry and tests refer to the sensor's approximations and their effects by
 
 | Item | Effect | Evidence |
 |---|---|---|
-| 1 | **Travel time.** Truth is sampled at transmission. With $`c=299{,}792{,}458`$ m/s, the displacement over $`R/c`$ at 135.87 km and a constant 457 m/s is 0.207 m. | [D] |
-| 2 | **Sequential dwells.** First and last samples are $`(k-1)t_d`$ apart. At 2,000 m/s, five 1 ms dwells span 8 m of motion. | [D] |
+| 1 | **Travel time.** Truth is sampled at transmission. With $`c=299{,}792{,}458`$ m/s, the displacement over $`R/c`$ at 285.76 km, the farthest complete echo of the default longest dwell, and a constant 457 m/s is 0.436 m. | [D] |
+| 2 | **Sequential dwells.** First and last samples are $`(k-1)t_d`$ apart. At 2,000 m/s, five 1 ms dwells span 8 m of motion and five 2 ms dwells span 16 m. | [D] |
 | 3 | **Straddle loss.** Bin assignment incurs no attenuation. For comparison, a triangular voltage response $`1-\lvert u\rvert`$ at offset $`u`$ in bin widths gives −6.02 dB at half a bin. Uniform offsets give mean power $`2\int_0^{1/2}(1-u)^2\,du=7/12`$, or −2.34 dB. | [D] |
 | 5 | **Off-axis uncertainty.** Divide the error by its reported standard deviation to normalize it. With `BLAIR-SIGNAL`, SW0, 20 dB and a 0.3° offset, the normalized bearing error has a standard deviation of 1.03069 averaged over blocks. The mean bearing error is −0.291324 mrad. With three-dwell `NCI`, SW3 and zero offset, the standard deviation of the normalized bearing error averages 0.998868 at 8 dB per dwell and 0.99982 at 12 dB. | [Recorded results](../../results/VALIDATION/unit_tests.txt), [TV-RAD-023](#tv-rad-023), [TV-RAD-025](#tv-rad-025) |
 | 6 | **Linear conversion.** In the 0.5° example of [6.8.1](#681-monopulse-ratios-and-measured-angles) the calibrated absolute error is at most $`10^{-13}`$ rad. | [test_monopulse_cal.cpp](../../tests/unit/radar/test_monopulse_cal.cpp) `[BLAIR-CAL]` |
@@ -2214,11 +2281,11 @@ The Tolerance column links to the requirements that give each group's acceptance
 |---|---|---|---|
 | <a id="tst-rad-001"></a>TST-RAD-001 | Link and amplitude constants | [REQ-RAD-001](#req-rad-001), [REQ-RAD-002](#req-rad-002) | [TV-RAD-001](#tv-rad-001), [TV-RAD-002](#tv-rad-002), [test_link_waveform.cpp](../../tests/unit/radar/test_link_waveform.cpp) `[radar][link][REFERENCE]` and `[REQ-RAD-002]` |
 | <a id="tst-rad-002"></a>TST-RAD-002 | Pattern, beamwidth, sidelobes, scan and pointing loss | [REQ-RAD-007](#req-rad-007), [REQ-RAD-008](#req-rad-008) | [TV-RAD-007](#tv-rad-007), [TV-RAD-008](#tv-rad-008), [TV-RAD-009](#tv-rad-009), [TV-RAD-010](#tv-rad-010), [TV-RAD-011](#tv-rad-011), [TV-RAD-012](#tv-rad-012), [TV-RAD-013](#tv-rad-013), [TV-RAD-037](#tv-rad-037), [TV-RAD-038](#tv-rad-038), [test_sensor_cases.cpp](../../tests/unit/radar/test_sensor_cases.cpp) `[radar][sensor]` |
-| <a id="tst-rad-003"></a>TST-RAD-003 | Channel samples and random keys | [REQ-RAD-009](#req-rad-009), [REQ-RAD-010](#req-rad-010) | [TV-RAD-024](#tv-rad-024), [TV-RAD-027](#tv-rad-027), [TV-RAD-036](#tv-rad-036), [test_sensor.cpp](../../tests/unit/radar/test_sensor.cpp) `[REQ-RAD-010]` |
-| <a id="tst-rad-004"></a>TST-RAD-004 | Duration, dwell count and energy | [REQ-RAD-003](#req-rad-003), [REQ-RAD-004](#req-rad-004), [REQ-RAD-028](#req-rad-028) | [TV-RAD-003](#tv-rad-003), [test_link_waveform.cpp](../../tests/unit/radar/test_link_waveform.cpp) and [test_sensor.cpp](../../tests/unit/radar/test_sensor.cpp) `[TST-RAD-004]`, [test_validate.cpp](../../tests/unit/config/test_validate.cpp) `[TST-RAD-004]` for rejection of six dwells |
+| <a id="tst-rad-003"></a>TST-RAD-003 | Channel samples and random keys | [REQ-RAD-009](#req-rad-009), [REQ-RAD-010](#req-rad-010) | [TV-RAD-024](#tv-rad-024), [TV-RAD-027](#tv-rad-027), [TV-RAD-036](#tv-rad-036), [test_range_doppler.cpp](../../tests/unit/radar/test_range_doppler.cpp) and [test_sensor.cpp](../../tests/unit/radar/test_sensor.cpp) `[REQ-RAD-010]` |
+| <a id="tst-rad-004"></a>TST-RAD-004 | Duration, dwell count and energy | [REQ-RAD-003](#req-rad-003), [REQ-RAD-004](#req-rad-004), [REQ-RAD-028](#req-rad-028), [REQ-RAD-036](#req-rad-036), [REQ-RAD-037](#req-rad-037) | [TV-RAD-003](#tv-rad-003), [test_link_waveform.cpp](../../tests/unit/radar/test_link_waveform.cpp) and [test_sensor.cpp](../../tests/unit/radar/test_sensor.cpp) `[TST-RAD-004]`, [test_validate.cpp](../../tests/unit/config/test_validate.cpp) `[TST-RAD-004]` for rejection of six dwells and of a shortest dwell above the longest, [test_dwell_rule.cpp](../../tests/unit/base/test_dwell_rule.cpp) `[dwell_rule]` for [EQ-06-092](#eq-06-092), [test_look_window.cpp](../../tests/unit/radar/test_look_window.cpp) `[look_window]` for the receive window of each look, [test_dwell_runs.cpp](../../tests/unit/app/test_dwell_runs.cpp) `[dwell_runs]` for complete runs |
 | <a id="tst-rad-005"></a>TST-RAD-005 | Truth times and measurement timestamps | [REQ-RAD-005](#req-rad-005), [REQ-RAD-006](#req-rad-006) | [TV-RAD-006](#tv-rad-006), [test_sensor.cpp](../../tests/unit/radar/test_sensor.cpp) `[REQ-RAD-021]` and `[REQ-RAD-022]` |
 | <a id="tst-rad-006"></a>TST-RAD-006 | Gate and range measurement | [REQ-RAD-011](#req-rad-011), [REQ-RAD-012](#req-rad-012) | [TV-RAD-004](#tv-rad-004), [TV-RAD-005](#tv-rad-005), [test_sensor.cpp](../../tests/unit/radar/test_sensor.cpp) `[REQ-RAD-011]` |
-| <a id="tst-rad-007"></a>TST-RAD-007 | Multiple contributors and origin | [REQ-RAD-013](#req-rad-013), [REQ-RAD-014](#req-rad-014) | [TV-RAD-024](#tv-rad-024), [test_sensor.cpp](../../tests/unit/radar/test_sensor.cpp) `[REQ-RAD-011]` and [test_sensor_cases.cpp](../../tests/unit/radar/test_sensor_cases.cpp) `[radar][sensor]` for [REQ-RAD-013](#req-rad-013), [test_messages.cpp](../../tests/unit/kernel/test_messages.cpp) `[kernel][messages]` for [REQ-RAD-014](#req-rad-014). |
+| <a id="tst-rad-007"></a>TST-RAD-007 | Contributors and origin | [REQ-RAD-013](#req-rad-013), [REQ-RAD-014](#req-rad-014), [REQ-RAD-038](#req-rad-038) | [TV-RAD-024](#tv-rad-024), [test_sensor.cpp](../../tests/unit/radar/test_sensor.cpp) `[REQ-RAD-011]` and [test_sensor_cases.cpp](../../tests/unit/radar/test_sensor_cases.cpp) `[radar][sensor]` for [REQ-RAD-013](#req-rad-013), [test_messages.cpp](../../tests/unit/kernel/test_messages.cpp) `[REQ-RAD-014]` for [REQ-RAD-014](#req-rad-014), and the [REQ-RAD-038](#req-rad-038) sensor, tracker and run tests. |
 | <a id="tst-rad-008"></a>TST-RAD-008 | Doppler response | [REQ-RAD-015](#req-rad-015) | [TV-RAD-014](#tv-rad-014), [test_sensor.cpp](../../tests/unit/radar/test_sensor.cpp) `[TST-RAD-008]` |
 | <a id="tst-rad-009"></a>TST-RAD-009 | Strict comparison and thresholds | [REQ-RAD-016](#req-rad-016), [REQ-RAD-017](#req-rad-017) | [TV-RAD-015](#tv-rad-015), [TV-RAD-027](#tv-rad-027), [test_detect_pd.cpp](../../tests/unit/radar/test_detect_pd.cpp) `[REQ-RAD-016]` and [test_l2_checks.cpp](../../tests/unit/app/test_l2_checks.cpp) `[app][l2]` for 174 logged `BLAIR-OR` decisions |
 | <a id="tst-rad-010"></a>TST-RAD-010 | False alarms | [REQ-RAD-018](#req-rad-018) | [TV-RAD-028](#tv-rad-028), [TV-RAD-029](#tv-rad-029), [test_sensor.cpp](../../tests/unit/radar/test_sensor.cpp) and [test_sensor_cases.cpp](../../tests/unit/radar/test_sensor_cases.cpp) `[radar][sensor][fa]` |
@@ -2226,4 +2293,4 @@ The Tolerance column links to the requirements that give each group's acceptance
 | <a id="tst-rad-012"></a>TST-RAD-012 | Combination and decision interval | [REQ-RAD-021](#req-rad-021), [REQ-RAD-022](#req-rad-022), [REQ-RAD-024](#req-rad-024) | [TV-RAD-017](#tv-rad-017), [TV-RAD-025](#tv-rad-025), [test_sensor.cpp](../../tests/unit/radar/test_sensor.cpp) `[REQ-RAD-021]` and `[REQ-RAD-022]`, [test_detect_pd.cpp](../../tests/unit/radar/test_detect_pd.cpp) `[REQ-RAD-024]` and [test_job_rules.cpp](../../tests/unit/rrm/test_job_rules.cpp) `[rrm]` |
 | <a id="tst-rad-013"></a>TST-RAD-013 | Detection probability and simulated rates | [REQ-RAD-025](#req-rad-025), [REQ-RAD-026](#req-rad-026) | [TV-RAD-016](#tv-rad-016), [TV-RAD-017](#tv-rad-017), [TV-RAD-018](#tv-rad-018), [TV-RAD-019](#tv-rad-019), [TV-RAD-020](#tv-rad-020), [TV-RAD-026](#tv-rad-026), [TV-RAD-031](#tv-rad-031) |
 | <a id="tst-rad-015"></a>TST-RAD-015 | Query order and illumination count | [REQ-RAD-029](#req-rad-029), [REQ-RAD-030](#req-rad-030) | [test_sensor_cases.cpp](../../tests/unit/radar/test_sensor_cases.cpp) `[REQ-RAD-029]` and [test_sensor.cpp](../../tests/unit/radar/test_sensor.cpp) `[REQ-RAD-030]` |
-| <a id="tst-rad-017"></a>TST-RAD-017 | `SNR-GAUSS` range and receiver draws | [REQ-RAD-032](#req-rad-032), [REQ-RAD-033](#req-rad-033), [REQ-RAD-034](#req-rad-034) | [TV-RAD-032](#tv-rad-032), [TV-RAD-033](#tv-rad-033), [TV-RAD-034](#tv-rad-034), [TV-RAD-035](#tv-rad-035), [TV-RAD-036](#tv-rad-036), [test_sensor.cpp](../../tests/unit/radar/test_sensor.cpp) `[TST-RAD-017]` |
+| <a id="tst-rad-017"></a>TST-RAD-017 | `SNR-GAUSS` range and receiver draws | [REQ-RAD-032](#req-rad-032), [REQ-RAD-033](#req-rad-033), [REQ-RAD-034](#req-rad-034) | [TV-RAD-032](#tv-rad-032), [TV-RAD-033](#tv-rad-033), [TV-RAD-034](#tv-rad-034), [TV-RAD-035](#tv-rad-035), [TV-RAD-036](#tv-rad-036), [test_range_doppler.cpp](../../tests/unit/radar/test_range_doppler.cpp) and [test_sensor.cpp](../../tests/unit/radar/test_sensor.cpp) `[TST-RAD-017]` |

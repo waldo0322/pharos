@@ -20,11 +20,11 @@ MDL-RRM-SEARCH-v1 = "SCHEDULED"
 
 [scenario]
 min_elev_deg = 0.5
-minsep.mode = "WARN"        # dense group: whole-life REDRAW nears the redraw limit (CH10 10.6.6)
+minsep.mode = "WARN"        # in dense groups REDRAW can exhaust the attempt limit (CH10 10.6.6)
 
 [search]
 frame_us = 999_600          # T_f / n_s must be an integer number of us (CH08 8.8.1): 1666 us here
-dwells_per_frame = 600      # rho_s = 600 x 1 ms / 0.9996 s = 0.6002401 (nominal 0.6)
+dwells_per_frame = 600      # rho_s = 600 x 1 ms / 0.9996 s (0.6002401 rounded to seven decimals, nominal 0.6)
 
 [logging]
 level = "L1"

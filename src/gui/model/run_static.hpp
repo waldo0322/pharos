@@ -16,8 +16,9 @@ namespace sim::gui {
 
 struct RadarStatic {           // "Radar" row: values of the waveform radar.waveform.id
   double tau_e_us = 0.0;       // tau_e of the waveform
-  double r_min_m = 0.0;        // R_min, R_max of CH04 EQ-04-037
+  double r_min_m = 0.0;        // R_min, R_max of CH04 EQ-04-037 for the shortest dwell
   double r_max_m = 0.0;
+  double r_max_long_m = 0.0;   // R_max for the longest dwell
   std::vector<double> eta;     // eta table, index k - 1 (k = 1 .. k_max)
   double b_max_rad = 0.0;      // field-of-view limits B_max, E-bar_max, tilt e_b, alpha_f
   double e_max_rad = 0.0;
@@ -78,7 +79,7 @@ struct RunStatic {
   std::vector<std::string> exploratory_reasons;  // CH12 Algorithm 12.3; non-empty -> EXPLORATORY marker
   // time
   Time t_end_us = 0;                  // T_end
-  Time t_d_us = 0;                    // dwell length t_d
+  Time t_d_us = 0;                    // radar.dwell_time_us, the shortest dwell
   std::int32_t k_max = 0;
   Time t_min_us = 0;                  // T_min
   Time t_sw_us = 0;                   // t_sw
@@ -88,12 +89,13 @@ struct RunStatic {
   std::vector<ClassStatic> classes;
   double tau_del = 0.0;               // track_mgmt.exist.tau_del (CH07 EQ-07-046)
   std::vector<TargetStatic> targets;  // TargetId order
+  double target_range_max_m = 0.0;    // largest slant range of a target inside the coverage, for display scales
   std::vector<PluginStatic> plugins;  // plug-in order
   std::vector<ModelStatic> models;    // registry items used, with variants
-  // SPEC-GAP: needed by RESOURCES (RtParams) and TARGET-DETAIL labels; not in the 13.3b.4 table.
+  // Quantiles for resource metrics and maneuver thresholds for target detail labels.
   std::vector<double> rt_quantiles;              // evaluation.rt.quantiles
   std::vector<double> maneuver_thr_mps2;         // evaluation.acc.maneuver_thr_mps2
-  // SPEC-GAP: every resolved gui.* key.
+  // Built-in display values.
   GuiParams gui;
 };
 

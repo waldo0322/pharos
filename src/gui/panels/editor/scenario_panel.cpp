@@ -502,7 +502,7 @@ void ScenarioPanel::preview(PanelContext& ctx, const ScreenFrame& f) {
   } else preview_selection_.reset();
   const std::array charts{"Flight paths","Coverage and cues",str.tr("editor_panels.scenario.utilization")};
   constexpr std::array descriptions{"Review planned positions on the map.", "Inspect coverage intervals and initial cues.",
-                                    "Compare estimated demand with the time available on the beam."};
+                                    "Compare estimated demand with the time available on the antenna."};
   ui::label_control("Show");
   if (ui::value_combo("##preview_plot", charts[chart_], std::min(ImGui::GetContentRegionAvail().x,
       ui::tab_width(charts[2]) + ImGui::GetFrameHeight()))) {

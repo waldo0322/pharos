@@ -27,13 +27,14 @@ struct CampaignCellRef {
   std::int64_t stage = 1;                               // 1 or 2 (CH10 10.8)
   std::optional<std::string> arm;                       // manifest run.campaign.arm; nullopt = null
   std::uint32_t run_index_base = 0;                     // r0 = campaign.run_index_base (CH12 12.1a.2)
+  bool has_assignments = false;                         // the cell supplies layer L4 values
 };
 
 struct RunSpec {
   RunMode mode;
   std::filesystem::path scenario_file;                  // or the campaign base scenario
   std::vector<std::string> presets_search_roots;        // CH10 10.1.2 order
-  std::optional<CampaignCellRef> cell;                  // layer L4 values and (campaign id, cell, stage, arm)
+  std::optional<CampaignCellRef> cell;                  // campaign id, cell, stage, arm and first run index
   std::vector<std::string> set_list;                    // layer L5, left to right (CH10 10.1.3)
   std::optional<std::int64_t> master_seed;              // --seed, or the campaign file value; [0, 2^63-1]
   std::uint32_t run_index;                              // --run-index, or the campaign run number
@@ -48,6 +49,11 @@ struct RunResult {
   RejectRule reject;                                    // NONE unless status = REJECTED (Algorithm 2.3)
   std::array<std::uint8_t, 32> result_hash;             // all zero without a folder
   std::string run_id;                                   // empty without a folder
+  std::vector<std::string> errors{};                    // validation errors of a rejected run
+  std::optional<log::RunStop> stop{};                   // recorded stop, if any
+  bool renamed = false;                                // the working folder received its final name
+  std::string recovery_error{};                        // folders to preserve after a failed overwrite
+  std::string output_error{};                          // reason the output lock could not be acquired
 };
 
 class SharedData;                                       // process- or campaign-wide, immutable after construction

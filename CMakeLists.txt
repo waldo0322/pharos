@@ -3,10 +3,10 @@
 # Differences of this build from CH02 2.10: units are configured selectively (PILOT_UNITS), each
 # unit has its own static library and its own Catch2 test executable, Catch2 comes from a
 # prebuilt install, and build trees are out/build/_units/<tag>/<preset>.
-cmake_minimum_required(VERSION 3.25)
-project(pharos VERSION 1.0.1 LANGUAGES C CXX)
-if(MSVC AND CMAKE_GENERATOR STREQUAL "Ninja" AND PHAROS_CL_INCLUDE_PREFIX)
-  set(CMAKE_CL_SHOWINCLUDES_PREFIX "${PHAROS_CL_INCLUDE_PREFIX} ")
+cmake_minimum_required(VERSION 3.26)
+project(pharos VERSION 1.1.0 LANGUAGES C CXX)
+if(MSVC AND CMAKE_GENERATOR STREQUAL "Ninja" AND PHAROS_INCLUDE_PREFIX)
+  set(CMAKE_CL_SHOWINCLUDES_PREFIX "${PHAROS_INCLUDE_PREFIX} ")
 endif()
 include(cmake/SimCompileOptions.cmake)
 
@@ -35,17 +35,18 @@ endforeach()
 
 if(TARGET pu_rrm)
   include(cmake/ExtensionPolicies.cmake)
+  if(PHAROS_POLICY_FOLDERS)
+    sim_policy_folders()
+  endif()
   target_sources(pu_rrm_tests PRIVATE tests/plugin/test_dispatch.cpp)
   target_link_libraries(pu_rrm_tests PRIVATE sim_plugin_ext_classfp)
   add_test(NAME plugin_example_dispatch COMMAND pu_rrm_tests "[extension-order]")
+elseif(PHAROS_POLICY_FOLDERS)
+  message(FATAL_ERROR "-Policies requires the rrm unit and its dependencies.")
 endif()
 if(TARGET pharos AND Python3_Interpreter_FOUND)
   add_test(NAME plugin_example_equal_weights COMMAND "${Python3_EXECUTABLE}" -I -B
     "${CMAKE_SOURCE_DIR}/tests/plugin/test_workflow.py" equivalence "$<TARGET_FILE:pharos>")
   add_test(NAME plugin_policy_files COMMAND "${Python3_EXECUTABLE}" -I -B
-    "${CMAKE_SOURCE_DIR}/tests/plugin/test_workflow.py" files)
-  if(PILOT_REGISTRY_DOCS)
-    add_test(NAME plugin_policy_files_docs COMMAND "${Python3_EXECUTABLE}" -I -B
-      "${CMAKE_SOURCE_DIR}/tests/plugin/test_workflow.py" files-docs)
-  endif()
+    "${CMAKE_SOURCE_DIR}/tests/plugin/test_workflow.py" files "${CMAKE_COMMAND}" "${CMAKE_MAKE_PROGRAM}")
 endif()

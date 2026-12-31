@@ -47,8 +47,10 @@ RunHead run_head(const replay::RunFolder& f);
 std::optional<std::vector<SummaryRow>> parse_summary(std::string_view csv, std::string& error);
 std::optional<std::vector<TargetRow>> parse_targets(std::string_view csv, std::string& error);
 
-enum class DeadlineCheck { Unknown, Different, Comparable };
-DeadlineCheck deadline_check(const serial::Value& a, const serial::Value& b, std::span<const SummaryLine> summary, int metric = 7, std::string* reason = nullptr);
+struct MetricCheck {
+  std::string status, reason;
+  std::string conclusion() const { return reason.empty() ? status : status + ". " + reason; }
+};
 
 struct CompareReport {
   std::array<RunHead, 2> runs;
@@ -57,9 +59,8 @@ struct CompareReport {
   std::vector<FieldDiff> build;
   Verdict verdict;
   std::vector<SummaryLine> summary;
-  std::string deadline_reason, requested_deadline_reason;
-  DeadlineCheck deadlines = DeadlineCheck::Unknown;
-  DeadlineCheck requested_deadlines = DeadlineCheck::Unknown;
+  MetricCheck search, utilization, success, deadlines, requested_deadlines;
+  const MetricCheck& check_for(std::int64_t metric) const;
   std::array<std::string, 3> role_changes;
   TargetPairs targets;                 // empty unless verdict.crn (REQ-GUI-031)
   std::string summary_error, target_error;

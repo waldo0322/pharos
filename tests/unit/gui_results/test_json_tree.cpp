@@ -116,12 +116,12 @@ TEST_CASE("Validation array as 13.3.4 message rows (class <- code, path <- key, 
   const std::vector<sim::gui::ValidationMessage> v = validation_rows(p.value);
   REQUIRE(v.size() == 2);
   CHECK(v[0].cls == "W-CFGINACTIVE");
-  CHECK(v[0].rule == "CFG_INACTIVE");
+  CHECK(v[0].rule == "CFG_INACTIVE_KEY");
   CHECK(v[0].source == "-");
-  CHECK(v[0].path == "alg.dm.band_eval");
+  CHECK(v[0].path == "search.dwells_per_frame");
   CHECK(v[0].value == "-");
-  CHECK(v[0].text.rfind("W-CFGINACTIVE CFG_INACTIVE", 0) == 0);
-  CHECK(v[1].cls == "W-LAMBDA");
+  CHECK(v[0].text.rfind("W-CFGINACTIVE CFG_INACTIVE_KEY", 0) == 0);
+  CHECK(v[1].cls == "W-HIGHLOAD");
   CHECK(v[1].path == "-");   // key null
   CHECK(validation_rows(ser::Value::object()).empty());
   // The whole sample manifest: every node's copy path finds it again, and the tree ends where the document ends.

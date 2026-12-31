@@ -39,6 +39,20 @@
             "commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
             "dirty": {"type": "boolean"}
           }
+        },
+        "policy_folders": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["name", "alg_ids", "sha256", "commit", "dirty"],
+            "properties": {
+              "name": {"type": "string", "minLength": 1},
+              "alg_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^ALG-[A-Z0-9]+(-[A-Z0-9]+)*-v[1-9][0-9]{0,17}$"}},
+              "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+              "commit": {"type": ["string", "null"], "pattern": "^[0-9a-f]{40}$"},
+              "dirty": {"type": ["boolean", "null"]}
+            }
+          }
         }
       }
     },
@@ -276,7 +290,7 @@
       "additionalProperties": false,
       "required": ["path", "sha256"],
       "properties": {
-        "path": {"type": "string", "pattern": "^[A-Za-z0-9._/-]+$"},
+        "path": {"type": "string", "minLength": 1},
         "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
       }
     }

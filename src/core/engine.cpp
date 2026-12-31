@@ -25,24 +25,20 @@ Engine::Engine(const EngineLimits& limits, IEngineHandlers& handlers, IStepObser
 void Engine::enqueue(QueueItem item) {
   // ENQUEUE of Algorithm 3.3a. Before the first instant the current time is 0 (initial items, plugin init).
   const Time floor = now_ < 0 ? Time{0} : now_;
-  // SPEC-GAP: the kernel does not know what a kind means, but it does check that the key is the one CH03 3.2.2 gives
-  // that kind; this is also where a target ID of 2^48 or more (CH03 3.3.1: "E-RES") is caught. No rule token is
-  // given for either case; INTERNAL is used, as for the other internal errors of CH03 3.3.
+  // CH03 3.3.1: a target at or above 2^48 carries into the rank and fails the kind check.
   if (!key_matches_kind(item)) {
     abort_run(ErrorClass::RES, now_, "INTERNAL", "queue item kind {} has key class {} rank {}", item.kind,
-              item.key.cls, rank_of(item.key));
+              item.key.cls, item.key.rank_target >> 48);
   }
   if (item.key.t_us < floor) {  // CH03 3.3.1: "internal error, E-RES"
     abort_run(ErrorClass::RES, now_, "INTERNAL", "queue item kind {} at t = {} is before the current instant {}",
               item.kind, item.key.t_us, floor);
   }
-  // SPEC-GAP: event times must lie in [0, 2^62) (INF-EVENTQ-v1 domain), but the rule token for a time at or above
-  // 2^62 is not given. Such a time can only come from an unchecked addition, so the token is TIME_OVERFLOW (CH03 3.1.1).
+  // CH03 3.3.1: the upper bound on event times is exclusive.
   if (item.key.t_us >= kTimeEnd) {
     abort_run(ErrorClass::RES, now_, "TIME_OVERFLOW", "queue item kind {} at t = {}", item.kind, item.key.t_us);
   }
   // |Q| counts stale items still in the queue (CH03 3.3.1).
-  // SPEC-GAP: the message templates of QUEUE_LIMIT and STEP_LIMIT are not given; these name the key and its value.
   if (static_cast<std::int64_t>(queue_.size()) >= limits_.queue_max) {
     abort_run(ErrorClass::RES, now_, "QUEUE_LIMIT", "engine.event_queue_max = {}", limits_.queue_max);
   }
@@ -73,7 +69,7 @@ bool Engine::stop_requested(StepKind kind, Time t, std::int64_t steps) {
 }
 
 EndState Engine::run() {
-  // SPEC-GAP: the spec does not say whether run() may be called again; a second call is an internal error.
+  // INF-EVENTQ-v1 (CH03 3.3): an engine runs only once.
   if (started_) abort_run(ErrorClass::RES, now_, "INTERNAL", "Engine::run called twice");
   started_ = true;
   bool first = true;
@@ -113,8 +109,7 @@ Engine::InstantOut Engine::process_instant(Time t, bool first) {
       if (handlers_.stale(e)) continue;          // stale items never set ctrl and are no step boundary
       handlers_.handle(e);                       // may enqueue items with time >= t, any class
       if (handlers_.wakes_control(e)) ctrl = true;
-      // SPEC-GAP: IEngineHandlers has no "is this the end item" query and the kernel knows no kinds. The kernel
-      // recognises SCENARIO_END by its class: class 9 holds only SCENARIO_END (CH03 3.2.2).
+      // Class 9 contains only SCENARIO_END (CH03 3.2.2).
       if (e.key.cls == kClassScenarioEnd) return InstantOut::END;
       if (stop_requested(StepKind::QUEUE_ITEM, t, steps)) return InstantOut::STOPPED;
     }

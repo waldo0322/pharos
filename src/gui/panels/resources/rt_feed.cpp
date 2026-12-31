@@ -35,9 +35,10 @@ constexpr int kLTerm = column_index(Ring::LOOK, "t_term_us");
 constexpr int kLK = column_index(Ring::LOOK, "k");
 constexpr int kLClamped = column_index(Ring::LOOK, "clamped");
 constexpr int kLWf0 = column_index(Ring::LOOK, "wf0");
+constexpr int kLDwell = column_index(Ring::LOOK, "dwell_us");
 static_assert(kLJob >= 0 && kLKind >= 0 && kLTrack >= 0 && kLState >= 0 && kLCause >= 0 && kLReq >= 0 &&
               kLRelReq >= 0 && kLRel >= 0 && kLDeadline >= 0 && kLStart >= 0 && kLEnd >= 0 && kLTerm >= 0 &&
-              kLK >= 0 && kLClamped >= 0 && kLWf0 >= 0 && column_index(Ring::LOOK, "wf5") == kLWf0 + 5);
+              kLK >= 0 && kLClamped >= 0 && kLWf0 >= 0 && column_index(Ring::LOOK, "wf5") == kLWf0 + 5 && kLDwell >= 0);
 
 // events.csv columns (CH12 12.3.3).
 constexpr int kETime = column_index(Ring::EVENT, "t_us");
@@ -102,6 +103,7 @@ void RtRecordLog::reset() {
   tok_cache_.clear();
   look_seq_ = 0;
   event_seq_ = 0;
+  ended_look_read_ = false;
   ++version_;
 }
 
@@ -154,6 +156,7 @@ bool RtRecordLog::ingest_look(const Cell* r, const StringTable& strings) {
   j.start_us = int_or(r[kLStart], plugin::kNoTime);
   j.end_us = int_or(r[kLEnd], plugin::kNoTime);
   j.k = static_cast<std::int8_t>(int_or(r[kLK], 0));
+  j.dwell_us = int_or(r[kLDwell], 0);
   for (int q = 0; q < 6; ++q) j.waveform[q] = static_cast<std::int8_t>(int_or(r[kLWf0 + q], 0));
   j.t_state_us = cell_as_int(r[kLTerm]);
   j.clamped = !cell_empty(r[kLClamped]) && r[kLClamped] != 0;
@@ -201,8 +204,7 @@ bool RtRecordLog::ingest_event(const Cell* r, const StringTable& strings) {
       return true;
     }
     case Tok::TRACK_DELETE:
-      // SPEC-GAP: CH11 11.8 maps TRACK_DELETE to the track end; a delete with reason SCENARIO_END is the run end, which
-      // the evaluator records as "no end" (it never calls check_at_termination for it, CH02 2.3.2a), so it is skipped.
+      // SCENARIO_END marks the run boundary and does not supply a track termination check (CH11 11.0.3).
       if (rs != Tok::SCENARIO_END) {
         track_events_.push_back(TrackEventRow{TrackEventKind::END, track, t, 0, rs == Tok::REJECT});
       }
@@ -237,6 +239,10 @@ bool RtRecordLog::ingest(const RecordStores& stores) {
     look_seq_ = looks.seq(i);
     if (looks_.size() != n) ++version_;
   }
+  if (!ended_look_read_ && !stores.ended_look.empty() && ingest_look(stores.ended_look.data(), stores.strings)) {
+    ended_look_read_ = true;
+    ++version_;
+  }
   const RecordStore& events = stores[Ring::EVENT];
   for (std::size_t i = first_after(events, event_seq_); i < events.size(); ++i) {
     const std::size_t n = requests_.size() + stops_.size() + blocks_.size() + clamps_.size() + track_events_.size();
@@ -265,10 +271,10 @@ void RtRecordLog::observe_classes(std::span<const TrackRow> tracks) {
 }
 
 RtConstants rt_constants(const RunStatic& rs) {
-  return RtConstants{rs.t_d_us, rs.t_sw_us, rs.search.rho_s, rs.rt_quantiles};
+  return RtConstants{rs.t_sw_us, rs.search.rho_s, rs.rt_quantiles};
 }
 
-core::JobRecordView unstarted_job_record(const JobRow& j, Time t_cut) {
+core::JobRecordView unstarted_job_record(const JobRow& j, Time t_sw_us, Time t_cut) {
   core::JobRecordView v{};
   v.job_id = j.id;
   v.kind = static_cast<JobKind>(j.kind);
@@ -281,12 +287,21 @@ core::JobRecordView unstarted_job_record(const JobRow& j, Time t_cut) {
   v.start_us = plugin::kNoTime;
   v.end_us = plugin::kNoTime;
   v.k = j.k;
+  v.dwell_us = job_dwell_us(j, t_sw_us);
   for (int q = 0; q < 6; ++q) v.waveform[q] = q < j.k ? j.waveform : std::int8_t{0};
   v.state = j.state == JobStateCode::RELEASED ? JobState::RELEASED : JobState::PENDING;
   v.end_cause = rec::JobEndCause::NONE;
   v.t_state_us = t_cut;
   v.clamped = j.clamped;
   v.mode = j.release_mode == 0 ? plugin::ReleaseMode::EXPLICIT : plugin::ReleaseMode::PERIODIC;
+  return v;
+}
+
+core::JobRecordView running_job_record(const JobRow& j, Time t_sw_us, Time t_cut) {
+  core::JobRecordView v = unstarted_job_record(j, t_sw_us, t_cut);
+  v.state = JobState::DONE;
+  v.start_us = j.start_us;
+  v.end_us = j.end_us;
   return v;
 }
 
@@ -306,7 +321,7 @@ RtRequest make_request(const RtRecordLog& log, const RunStatic& rs, std::span<co
   r.unstarted.reserve(unstarted.size());
   for (const JobRow& j : unstarted) {
     if (j.state == JobStateCode::PENDING || j.state == JobStateCode::RELEASED) {
-      r.unstarted.push_back(unstarted_job_record(j, t_cut));
+      r.unstarted.push_back(unstarted_job_record(j, rs.t_sw_us, t_cut));
     }
   }
   for (const auto& [track, cls] : log.classes()) {
@@ -334,13 +349,7 @@ RtInputs assemble(const RtRequest& req) {
   for (std::size_t i = 0; i < req.looks.size(); ++i) {
     const LookJob& l = req.looks[i];
     if (l.t_row_us > t_cut) continue;   // 11.8: only records produced through t_cut
-    core::JobRecordView j = l.job;
-    if (const auto it = request_of.find(j.job_id); it != request_of.end()) {
-      j.deadline_req_us = req.requests[it->second].deadline_req_us;
-      j.mode = req.requests[it->second].mode;
-      ++in.n_requests_joined;
-    }
-    in.jobs.push_back(j);
+    in.jobs.push_back(l.job);
   }
   const std::size_t n_rows = in.jobs.size();
   in.jobs.insert(in.jobs.end(), req.unstarted.begin(), req.unstarted.end());
@@ -354,7 +363,12 @@ RtInputs assemble(const RtRequest& req) {
   for (const std::size_t i : order) {
     if (!sorted.empty() && sorted.back().job_id == in.jobs[i].job_id) continue;
     if (i >= n_rows && in.jobs[i].request_us > t_cut) continue;
-    sorted.push_back(in.jobs[i]);
+    auto& j = sorted.emplace_back(in.jobs[i]);
+    if (const auto it = request_of.find(j.job_id); it != request_of.end()) {
+      j.deadline_req_us = req.requests[it->second].deadline_req_us;
+      j.mode = req.requests[it->second].mode;
+      ++in.n_requests_joined;
+    }
   }
   in.jobs = std::move(sorted);
 
@@ -426,6 +440,39 @@ RtInputs assemble(const RtRequest& req) {
   return in;
 }
 
+namespace {
+
+// A run stopped below L3 records neither the jobs that waited at the stop nor the look that ran. A track has at most
+// one unstarted job (CH08 I5), so such a job was requested no earlier than the start of the track's last recorded look
+// or, without one, than its admission. Returns the first of these times over the tracks that can have such a job.
+Time unrecorded_from(const RtRequest& req) {
+  std::map<TrackId, Time> from;
+  for (std::size_t i = 0; i < req.track_events.size(); ++i) {
+    const TrackEventRow& e = req.track_events[i];
+    if (e.kind == TrackEventKind::CONFIRM || e.kind == TrackEventKind::ADMIT) from[e.track] = e.t_us;
+    else if (e.kind == TrackEventKind::DEFER) from.erase(e.track);
+  }
+  Time last_end = 0;
+  for (std::size_t i = 0; i < req.looks.size(); ++i) {
+    const core::JobRecordView& j = req.looks[i].job;
+    if (j.state != JobState::DONE) continue;
+    last_end = std::max(last_end, j.end_us);
+    if (j.kind != JobKind::TRACK) continue;
+    if (const auto it = from.find(j.track_id); it != from.end()) it->second = std::max(it->second, j.start_us);
+  }
+  // The look that ran at the stop started after the last recorded one had ended. All jobs of a track that ended before
+  // are recorded.
+  for (std::size_t i = 0; i < req.track_events.size(); ++i) {
+    const TrackEventRow& e = req.track_events[i];
+    if (e.kind == TrackEventKind::END && e.t_us < last_end) from.erase(e.track);
+  }
+  Time first = req.t_cut;
+  for (const auto& [track, t] : from) first = std::min(first, t);
+  return first;
+}
+
+}  // namespace
+
 RtResult compute(const RtRequest& req) {
   RtResult out;
   out.run_key = req.run_key;
@@ -433,8 +480,31 @@ RtResult compute(const RtRequest& req) {
   out.final = req.final;
   out.quantiles = req.constants.quantiles;
   const RtInputs in = assemble(req);
-  const eval::RtParams prm{req.constants.t_d_us, req.constants.t_sw_us, req.constants.rho_s, out.quantiles};
+  const eval::RtParams prm{req.constants.t_sw_us, req.constants.rho_s, out.quantiles};
   out.all = eval::rt_metrics(in.jobs, in.stops, in.blocks, in.clamps, in.tracks, prm, req.t_cut);
+  if (req.running) {
+    std::vector<core::JobRecordView> jobs = in.jobs;
+    const auto at = std::lower_bound(jobs.begin(), jobs.end(), req.running->job_id,
+                                     [](const core::JobRecordView& j, JobId id) { return j.job_id < id; });
+    if (at == jobs.end() || at->job_id != req.running->job_id) {
+      jobs.insert(at, *req.running);
+      const eval::RtValues shares = eval::rt_metrics(jobs, in.stops, in.blocks, {}, {}, prm, req.t_cut);
+      for (std::size_t i = 0; i < out.all.metrics.size(); ++i) {   // metrics 36 to 41, the shares of beam time
+        if (const std::uint32_t e = out.all.metrics[i].e; e >= 36 && e <= 41) out.all.metrics[i] = shares.metrics[i];
+      }
+    }
+  }
+  out.unom_until = req.t_cut;
+  for (const core::JobRecordView& j : req.unstarted) {
+    if (j.kind == JobKind::TRACK && j.k == 0) out.unom_until = std::min(out.unom_until, j.request_us);
+  }
+  if (!req.waiting_recorded) out.unom_until = std::min(out.unom_until, unrecorded_from(req));
+  if (out.unom_until < req.t_cut) {
+    for (eval::RtMetric& m : out.all.metrics) {
+      if (m.e == 42 || m.e == 43) m.defined = false;
+    }
+    std::erase_if(out.all.u_nom_steps, [&](const std::pair<Time, double>& s) { return s.first >= out.unom_until; });
+  }
   out.n_jobs = in.jobs.size();
   out.n_tracks = in.tracks.size();
 

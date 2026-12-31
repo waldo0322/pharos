@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Hover read-out and exact copy of the beam timeline (CH13 13.2.7, 13.4.4): a look shows its 14 looks.csv columns
+// Hover read-out and exact copy of the beam timeline (CH13 13.2.7, 13.4.4): a look shows its 15 looks.csv columns
 // (job_id ... end_cause) with exact values; a queued or running job shows the same columns from its JobRow (the columns
 // a looks.csv row would fill only later stay empty); a stop, block or decision report shows its events.csv row. The
 // copy text is the exact strings, never the screen text (REQ-GUI-045). An aggregated column also shows its interval
@@ -25,6 +25,7 @@ struct ReadoutRow {
   std::string text;        // exact text; "" for an empty cell
   std::string_view unit;   // CH12 unit, "" for none
   bool copyable = true;    // false: a string cell whose index has not arrived (13.3b.6)
+  bool is_final = false;   // the dwell count of a waiting job in a recording that holds only the final one
 };
 
 struct Readout {
@@ -35,21 +36,18 @@ struct Readout {
 
 std::string_view deadline_outcome(const LookRec& look) noexcept;
 
-// The 14 columns of a looks.csv row.
+// The 15 columns of a looks.csv row.
 void look_readout(const LookRec& r, const StringTable& strings, Readout& out);
-// The same 14 columns of an unstarted or running job, from its JobRow.
-// SPEC-GAP: 13.2.7 defines the read-out for looks.csv rows only; queued and running jobs have none yet.
-void job_readout(const JobRow& j, Readout& out);
+// The same 15 columns of an unstarted or running job, from its JobRow and the switch time.
+void job_readout(const JobRow& j, Time t_sw_us, Readout& out);
 // All 17 columns of an events.csv row (stops, blocks, decision reports). blank: the columns the operator view shows
 // empty (operator_view_event(), 13.2.10), bit c for column c; 0 in the analyst view.
-// SPEC-GAP: 13.2.7 lists no read-out for these; 13.4.4 "the nearest record row, every column" is applied.
 void event_readout(const std::array<Cell, 17>& row, const StringTable& strings, std::uint32_t blank, Readout& out);
 // The operator-view blank mask of an events.csv row (truth_filter.hpp); 0 when truth is shown.
 std::uint32_t event_blank_mask(const std::array<Cell, 17>& row, const StringTable& strings, bool truth_shown);
 
 // Exact copy: one line of column names and one line of values, separated by tabs. Empty when a cell cannot be copied
 // yet (a string index that has not arrived).
-// SPEC-GAP: 13.4.4 says what is copied (the exact strings) but not the layout of a copied row.
 std::string readout_copy_text(const Readout& r);
 
 // Aggregated column l of the grid: its interval [a_l, a_{l+1}) and the EQ-13-003 numerators by kind.

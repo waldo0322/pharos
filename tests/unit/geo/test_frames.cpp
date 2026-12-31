@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // CH04 MDL-GEO-FRAMES-v1: constants, LLA/ECEF/ENU/BE/FACE/UV, Blair figure axes and off-axis angles.
-// Test vectors TV-GEO-001 - 005, 017 - 020 (CH04 4.7.2) and the unit parts of REQ-GEO-001,
+// Test vectors TV-GEO-001 - 005, 017, 018 and 020 (CH04 4.7.2) and the unit parts of REQ-GEO-001,
 // REQ-GEO-003 and REQ-GEO-004. The bit records of these functions are in test_records.cpp.
 #include <cmath>
 
@@ -247,7 +247,7 @@ TEST_CASE("TV-GEO-004: ENU <-> BE EQ-04-009 - 011", "[geo][frames][tv][TST-GEO-0
     CHECK(m.b_rad == 0.0);
     CHECK(bits(m.e_rad) == bits(1.5707963267948966));
   }
-  // without the rule atan2 would give pi for (-0, -0) and (+0, -0) (4.1.5 [D])
+  // without the rule atan2 would give -pi for (-0, -0) and pi for (+0, -0) (4.1.5 [D])
   CHECK(std::atan2(-0.0, -0.0) == -sim::constants::PI);
   CHECK(std::atan2(0.0, -0.0) == sim::constants::PI);
   CHECK(geotest::domain_rule([&] { (void)geo::enu_to_rbe(s0, vec(0.3, 0.4, 0.0)); }) == "GEO_R_MIN");

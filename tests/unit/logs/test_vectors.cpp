@@ -194,7 +194,7 @@ TEST_CASE("TV-LOG-003: the twenty records through the bus give the five stream h
   CHECK(r->manifest.result_hex == kResultHash);
   CHECK(read_file(r->dir / "DONE") ==
         "status=ABORT_USER\nresult_hash=" + std::string(kResultHash) +
-            "\nmanifest_sha256=599ddb5fc7a06f1a91dfb8cc9044a2d69fee097893c2144652323373e2ba6efa\n");
+            "\nmanifest_sha256=a1ae16f84fd559d176652b7c165273f29a2beadc4a3a5ef5a561d9d8b4cf2b8d\n");
 }
 
 TEST_CASE("TV-LOG-004: the sample rows of the 13 files through the bus at L3", "[logs][TV-LOG-004]") {
@@ -202,7 +202,7 @@ TEST_CASE("TV-LOG-004: the sample rows of the 13 files through the bus at L3", "
       {"events.csv", "2b5f8929990c9929313b0fc1e5ad099828cd8ba892c2718eb42b44e42955df2f"},
       {"dwells.csv", "15c1b6471b4dd70e8a2e495bf2368849f4974eea2544d6a30707089c45d51570"},
       {"detections.csv", "01042dfb154021177581a2fbaecabe0f8ba502135499f1f89a52eed04ee0e35d"},
-      {"looks.csv", "aa7979af36c11a03f72b011a1ae4186690cb723649fed9ef0d934a7d1a58d40e"},
+      {"looks.csv", "789b32735031249091e185b6c6639f08bb2ada0b14649e49c17a03f0b4003ef4"},
       {"updates.csv", "6d3c6f34ac24bfa124040a37e8ac2529d9f24b0a4527e5e5025e7aaa0c0db0ef"},
       {"tracks.csv", "b50fc77ce6d41ffc17099b626ba3a7f1b88f8617865a6c9b442cb0e427ce4b6c"},
       {"targets.csv", "3f222d71e642323c01030135274cceba848bcc018bd323a50b52b10e24c3e386"},
@@ -249,12 +249,13 @@ TEST_CASE("TV-LOG-004: the sample rows of the 13 files through the bus at L3", "
     s.row_part(fid::kDetections, key, part(row, 26, 29));
     s.row_close(fid::kDetections, key);
   }
-  // looks.csv: dispatcher 2 - 37, track management 38 - 97, evaluator 98 - 125 (CH12 12.5.2 fill table).
+  // looks.csv: dispatcher 2 - 37 and 126, track management 38 - 97, evaluator 98 - 125 (CH12 12.5.2 fill table).
   for (const auto& row : tv.rows.at("looks.csv")) {
     const auto key = rec::looks_key(std::get<std::uint64_t>(row[1]),
                                     static_cast<sim::TrackId>(std::get<std::int64_t>(row[3])));
     s.row_part(fid::kLooks, key, part(row, 98, 125));
     s.row_part(fid::kLooks, key, part(row, 2, 37));
+    s.row_part(fid::kLooks, key, part(row, 126, 126));
     s.row_part(fid::kLooks, key, part(row, 38, 97));
     s.row_close(fid::kLooks, key);
   }
@@ -321,10 +322,10 @@ TEST_CASE("TV-LOG-007: run folder names and the DONE file", "[logs][TV-LOG-007]"
   CHECK(sim::log::single_run_folder("S", 0, 4294967295u) == "S/s0-r4294967295");
 
   const std::string manifest = read_data("tv_log_006_manifest.json");
-  REQUIRE(sha_hex(manifest) == "599ddb5fc7a06f1a91dfb8cc9044a2d69fee097893c2144652323373e2ba6efa");
+  REQUIRE(sha_hex(manifest) == "a1ae16f84fd559d176652b7c165273f29a2beadc4a3a5ef5a561d9d8b4cf2b8d");
   const std::string done = sim::log::done_text("OK", kResultHash, sha_hex(manifest));
   CHECK(done.size() == 168);
-  CHECK(sha_hex(done) == "788ba6274b854accde2e232fdce306e82f36ceb4bd3cd529f730867fecbb624a");
+  CHECK(sha_hex(done) == "102420068b2ded064b746760dc2e3dd2354a4a6be6f2583dc5e60f1a0ac65c77");
   CHECK(done == "status=OK\nresult_hash=19137c4d933226080171bfd879d0b9ddab5270bba99c6116bc6fe0343eb6ea24\n"
-                "manifest_sha256=599ddb5fc7a06f1a91dfb8cc9044a2d69fee097893c2144652323373e2ba6efa\n");
+                "manifest_sha256=a1ae16f84fd559d176652b7c165273f29a2beadc4a3a5ef5a561d9d8b4cf2b8d\n");
 }

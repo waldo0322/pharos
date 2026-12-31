@@ -108,7 +108,7 @@ TEST_CASE("TV-SCN-010: first and last violation of two crossing straight targets
     const scn::PairViolation pv = scn::pair_violation(scn::minsep_params(*r.s->env), r.s->grids[0], r.s->grids[1]);
     CHECK(pv.first_us == row.first);
     CHECK(pv.last_us == row.last);
-    // Explicit pairs only warn (10.4.1 item 1): one W-MINSEP at the first violation, source = the larger TargetId.
+    // Explicit pairs only warn (10.5): one W-MINSEP at the first violation, source = the larger TargetId.
     REQUIRE(r.count("SCN_MINSEP") == 1);
     const sim::core::config::Message* m = r.first("SCN_MINSEP");
     CHECK(m->severity == "W-MINSEP");

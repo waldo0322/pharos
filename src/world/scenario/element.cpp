@@ -88,6 +88,15 @@ MacroList macros_from_toml(const TomlValue* list, target::AirsegVariant variant)
         bad("TURN needs t_on_us and t_off_us");
         continue;
       }
+      // The magnitude of a turn is positive: its side comes from dir alone.
+      if (a_pl && !(*a_pl > 0.0)) {
+        bad((target::Msg() << "a_pl_mps2 = " << *a_pl << " is not positive").str());
+        continue;
+      }
+      if (const char* why = n_g ? target::ng_fault(variant, *n_g) : nullptr) {
+        bad((target::Msg() << "n_g = " << *n_g << " is " << why).str());
+        continue;
+      }
       if (a_pk) {
         if (!a_pl) {
           bad("a_pk_mps2 goes with a_pl_mps2 only");
@@ -189,6 +198,7 @@ ScenarioTarget aircraft_from_element(const ScenarioEnv& env, const TomlValue& el
   const MacroList ml = macros_from_toml(el.find_path("segments.macros"), env.aircraft.variant);
   for (const std::string& e : ml.errors)
     target::add_finding(findings, target::kRuleScnMacro, target::Severity::Error, t.id, -1, target::Msg() << e);
+  if (!target::check_maneuver_times(env.aircraft, t.t_spawn_us, *a_t, *a_h, *q, ml.macros, findings, t.id)) return t;
   if (ml.macros.empty() && ml.errors.empty()) {
     t.motion.a_t = *a_t;
     t.motion.a_h = *a_h;

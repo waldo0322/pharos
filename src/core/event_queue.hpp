@@ -19,9 +19,7 @@
 
 namespace sim::core {
 
-// SPEC-GAP: CH02 2.4.1 prints QueueKey and QueueItem inside the src/core/engine.hpp block, while CH03 3.3 names
-// src/core/event_queue.hpp as an implementation file of INF-EVENTQ-v1. They are declared here and engine.hpp includes
-// this header, so code that includes "core/engine.hpp" sees them as 2.4.1 shows.
+// QueueKey and QueueItem are also visible through core/engine.hpp (CH03 3.3).
 
 struct QueueKey {                // CH03 EQ-03-008: (t, class, 2^48 rank + target, seq)
   Time t_us;
@@ -128,7 +126,7 @@ constexpr QueueItem make_item(EventKind kind, Time t_us, std::uint64_t target, s
 constexpr bool key_matches_kind(const QueueItem& item) noexcept {
   if (!is_known_kind(item.kind)) return false;
   const EventKindInfo& info = kEventKinds[item.kind];
-  return item.key.cls == info.cls && rank_of(item.key) == info.rank;
+  return item.key.cls == info.cls && (item.key.rank_target >> 48) == info.rank;
 }
 
 // Priority queue of CH03 3.3.1: pop_min() always returns the item with the smallest key. The key is a total order

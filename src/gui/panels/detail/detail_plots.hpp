@@ -5,9 +5,7 @@
 //
 // Sources: looks.csv (LOOK ring, CH12 12.5.2) for ten plots and dwells.csv truth rows (DWELL_TRUTH ring, CH12 12.4.1)
 // for the target-bin observed statistic. Every plot shares one time axis in seconds of simulation time.
-// SPEC-GAP: 13.2.11 says only that the axis is simulation time. A looks.csv value is drawn at its row time t_term_us
-// (DONE: = end_us = f_j, the moment the look's values exist); a dwells.csv value at its dwell start start_us. These are
-// the time columns of the two rings (kRingTimeColumn), so the points of one row line up across the plots.
+// Plot all values from one row at its ring time, t_term_us for looks and start_us for dwells.
 #pragma once
 
 #include <array>
@@ -167,15 +165,15 @@ inline constexpr int kBinDet = column_index(Ring::DWELL_TRUTH, "truth_bin_det");
 
 // ---- chi-square interval lines ----------------------------------------------------------------------------------
 // Single-sample 95 % interval [Q(0.025), Q(0.975)] of the chi-square distribution with dof degrees of freedom
-// (13.2.11: NIS of dimension nis_dim, NEES of dimension 3 and 6). The values are scipy.stats.chi2.ppf as
-// tv_gui_misc.py computes them, kept at full binary64 precision.
+// (NIS of dimension nis_dim, NEES of dimension 3 and 6). Quantiles from scipy.stats.chi2.ppf
+// at full binary64 precision.
 struct Chi2Interval {
   int dof;
   double lo;
   double hi;
 };
 // The degrees of freedom 13.2.11 lists: 1, 2, 3 (NIS) and 3, 6 (NEES). Any other dof has no line.
-// SPEC-GAP: a measurement dimension outside 1-3 has no interval in the table; such NIS points get no lines.
+// NIS values of any other measurement dimension get no lines.
 std::optional<Chi2Interval> chi2_interval95(int dof) noexcept;
 std::span<const Chi2Interval> chi2_intervals95() noexcept;
 

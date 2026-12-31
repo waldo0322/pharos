@@ -12,10 +12,9 @@ namespace {
 
 using serial::TomlValue;
 
-constexpr std::int64_t kMinSetIntervalUs = 100000;  // radar.min_set_interval_us (CH10 10.2.5, fixed)
+constexpr std::int64_t kMinSetIntervalUs = 100000;  // Lower bound of the EDF period table (CH09 9.2.3).
 // CH11 11.3 / CH10 10.5.2 rule 20: test-harness switches such as test.eval.prepoint_off are outside the registry
-// and the schema. SPEC-GAP: no file kind or value type is given for them; S1 accepts the section in every layer
-// without a check, and S2 accepts it only with meta.purpose = TEST.
+// and the schema. S1 checks only that test is a table. S2 accepts it only with meta.purpose = TEST.
 constexpr std::string_view kTestSection = "test";
 // Array keys whose range cell says "no duplicates": each repeated element is CFG_RANGE at S1 (CH10 10.2.2
 // meta.presets, CH08 8.6.3 radar_control.policy_may_change). The range grammar of 10.1.7 has no form for it.
@@ -97,11 +96,13 @@ class Checker {
         if (unknown(m.key, m.value)) drop.push_back(m.key);
         continue;
       }
-      if (m.key == "meta") meta(m.value);
-      else if (m.key == "target" || m.key == "target_group") elements(m.key, m.value);
+      if (m.key == "meta") {
+        if (m.value.is_table()) meta(m.value);
+      } else if (m.key == "target" || m.key == "target_group") elements(m.key, m.value);
       else if (m.key == "models") models(m.value, m.key);
-      else if (m.key == kTestSection) continue;  // outside the registry; S2 rule 20 (apply_test_section)
-      else if (member(m, "", "")) drop.push_back(m.key);
+      else if (m.key == kTestSection) {
+        if (!m.value.is_table()) error("CFG_TYPE", m.key, m.value, "test must be a table");
+      } else if (member(m, "", "")) drop.push_back(m.key);
     }
     for (const std::string& k : drop) root.erase(k);
   }
@@ -115,7 +116,10 @@ class Checker {
       error("CFG_SECTION_NOT_ALLOWED", a.path, a.value, "[meta] cannot be set by layers 4 and 5 (CH10 10.2.1)");
       return;
     }
-    if (first == kTestSection) return;  // outside the registry; S2 rule 20 (apply_test_section)
+    if (first == kTestSection) {
+      if (a.path == kTestSection && !a.value.is_table()) error("CFG_TYPE", a.path, a.value, "test must be a table");
+      return;
+    }
     if (first == "models" && path->segments.size() == 2) {
       if (!a.value.is_string()) error("CFG_TYPE", a.path, a.value, "a [models] value is a variant name string");
       return;
@@ -134,10 +138,10 @@ class Checker {
     }
     const SchemaMatch m = schema_.match(plain);
     if (m.element == nullptr) {
-      if (unknown_subtree(a.value, plain, a.path)) a.value = TomlValue();
+      a.dropped = unknown_subtree(a.value, plain, a.path);
       return;
     }
-    leaf(a.path, a.value, m);
+    a.dropped = leaf(a.path, a.value, m);
   }
 
  private:
@@ -238,8 +242,7 @@ class Checker {
       return;
     }
     for (serial::TomlMember& m : t.as_table()) {
-      // SPEC-GAP: the models.<ID> schema elements have enum types, which S1 would judge as CFG_ENUM; TV-SCN-016 #9
-      // and 10.1.6 judge item IDs and variants at S2 (CFG_MODEL_ID), so S1 checks only that the value is a string.
+      // S1 checks strings. S2 validates model IDs and variants (CH10 10.1.6).
       if (!m.value.is_string()) error("CFG_TYPE", path + "." + m.key, m.value, "a [models] value is a variant name string");
     }
   }
@@ -273,7 +276,7 @@ class Checker {
       }
       std::vector<std::string> drop;
       for (serial::TomlMember& m : el.as_table()) {
-        // SPEC-GAP: origin.* and derived.* (10.4.4) have no schema rows; resolved files carry them unchecked.
+        // Only resolved targets may carry origin and derived fields. S1 skips their contents (CH10 10.4.4).
         if (section == "target" && (m.key == "origin" || m.key == "derived")) {
           if (layer_.resolution == Resolution::kNone) {
             error_novalue("CFG_SECTION_NOT_ALLOWED", join_key(disp, m.key), m.value.pos(),
@@ -325,11 +328,16 @@ class Checker {
     const SchemaMatch sm = schema_.match(path);
     if (sm.element == nullptr) {
       if (v.is_array() && schema_.is_table(path)) {
-        // An array of tables where the schema has a table (for example [[axis]] in a scenario file).
+        const auto before = log_.count("CFG_SECTION_NOT_ALLOWED");
         for (std::size_t i = 0; i < v.as_array().size(); ++i) {
           TomlValue& el = v.as_array()[i];
           if (!el.is_table()) continue;
           for (serial::TomlMember& c : el.as_table()) member(c, path, disp + "[" + std::to_string(i) + "]");
+        }
+        if (schema_.is_table(path, layer_.file_bit)) {
+          error("CFG_TYPE", disp, v, path + " is a table ([" + path + "]), not an array");
+        } else if (log_.count("CFG_SECTION_NOT_ALLOWED") == before) {
+          error("CFG_SECTION_NOT_ALLOWED", disp, v, "this file kind or layer cannot hold the section (CH10 10.2.1)");
         }
         return false;
       }
@@ -435,7 +443,7 @@ class Checker {
     if (e.path == "alg.edf.*.period_us" && v.is_int() && v.as_int() < kMinSetIntervalUs) {
       error("CFG_REVISIT_MIN", disp, whole,
             "band period " + std::to_string(index < 0 ? 0 : index) +
-                " below radar.min_set_interval_us = " + std::to_string(kMinSetIntervalUs));
+                " below the table minimum of " + std::to_string(kMinSetIntervalUs) + " us");
       return;
     }
     std::string text = "value outside " + range.text();
@@ -458,8 +466,7 @@ class Checker {
         if (x.is_string() && !ok(x.as_string())) good = false;
       }
     }
-    // 10.1.7: a pattern mismatch is S1 CFG_RANGE. This also covers the name format of target.name, which 10.5.2 lists
-    // under SCN_TARGET_NAME (S3).
+    // 10.1.7: a pattern mismatch is S1 CFG_RANGE. This also covers the name format of target.name.
     if (!good) error("CFG_RANGE", disp, v, "value does not match " + e.pattern_text);
   }
 

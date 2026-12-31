@@ -2,8 +2,8 @@
 // tests/unit/logs/test_status_matrix.cpp. Whole run folders across the log levels and the run statuses, checked
 // against the CH12 tables: the file sets of 12.1.2 / 12.1a.1, the events.csv level filter of 12.3.2 with the warning
 // classes of CH02 2.4b.2, REQ-LOG-011, truth.csv on every grid time, WARN_COUNT, and for every run status the summary.csv
-// forms of 12.6.4, the ERROR and RUN_END rows of 12.3.2 and the header-only run-end files. The event and warning
-// tables of core/records/log_codes.hpp are compared with the chapters by tools/schema/log_schema_tool.py check-spec.
+// forms of 12.6.4, the ERROR and RUN_END rows of 12.3.2 and the header-only run-end files. The event table of
+// core/records/log_codes.hpp is compared with CH12 by tools/registry/check_spec.py.
 #include <catch2/catch_test_macros.hpp>
 
 #include <map>
@@ -76,7 +76,7 @@ TEST_CASE("level matrix: file sets, events and warnings per level, truth grid, W
     ++warn_n[w];
     t += 10;
   }
-  REQUIRE(seq.size() == 2 * 44);   // the 47 events of 12.3.2 without WARNING, ERROR and RUN_END
+  REQUIRE(seq.size() == 2 * 42);   // the 45 events of 12.3.2 without WARNING, ERROR and RUN_END
   std::map<std::pair<int, int>, std::string> events_by;   // (level, switches) -> events.csv content
   for (int lv = 0; lv < 4; ++lv) {
     for (int sw = 0; sw < 2; ++sw) {

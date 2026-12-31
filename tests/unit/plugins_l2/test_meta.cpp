@@ -56,7 +56,7 @@ std::ostream& operator<<(std::ostream& os, const Decl& d) {
             << " | " << scope_text(d.scope) << '}';
 }
 
-// CH08 8.6.4: the canonical ParamDecl of one registry parameter of the entry with short name s.
+// CH08 8.6.4: the canonical ParamDecl of one registry parameter of the entry with configuration prefix s.
 Decl canonical(const reg::Param& p, std::string_view s) {
   Decl d;
   const std::string prefix = "alg." + std::string(s) + ".";
@@ -75,7 +75,7 @@ Decl canonical(const reg::Param& p, std::string_view s) {
 
 std::vector<Decl> canonical_params(const reg::Entry& e) {
   std::vector<Decl> out;
-  const std::string s = reg::short_name(e.id);
+  const std::string s = reg::config_prefix(e.id);
   for (const reg::Param& p : e.params) out.push_back(canonical(p, s));
   std::sort(out.begin(), out.end(), [](const Decl& a, const Decl& b) {
     return std::tie(a.key, a.scope) < std::tie(b.key, b.scope);   // key bytes, PLUGIN (0) before CLASS (1)
@@ -104,7 +104,7 @@ pl::LayerMask layers_of(const reg::Entry& e) {
 // The ParamSet of the registry defaults (self-check condition 6): every parameter with an unconditional default.
 Params default_params(const reg::Entry& e) {
   Params ps;
-  const std::string s = reg::short_name(e.id);
+  const std::string s = reg::config_prefix(e.id);
   for (const reg::Param& p : e.params) {
     if (!p.default_value || p.scope == reg::Scope::kClass) continue;
     const std::string key = p.key.substr(("alg." + s + ".").size());

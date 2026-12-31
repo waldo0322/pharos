@@ -58,12 +58,12 @@ struct GridErr {   // grid_err.csv
 };
 struct Looks {   // looks.csv
   static constexpr FileId kId = file_id::kLooks;
-  static constexpr std::uint16_t kCount = 125;
+  static constexpr std::uint16_t kCount = 126;
   static constexpr std::string_view kName = "looks.csv";
   // Y = nullable, one letter per column
   static constexpr std::string_view kNullable =
       "NNNYYNYNNNNYYNYYYNNNYYYYNYYYYYYNYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY"
-      "YYYYYYYYYYYYYYYYYYYYYYYYY";
+      "YYYYYYYYYYYYYYYYYYYYYYYYYN";
 };
 struct Quant {   // quant.csv
   static constexpr FileId kId = file_id::kQuant;
@@ -379,6 +379,7 @@ inline constexpr Col<Looks, Bool, true> man0{122};
 inline constexpr Col<Looks, Bool, true> man1{123};
 inline constexpr Col<Looks, Bool, true> man2{124};
 inline constexpr Col<Looks, Bool, true> man3{125};
+inline constexpr Col<Looks, I64, false> dwell_us{126};
 }  // namespace looks
 
 namespace quant {

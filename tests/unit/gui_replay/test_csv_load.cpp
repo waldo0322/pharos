@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "gui/display/cell_text.hpp"
+#include "gui/display/ring_columns.hpp"
 #include "gui/replay/csv_load.hpp"
 #include "gui/replay/open_checks.hpp"
 #include "gui/replay/replay_index.hpp"
@@ -54,6 +55,13 @@ RunFolder open_golden(std::string_view name) {
   RunFolder rf;
   REQUIRE(check_run_folder(d, *schema, rf).ok());
   return rf;
+}
+
+// looks.csv 1.0: the rows without their last cell.
+std::string without_last_column(std::string_view content) {
+  std::string out;
+  for (const std::string& l : lines_of(content)) out += l.substr(0, l.rfind(',')) + "\n";
+  return out;
 }
 
 }  // namespace
@@ -137,7 +145,7 @@ TEST_CASE("loader: the ring column formats of 13.1.4 are the CH12 schema types",
   CHECK(kRingColumnTypes[ring_index(Ring::DWELL)] == letters(fid::kDwells, 22));
   CHECK(kRingColumnTypes[ring_index(Ring::DWELL_TRUTH)] == letters(fid::kDwells, 45));
   CHECK(kRingColumnTypes[ring_index(Ring::DET)] == letters(fid::kDetections, 29));
-  CHECK(kRingColumnTypes[ring_index(Ring::LOOK)] == letters(fid::kLooks, 125));
+  CHECK(kRingColumnTypes[ring_index(Ring::LOOK)] == letters(fid::kLooks, 126));
   CHECK(kRingColumnTypes[ring_index(Ring::EVENT)] == letters(fid::kEvents, 17));
   CHECK(kRingColumnTypes[ring_index(Ring::EVAL)] == letters(fid::kEvalEvents, 17));
   CHECK(kRingColumnTypes[ring_index(Ring::TRUTH)] == letters(fid::kTruth, 17));
@@ -188,4 +196,131 @@ TEST_CASE("loader: cell encoding, empty markers and malformed text", "[gui_repla
   CHECK(parse("run,e,value,count\n7,77,0.5,3,9\n").value().line == 2);
   CHECK(parse("run,e,value,count\n7,77,x,3\n").value().detail.find("value") != std::string::npos);
   CHECK(parse("").has_value());
+}
+
+TEST_CASE("loader: a looks.csv without the dwell_us column takes the length it is given", "[gui_replay]") {
+  const rec::FileSchema& s = *rec::log_schema(fid::kLooks);
+  const std::string now = read_data("tv_log_004/looks.csv");
+  const std::string earlier = without_last_column(now);
+  const std::vector<std::string> now_lines = lines_of(now);
+  const std::vector<std::string> earlier_lines = lines_of(earlier);
+  REQUIRE(earlier_lines[0] + ",dwell_us" == s.header);
+  const AddedColumn added{"dwell_us", cell_int(1250)};
+  using Rows = std::vector<std::vector<Cell>>;
+  const auto parse = [&s](std::string_view text, const AddedColumn* a, Rows* rows = nullptr) {
+    StringInterner st;
+    const auto keep = [rows](std::span<const Cell> c) {
+      if (rows != nullptr) rows->emplace_back(c.begin(), c.end());
+    };
+    return parse_csv(text, s, st, keep, nullptr, nullptr, a);
+  };
+  Rows from_now, from_earlier;
+  REQUIRE_FALSE(parse(now, &added, &from_now).has_value());
+  REQUIRE_FALSE(parse(earlier, &added, &from_earlier).has_value());
+  REQUIRE_FALSE(from_now.empty());
+  REQUIRE(from_now.size() == from_earlier.size());
+  for (std::size_t i = 0; i < from_now.size(); ++i) {
+    REQUIRE(from_earlier[i].size() == s.columns.size());
+    CHECK(cell_as_int(from_now[i].back()) == 1000);       // the value of the file
+    CHECK(cell_as_int(from_earlier[i].back()) == 1250);   // the given value
+    from_now[i].pop_back();
+    from_earlier[i].pop_back();
+    CHECK(from_now[i] == from_earlier[i]);
+  }
+
+  // No other difference from the schema is accepted.
+  CHECK(parse(earlier, nullptr).value().line == 1);
+  CHECK(parse(without_last_column(earlier), &added).value().line == 1);
+  const std::string earlier_header = earlier_lines[0] + "\n";
+  const std::string header = std::string(s.header) + "\n";
+  CHECK(parse(earlier_header + now_lines[1] + "\n", &added).value().line == 2);   // a cell too many
+  CHECK(parse(header + earlier_lines[1] + "\n", &added).value().line == 2);       // a cell too few
+  CHECK(parse(earlier_header + earlier_lines[1], &added).has_value());            // no line end
+  // The length of a dwell is a number in every row.
+  CHECK(parse(header + earlier_lines[1] + ",\n", &added).value().detail == "column dwell_us has no value");
+  CHECK(parse(header + earlier_lines[1] + ",x\n", &added).value().detail == "column 126 contains an invalid value");
+  // A file of a version that has the column is read only with it.
+  const AddedColumn recorded{"dwell_us", cell_int(1250), false};
+  Rows with_it;
+  CHECK_FALSE(parse(now, &recorded, &with_it).has_value());
+  CHECK(with_it.size() == from_now.size());
+  CHECK(parse(earlier, &recorded).value().line == 1);
+  CHECK(parse(earlier, &recorded).value().detail == "the column dwell_us is missing");
+  CHECK(parse(header + earlier_lines[1] + ",\n", &recorded).value().detail == "column dwell_us has no value");
+  CHECK(parse(without_last_column(earlier), &recorded).value().detail ==
+        "the column headings do not match this recording format");
+}
+
+TEST_CASE("replay: a run folder of looks.csv 1.0 opens with the dwell length of its configuration", "[gui_replay]") {
+  const fs::path d = fresh_dir("looks_1_0");
+  FinishSpec spec;
+  spec.config_toml = minimal_config(4'000'000);
+  const std::string key = "dwell_time_us = 1000";
+  spec.config_toml.replace(spec.config_toml.find(key), key.size(), "dwell_time_us = 1200");
+  spec.scenario_toml = minimal_scenario();
+  {
+    FolderWriter w(d);
+    for (const rec::FileSchema& s : rec::log_schemas()) {
+      const std::string content = read_data("tv_log_004/" + std::string(s.file));
+      w.raw(s.id, s.id == fid::kLooks ? without_last_column(content) : content);
+    }
+    w.finish(spec);
+  }
+  // Version 1.0 has no such column. Both places of the manifest must name it, otherwise the column is missing.
+  using sim::serial::Value;
+  const auto refused = [&d] {
+    RunFolder rf;
+    REQUIRE(check_run_folder(d, embedded_manifest_schema().value(), rf).ok());
+    ReplayIndex ix;
+    return !ix.build(std::move(rf)) && ix.error() == "looks.csv, line 1: the column dwell_us is missing.";
+  };
+  CHECK(refused());
+  edit_manifest(d, [](Value& m) { m.find("schemas")->find("csv")->set("looks", Value::string("1.0")); });
+  CHECK(refused());
+  edit_manifest(d, [](Value& m) {
+    for (Value& f : m.find("log")->find("files")->as_array()) {
+      if (f.find("path")->as_string() == "looks.csv") f.set("schema", Value::string("1.0"));
+    }
+  });
+  RunFolder rf;
+  REQUIRE(check_run_folder(d, embedded_manifest_schema().value(), rf).ok());
+  ReplayIndex ix;
+  REQUIRE(ix.build(std::move(rf)));
+  const RecordStore& looks = ix.stores()[Ring::LOOK];
+  const int column = display::column_index(Ring::LOOK, "dwell_us");
+  REQUIRE(looks.size() > 0);
+  for (std::size_t i = 0; i < looks.size(); ++i) CHECK(cell_as_int(looks.row(i)[column]) == 1200);
+  // Its one look, two dwells from 2 s without a beam switch, was requested at 1.001 s.
+  ReplayTables t;
+  ix.tables_at(1'500'000, 16, 0, t);
+  REQUIRE(t.unstarted.size() == 1);
+  CHECK(t.unstarted.front().exec_us == 2'400);
+  ix.tables_at(2'000'000, 16, 0, t);
+  REQUIRE(t.beam.has_running);
+  CHECK(t.beam.running.job.exec_us == 2'400);
+}
+
+TEST_CASE("replay: a recording with a dwell_us column names the row without a value", "[gui_replay]") {
+  const std::vector<std::string> rows = lines_of(read_data("tv_log_004/looks.csv"));
+  REQUIRE(rows.size() >= 2);
+  const auto opened = [&rows](std::string_view name, std::string_view length) {
+    const fs::path d = fresh_dir(name);
+    FolderWriter w(d);
+    for (const rec::FileSchema& s : rec::log_schemas()) {
+      const std::string content = read_data("tv_log_004/" + std::string(s.file));
+      w.raw(s.id, s.id != fid::kLooks ? content
+                                      : rows[0] + "\n" + rows[1].substr(0, rows[1].rfind(',') + 1) +
+                                            std::string(length) + "\n");
+    }
+    FinishSpec spec;
+    spec.config_toml = minimal_config(4'000'000);
+    spec.scenario_toml = minimal_scenario();
+    w.finish(spec);
+    RunFolder rf;
+    REQUIRE(check_run_folder(d, embedded_manifest_schema().value(), rf).ok());
+    ReplayIndex ix;
+    return ix.build(std::move(rf)) ? std::string("opened") : ix.error();
+  };
+  CHECK(opened("looks_with_length", "1500") == "opened");
+  CHECK(opened("looks_blank_length", "") == "looks.csv, line 2: column dwell_us has no value.");
 }

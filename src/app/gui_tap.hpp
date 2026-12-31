@@ -56,7 +56,7 @@ class GuiTap final : public core::IRecordSink {
   // bins go into the OCC ring; the open bins (none at END) into open.
   void publish_bins(gui::Boundary b, Time t_last, const std::optional<OccRunningLook>& running, bool stopped,
                     std::vector<gui::OccBin>& open);
-  // ended[] of 13.3b.4: the TRACK_DELETE and COVERAGE_EXIT rows with t_ref - t <= gui.track.ended_fade_us, row order.
+  // ended[] of 13.3b.4: the TRACK_DELETE and COVERAGE_EXIT rows with t_ref - t <= GuiParams::track_ended_fade_us, row order.
   void ended_rows(Time t_ref, std::vector<gui::EndedTrackRow>& out);
   // The last grid truth row of every live target, TargetId ascending (13.1.4 table (1)).
   [[nodiscard]] const std::map<std::int64_t, std::array<gui::Cell, 17>>& truth() const noexcept { return truth_; }
@@ -101,7 +101,7 @@ class GuiTap final : public core::IRecordSink {
   gui::Cell encode(const core::Cell& c);
 
   gui::GuiParams p_;
-  std::uint8_t ring_level_ = core::records::kLevelL2;   // EVENT ring: minimum level <= max(L2, gui.console.level)
+  std::uint8_t ring_level_ = core::records::kLevelL2;   // EVENT ring: minimum level <= max(L2, GuiParams::console_level)
   std::vector<gui::TapRing> rings_;                      // kRingCount rings once configured
   gui::TapStrings strings_;
   OccupancyBins occ_;

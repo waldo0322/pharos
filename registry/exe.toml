@@ -20,7 +20,7 @@ adr = ["ADR-0051", "ADR-0083"]
 default_variant = "LEX-KEY"
 used_if = "always"
 chapter = "CH03"
-domain = "Event times in [0, 2^62), queue size <= N_Q, steps per microsecond <= N_I. Exceeding them is E-RES (rules QUEUE_LIMIT, STEP_LIMIT)."
+domain = "Event times must be in [0, 2^62). An unknown event kind, a wrong class or rank, or a time before max(now, 0) gives E-RES (INTERNAL). A time of 2^62 or more gives E-RES (TIME_OVERFLOW). Exceeding the queue size N_Q or the step limit N_I per microsecond gives E-RES (QUEUE_LIMIT or STEP_LIMIT, respectively)."
 numeric = ["NONE"]
 rng = []
 validation = { tv = ["TV-EXE-004", "TV-EXE-005"], tst = ["TST-EXE-005", "TST-EXE-006"] }
@@ -49,10 +49,10 @@ adr = ["ADR-0036"]
 default_variant = "SHA256-RECORDS"
 used_if = "always"
 chapter = "CH03"
-domain = "NaN and +-Inf cannot enter a record (if one does: E-NUM)."
+domain = "Each real field present in a record must be finite. A present NaN or infinity gives E-NUM (NONFINITE)."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-EXE-006"], tst = [] }
+validation = { tv = ["TV-EXE-006"], tst = ["TST-EXE-001", "TST-EXE-017"] }
 approx = "none"
 code = ["src/core/hash/sha256.cpp", "src/core/hash/record_hasher.cpp"]
 equations = ["EQ-03-023", "EQ-03-024", "EQ-03-025"]
@@ -82,9 +82,9 @@ chapter = "CH03"
 domain = "Per method."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-EXE-008", "TV-EXE-009", "TV-EXE-010", "TV-EXE-011", "TV-EXE-012", "TV-EXE-013", "TV-EXE-014", "TV-EXE-015", "TV-GEO-001", "TV-GEO-017"], tst = [] }
+validation = { tv = ["TV-EXE-008", "TV-EXE-009", "TV-EXE-010", "TV-EXE-011", "TV-EXE-012", "TV-EXE-013", "TV-EXE-014", "TV-EXE-015", "TV-GEO-002", "TV-GEO-017"], tst = ["TST-EXE-024"] }
 approx = "The tolerances of the test vectors of each method."
-code = ["src/core/num/"]
+code = ["src/core/num/", "src/core/linalg/", "src/core/geo/frames.cpp"]
 equations = ["EQ-03-026", "EQ-03-027", "EQ-03-028", "EQ-03-029", "EQ-03-030", "EQ-03-031", "EQ-03-032", "EQ-03-033", "EQ-03-034", "EQ-03-035", "EQ-03-036", "EQ-03-037", "EQ-03-038", "EQ-03-039", "EQ-03-040", "EQ-03-041", "EQ-03-043", "EQ-04-004", "EQ-04-011", "EQ-11-042", "EQ-11-047", "EQ-03-042", "EQ-03-044"]
 citations = ["higham2005scaling", "brent1973algorithms", "vermeille2002direct", "munkres1957algorithms", "dormand1980family"]
 

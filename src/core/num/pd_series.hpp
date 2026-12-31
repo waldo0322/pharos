@@ -2,7 +2,6 @@
 // src/core/num/pd_series.hpp (sim_base, internal). INF-NUM-v1 N5 PD-MIXTURE-SERIES (CH03 3.10.5,
 // EQ-03-035 - EQ-03-039): look detection probability of Swerling 0-4 and chi^2_2m targets as Poisson
 // and negative-binomial mixtures of P(m, eta), for NCI and BLAIR-OR combining.
-// SPEC-GAP: the spec gives no file name for N5; it is placed next to N4 in src/core/num/.
 #pragma once
 
 #include <cstdint>
@@ -47,7 +46,7 @@ struct PdResult {
 // product in ascending i. f is None (SW0) or Pulse (mu_m); Scan uses the D table below.
 [[nodiscard]] PdResult pd_blairor_product(double eta, Fluct f, std::int64_t m, std::span<const double> rbar) noexcept;
 
-// D^(k)_n table of EQ-03-039 for one (k, eta) pair, built once at run start (3.10.5).
+// D^(k)_n table of EQ-03-039 for one (k, eta) pair, built on first use and retained (3.10.5).
 struct DTable {
   std::int64_t k = 0;
   double eta = 0.0;

@@ -2,7 +2,7 @@
 // Random cases of the gate statistics on the F-GATE prediction (CH07 TV-TRK-029 - TV-TRK-031 fixture), from an
 // independent reference implementation of CH07 7.6 (200 rows, seed 20261111; the generator's repr of binary64).
 // Per row: z (r m, B rad, E rad), d2_c, d2_CV, d2_CT, ln det S_CV, ln det S_CT, the MODE-UNION statistic and its mode
-// (0 CV, 1 CT), the COMMON-MAX statistic, N-bar (CH07 7.15 #29, CH14 14.9).
+// (0 CV, 1 CT), the COMMON-MAX statistic, N-bar (TST-TRK-011).
 #pragma once
 
 namespace tvgate {

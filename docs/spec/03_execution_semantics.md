@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # 03 Execution semantics
 
-Describes PHAROS v1.0.1.
+Describes PHAROS v1.1.0.
 
 ## 3.0 Overview
 
@@ -52,7 +52,7 @@ Times and durations are integer microseconds (µs) unless a unit is given. The s
 | $`\mathrm{sec}(t),\mathrm{fl}(\cdot)`$ | Time in seconds and rounding to binary64 (nearest, ties to even) |
 | $`J,r_J^{req},r_J,d_J`$ | Job, requested release, release after clamping and absolute deadline |
 | $`s_J,f_J,C_J`$ | Job start, completion and execution time |
-| $`t_d,t_{sw},k_J`$ | Dwell duration (`radar.dwell_time_us`, [default 1,000 µs](06_radar_sensor_model.md#mdl-rad-dwell-v1) [P]), beam switching time (`radar.beam_switch_us`) and dwells in job $`J`$. Write $`k`$ for a single look. |
+| $`t_{d,J},t_{sw},k_J`$ | [Duration of each dwell](06_radar_sensor_model.md#mdl-rad-dwell-v1) in job $`J`$, beam switching time (`radar.beam_switch_us`) and dwell count. Write $`t_d,k`$ for a single look. |
 | $`t_s,T,T_{min}`$ | First dwell start, period and minimum revisit interval |
 | $`\xi,\kappa(\xi)`$ | Queued event and its [queue key](#eq-03-008) |
 | $`c(\xi),\rho(\xi),\iota(\xi),q(\xi)`$ | Class, rank within the class, entity number and enqueue sequence number |
@@ -182,8 +182,8 @@ Rounding to an integer therefore returns $`t`$, and zero converts exactly. The [
 |---|---|---|---|
 | <a id="req-exe-002"></a>REQ-EXE-002 | The timeline shall use signed 64-bit µs. The checked engine wrappers shall abort on invalid operands or overflow. | Adding 1 µs to $`2^{62}-1`$ µs gives `E-RES` (`TIME_OVERFLOW`) at the supplied time. | [test_time.cpp](../../tests/unit/base/test_time.cpp) `[base][time]` checks the sentinel. [test_errors.cpp](../../tests/unit/kernel/test_errors.cpp) `[kernel][errors]` checks the exception at 50,000 µs and throws for a factor of $`2^{31}`$. |
 | <a id="req-exe-003"></a>REQ-EXE-003 | Conversion to seconds shall use the single division in [EQ-03-003](#eq-03-003). | Exact binary64 bits for all µs inputs of [TV-EXE-007](#tv-exe-007). | [test_time.cpp](../../tests/unit/base/test_time.cpp) `[TV-EXE-007]` |
-| <a id="req-exe-004"></a>REQ-EXE-004 | Physical time differences in the simulation shall use integer subtraction before conversion by [EQ-03-005](#eq-03-005). | One conversion of the difference. | Not tested in v1.0.1. |
-| <a id="req-exe-005"></a>REQ-EXE-005 | Pre-run validation shall reject a `run.end_us` above `kPhysTimeMax`. | For $`2^{51}`$ µs, `E-CFG` (`CFG_RANGE`). | [test_schema.cpp](../../tests/unit/config/test_schema.cpp) `[config][schema]` checks the range endpoints and one integer beyond each. Validation of this key at the upper limit is not tested in v1.0.1. |
+| <a id="req-exe-004"></a>REQ-EXE-004 | Physical time differences in the simulation shall use integer subtraction before conversion by [EQ-03-005](#eq-03-005). | One conversion of the difference. | [test_truth_grid.cpp](../../tests/unit/targets/test_truth_grid.cpp) `[REQ-EXE-004]` checks that a shift near `kPhysTimeMax` preserves every bit of the Hermite position, velocity and acceleration. |
+| <a id="req-exe-005"></a>REQ-EXE-005 | Pre-run validation shall reject a `run.end_us` above `kPhysTimeMax`. | For $`2^{51}`$ µs, `E-CFG` (`CFG_RANGE`). | [test_schema.cpp](../../tests/unit/config/test_schema.cpp) `[config][schema]` checks the range endpoints and one integer beyond each. [test_run_assembly.cpp](../../tests/unit/app/test_run_assembly.cpp) `[REQ-EXE-005]` checks rejection at $`2^{51}`$ µs. |
 
 ## 3.2 Event kinds
 
@@ -229,7 +229,7 @@ The **payload** column gives the unsigned 64-bit words `a`, `b`, `c` in order an
 | 6 | 4 | 17 `TM_TICK` | Setup, then preceding track management tick | 0 | Check number from 1 | Test live tracks in increasing ID order, skipping the track of a running look. Terminate each track that fails, then schedule the next tick with the number incremented. |
 | 6 | 5 | 18 `PLUGIN_TIMER` | Host on `set_timer` | Plug-in index | Tag, layer or 0, chain depth | Record the timer and call `on_timer` on the originating object or layer. |
 | 7 | 0 | 19 `JOB_RELEASE` | Host on job creation or revision | Job ID | Job ID, `v` = job version | Set `RELEASED`, add the job to the ready set and record the release. |
-| 7 | 1 | 20 `JOB_EXPIRE` | Host for a job with an expiry | Job ID | Job ID, `v` = job version | Discard the unstarted job, emit `JOB_DISCARD` and report the job. Advance a search task or queue the discard hook for a tracking job. |
+| 7 | 1 | 20 `JOB_EXPIRE` | Host for a job with an expiry | Job ID | Job ID, `v` = job version | Discard the unstarted job, emit `JOB_DISCARD` and report the job. Queue the discard hook for the tracking job. |
 | 7 | 2 | 23 `ADMISSION_TIMEOUT` | Host on first deferral | Track ID | —, `v` = deferral generation | Remove the deferral. If the track is live, admit it, warn and finish confirmation delivery. |
 | 8 | 0 | 21 `DWELL_START` | Dispatcher at a non-search job start | Dwell index from 0 | Same index | Record the indexed command and have the sensor execute that dwell. |
 | 9 | 0 | 22 `SCENARIO_END` | Run setup | 0 | — | Record the endpoint, finish decisions in the evaluator, end tracks and account for unserved jobs. [Stop the loop](#333-processing-loop). |
@@ -244,7 +244,7 @@ These [event rows](../../schemas/events.schema.toml) require no separate queue i
 
 | Token | When emitted | Fields |
 |---|---|---|
-| `LOOK_START` | Dispatch after preparing any commands | Job ID, track ID if applicable, dwell count, first dwell start and job kind |
+| `LOOK_START` | Dispatch after preparing any commands | Job ID, track ID if applicable, dwell count, duration per dwell, first dwell start and job kind |
 | `CLAMP_MIN_REVISIT` | A job request or update raises the requested release to respect the minimum revisit interval | Job and track IDs, requested release and release |
 | `TRACK_DELETE` | Termination for any reason except a predicted coverage exit | Track ID, reason, consecutive missed detections, existence probability and range and angular standard deviations when available. |
 | `COVERAGE_EXIT` | Termination for a predicted coverage exit | Track ID, [coverage reason](04_coordinates_earth.md#453-coverage-test-and-callers) and predicted range, bearing and elevation when available |
@@ -406,7 +406,7 @@ process_instant(t, first)
 <a id="example-instant"></a>
 **Example of one instant [D].** A look on track 1 starts at 1,198,000 µs and ends at 1,200,000 µs. Job 8 on track 2 has waited since its release at 1,199,000 µs and is due at 1,250,000 µs. At 1,200,000 µs only the look end, evaluation tick and track management tick are pending. Both tracks stay in service.
 
-Each look uses two dwells. Set $`t_d=1{,}000`$, $`t_{sw}=0`$, $`T_{min}=100{,}000`$ and $`T_{end}=2{,}000{,}000`$ µs. Assume no search, decision hold, expiry or unrelated events through the end of job 8. Job 8 is the only waiting job. With a plug-in for L1 only, the host uses [earliest deadline first](08_resource_management.md#eq-08-012). Track 1 receives a detection, so L1 requests its next job with an explicit release at 1,300,000 µs, a deadline at 1,550,000 µs and no latest start. The minimum revisit interval permits a start from 1,298,000 µs, so the release stands.
+Each look in this example uses two 1 ms dwells. Set $`t_d=1{,}000`$, $`t_{sw}=0`$, $`T_{min}=100{,}000`$ and $`T_{end}=2{,}000{,}000`$ µs. Assume no search, decision hold, expiry or unrelated events through the end of job 8. Job 8 is the only waiting job. With a plug-in for L1 only, the host uses [earliest deadline first](08_resource_management.md#eq-08-012). Track 1 receives a detection, so L1 requests its next job with an explicit release at 1,300,000 µs, a deadline at 1,550,000 µs and no latest start. The minimum revisit interval permits a start from 1,298,000 µs, so the release stands.
 
 | Step | Operation (class, rank) | Effect |
 |---|---|---|
@@ -438,12 +438,12 @@ A job occupies the antenna on $`[s_J,f_J)`$, so a look that ends exactly when th
 
 ```math
 \begin{aligned}
-C_J &= k_J t_d+t_{sw}, & f_J &=s_J+C_J\le T_{end},\\
-t_s &=s_J+t_{sw}, & t^{dw}_{J,h}&=t_s+h\,t_d,\quad 0\le h\lt k_J .
+C_J &= k_J t_{d,J}+t_{sw}, & f_J &=s_J+C_J\le T_{end},\\
+t_s &=s_J+t_{sw}, & t^{dw}_{J,h}&=t_s+h\,t_{d,J},\quad 0\le h\lt k_J .
 \end{aligned}
 ```
 
-Here $`h`$ counts dwells from zero as in [EQ-08-003](08_resource_management.md#eq-08-003). [EQ-06-013](06_radar_sensor_model.md#eq-06-013) uses $`i`$ for the same index. Each `INIT`, `CONFIRM` or `TRACK` dwell has a `DWELL_START` at $`t^{dw}_{J,h}`$. For `SEARCH` the host still computes $`t_s`$ and $`f_J`$ but queues only the look end. PHAROS assumes zero beam switching time by default.
+The host uses the [duration selected for this job](08_resource_management.md#eq-08-001), including the shortest duration for `SEARCH`. Here $`h`$ counts dwells from zero as in [EQ-08-003](08_resource_management.md#eq-08-003). [EQ-06-013](06_radar_sensor_model.md#eq-06-013) uses $`i`$ for the same index. Each `INIT`, `CONFIRM` or `TRACK` dwell has a `DWELL_START` at $`t^{dw}_{J,h}`$. For `SEARCH` the host still computes $`t_s`$ and $`f_J`$ but queues only the look end. PHAROS assumes zero beam switching time by default.
 
 The [eligibility test](08_resource_management.md#eq-08-004) allows completion at run end. A job can pass this test and still finish after its deadline $`d_J`$.
 
@@ -451,7 +451,7 @@ The [eligibility test](08_resource_management.md#eq-08-004) allows completion at
 
 The sensor samples truth at [each dwell start](06_radar_sensor_model.md#eq-06-013) and delivers one complete return at `LOOK_END`. With `BLAIR-OR`, which tests each dwell separately, the tracker receives detections in dwell order and then bin order. With noncoherent integration (`NCI`) it receives a single list in bin order. The [measurement time](06_radar_sensor_model.md#eq-06-014) can therefore precede the time at which the tracker acts on it.
 
-Each nonempty list groups detections with the same measurement time. Within a group the tracker associates detections before updating tracks in increasing ID order. An observation of one track can also update another, an *opportunistic update*. Each group sees the results of earlier groups. Unassigned detections are recorded, while new tracks start with a [cue](#322-queued-events).
+Each nonempty list groups detections with the same measurement time. Within a group the tracker associates detections before updating tracks in increasing ID order. By default a look for one track can also update another, an *opportunistic update*. With [`OWN-ECHO`](07_tracker_track_management.md#761-principles) only the scheduled track can receive detections. Each group sees the results of earlier groups. Unassigned detections are recorded, while new tracks start with a [cue](#322-queued-events).
 
 **Record of INF-EVENTQ-v1** ([registry](../../registry/exe.toml))
 
@@ -468,7 +468,7 @@ Each nonempty list groups detections with the same measurement time. Within a gr
 | <a id="req-exe-007"></a>REQ-EXE-007 | The engine shall follow (a), (b) and (c) of [Algorithm 3.3b](#333-processing-loop), including retries. | All 28 rows of [TV-EXE-005](#tv-exe-005) match exactly. The idle instant has four steps. | [test_engine_loop.cpp](../../tests/unit/kernel/test_engine_loop.cpp) `[TST-EXE-006]` |
 | <a id="req-exe-008"></a>REQ-EXE-008 | The host shall make at most one pass over idle recipients per uninterrupted idle period. | One idle step at 1,006,000 µs and none at the timer at 1,011,000 µs in [TV-EXE-005](#tv-exe-005). | [test_engine_loop.cpp](../../tests/unit/kernel/test_engine_loop.cpp) `[TST-EXE-006]` |
 | <a id="req-exe-035"></a>REQ-EXE-035 | After the first instant, the engine shall skip dispatch and idle delivery unless it handled an item of class 2, 4, 5, 6 or 7 at that time. | Zero calls at later truth-only, evaluation-only, dwell-only and stale-only instants. | [test_engine_loop.cpp](../../tests/unit/kernel/test_engine_loop.cpp) `[kernel][loop][ctrl]` |
-| <a id="req-exe-009"></a>REQ-EXE-009 | Handlers shall scan live targets, live tracks and ready jobs in increasing ID order. | Strictly increasing IDs within each scan. | [test_sensor_cases.cpp](../../tests/unit/radar/test_sensor_cases.cpp) `[radar][sensor]` checks rejection of descending or duplicate target IDs at sensor construction. The three scans together are not tested in v1.0.1. |
+| <a id="req-exe-009"></a>REQ-EXE-009 | Handlers shall scan live targets, live tracks and ready jobs in increasing ID order. | Strictly increasing IDs within each scan. | [test_sensor_cases.cpp](../../tests/unit/radar/test_sensor_cases.cpp) `[radar][sensor]` checks rejection of descending or duplicate target IDs at sensor construction. [test_run_assembly.cpp](../../tests/unit/app/test_run_assembly.cpp) `[REQ-EXE-009]` checks target order on the truth grid, [test_integration.cpp](../../tests/unit/app/test_integration.cpp) `[TST-EXE-014]` checks the live track list, and [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[rrm]` checks the order of eligible jobs passed to L2. |
 | <a id="req-exe-010"></a>REQ-EXE-010 | Truth events and `EVAL_TICK` shall not be delivered to radar control or plug-ins. | Zero control calls counted by the host during those items. No target field in `Cue`. | [test_closed_loop.cpp](../../tests/unit/app/test_closed_loop.cpp) `[app][loop]` on the six benchmark scenarios and `SCN-ARC-SINGLE`. [test_cue_sim.cpp](../../tests/unit/targets/test_cue_sim.cpp) `[targets][cue]` checks the type. |
 | <a id="req-exe-011"></a>REQ-EXE-011 | A look shall not start if completion would exceed $`T_{end}`$. | An otherwise eligible job alone at $`T_{end}-C_J`$ completes. Released 1 µs later it remains unserved. | [test_manager.cpp](../../tests/unit/rrm/test_manager.cpp) `[rrm]` |
 | <a id="req-exe-012"></a>REQ-EXE-012 | Exceeding either engine limit shall stop the run with `E-RES`. | With limits reduced separately, item 1,025 gives `QUEUE_LIMIT` before the first instant. Step 1,001 gives `STEP_LIMIT` at 1 µs after 1,000 handlers. | [test_engine_loop.cpp](../../tests/unit/kernel/test_engine_loop.cpp) `[kernel][limits]` |
@@ -489,11 +489,11 @@ The queue represents a look by its dwell starts, its end and any hooks that repo
 
 2. **Start the job.** Set `RUNNING`, take $`s_J`$ as the current time and compute $`f_J`$ and $`t_s`$ by [EQ-03-010](#eq-03-010) ([Algorithm 8.5](08_resource_management.md#alg-8-5)).
 
-3. **Prepare the beam commands.** For `SEARCH`, go to step 5. For `INIT`, `CONFIRM` and `TRACK`, choose the [threshold](08_resource_management.md#eq-08-028) and prepare one command per dwell. Predict the track to $`t_s`$ and set the [pointing and range gate](08_resource_management.md#mdl-rrm-pointing-v1) under the chosen pointing rule.
+3. **Prepare the beam commands.** For `SEARCH`, go to step 5. For `INIT`, `CONFIRM` and `TRACK`, choose the [threshold](08_resource_management.md#eq-08-028) and prepare one command per dwell using the stored $`t_{d,J}`$. Predict the track to $`t_s`$ and set the [pointing and range gate](08_resource_management.md#mdl-rrm-pointing-v1) under the chosen pointing rule.
 
-4. **Check the aim.** Before any dwell runs, give the evaluator the track ID, $`s_J`$, the prediction for $`t_s`$ and the first command's aim. It uses $`t_s`$ for the pointing error ([CH11](11_evaluation_metrics.md)).
+4. **Check the aim.** Before any dwell runs, give the evaluator the track ID, $`s_J`$, $`t_{d,J}`$, the prediction for $`t_s`$ and the first command's aim. It uses $`t_s`$ for the pointing error and the look's receive window for [crowding](11_evaluation_metrics.md#crowded-looks).
 
-5. **Queue the look.** Record `LOOK_START`, queue `DWELL_START` in command order and then `LOOK_END` at $`f_J`$. The antenna stays busy until then. For a look with commands, call [`begin_look`](06_radar_sensor_model.md#6133-execution-procedure) with $`t_s`$ and $`k_J`$ before the engine resumes.
+5. **Queue the look.** Record `LOOK_START`, queue `DWELL_START` in command order and then `LOOK_END` at $`f_J`$. The antenna stays busy until then. For a look with commands, call [`begin_look`](06_radar_sensor_model.md#6133-execution-procedure) with $`t_s`$, $`k_J`$, $`t_{d,J}`$ and the [target of the track's cue](06_radar_sensor_model.md#6132-interface) before the engine resumes. The run context supplies this last argument outside the control path.
 
 6. **Execute each dwell.** Record `DWELL` in `timeline`. At that dwell's start the [sensor](06_radar_sensor_model.md#6133-execution-procedure) samples the targets and keeps the echo contributions until the look ends.
 
@@ -515,13 +515,13 @@ The queue represents a look by its dwell starts, its end and any hooks that repo
 
 8. **Evaluate.** A coincident `EVAL_TICK` sees the result of step 7 before any completion callback. At $`T_{end}`$ the [endpoint rule](#332-initial-enqueue-order) applies.
 
-9. **Report to the policy.** Deliver any queued completion in [recipient order](08_resource_management.md#algorithm-8-12). If L1 requests a new job $`J'`$ here, the host [queues `JOB_RELEASE`](08_resource_management.md#alg-8-1) at $`\max(r_{J'},t)`$, where $`t`$ is the current time. For a missed detection on a `TRACK` look, apply the [relook rule](08_resource_management.md#mdl-rrm-relook-v1) after the callbacks if the track remains in service. A deletion hook from (f) follows the completion, whose saved outcome remains available even after removal.
+9. **Report to the policy.** Deliver any queued completion in [recipient order](08_resource_management.md#algorithm-8-12). If L1 requests a new job $`J'`$ here, the host [queues `JOB_RELEASE`](08_resource_management.md#alg-8-1) at $`\max(r_{J'},t)`$, where $`t`$ is the current time. After a [missed detection](08_resource_management.md#mdl-rrm-relook-v1), the policy decides whether to request another look. A deletion hook from (f) follows the completion, whose saved outcome remains available even after removal.
 
 10. **Try dispatch again.** Drain the remaining events at $`f_J`$, including any releases due now. Unless the run ends, return to [step (b)](#333-processing-loop) and take the idle path on `NOT_STARTED`.
 
 **Example of one look [D].** Follow job 8 from [step 5 of the example in 3.3.3](#example-instant). Its dwells start at 1,200,000 and 1,201,000 µs. The look ends at 1,202,000 µs, before its deadline of 1,250,000 µs. Track 2 receives a detection and stays in service. In step 9, L1 requests two more dwells in `PERIODIC` mode with period 250,000 µs and no latest start.
 
-Under the default `DEFER-MINREV` rule, [EQ-08-015](08_resource_management.md#eq-08-015) gives a release of $`\max(1{,}250{,}000,1{,}202{,}000,1{,}200{,}000+100{,}000)=1{,}300{,}000`$ µs and a deadline of 1,550,000 µs. The antenna is free at 1,202,000 µs, but neither track's next job is released yet.
+Under the periodic release rule `DEFER-MINREV`, [EQ-08-015](08_resource_management.md#eq-08-015) gives a release of $`\max(1{,}250{,}000,1{,}202{,}000,1{,}200{,}000+100{,}000)=1{,}300{,}000`$ µs and a deadline of 1,550,000 µs. The antenna is free at 1,202,000 µs, but neither track's next job is released yet.
 
 ## 3.5 Random numbers (INF-RNG-v1)
 
@@ -677,7 +677,7 @@ How the other entries are stored does not affect the result.
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
-| `run.master_seed` | $`M`$ | Master seed | - | `int64` | None | [0, 9223372036854775807] | Fit a signed TOML integer ([Preston-Werner et al. (2021)](C_references.md#toml-v1), Integer) | [A] | `EXPERIMENT` |
+| `run.master_seed` | $`M`$ | Master seed | - | `int64` | None; required | [0, 9223372036854775807] | Fit a signed TOML integer ([Preston-Werner et al. (2021)](C_references.md#toml-v1), Integer) | [A] | `EXPERIMENT` |
 | `run.index` | $`r`$ | Run index | - | `int64` | 0 | [0, 4294967295] | Fit the 32-bit run index (ADR-0014) | [A] | `EXPERIMENT` |
 
 ### 3.5.4 TV-EXE-001 Key derivation and raw output
@@ -710,7 +710,7 @@ How the other entries are stored does not affect the result.
 | <a id="req-exe-013"></a>REQ-EXE-013 | Random values affecting results shall come from INF-RNG-v1. | Zero occurrences of `<random>` or `rand(` in the eight pairs of plug-in source and header files checked. | [test_sources.cpp](../../tests/unit/plugins_l1/test_sources.cpp) `[sources]` and [test_meta.cpp](../../tests/unit/plugins_l2/test_meta.cpp) `[policies_l2][meta]` check these strings. |
 | <a id="req-exe-014"></a>REQ-EXE-014 | Key derivation and raw draws shall follow [EQ-03-011](#eq-03-011) through [EQ-03-014](#eq-03-014). | Zero bit differences in the keys, words and specified uniform samples. | [test_rng_keys.cpp](../../tests/unit/base/test_rng_keys.cpp) `[TV-EXE-001]` and `[TV-EXE-002]` |
 | <a id="req-exe-015"></a>REQ-EXE-015 | Transforms shall use the draw and operation order of [3.5.3](#353-distribution-transforms). | Exact integers and word counts, relative tolerance $`10^{-14}`$ for the approximate real results. For 13 samples, absolute z statistics for the mean and variance at most 3.2905 and scaled Kolmogorov–Smirnov statistics where tested at most 1.9495. The minimum of 35 p-values times 35 must exceed 0.01. | [test_rng_dist.cpp](../../tests/unit/base/test_rng_dist.cpp) `[TV-EXE-003]`, [test_rng_edges.cpp](../../tests/unit/base/test_rng_edges.cpp) and [test_rng_choose.cpp](../../tests/unit/base/test_rng_choose.cpp) `[base][rng]`, [test_rng_moments.cpp](../../tests/unit/base/test_rng_moments.cpp) `[TV-EXE-016]` |
-| <a id="req-exe-016"></a>REQ-EXE-016 | Each full expression shall make at most one draw call on a given stream. | Zero expressions with two such calls. | Not tested in v1.0.1. |
+| <a id="req-exe-016"></a>REQ-EXE-016 | Each full expression shall make at most one draw call on a given stream. | Zero expressions with two such calls. | Not tested in the public suite. |
 
 ## 3.6 Purpose codes and CRN keys
 
@@ -740,9 +740,9 @@ Use these fixed purpose codes in [EQ-03-012](#eq-03-012). The run field is $`r`$
 
 When a target qualifies for a cue, draw bearing and then elevation offsets from two uniforms. If the pointing fails the field-of-view or line-of-sight check, repeat the pair on the same stream, up to 64 pairs in all. If every pair fails, keep the rounded range and use the true angles.
 
-**Illumination and phase.** At each dwell start, a target qualifies if it is alive, in sensor coverage and in the range gate. The first qualifying dwell of the look triggers sampling for all $`k`$ dwells using mean RCS at $`t_s`$. Each qualifying dwell then takes its own phase draw, even if the signal amplitude is zero.
+**Illumination and phase.** At each dwell start, a target qualifies if the [echo model](06_radar_sensor_model.md#eq-06-039) selects it for this look and it is alive, in coverage and in the range gate. The first qualifying dwell of the look triggers sampling for all $`k`$ dwells using mean RCS at $`t_s`$. Each qualifying dwell then takes its own phase draw, even if the signal amplitude is zero.
 
-For each target, count earlier looks in which it qualified at least once, including looks for other tracks. Start at zero and increment once at `LOOK_END`. Search bypasses sensing. With [independent fluctuations](05_target_models.md#mdl-tgt-rcscorr-v1), use the count before the increment for the entire look.
+For each target, count earlier looks in which it qualified at least once. Only `SUPERPOSE-ALL` can count looks for other tracks. Start at zero and increment once at `LOOK_END`. Search bypasses sensing. With [independent fluctuations](05_target_models.md#mdl-tgt-rcscorr-v1), use the count before the increment for the entire look.
 
 - `SW0` uses no stream. For `INDEPENDENT` use one gamma sample for `SW1` or `SW3` and $`k`$ samples in dwell order for `SW2` or `SW4`. The shape is 1 for `SW1` and `SW2`, 2 for `SW3` and `SW4`.
 
@@ -841,7 +841,7 @@ The run manifest's `rng.draws` lists the number of streams opened and raw words 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
 | <a id="req-exe-017"></a>REQ-EXE-017 | Each draw shall use the [purpose and fields](#361-purpose-codes) for its quantity. | All ten assigned code values match. The tested tuples give exact keys and first two words. The first $`2^{20}`$ indices with the other fields fixed give zero duplicate derived keys. | [test_rng_keys.cpp](../../tests/unit/base/test_rng_keys.cpp) `[base][rng]`, `[TV-EXE-002]` and `[record]`. These checks cover key derivation. |
-| <a id="req-exe-018"></a>REQ-EXE-018 | Completed runs differing only in policy shall produce the same truth digest and generated cues under the conditions of [3.6.3](#363-what-crn-does-and-does-not-guarantee). | Zero differing truth digest bytes and zero differing cue fields. | Not tested in v1.0.1. |
+| <a id="req-exe-018"></a>REQ-EXE-018 | Completed runs differing only in policy shall produce the same truth digest and generated cues under the conditions of [3.6.3](#363-what-crn-does-and-does-not-guarantee). | Zero differing truth digest bytes and zero differing cue fields. | [test_integration.cpp](../../tests/unit/app/test_integration.cpp) `[TST-EXE-014]` compares EDF, VKB and WB on the same 12 targets. |
 
 ## 3.7 Determinism rules
 
@@ -874,7 +874,7 @@ Apply these source rules to result-affecting code to keep the calculation indepe
 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
-| <a id="req-exe-019"></a>REQ-EXE-019 | Result-affecting engine and plug-in code shall follow the source rules in 3.7.1. | No dependence on any of the 18 prohibited practices. | Not tested in v1.0.1. |
+| <a id="req-exe-019"></a>REQ-EXE-019 | Result-affecting engine and plug-in code shall follow the source rules in 3.7.1. | No dependence on any of the 18 prohibited practices. | Not tested in the public suite. |
 
 ### 3.7.2 Floating-point environment and build (MSVC x64)
 
@@ -937,9 +937,9 @@ The guard covers `init`, event hooks, dispatch calls and `finalize`. It cannot d
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
 | <a id="req-exe-020"></a>REQ-EXE-020 | A Windows Release build shall pass the configuration option check above. | No required option missing and no forbidden option present. | [test_verify.cpp](../../tests/unit/cli/test_verify.cpp) `[TV-ARC-008]` checks the option rule and the executable's recorded list. |
-| <a id="req-exe-021"></a>REQ-EXE-021 | Both Windows entry points shall apply the startup rule before creating engine threads. | First call disables FMA3 or the process exits with code 1 and the stated diagnostic. | [test_pharos_exe.cpp](../../tests/unit/cli/test_pharos_exe.cpp) `[cli][exe]` checks the command-line source. [test_env.cpp](../../tests/unit/platform/test_env.cpp) `[platform][fp]` checks successful disabling. The failure path is untested. |
-| <a id="req-exe-022"></a>REQ-EXE-022 | Each thread shall apply the MXCSR checks at the boundaries in the table. | Exactly the listed failure rule and cutoff for each mismatch. | [test_plugins.cpp](../../tests/unit/config/test_plugins.cpp) `[config][plugins]` checks S2 rejection, [test_run_assembly.cpp](../../tests/unit/app/test_run_assembly.cpp) `[app]` checks start and end failures, and [test_manager.cpp](../../tests/unit/rrm/test_manager.cpp) `[rrm]` checks both sides of a confirmation hook. The campaign main-thread check is untested. |
-| <a id="req-exe-023"></a>REQ-EXE-023 | The shared constants above shall use the specified hexadecimal binary64 literals. | Exact bits for each value. | [test_constants.cpp](../../tests/unit/base/test_constants.cpp) `[base][const]` checks the first nine against the decimal column. [test_pdest.cpp](../../tests/unit/tracker/test_pdest.cpp) `[MDL-TRK-PDEST-v1]` compares the literal of the tenth with `log(1e-18)`. |
+| <a id="req-exe-021"></a>REQ-EXE-021 | Both Windows entry points shall apply the startup rule before creating engine threads. | First call disables FMA3 or the process exits with code 1 and the stated diagnostic. | [test_pharos_exe.cpp](../../tests/unit/cli/test_pharos_exe.cpp) `[cli][exe]` checks the first statement and the failure branch in both entry-point sources. [test_env.cpp](../../tests/unit/platform/test_env.cpp) `[platform][fp]` checks successful disabling. No test forces the CRT call to fail. |
+| <a id="req-exe-022"></a>REQ-EXE-022 | Each thread shall apply the MXCSR checks at the boundaries in the table. | Exactly the listed failure rule and cutoff for each mismatch. | [test_plugins.cpp](../../tests/unit/config/test_plugins.cpp) `[config][plugins]` checks S2 rejection, [test_run_assembly.cpp](../../tests/unit/app/test_run_assembly.cpp) `[app]` checks start and end failures, and [test_manager.cpp](../../tests/unit/rrm/test_manager.cpp) `[rrm]` checks both sides of a confirmation hook. [test_campaign_run.cpp](../../tests/unit/campaign/test_campaign_run.cpp) `[REQ-EXE-022]` checks `MXCSR_MAIN` before campaign preparation. |
+| <a id="req-exe-023"></a>REQ-EXE-023 | The shared constants above shall use the specified hexadecimal binary64 literals. | Exact bits for each value. | [test_constants.cpp](../../tests/unit/base/test_constants.cpp) `[base][const]` checks the first nine against the decimal column. [test_pdest.cpp](../../tests/unit/tracker/test_pdest.cpp) `[MDL-TRK-PDEST-v1]` compares `PDEST_LN_MIX_TAIL` with `log(1e-18)`. |
 
 ### 3.7.3 Plugin determinism contract and violation detection
 
@@ -972,7 +972,7 @@ Feed each stream its binary records in **emission order**, even at equal timesta
 | [`track/1`](../../src/core/records/track_records.cpp) | Track initiation, updates, missed detections, confirmation, termination and initial state |
 | [`eval/1`](../../src/core/records/eval_records.cpp) | Evaluation events, per-target results, metrics and quantile samples |
 
-**What you can check from the outputs.** The CSV files omit some hashed fields, and v1.0.1 has no option to save the binary records. You can repeat the final step, [EQ-03-025](#eq-03-025), from a manifest that includes the five stream digests. To compute those digests independently, use the exact record layouts below.
+**What you can check from the outputs.** The CSV files omit some hashed fields, and PHAROS has no option to save the binary records. You can repeat the final step, [EQ-03-025](#eq-03-025), from a manifest that includes the five stream digests. To compute those digests independently, use [the exact record layouts](12_logs_manifest.md#1283-record-formats).
 
 Only values in the binary records contribute to the result. These include plug-in counters and warning counts. File formatting, paths, wall times, worker identity, build and environment fields, status and stop diagnostics are outside the hash.
 
@@ -994,42 +994,7 @@ Write consecutive fields without padding. The suffixes `u8`, `u16`, `u32`, `u64`
 
 For an `f64` field, interpret the bit pattern of $`x`$ as an unsigned 64-bit integer and write its eight bytes in little-endian order. Test for zero by ignoring just the sign bit, so both zeros map to positive zero and subnormals retain their bits. An absent optional field consumes the same eight bytes, all zero, without a finiteness test. The zero-based real-field index includes absent fields.
 
-**Record layouts.** Start each payload with the indicated `u16` kind. Read fields left to right. Brackets specify the number of array elements. A type applies to every name following it up to the next type. Arrays have no implicit count. Use the record's actual integer sentinels, including −1 for an unset time, zero for no track, job or detection and `0xFFFFFFFF` for no target.
-
-| `truth` kind | Fields in byte order |
-|---|---|
-| 1 `SAMPLE` | `u32 target_id` · `i64 t_us` · `f64 p_enu_m[3], v_enu_mps[3], a_enu_mps2[3]` |
-| 2 `SPAWN` | `u32 target_id` · `i64 t_us` · `code cls` · `f64 rcs_mean_m2, p_enu_m[3], v_enu_mps[3]` |
-| 4 `END` | `u32 target_id` · `i64 t_us` · `code reason` |
-
-| `timeline` kind | Fields in byte order |
-|---|---|
-| 1 `DWELL` | `i64 start_us, end_us` · `code task_kind` · `u32 track_id` · `u64 job_id` · `u8 idx, k, waveform` · `code combine` · `f64 b_hat_rad, e_hat_rad, r_hat_m, gate_half_m, threshold_lin` |
-| 2 `JOB` | `i64 t_us` · `u64 job_id` · `code task_kind` · `u32 track_id` · `code state, end_cause` · `i64 release_us, deadline_us, start_us, end_us` · `u8 k` · `boolean clamped` |
-| 3 `STOP` | `i64 start_us, end_us` · `code stop_kind` |
-| 4 `RESERVED` | `i64 start_us, end_us` · `u64 block_no` |
-| 5 `COUNT` | `u32 plugin_index` · `str counter` · `f64 value` |
-
-| `meas` kind | Fields in byte order |
-|---|---|
-| 1 `DET` | `u64 det_id` · `i64 start_us` · `u8 idx, k_int` · `i32 bin` · `f64 snr_lin, range_m, b_rad, e_rad, r_b_lin, r_e_lin, sigma_r_m, sigma_b_rad, sigma_e_rad, rho_be` · `i64 t_meas_us` · `code angle_src` · `boolean domain_warn` · `u32 provenance` · `boolean merged, false_alarm` · `u8 n_contrib` |
-| 2 `TRUTH_ROW` | `i64 start_us` · `u8 idx` · `u32 target_id` · `i64 t_truth_us` · `f64 range_m, b_rad, e_rad, vr_mps` · `i32 bin` · `f64 rcs_m2, snr_mean_lin, snr_inst_lin, sigma_lin, pointing_loss_db, scan_gain_db, doppler_loss_db` · `u32 illum` · `boolean has_obs` · `f64 obs_snr_lin` |
-
-| `track` kind | Fields in byte order |
-|---|---|
-| 1 `INIT` | `u32 track_id` · `i64 t_us` · `code cause` · `u64 source_id` |
-| 2 `UPDATE` | `u32 track_id` · `i64 t_post_us` · `u64 det_id` · `boolean opportunistic` · `f64 x[6], p_ut[21]` · `u8 n_modes` · `f64 mu[n_modes]` · `boolean has_p` · `f64 p_exist, nis` |
-| 3 `MISS` | `u32 track_id` · `i64 t_us` · `u64 job_id` · `boolean has_p` · `f64 p_exist, pd_hat_used` · `i32 cons_miss` |
-| 4 `CONFIRM` | `u32 track_id` · `i64 t_us` · `f64 p_exist` |
-| 5 `END` | `u32 track_id` · `i64 t_us` · `code reason` |
-| 6 `INIT_STATE` | `u32 track_id` · `i64 t_post_us` · `f64 x[6], p_ut[21]` |
-
-| `eval` kind | Fields in byte order |
-|---|---|
-| 1 `EVENT` | `i64 t_us, t_evt_us` · `code kind` · `u32 target_id, track_id` · `code cause, sub, sub_cov` · `u8 axes` · `boolean has_err` · `f64 dr_m, db_rad, de_rad, thb_rad, the_rad, dn` · `u32 swap_to` |
-| 2 `TARGET` | `u32 target_id` · `code cls` · `str class_id` · `f64 weight` · `u8 decl_waveform` · `f64 rcs_mean_m2` · `i64 t_spawn_us, t_end_us` · `code end_reason` · `i64 t_cue_us, t_in_us, t_out_g_us` · `code out_reason, state, cause, sub, sub_cov` · `i64 t_evt_us` · `u32 primary_track_id` · `i64 t_conf_us, t_mis_us` · `i32 n_swap` · `i64 t_f1_us, t_del_us` · `code del_reason` · `i64 lambda_del_us, lambda_vis_us, waste_time_us` · `f64 waste_energy_j, tc` · `i64 n_acc` · `f64 sse_pos_m2, sse_vel_m2ps2` · `u8 n_man` · `f64 sse_pos_man_m2[n_man]` · `i64 n_acc_man[n_man], n_pt` · `f64 sse_ptr_m2, sse_ptx_m2, sum_nu, sum_ploss_db, sum_nees3, sum_nees6` · `i64 n_nees` · `f64 sum_nis` · `i64 n_nis, n_looks` · `f64 energy_j, radar_time_s` · `boolean has_cost` · `f64 e_bar_jps, t_bar, c1, c2, t_samp_s` · `i32 n_dl_miss, n_pl` · `f64 sse_vel_man_m2ps2[n_man]` · `i64 t_ref_us, covexit_residual_us` · `f64 tc_any` · `i64 n_grid_cov, n_lowelev` · `f64 sse_acc_m2ps4` · `i64 n_grid` · `f64 sse_pos_grid_m2, sse_vel_grid_m2ps2, sse_acc_grid_m2ps4` · `i32 n_man_on, n_man_undet` · `i64 sum_lambda_man_us` · `i32 n_norow` |
-| 3 `METRIC` | `u32 e` · `str metric, group` · `code form` · `boolean defined` · `f64 a, b, y` · `i64 n` |
-| 4 `QUANT` | `u32 e, n_pairs` · repeat `n_pairs` times (`f64 value`, `u64 count`) |
+**Record layouts.** Use the field order and types in [CH12 12.8.3](12_logs_manifest.md#1283-record-formats). Arrays have no implicit count. Use the record's actual integer sentinels, including −1 for an unset time, zero for no track, job or detection and `0xFFFFFFFF` for no target.
 
 For `track`, write `x` in state order and `p_ut` in upper-triangle order, row by row starting at the diagonal. Write the mode probabilities `mu` in tracker mode order. For `UPDATE` and `MISS`, `has_p` controls `p_exist` and, on `MISS`, also `pd_hat_used`. For `meas/TRUTH_ROW`, `has_obs` controls `obs_snr_lin`.
 
@@ -1074,7 +1039,7 @@ For `REJECTED` the manifest has `results: null` and `DONE` has an empty `result_
 
 ### 3.8.4 TV-EXE-006 SHA-256 and framing
 
-[TV-EXE-006](#tv-exe-006) checks framing with a shorter `truth` payload. It omits the `u16` kind and contains only `u32 target_id` · `i64 t_us` · `f64 p_m[3], v_mps[3]`, in that order. The other four streams are empty. The [record tests](../../tests/unit/records/test_record_layouts.cpp) `[records][layout]` check the full layouts.
+[TV-EXE-006](#tv-exe-006) checks framing with a shorter `truth` payload. It omits the two-byte record number `rec` and contains only `u32 target_id` · `i64 t_us` · `f64 p_m[3], v_mps[3]`, in that order. The other four streams are empty. The [record tests](../../tests/unit/records/test_record_layouts.cpp) `[records][layout]` check the full layouts.
 
 ### 3.8.5 Reproducibility grades
 
@@ -1083,7 +1048,7 @@ For both grades fix the resolved inputs, $`M`$ and $`r`$. A *golden* is a saved 
 | Grade | What stays the same | What must match | Public check |
 |---|---|---|---|
 | R0 | Executable (equal `build.exe_sha256`) on two native x64 Windows machines | All five stream digests and the result hash per case | [Repeated launches](../../tests/unit/cli/test_pharos_exe.cpp) compare one environment. No two-machine check. |
-| R1 | Source tag, `msc_full_ver`, Windows SDK, CMake version and compiler options for a clean rebuild | All five stream digests and the result hash against each golden | [Golden comparison](../../tests/unit/cli/test_verify.cpp) exercises matching and altered fixtures. The [paper checks](../validation.md#repeatability-and-paper-results) compare sampled result hashes. Neither runs a controlled rebuild. |
+| R1 | Source tag, `msc_full_ver`, Windows SDK, CMake version and compiler options for a clean rebuild | All five stream digests and the result hash against each golden | [Golden comparison](../../tests/unit/cli/test_verify.cpp) exercises matching and altered fixtures. The [paper checks](../validation.md#repeatability-and-paper-results) compare sampled result hashes for v1.0.0 and v1.0.1 and, from v1.1.0 on, the first 16 hex digits of four stream digests (`truth`, `timeline`, `meas` and `track`). Neither runs a controlled rebuild. |
 
 **Record of INF-HASH-v2** ([registry](../../registry/exe.toml))
 
@@ -1098,8 +1063,8 @@ For both grades fix the resolved inputs, $`M`$ and $`r`$. A *golden* is a saved 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
 | <a id="req-exe-025"></a>REQ-EXE-025 | PHAROS shall hash the binary records by [EQ-03-023](#eq-03-023) through [EQ-03-025](#eq-03-025) independently of recording level and number formatting. | Exact digests for the framing vector and equal result hashes across levels for the same completed run. | [test_record_hasher.cpp](../../tests/unit/records/test_record_hasher.cpp) `[TV-EXE-006]`, [test_integration.cpp](../../tests/unit/app/test_integration.cpp) `[TST-LOG-005]` for `logging.level` values `L0` through `L3`. |
-| <a id="req-exe-026"></a>REQ-EXE-026 | An R0 comparison shall use the same executable on both machines. | R0 requires six exact matches per case. | Not tested in v1.0.1. |
-| <a id="req-exe-027"></a>REQ-EXE-027 | An R1 comparison shall check the rebuilt executable against the reference hashes. | R1 requires six exact matches per golden. | Not tested in v1.0.1. |
+| <a id="req-exe-026"></a>REQ-EXE-026 | An R0 comparison shall use the same executable on both machines. | R0 requires six exact matches per case. | Not tested in the public suite. |
+| <a id="req-exe-027"></a>REQ-EXE-027 | An R1 comparison shall check the rebuilt executable against the reference hashes. | R1 requires six exact matches per golden. | Not tested in the public suite. |
 
 ## 3.9 Execution control and threading
 
@@ -1119,7 +1084,7 @@ The [observer](../../src/gui/model/observer_core.cpp) processes commands in orde
 | Next observation for selected track | Match `INIT`, `CONFIRM` or `TRACK` with that track ID. |
 | Stop run | Stop on observing the request, including during a wait. Before an instant use the engine's previous time and step −1. At a step use its time and step number. Return `ABORT_USER` with `STOP_USER`, notify `on_run_ending` and skip the normal run-end stage. |
 
-**Pacing.** At a chosen multiple of real time, the observer waits before each instant until the scaled wall time reaches that instant's simulation time (CH13 EQ-13-008 and EQ-13-009). If the wall-clock lag exceeds `gui.pacing.max_lag_us`, the GUI discards the accumulated display lag and continues with the same instant. At maximum speed or while stepping, the observer skips the pacing wait.
+**Pacing.** At a chosen multiple of real time, the observer waits before each instant until the scaled wall time reaches that instant's simulation time (CH13 EQ-13-008 and EQ-13-009). If the wall-clock lag exceeds 250 ms, the GUI discards the accumulated display lag and continues with the same instant. At maximum speed or while stepping, the observer skips the pacing wait.
 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
@@ -1619,7 +1584,7 @@ Each vector links to the inputs, expected outputs and generator metadata. The [t
 
 ### 3.11.2 Required tests (defined in CH14)
 
-The table pairs each objective with the part checked in v1.0.1. Select cases by the tags in the last column.
+The table pairs each objective with the part that the public tests check. Select cases by the tags in the last column.
 
 | ID | What it checks | Tolerance | File and tag |
 |---|---|---|---|
@@ -1629,11 +1594,13 @@ The table pairs each objective with the part checked in v1.0.1. Select cases by 
 | <a id="tst-exe-004"></a>TST-EXE-004 | Range parser at both scenario end-time bounds and one unit beyond each | Exact membership at the parser only | [test_schema.cpp](../../tests/unit/config/test_schema.cpp) `[config][schema]` |
 | <a id="tst-exe-005"></a>TST-EXE-005 | Initial 14-item queue and 1,000 shuffles of its insertion order | Exact trace for the original order. Ignore `seq` in the shuffle comparison. | [test_event_queue.cpp](../../tests/unit/kernel/test_event_queue.cpp) `[TST-EXE-005]` |
 | <a id="tst-exe-006"></a>TST-EXE-006 | Stub trace, step counts, idle call and observer independence. A policy test orders zero-delay timers across plug-ins and after an idle call. | Exact | [test_engine_loop.cpp](../../tests/unit/kernel/test_engine_loop.cpp) `[TST-EXE-006]`, [test_policy_api.cpp](../../tests/unit/rrm/test_policy_api.cpp) `[rrm][policy]` |
+| <a id="tst-exe-007"></a>TST-EXE-007 | Increasing IDs of the targets on the truth grid, the live tracks and the eligible jobs passed to L2 | Exact | [test_run_assembly.cpp](../../tests/unit/app/test_run_assembly.cpp) `[REQ-EXE-009]`, [test_integration.cpp](../../tests/unit/app/test_integration.cpp) `[TST-EXE-014]`, [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[rrm]` |
 | <a id="tst-exe-008"></a>TST-EXE-008 | Absence of target identity on the control cue and control calls during truth and evaluation handling | Compile-time field check and zero calls on T1 through T6 and `SCN-ARC-SINGLE` | [test_cue_sim.cpp](../../tests/unit/targets/test_cue_sim.cpp) `[targets][cue]`, [test_closed_loop.cpp](../../tests/unit/app/test_closed_loop.cpp) `[app][loop]` |
 | <a id="tst-exe-009"></a>TST-EXE-009 | A look that fits exactly at the end and one released 1 µs too late | Exact completion or no start | [test_manager.cpp](../../tests/unit/rrm/test_manager.cpp) `[rrm]` |
 | <a id="tst-exe-010"></a>TST-EXE-010 | Queue and instant limits, including stale entries and the step before an idle call | Exact rule, time and counts | [test_engine_loop.cpp](../../tests/unit/kernel/test_engine_loop.cpp) `[kernel][limits]` |
 | <a id="tst-exe-012"></a>TST-EXE-012 | [Key and transform vectors](#tv-exe-001) through TV-EXE-003 and a separate 13-sample distribution test | Vector tolerances above. Unit statistics differ by less than `1e-6` and the adjusted minimum of 35 p-values exceeds 0.01. | [bind_exe.cpp](../../tests/harness/bindings/bind_exe.cpp) `[TV][EXE][engine]`, [test_rng_moments.cpp](../../tests/unit/base/test_rng_moments.cpp) `[TV-EXE-016]` |
 | <a id="tst-exe-013"></a>TST-EXE-013 | Distinct keys as only the index varies from zero through $`2^{20}-1`$ | Zero duplicates in this set | [test_rng_keys.cpp](../../tests/unit/base/test_rng_keys.cpp) `[base][rng][record]` |
+| <a id="tst-exe-014"></a>TST-EXE-014 | Truth digest and cues of EDF, VKB and WB on the same 12 targets | Exact | [test_integration.cpp](../../tests/unit/app/test_integration.cpp) `[TST-EXE-014]` |
 | <a id="tst-exe-015"></a>TST-EXE-015 | Canonical build options and selected constant values | Exact strings and bits | [test_verify.cpp](../../tests/unit/cli/test_verify.cpp) `[TV-ARC-008]`, [test_constants.cpp](../../tests/unit/base/test_constants.cpp) `[base][const]` |
 | <a id="tst-exe-016"></a>TST-EXE-016 | CRT FMA3 disable, main and new thread controls, MXCSR restoration | Exact return code, control bits and restoration checks | [test_env.cpp](../../tests/unit/platform/test_env.cpp) `[platform][fp]` |
 | <a id="tst-exe-017"></a>TST-EXE-017 | T1, ARC-SINGLE and VV-OVERLOAD across `logging.level` values `L0` through `L3` | All five stream digests, result and `hash_result_keys` identical | [test_integration.cpp](../../tests/unit/app/test_integration.cpp) `[TST-LOG-005]` |
@@ -1646,4 +1613,4 @@ The table pairs each objective with the part checked in v1.0.1. Select cases by 
 | <a id="tst-exe-027"></a>TST-EXE-027 | Failed pivots, translation to a numerical error and a mode covariance failure in the tracker | Exact status or error and rule | [test_linalg.cpp](../../tests/unit/num/test_linalg.cpp) `[num][N1]`, [test_failure.cpp](../../tests/unit/kernel/test_failure.cpp) `[kernel][failure]`, [test_manager_rules.cpp](../../tests/unit/tracker/test_manager_rules.cpp) `[MDL-TRK-GATE-v1]` |
 | <a id="tst-exe-028"></a>TST-EXE-028 | Dispatch at the first instant and suppression of dispatch and the idle hook at later truth-only, evaluation-only, sensor-only and stale-only instants | Exact call times | [test_engine_loop.cpp](../../tests/unit/kernel/test_engine_loop.cpp) `[kernel][loop][ctrl]` |
 
-No dedicated public test covers <a id="tst-exe-007"></a>TST-EXE-007 (container order), <a id="tst-exe-011"></a>TST-EXE-011 (source inspection), <a id="tst-exe-014"></a>TST-EXE-014 (truth and cues across policies), <a id="tst-exe-018"></a>TST-EXE-018 (R0) or <a id="tst-exe-019"></a>TST-EXE-019 (R1).
+No dedicated public test covers <a id="tst-exe-011"></a>TST-EXE-011 (source inspection), <a id="tst-exe-018"></a>TST-EXE-018 (R0) or <a id="tst-exe-019"></a>TST-EXE-019 (R1).

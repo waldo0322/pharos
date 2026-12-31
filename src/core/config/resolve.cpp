@@ -87,7 +87,7 @@ class Resolver {
     scenario_.source.where = in_.unsaved_bytes ? std::string("<unsaved>") : rel(scenario_path_);
     const std::optional<std::string> bytes = in_.unsaved_bytes ? in_.unsaved_bytes : files_.read(scenario_path_);
     if (!bytes) {
-      // SPEC-GAP: CH10 names no rule for an unreadable scenario file (sim_app checks the command line first).
+      // An unreadable scenario file gives CFG_TOML_SYNTAX at S0 (CH10 10.5.2).
       log.error(Stage::kS0, "CFG_TOML_SYNTAX", scenario_.source, "-", "-", "the file cannot be read");
       return false;
     }
@@ -190,12 +190,20 @@ class Resolver {
     for (const Layer& l : sets_) {
       for (const Assignment& a : l.assignments) merge_assignment(d, l, a, log);
     }
-    const VariantMap variants = select_variants(d, reg_, log);
+    VariantMap variants = select_variants(d, reg_, log);
+    // A resolved file that selects no dwell rule describes a run with one length of all dwells (CH10 10.1.6).
+    if (scenario_.resolution != Resolution::kNone && d.tree.find_path("models.MDL-RAD-DWELL-v1") == nullptr) {
+      if (const auto rule = variants.find("MDL-RAD-DWELL-v1"); rule != variants.end()) rule->second = "BLAIR";
+    }
     expand_class_inheritance(d, schema_, log);
-    std::vector<std::string> forced;  // CH10 10.1.8: the [models] of a FULL file stay in U
-    if (scenario_.resolution == Resolution::kFull) {
+    const bool expanded = has_expanded_targets(scenario_.resolution, scenario_.tree);
+    std::vector<std::string> forced;  // Expansion can remove the only use of a model choice or class.
+    if (expanded) {
       if (const TomlValue* m = scenario_.tree.find("models"); m != nullptr && m->is_table()) {
-        for (const serial::TomlMember& x : m->as_table()) forced.push_back(x.key);
+        for (const serial::TomlMember& x : m->as_table()) {
+          const registry::Entry* e = reg_.find(x.key);
+          if (e != nullptr && e->variants.size() > 1) forced.push_back(x.key);
+        }
       }
     }
     const std::vector<std::string> used = used_items(d, schema_, reg_, variants, forced);
@@ -204,14 +212,15 @@ class Resolver {
     // SCN_TRACK_CLASS at S3 (CH10 10.2.5), so S2 neither fills nor requires keys for it.
     std::vector<std::string> classes;
     const TomlValue* declared_classes = d.tree.find("track_class");
-    for (std::string& cls : used_classes(d, schema_, variants)) {
+    const TomlValue* retained = expanded ? scenario_.tree.find("track_class") : nullptr;
+    for (std::string& cls : used_classes(d, schema_, variants, retained)) {
       if (is_predefined_class(cls) || (declared_classes != nullptr && declared_classes->find(cls) != nullptr)) {
         classes.push_back(std::move(cls));
       }
     }
     TomlValue c = fill(d, schema_, reg_, variants, used, classes, log);
 
-    // M and r (Algorithm 10.1 l.243, CH02 2.8.5): options first, then the scenario file.
+    // M and r (Algorithm 10.1 step 5, CH02 2.8.5): options first, then the scenario file.
     std::int64_t m = 0;
     if (opt_.master_seed) {
       m = *opt_.master_seed;
@@ -224,9 +233,8 @@ class Resolver {
     std::int64_t r = 0;
     if (opt_.run_index) r = *opt_.run_index;
     else if (const TomlValue* s = d.tree.find_path("run.index"); s != nullptr && s->is_int()) r = s->as_int();
-    // The ranges of run.master_seed [0, 2^63 - 1] and run.index [0, 2^32 - 1] hold for M and r from the options
-    // too (S1 judged the file values). SPEC-GAP: 10.5.3 has no <source> spelling for --seed and --run-index; the
-    // message names the registry key and the source registry.
+    // S1 checks file values. The CLI, campaign reader and GUI check their overrides. Guard other library callers
+    // here and report CFG_RANGE against the registry key.
     if (opt_.master_seed && m < 0) {
       log.error(Stage::kS2, "CFG_RANGE", Source::registry(), "run.master_seed", std::to_string(m),
                 "the seed given by --seed or the campaign is outside [0, 9223372036854775807]");
@@ -285,6 +293,12 @@ class Resolver {
 };
 
 }  // namespace
+
+bool has_expanded_targets(Resolution resolution, const serial::TomlValue& tree) {
+  if (resolution == Resolution::kFull) return true;
+  const auto* from = tree.find_path("meta.resolved_from");
+  return resolution == Resolution::kConfig && from != nullptr && from->is_string() && !from->as_string().empty();
+}
 
 std::optional<std::string> DiskFileSource::read(const fs::path& p) const {
   std::ifstream in(p, std::ios::binary);

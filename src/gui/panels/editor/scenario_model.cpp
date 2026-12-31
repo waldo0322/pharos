@@ -12,7 +12,7 @@
 namespace sim::gui::editor_panels {
 namespace {
 
-constexpr std::array<std::string_view, 10> kTemplates{
+constexpr std::array<std::string_view, 11> kTemplates{
     "scn_blair_t1",
     "scn_blair_t2",
     "scn_blair_t3",
@@ -22,7 +22,8 @@ constexpr std::array<std::string_view, 10> kTemplates{
     "scn_arc_single",
     "scn_load_base",
     "scn_load_w2",
-    "scn_overload_demo"};
+    "scn_overload_demo",
+    "scn_demo_50ac"};
 
 std::optional<std::int64_t> resolved_target_id(const EditorView& v, std::size_t i) {
   if (v.result == nullptr || !v.result->provenance) return std::nullopt;

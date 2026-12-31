@@ -115,7 +115,7 @@ chapter = "CH11"
 domain = "Detections with provenance NONE (false alarms) belong to no target. Grid times without any confirmed track skip the swap count."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-EVL-004", "TV-EVL-017"], tst = [] }
+validation = { tv = ["TV-EVL-004", "TV-EVL-017"], tst = ["TST-EVL-011", "TST-EVL-012"] }
 approx = "None (a decision rule)."
 code = ["src/eval/assignment.cpp"]
 equations = ["EQ-11-003", "EQ-11-004", "EQ-11-005", "EQ-11-013"]
@@ -200,7 +200,7 @@ adr = ["ADR-0026", "ADR-1005"]
 default_variant = "STANDARD"
 used_if = "always"
 chapter = "CH11"
-domain = "A run with no evaluated target adds 0 to numerator and denominator of the ratios. A cell with none gives no ratio and records W-EMPTYCELL; a decision cell then has the verdict UNDECIDED (under EQ-11-045). Without evaluation.cap.axis the campaign does not compute the capacity n* (CH10 10.8.5)."
+domain = "A run with no evaluated target adds 0 to numerator and denominator of the ratios. A cell whose OK runs hold no evaluated target gives no ratio and records W-EMPTYCELL. Its decision is INVALID if a run was rejected and UNDECIDED otherwise, even when stopped runs count in the limits (EQ-11-045). Without evaluation.cap.axis the campaign does not compute the capacity n* (CH10 10.8.5)."
 numeric = ["NONE"]
 rng = []
 validation = { tv = ["TV-EVL-009", "TV-EVL-016", "TV-EVL-019"], tst = ["TST-EVL-015", "TST-EVL-016"] }
@@ -379,15 +379,15 @@ chapter = "CH11"
 domain = "At most 10 report times. Event times are integer microseconds and survival times are (t - t_in,i) / 1e6 s (INF-TIME-v1)."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-EVL-003", "TV-EVL-004", "TV-EVL-011", "TV-EVL-016", "TV-EVL-021"], tst = ["TST-EVL-010", "TST-EVL-021"] }
+validation = { tv = ["TV-EVL-003", "TV-EVL-004", "TV-EVL-011", "TV-EVL-016", "TV-EVL-021"], tst = ["TST-EVL-008", "TST-EVL-009", "TST-EVL-010", "TST-EVL-021", "TST-EVL-027", "TST-EVL-029"] }
 approx = "Failure times are quantized to the decision times (CH11 11.3). The survival estimate has no approximation (definitions)."
 code = ["src/eval/judge.cpp", "src/eval/evaluator.cpp", "src/eval/stats/survival.cpp"]
 equations = ["EQ-11-001", "EQ-11-002", "EQ-11-056", "EQ-11-014", "EQ-11-015", "EQ-11-016", "EQ-11-017", "EQ-11-018"]
-citations = ["blair1996tr, p. 6-1, p. 2-5 eq. (2.14), p. B-6", "kaplan1958nonparametric", "aalen1978empirical"]
+citations = ["blair1996tr, p. 6-1, p. 2-5, eq. (2.14), p. B-6", "kaplan1958nonparametric", "aalen1978empirical"]
 
   [[entry.variant]]
   name = "FIRST-EVENT"
-  source = "blair1996tr, p. 6-1, p. 2-5 eq. (2.14), p. B-6"
+  source = "blair1996tr, p. 6-1, p. 2-5, eq. (2.14), p. B-6"
   tag = "A"
   implemented = true
   class = "STANDARD"
@@ -509,7 +509,7 @@ chapter = "CH11"
 domain = "c_G > 0. GOSPA of two empty sets is 0."
 numeric = ["N10"]
 rng = []
-validation = { tv = ["TV-EVL-013"], tst = [] }
+validation = { tv = ["TV-EVL-013"], tst = ["TST-EVL-022"] }
 approx = "None (the decomposition into connected components is exact)."
 code = ["src/eval/assignment.cpp"]
 equations = ["EQ-11-038", "EQ-11-039"]
@@ -576,8 +576,8 @@ chapter = "CH11"
 domain = "Never E-NUM. Truth times with r < 1 m (r_min of EQ-04-009) never reach this test, because the decision hierarchy checks coverage first (Algorithm 11.3) and CH04 coverage gives (false, RANGE_WINDOW) for r < r_min (ADR-0401); the truth of the swap count lies in Y(t) as well. An estimate with r_hat < 1 m is judged by the range term alone, without angle errors and beamwidth (under EQ-11-013, W-EVLRMIN), the same principle as the substitute pointing of CH08 8.3a.1 (W-POINTRMIN): a look pointed with such a prediction has the substitute aim (r_hat = 1 m, b_hat = 0, e_hat = e_b) as the aim input of check_before_pointing, and its pointing-error sample (EQ-11-020) uses that value. The visibility condition V (grid, look start and end times of EQ-11-014, EQ-11-016) and the pointing-error sample (EQ-11-020) are computed at some times without a coverage test; when the truth then has r < 1 m, V is false and no pointing-error sample is made (no E-NUM). A broadside angle of the estimate above 60 deg clips the beamwidth argument at 60 deg and records W-EVLBWCLAMP once for the track [A]."
 numeric = ["EQ-06-027"]
 rng = []
-validation = { tv = ["TV-EVL-001", "TV-EVL-002"], tst = ["TST-EVL-005", "TST-EVL-006"] }
-approx = "The interpolation error of the beamwidth table is at most 1.48e-7 rad two-way (CH06 6.4.5)."
+validation = { tv = ["TV-EVL-001", "TV-EVL-002", "TV-EVL-004"], tst = ["TST-EVL-005", "TST-EVL-006", "TST-EVL-007"] }
+approx = "At the midpoints of the 600 cells of the default two-way table the largest difference from direct bisection is about 1.48e-7 rad (CH06 6.4.5)."
 code = ["src/eval/lost.cpp"]
 equations = ["EQ-11-009", "EQ-11-010", "EQ-11-011", "EQ-11-012", "EQ-11-013"]
 citations = ["blair1996tr, p. 6-1, p. 2-1, p. 1-2"]
@@ -640,7 +640,7 @@ citations = ["blair1996tr, p. 6-1, p. 2-1, p. 1-2"]
   [[entry.param]]
   key = "evaluation.lost.gate_len_m"
   symbol = "G_r"
-  meaning_en = "range gate length of track dwells"
+  meaning_en = "range gate length used by the position-error loss test of the evaluation, independent of the tracking gate"
   unit = "m"
   type = "float64"
   default = 1575.0
@@ -674,7 +674,7 @@ chapter = "CH11"
 domain = "Job times are integer microseconds. A ratio whose denominator is 0 is not given (an empty value and a sample count of 0 are recorded)."
 numeric = ["EQ-11-041"]
 rng = []
-validation = { tv = ["TV-EVL-015", "TV-EVL-018", "TV-EVL-022", "TV-EVL-023", "TV-EVL-024", "TV-EVL-026"], tst = [] }
+validation = { tv = ["TV-EVL-015", "TV-EVL-018", "TV-EVL-022", "TV-EVL-023", "TV-EVL-024", "TV-EVL-026"], tst = ["TST-EVL-024"] }
 approx = "none"
 code = ["src/eval/realtime.cpp"]
 equations = ["EQ-11-029", "EQ-11-030", "EQ-11-031", "EQ-11-032", "EQ-11-033", "EQ-11-055", "EQ-11-057"]
@@ -722,7 +722,7 @@ domain = "A target is judged only from the confirmation of its primary track unt
 numeric = ["N1", "N3", "EQ-07-027"]
 rng = []
 validation = { tv = ["TV-EVL-003"], tst = ["TST-EVL-004"] }
-approx = "Loss times are quantized to the decision times: when the error stays above the threshold until the next decision time after crossing it, the recorded time is at most Delta_E late [D]. Every update of the primary track is preceded by a decision (the judgment just before pointing for its own TRACK look, PREUPDATE for updates from other looks), so an update never hides an excess. An excess caused by target motion alone that returns between decision times is not recorded [D]. Decisions at times earlier than the processing time (PREUPDATE, UPDATE) are dropped when a grid decision within the look length (at most k t_d) closes the target first, so the recorded time is then at most k t_d late [D]."
+approx = "An error that stays above a limit through the next grid check is detected within one grid interval while the target stays in coverage and its primary track is still judged [D]. A shorter excursion between two checks can go unobserved. A check before an update from another look (PREUPDATE) has the measurement time as its event time but is recorded at the end of that look, up to k t_d later. It does not reopen a target that another check has closed [D]."
 code = ["src/eval/evaluator.cpp", "src/eval/judge.cpp"]
 equations = ["EQ-11-006", "EQ-11-007", "EQ-11-008", "EQ-07-027", "EQ-07-031"]
 citations = ["blair1996tr, p. 2-1, p. B-5", "blair1996tr, fig. 1.2, p. 1-3", "blair1996tr, p. 1-4, fn. 5"]
@@ -754,13 +754,13 @@ adr = ["ADR-1104"]
 default_variant = "STANDARD"
 used_if = "always"
 chapter = "CH11"
-domain = "At least R = 2 runs per cell (paired comparison and t intervals); with R = 1 only the point estimate is given. A bootstrap replicate with a zero ratio denominator is neither set to 0 nor redrawn: it is left out and the remaining count N'_boot replaces N_boot in the rank rule of EQ-11-043. When the share of left-out replicates exceeds evaluation.stat.bootundef_max_frac (1%), no interval is given and W-BOOTUNDEF is recorded [A]; so also when a rank computed with N'_boot during the run is below 1 or above N'_boot. Other undefined replicates (for example without a KM median) are left out by the same rule."
+domain = "An interval needs at least two retained runs in a descriptive row and at least two usable pairs in a paired row. With one, the row gives only the point estimate. Decisions for all targets and for one class keep their limits even with one run. A bootstrap replicate with a zero ratio denominator is neither set to 0 nor redrawn. It is left out and the remaining count N'_boot replaces N_boot in the rank rule of EQ-11-043. When the share of left-out replicates exceeds 1% (a fixed limit without a configuration key), or a rank computed with N'_boot is below 1 or above N'_boot, descriptive and paired rows have no interval and a decision drops only its bootstrap term [A]. Cell rows and paired rows then record W-BOOTUNDEF. Other undefined replicates (for example without a KM median) are left out by the same rule."
 numeric = ["EQ-11-042", "EQ-11-047"]
 rng = [{ purpose = 10, entity = "metric index e (CH11 11.10.10)", index = "replicate b = 1 .. N_boot", draws = "R uniform_int(0, R - 1) per replicate; run field 2^64 - 1" }]
-validation = { tv = ["TV-EVL-007", "TV-EVL-008", "TV-EVL-010", "TV-EVL-011", "TV-EVL-012", "TV-EVL-025", "TV-EVL-027"], tst = ["TST-EVL-017", "TST-EVL-020"] }
-approx = "Bootstrap percentile intervals are approximate. The failure-ratio decision of multi-target cells is kept no narrower than the independence Clopper-Pearson upper bound and the design-effect-reduced Clopper-Pearson upper bound (EQ-11-044)."
+validation = { tv = ["TV-EVL-007", "TV-EVL-008", "TV-EVL-010", "TV-EVL-011", "TV-EVL-012", "TV-EVL-025", "TV-EVL-027"], tst = ["TST-EVL-017", "TST-EVL-018", "TST-EVL-019", "TST-EVL-020", "TST-EVL-025", "TST-EVL-026"] }
+approx = "Bootstrap percentile intervals are approximate. The failure-ratio decision of multi-target cells is kept no narrower than the independence Clopper-Pearson upper bound and the design-effect-reduced Clopper-Pearson upper bound (EQ-11-044). The descriptive interval of a target fraction in such a cell takes the same bounds below 30 runs with an evaluated target, 30 effective events or 30 effective targets without one (EQ-11-058). Neither shows how failures cluster within runs before enough of them have occurred."
 code = ["src/eval/stats/"]
-equations = ["EQ-11-040", "EQ-11-041", "EQ-11-042", "EQ-11-043", "EQ-11-044", "EQ-11-045", "EQ-11-046", "EQ-11-047", "EQ-11-048", "EQ-11-050"]
+equations = ["EQ-11-040", "EQ-11-041", "EQ-11-042", "EQ-11-043", "EQ-11-044", "EQ-11-045", "EQ-11-046", "EQ-11-047", "EQ-11-048", "EQ-11-050", "EQ-11-058"]
 citations = ["clopper1934use", "efron1979bootstrap", "davison1997bootstrap", "field2007bootstrapping", "mcnemar1947note", "holm1979simple", "berger1982multiparameter"]
 
   [[entry.variant]]
@@ -777,7 +777,7 @@ citations = ["clopper1934use", "efron1979bootstrap", "davison1997bootstrap", "fi
   unit = "-"
   type = "float64"
   default = 0.05
-  range = "(0, 0.2]"
+  range = "[0.001, 0.2]"
   tag = "A"
   layer = "REFERENCE"
   card = true
@@ -791,7 +791,7 @@ citations = ["clopper1934use", "efron1979bootstrap", "davison1997bootstrap", "fi
 
   [[entry.param]]
   key = "evaluation.stat.ci_level"
-  meaning_en = "two-sided confidence level of descriptive intervals"
+  meaning_en = "two-sided confidence level of descriptive and paired intervals"
   unit = "-"
   type = "float64"
   default = 0.95

@@ -72,6 +72,7 @@ endif()
 target_include_directories(pu_cli_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests" "${PHAROS_BUILD_INFO_INCLUDE_DIR}")
 target_compile_definitions(pu_cli_tests PRIVATE
   "PILOT_REPO_ROOT_U8=u8\"${CMAKE_SOURCE_DIR}\""
+  "PILOT_REGISTRY_ROOT_U8=u8\"${_reg_disk}\""
   "PILOT_DEPLOY_ROOT_U8=u8\"${CMAKE_BINARY_DIR}\""
   "PILOT_CLI_OUT_DIR_U8=u8\"${CMAKE_BINARY_DIR}/cli_test_out\""
   "PILOT_PHAROS_EXE_U8=u8\"$<TARGET_FILE:pharos>\"")

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // src/core/config/model_rules.hpp (sim_core). Stage-S2 rules of CH10 10.5.2 whose conditions are formulas of other
 // chapters: CFG_SEARCH_GRID (CH08 8.16.3), CFG_BIN_COUNT (CH03 3.6.1, CH06 EQ-06-038), the combination rule 19 (CH09
-// 9.9) and the planned-work rules CFG_QRAMK (CH09 9.5.3) and combination rule 12 (CH08 8.16.3). CH02 2.1.3 keeps
+// 9.9) and the planned-work rules (CH08 8.16.3): CFG_QRAMK and the check that PLANNED has an L2 plug-in. CH02 2.1.3 keeps
 // sim_core off sim_world and sim_control, so every condition is computed here from C and the registry.
 #pragma once
 
@@ -18,7 +18,7 @@ namespace sim::core::config {
 struct ModelRuleInput {
   const RuleInput& base;
   const registry::Registry& reg;
-  RegistrationTable plugins;   // for the API version of an L2 plug-in under PLANNED (rule 12)
+  RegistrationTable plugins;   // for the API version of an L2 plug-in under PLANNED
 };
 
 void check_model_rules(const ModelRuleInput& in, ValidationLog& log);

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Column table of looks.csv (CH12 12.5.1 - 12.5.2). Normative source of the column table once code exists (CH12 12.2.5);
+# Column table of looks.csv (CH12 12.5.1 - 12.5.2). Normative source of the column table (CH12 12.2.5);
 # src/core/records/log_schema_table.cpp and log_columns.hpp are generated from this file by
 # tools/schema/log_schema_tool.py.
 
@@ -7,9 +7,9 @@
 format_version = "1.0"
 file = "looks.csv"
 schema = "looks"
-version = "1.0"
+version = "1.1"
 row = "One row per scheduled job, including its outcome or waiting state at run end."
-order = "terminal-transition order (12.5.1)"
+order = "order in which the rows close, rows due together in report order (12.5.1)"
 min_level = "L2"
 
 [[column]]
@@ -500,7 +500,7 @@ frame = "-"
 nullable = true
 since = "1.0"
 glossary = ""
-desc = "measurement dimension"
+desc = "Number of measurement dimensions in the discrepancy statistic (three)."
 
 [[column]]
 name = "meas_t_us"
@@ -950,7 +950,7 @@ frame = "-"
 nullable = true
 since = "1.0"
 glossary = ""
-desc = "consecutive misses after processing"
+desc = "Consecutive own looks without a detection assigned to this track, this look included. Zero when this look has one. An update from another track's look also restarts the count."
 
 [[column]]
 name = "n_opp_updates"
@@ -1030,7 +1030,7 @@ frame = "BE"
 nullable = true
 since = "1.0"
 glossary = ""
-desc = "Difference between the target range and the commanded range at the aim time."
+desc = "Commanded range minus actual target range at the aim time."
 
 [[column]]
 name = "aim_err_b_rad"
@@ -1040,7 +1040,7 @@ frame = "BE"
 nullable = true
 since = "1.0"
 glossary = ""
-desc = "Angular difference in bearing between the target and the commanded pointing direction, wrapped at half a turn."
+desc = "Commanded bearing minus actual target bearing at the aim time, wrapped at half a turn."
 
 [[column]]
 name = "aim_err_e_rad"
@@ -1050,7 +1050,7 @@ frame = "BE"
 nullable = true
 since = "1.0"
 glossary = ""
-desc = "Angular difference in elevation between the target and the commanded pointing direction."
+desc = "Commanded elevation minus actual target elevation at the aim time."
 
 [[column]]
 name = "aim_err_cross_m"
@@ -1070,7 +1070,7 @@ frame = "-"
 nullable = true
 since = "1.0"
 glossary = ""
-desc = "Bearing pointing error divided by bearing beamwidth."
+desc = "Bearing pointing error divided by bearing beamwidth, with the sign of aim_err_b_rad."
 
 [[column]]
 name = "aim_err_e_bw"
@@ -1080,7 +1080,7 @@ frame = "-"
 nullable = true
 since = "1.0"
 glossary = ""
-desc = "Elevation pointing error divided by elevation beamwidth."
+desc = "Elevation pointing error divided by elevation beamwidth, with the sign of aim_err_e_rad."
 
 [[column]]
 name = "truth_t_us"
@@ -1261,3 +1261,13 @@ nullable = true
 since = "1.0"
 glossary = ""
 desc = "Whether the target's acceleration met maneuver threshold 3. Empty without a sample or that threshold."
+
+[[column]]
+name = "dwell_us"
+type = "int64"
+unit = "µs"
+frame = "-"
+nullable = false
+since = "1.1"
+glossary = ""
+desc = "Length of each dwell of the job, also for a job that did not run."

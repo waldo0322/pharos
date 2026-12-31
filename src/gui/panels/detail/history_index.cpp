@@ -43,10 +43,11 @@ void HistoryIndex::clear() {
 void HistoryIndex::update(const RecordStores& stores) {
   const RecordStore& looks = stores[Ring::LOOK];
   const RecordStore& dwells = stores[Ring::DWELL_TRUTH];
-  const auto went_back = [](const RecordStore& st, const Cursor& c) {
-    return st.last_seq() < c.last_seq || st.received() < c.received;
-  };
-  if (went_back(looks, look_) || went_back(dwells, dwell_)) clear();
+  if (looks.generation() != look_.generation || dwells.generation() != dwell_.generation) {
+    clear();
+    look_.generation = looks.generation();
+    dwell_.generation = dwells.generation();
+  }
   index_looks(looks);
   index_dwells(dwells);
 }
@@ -69,7 +70,6 @@ void HistoryIndex::index_looks(const RecordStore& st) {
     const auto at = std::lower_bound(list.begin(), list.end(), id);
     if (at == list.end() || *at != id) list.insert(at, id);
   }
-  look_.received = st.received();
   look_.last_seq = std::max(look_.last_seq, st.last_seq());
   prune(Ring::LOOK, first_kept_seq(st));
 }
@@ -84,7 +84,6 @@ void HistoryIndex::index_dwells(const RecordStore& st) {
     if (cell_empty(track)) continue;  // search dwells have no track
     tracks_[static_cast<TrackId>(cell_as_int(track))].dwells.push_back(RowRef{seq, cell_as_int(row[dwell_col::kStart])});
   }
-  dwell_.received = st.received();
   dwell_.last_seq = std::max(dwell_.last_seq, st.last_seq());
   prune(Ring::DWELL_TRUTH, first_kept_seq(st));
 }

@@ -7,13 +7,8 @@
 // and their encoders. Fields in table order; names are the CH12 field names (class -> cls, a C++ keyword).
 // Positions, velocities and accelerations are ENU m, m/s, m/s^2 (CH12 12.8.3, 00 0.9).
 //
-// SPEC-GAP: CH02 2.2.5 and 2.3.1 make the truth record encoders (truth stream, meas DET and TRUTH_ROW)
-// sim_world code and the eval encoders sim_eval code, so that control software never includes a truth
-// record format, but name no file. The headers of the truth, meas and eval streams are in
-// src/core/records/ and carry the CH02 2.3.1 guard above, so a CONTROL or plugin translation unit that
-// includes one does not compile; their contents use plain integer ids (no world types), so they can move
-// to src/world/ and src/eval/ unchanged. timeline_records.hpp and track_records.hpp have no guard:
-// control software writes those streams.
+// The truth, measurement and evaluation headers reject inclusion by control and plug-in translation units.
+// Control writes the timeline and track streams, whose headers have no such guard.
 
 #include <cstdint>
 #include <span>

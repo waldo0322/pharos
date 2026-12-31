@@ -115,14 +115,28 @@ TEST_CASE("TV-LOG-010: the sample campaign manifest from typed inputs (CH12 12.1
   CHECK(r.schema_ok);
   INFO(r.failure_path);
   const std::string expected = mt::read_data("tv_log_010_campaign_manifest.json");
-  REQUIRE(expected.size() == 3942);
-  CHECK(r.bytes.size() == 3942);
-  CHECK(mt::sha_hex(r.bytes) == "a8992b91ce7c80365c03bced61314ae248941a673f2fe6093ddf98077da9f330");
+  REQUIRE(expected.size() == 4119);
+  CHECK(r.bytes.size() == 4119);
+  CHECK(mt::sha_hex(r.bytes) == "9e4c7e93f834f3fa8a70f813ab372bf910f12ba7453c843082f20c6eab374dc4");
   CHECK(r.bytes == expected);
   const Value m = mt::parse(r.bytes);
-  CHECK(m.find("manifest_digest")->as_string() == "c304f77682314cff09ad8aa484337c0c032fedbec59b0ef4d97926b945602936");
+  CHECK(m.find("manifest_digest")->as_string() == "6195c9729fc825f87ade20575f28dbd4a3e3952573937232cd405eba0ed1f5db");
   CHECK(lg::manifest_digest(m) == m.find("manifest_digest")->as_string());
   CHECK(m.find("campaign_hash")->as_string() == kCampaignHash);
+}
+
+TEST_CASE("Campaign policy folders identify the build and leave the campaign hash unchanged", "[manifest][campaign]") {
+  auto in = tv010_inputs();
+  in.tool.policy_folders = mt::parse(R"([{"name":"sample","alg_ids":["ALG-A-v1"],
+    "sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","commit":null,"dirty":null}])");
+  const auto r = lg::write_campaign_manifest(in, mt::campaign_schema());
+  REQUIRE(r.schema_ok);
+  const Value m = mt::parse(r.bytes);
+  CHECK(m.find("campaign_hash")->as_string() == kCampaignHash);
+  REQUIRE(m.find("tool")->find("policy_folders"));
+  CHECK(sim::serial::json_equal(*m.find("tool")->find("policy_folders"), in.tool.policy_folders));
+  in.tool.policy_folders.as_array()[0].erase("dirty");
+  CHECK_FALSE(lg::write_campaign_manifest(in, mt::campaign_schema()).schema_ok);
 }
 
 TEST_CASE("TV-LOG-010: env changes keep the digest; stage2 without criterion fails", "[manifest][TV-LOG-010]") {
@@ -130,7 +144,7 @@ TEST_CASE("TV-LOG-010: env changes keep the digest; stage2 without criterion fai
   in.env.threads = 8;
   in.env.wall_s = 1.25;
   const Value a = lg::build_campaign_manifest(in);
-  CHECK(a.find("manifest_digest")->as_string() == "c304f77682314cff09ad8aa484337c0c032fedbec59b0ef4d97926b945602936");
+  CHECK(a.find("manifest_digest")->as_string() == "6195c9729fc825f87ade20575f28dbd4a3e3952573937232cd405eba0ed1f5db");
 
   in.stage2 = std::vector<lg::Stage2Cell>{{0, "POOLED", "UNDECIDED", 0.01, 0.2, 0, 7}};
   const lg::CampaignManifestResult ok = lg::write_campaign_manifest(in, mt::campaign_schema());
@@ -176,17 +190,34 @@ TEST_CASE("Campaign manifest: counts, excluded, reasons and the warning template
   CHECK(m.find("excluded")->as_array()[0].find("cell")->as_int() == 1);   // (cell, run) order
   std::vector<std::string> reasons;
   for (const Value& t : m.find("exploratory_reasons")->as_array()) reasons.push_back(t.as_string());
-  // Algorithm 12.3 order, a reason outside it after the eleven, then the campaign reasons (CH12 12.10.2).
+  // Algorithm 12.3 order, a reason outside it after the eight, then the campaign reasons (CH12 12.10.2).
   CHECK(reasons == std::vector<std::string>{"DEFERRED_ITEM", "UNKNOWN_KEYS_ALLOWED", "ORACLE", "EXPERIMENTAL_VARIANT",
                                             "VALIDATION_VARIANT", "LATER_REASON", "MIXED_BUILD", "PLUGIN_ABORT"});
   CHECK(m.find("exploratory")->as_bool());
 
-  CHECK(lg::warn_aborted(1, 1).message == "W-ABORTED campaign:c1 n_abort = 1: stopped runs are excluded from aggregation");
+  CHECK(lg::warn_aborted(1, 1).message ==
+        "W-ABORTED campaign:c1 n_abort = 1: stopped runs are left out of the cell estimates; decision limits count "
+        "them with assumed outcomes; in pairs of stage-one runs the failure fraction counts all their targets as failed "
+        "and the other metrics get no estimate");
   CHECK(lg::warn_campdup(4, "92a2c109186e52377af995eca4faa2175e58381b5ab7a629b4a7d672c452507e", 2).message ==
         "W-CAMPDUP campaign:c4 config_hash = 92a2c109186e5237: same configuration hash as cell 2");
   CHECK(lg::warn_emptycell(3).message == "W-EMPTYCELL campaign:c3 n_targets = 0: no evaluated target in the cell");
-  CHECK(lg::warn_bootundef(0, 10, 7, 2000).message ==
-        "W-BOOTUNDEF campaign:c0 e = 10: undefined bootstrap replicates 7 of 2000");
+  CHECK(lg::warn_bootundef(0, 10, "DESC", "CLASS:aircraft", 7, 2000).message ==
+        "W-BOOTUNDEF campaign:c0 e = 10: undefined bootstrap replicates 7 of 2000 in the DESC row of group "
+        "CLASS:aircraft");
+  CHECK(lg::warn_bootundef(2, 1, "DECISION", "ALL", std::nullopt, 9999).message ==
+        "W-BOOTUNDEF campaign:c2 e = 1: no runs for the bootstrap in the DECISION row of group ALL");
+  // A pair concerns two cells: its warning names both and is written with cell null.
+  const lg::CampaignWarning pair = lg::warn_bootundef_pair(1, 0, 3, 124, 9999);
+  CHECK(pair.code == "W-BOOTUNDEF");
+  CHECK(pair.message ==
+        "W-BOOTUNDEF campaign e = 3: undefined bootstrap replicates 124 of 9999 for the pair cell_a = 1, cell_b = 0; "
+        "its paired interval is dropped");
+  lg::CampaignManifestInputs paired = tv010_inputs();
+  paired.warnings.push_back(pair);
+  const lg::CampaignManifestResult with_pair = lg::write_campaign_manifest(paired, mt::campaign_schema());
+  CHECK(with_pair.schema_ok);
+  CHECK(mt::parse(with_pair.bytes).find("warnings")->as_array().back().find("cell")->is_null());
   const lg::CampaignWarning global = lg::campaign_warning("W-BOOTUNDEF", std::nullopt, "e", "1", "text");
   CHECK(global.message == "W-BOOTUNDEF campaign e = 1: text");
   CHECK_FALSE(global.cell.has_value());

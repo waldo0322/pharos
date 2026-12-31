@@ -4,11 +4,11 @@
 
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <cstdint>
 #include <limits>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/serial/json.hpp"
@@ -176,6 +176,13 @@ std::string separator(std::size_t columns) {
   return s;
 }
 
+// The line above the model table of the Markdown card and below that of the LaTeX file; asterisk: the mark in the
+// notation of the format.
+std::string model_note(std::string_view asterisk) {
+  return "A " + std::string(asterisk) + " after a value marks a change from the default. Deviations lists every "
+         "deviation registered for the model, including those of variants that this run does not use.";
+}
+
 std::vector<std::string> model_row(const Value& e) {
   constexpr std::string_view w = "/models";
   const Value& params = at(e, "params", w);
@@ -204,12 +211,12 @@ std::vector<std::string> model_row(const Value& e) {
           join(string_items(list(e, "equations", w)), ", "),
           join(string_items(list(e, "citations", w)), "; "),
           text(e, "basis", w),
-          join(string_items(list(e, "deviations_run", w)), ", "),
+          join(string_items(list(e, "deviations", w)), ", "),
           join(evidence, ", "),
           text(e, "approx", w)};
 }
 
-std::vector<std::string> plugin_row(const Value& p, const Value* perf) {
+std::vector<std::string> plugin_row(const Value& p) {
   constexpr std::string_view w = "/plugins";
   const Value& index = at(p, "index", w);
   if (!index.is_int()) fail("/plugins/index is not an integer");
@@ -219,13 +226,6 @@ std::vector<std::string> plugin_row(const Value& p, const Value* perf) {
     const Value& d = kinds[j];
     const std::string& us = text(d, "wcet_us", w);
     std::string cell = text(d, "name", w) + "=" + us + " (" + text(d, "source", w) + ")";
-    const std::string probe = "decision_us_max_" + std::to_string(index.as_int()) + "_" + std::to_string(j);
-    const Value* v = perf != nullptr && perf->is_object() ? perf->find(probe) : nullptr;
-    std::int64_t declared = 0;
-    std::from_chars(us.data(), us.data() + us.size(), declared);
-    if (v != nullptr && v->is_number() && v->as_double() > static_cast<double>(declared)) {
-      cell += " (measured max " + (v->is_int() ? std::to_string(v->as_int()) : txt(v->as_float())) + ")!";
-    }
     wcet.push_back(std::move(cell));
   }
   const Value& l2 = at(p, "l2_mode", w);
@@ -279,8 +279,6 @@ RunCard make_run_card(std::string_view manifest_bytes, std::string_view executab
   const Value& registry = at(m, "registry", "");
   const Value& config = at(m, "config", "");
   const Value& results = at(m, "results", "");
-  const Value& env = at(m, "env", "");
-  const Value* perf = env.is_object() ? env.find("perf") : nullptr;
 
   std::vector<std::string> may_change;
   const Value& resolved = at(config, "resolved", "/config");
@@ -315,6 +313,14 @@ RunCard make_run_card(std::string_view manifest_bytes, std::string_view executab
                   ", code " + (tag.is_string() ? tag.as_string() : std::string("untagged")) + " (commit " +
                   first(text(code, "commit", "/tool/code"), 12) + ", " +
                   (truth(code, "dirty", "/tool/code") ? "dirty" : "clean") + ")");
+  if (tool.find("policy_folders")) {
+    for (const Value& folder : list(tool, "policy_folders", "/tool")) {
+      constexpr auto path = "/tool/policy_folders";
+      lines.push_back("- Policy folder: " + text(folder, "name", path) + ", " +
+                      join(string_items(list(folder, "alg_ids", path)), ", ") + ", " +
+                      first(text(folder, "sha256", path), 16));
+    }
+  }
   lines.push_back("- Policy: " + text(run, "policy_name", "/run"));
   lines.push_back("- Registry hash: " + first(text(registry, "hash", "/registry"), 16) +
                   "; configuration hash (result keys): " + first(text(config, "hash_result_keys", "/config"), 16));
@@ -327,7 +333,7 @@ RunCard make_run_card(std::string_view manifest_bytes, std::string_view executab
                   ", plugin_lenient=" + (truth(flags, "plugin_lenient", "/flags") ? "1" : "0"));
   lines.push_back("- Policy may change: " + (may_change.empty() ? std::string("-") : join(may_change, ", ")));
   lines.push_back("- Source target envelope: " + envelope_text(at(m, "scenario", "")));
-  lines.push_back("- Document-level premises: " + (premises.empty() ? std::string("-") : join(premises, ", ")));
+  if (!premises.empty()) lines.push_back("- Document-level premises: " + join(premises, ", "));
   lines.push_back("- Class metadata read by: " + (class_meta.empty() ? std::string("-") : join(class_meta, ", ")));
   if (card.w_registry) lines.emplace_back("- Warning: W-REGISTRY (registry of this executable differs from the manifest)");
   lines.emplace_back();
@@ -352,11 +358,13 @@ RunCard make_run_card(std::string_view manifest_bytes, std::string_view executab
   }
   std::vector<std::vector<std::string>> prows;
   for (const Value* p : plugin_order) {
-    std::vector<std::string> row = plugin_row(*p, perf);
+    std::vector<std::string> row = plugin_row(*p);
     for (std::string& c : row) c = dash_if_empty(std::move(c));
     prows.push_back(std::move(row));
   }
 
+  lines.push_back(model_note("`*`"));
+  lines.emplace_back();
   lines.push_back(md_line(kModelHeader));
   lines.push_back(separator(kModelHeader.size()));
   for (const auto& r : mrows) lines.push_back(md_line(r));
@@ -370,10 +378,11 @@ RunCard make_run_card(std::string_view manifest_bytes, std::string_view executab
       "\\begin{longtable}{@{}p{2.6cm}p{3.0cm}lp{1.6cm}p{2.8cm}p{1.8cm}p{2.6cm}lp{1.4cm}p{1.8cm}p{2.2cm}@{}}",
       "\\toprule", join(kModelHeader, " & ") + " \\\\", "\\midrule", "\\endhead"};
   for (const auto& r : mrows) tex.push_back(tex_line(r));
-  for (std::string_view l : {"\\bottomrule", "\\end{longtable}", "\\begin{longtable}{@{}rp{2.4cm}lllp{2.4cm}p{3.0cm}ll@{}}",
-                             "\\toprule"}) {
-    tex.emplace_back(l);
-  }
+  tex.emplace_back("\\bottomrule");
+  tex.emplace_back("\\end{longtable}");
+  tex.push_back(model_note("\\texttt{*}"));
+  tex.emplace_back("\\begin{longtable}{@{}rp{2.4cm}lllp{2.4cm}p{3.0cm}ll@{}}");
+  tex.emplace_back("\\toprule");
   tex.push_back(join(kPluginHeader, " & ") + " \\\\");
   tex.emplace_back("\\midrule");
   tex.emplace_back("\\endhead");

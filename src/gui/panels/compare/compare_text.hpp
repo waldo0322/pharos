@@ -32,7 +32,9 @@ inline constexpr std::array overview_metrics{
     OverviewMetric{"INTERVAL_MEAN_US", K("compare.overview.descriptive")},
     OverviewMetric{"JITTER_RMS_US", K("compare.overview.lower")}};
 
-inline std::string_view metric_direction(std::string_view id) {
+inline std::string_view metric_direction(const SummaryLine& row, const MetricCheck& check) {
+  if (!check.reason.empty()) return check.status;
+  const std::string_view id = row.metric;
   constexpr std::string_view higher[]{"W_SUCCESS_SUM", "TSR_DL_FRAC", "TC_FRAC", "TC_ANY_FRAC", "SURVIVAL"};
   constexpr std::string_view lower[]{"N_MAN_UNDETECTED", "POINT_LOSS_MEAN_DB", "CLAMP_FRAC", "N_CLAMP",
       "N_JOBS_DISCARDED", "MISASSOC_FRAC", "N_SWAP", "N_FALSE_TRACKS", "N_REDUNDANT_TRACKS",
@@ -52,6 +54,8 @@ std::string metric_meaning(const Strings& str, const SummaryLine& row);
 std::string metric_unit(const Strings& str, const SummaryLine& row);
 std::string metric_tooltip(const Strings& str, const SummaryLine& row);
 std::string input_value_text(const std::optional<std::string>& raw, Side side);
+// The text of a setting with the unit that the name of the setting ends with. A text that is not a number stays as it is.
+std::string with_setting_unit(std::string_view path, std::string shown);
 std::string_view outcome_label(const Strings& str, std::string_view token);
 
 const char* side_label(const Strings& s, Side side);

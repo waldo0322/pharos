@@ -71,6 +71,18 @@ std::optional<double> number_of(std::string_view text) {
 
 bool counted_state(std::string_view s) noexcept { return s == "FAILED" || s == "CENSORED"; }
 
+bool recorded_variant(const Value& manifest, std::string_view item, std::string_view name) {
+  const Value* models = manifest.find("models");
+  if (!models || !models->is_array()) return false;
+  for (const Value& model : models->as_array()) {
+    const Value* id = model.find("id");
+    if (!id || !id->is_string() || id->as_string() != item) continue;
+    const Value* variant = model.find("variant");
+    return variant && variant->is_string() && variant->as_string() == name;
+  }
+  return false;
+}
+
 }  // namespace
 
 // ------------------------------------------------------------------------------------------------ open checks
@@ -95,6 +107,11 @@ std::vector<Refusal> pair_refusals(std::string_view status_a, const Value& manif
 // ------------------------------------------------------------------------------------------- key differences
 
 bool is_policy_key(std::string_view path) noexcept {
+  if (path.starts_with("track_class.")) {
+    const std::string_view rest = path.substr(12);
+    const auto dot = rest.find('.');
+    return dot != std::string_view::npos && dot > 0 && rest.substr(dot) == ".dwells";
+  }
   return path.starts_with("policy.") || path.starts_with("alg.") || path.starts_with("models.ALG-") ||
          path == "models.MDL-RRM-DECOVH-v1";
 }
@@ -172,6 +189,16 @@ std::vector<KeyDiff> key_differences(const Value& manifest_a, const Value& manif
       d.a = la[i++].second;
       d.b = lb[j++].second;
     }
+    if (d.one_side()) {
+      const auto& value = d.a ? *d.a : *d.b;
+      // Check omitted dwell and echo settings against the saved run's model list.
+      if ((d.path == "models.MDL-RRM-OVERLOAD-v1" && value == R"("DEFER-MINREV")") ||
+          (d.path == "models.MDL-RRM-RELOOK-v1" && value == R"("NOMINAL")") ||
+          (d.path == "models.MDL-RAD-DWELL-v1" && value == R"("BLAIR")" &&
+           recorded_variant(d.a ? manifest_b : manifest_a, "MDL-RAD-DWELL-v1", "BLAIR")) ||
+          (d.path == "models.MDL-RAD-MULTITGT-v1" && value == R"("SUPERPOSE-ALL")" &&
+           recorded_variant(d.a ? manifest_b : manifest_a, "MDL-RAD-MULTITGT-v1", "SUPERPOSE-ALL"))) continue;
+    }
     if (is_policy_key(d.path)) {
       d.cls = KeyClass::POLICY;                                         // rule 1
     } else if (!d.one_side()) {
@@ -243,7 +270,7 @@ Verdict judge(const Value& manifest_a, const Value& manifest_b, std::span<const 
   Verdict v;
   v.truth_a = truth_digest(manifest_a);
   v.truth_b = truth_digest(manifest_b);
-  // SPEC-GAP: a manifest without a truth digest (results null) is never half of a CRN pair.
+  // A common-random-number pair needs matching truth digests in both manifests.
   v.crn = v.truth_a.has_value() && v.truth_a == v.truth_b;
   const std::optional<std::string> ha = result_hash(manifest_a);
   v.bit_exact = keys.empty() && ha.has_value() && ha == result_hash(manifest_b);

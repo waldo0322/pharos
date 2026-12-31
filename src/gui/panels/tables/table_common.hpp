@@ -14,7 +14,7 @@
 
 namespace sim::gui::tables {
 
-// 13.3b.7 / REQ-GUI-017: the strings of a table change at most gui.text_refresh_hz times per second; between two
+// 13.3b.7 / REQ-GUI-017: the strings of a table change at most GuiParams::text_refresh_hz times per second; between two
 // refreshes the screen keeps the strings of the last one.
 class RefreshClock {
  public:
@@ -32,7 +32,7 @@ class RefreshClock {
   bool armed_ = false;
 };
 
-// ceil(10^6 / hz) µs for gui.text_refresh_hz (range [1, 60], 13.6.1); a value outside the range gives the default 4 Hz.
+// ceil(10^6 / hz) µs for GuiParams::text_refresh_hz (range [1, 60], 13.6.1); a value outside the range gives the default 4 Hz.
 std::int64_t refresh_period_us(double hz) noexcept;
 
 // Index of the row with sequence number seq in s (rows are kept oldest first with ascending sequence numbers), or

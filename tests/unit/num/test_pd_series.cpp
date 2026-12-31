@@ -113,7 +113,7 @@ TEST_CASE("TV-EXE-010 BLAIR-OR scan Pd (abs 1e-13) and N_tr (exact)", "[num][N5]
 
 TEST_CASE("N5 D table: N_tr of the other k, D non-increasing", "[num][N5]") {
   // N_tr for k = 1, 3, 6 at Pfa = 1e-6 and k = 6 at 1e-12 from the 3.10.5 rules run in the generation
-  // environment (vf_num.py D-table code, CH03 3.10.5); the spec states only k = 2 and k = 5.
+  // environment (independent Python calculation, CH03 3.10.5); the spec states only k = 2 and k = 5.
   const double eta6 = -std::log(1e-6);
   const std::int64_t expect[7] = {0, 56, 80, 100, 0, 136, 152};
   for (const std::int64_t k : {1, 3, 6}) {

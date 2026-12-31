@@ -50,6 +50,7 @@ class ValidationLoop {
   std::uint64_t jobs_started() const noexcept { return started_; }
 
  private:
+  std::shared_ptr<ValidationResult> run_worker(ValidationInput in, const std::atomic<bool>& cancel);
   void start(ValidationInput in);
   void worker_main();
 

@@ -69,7 +69,7 @@ class CompareSession {
   bool independent_exit = false;
   void select(Side side, std::vector<TrackId> tracks, std::vector<std::int64_t> targets);
   void restore_selection(Side side, const Selection& selection);
-  const GuiParams* run_gui() const noexcept;  // gui.* of run A once its index is ready (13.3.1 OPEN_PAIR)
+  const GuiParams* run_gui() const noexcept;  // GuiParams of run A once its index is ready (13.3.1 OPEN_PAIR)
 
   // Time axis.
   AxisPhase axis_phase() const noexcept;
@@ -88,7 +88,7 @@ class CompareSession {
 
   // Once per frame: collects finished workers, advances the clock and fills view(A) and view(B) at the frame's display
   // time. Each run owns its selection and recorded GUI settings, and stops at its own end time.
-  // SPEC-GAP: 13.2.13 does not say what the clock does when the two T_end differ; it runs to the later one.
+  // The shared clock runs to the later of the two end times.
   void frame(const ViewModel& shell, std::int64_t w);
   const ViewModel& view(Side s) const noexcept { return sides_[side_index(s)].vm; }
 

@@ -32,8 +32,9 @@ void look_readout(const LookRec& r, const StringTable& strings, Readout& out) {
   }
 }
 
-void job_readout(const JobRow& j, Readout& out) {
+void job_readout(const JobRow& j, Time t_sw_us, Readout& out) {
   out.clear();
+  const Time dwell = job_dwell_us(j, t_sw_us);
   const std::span<const display::ColumnInfo> cols = display::ring_columns(Ring::LOOK);
   const std::array<std::string, kReadoutCount> values{
       std::to_string(j.id),
@@ -45,14 +46,15 @@ void job_readout(const JobRow& j, Readout& out) {
       time_text(j.start_us),
       time_text(j.end_us),
       std::string(),  // lateness_us: known when the look ends
-      std::to_string(static_cast<int>(j.k)),
+      j.k > 0 ? std::to_string(static_cast<int>(j.k)) : std::string(),
+      dwell > 0 ? std::to_string(dwell) : std::string(),
       std::string(),  // wf0: the executed first dwell (DONE rows only)
       j.clamped ? std::string("1") : std::string("0"),
       std::string(to_token(j.state)),
       std::string()};  // end_cause: DONE-less terminal states only
   for (std::size_t k = 0; k < kReadoutCount; ++k) {
     const display::ColumnInfo& c = cols[static_cast<std::size_t>(kReadoutColumns[k])];
-    out.rows.push_back(ReadoutRow{c.name, values[k], c.unit, true});
+    out.rows.push_back(ReadoutRow{c.name, values[k], c.unit, true, c.name == "k" && j.k_final});
   }
 }
 

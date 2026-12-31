@@ -51,12 +51,6 @@ pl::RequestResult periodic(pl::PolicyContext& ctx, TrackId id) {
   return ctx.request_look(pl::LookRequest{.track = id, .mode = pl::ReleaseMode::PERIODIC, .period_us = kT, .k = 1});
 }
 
-pl::MayChangeMask all_changes() {
-  return static_cast<pl::MayChangeMask>(static_cast<pl::MayChangeMask>(pl::MayChange::K) |
-                                        static_cast<pl::MayChangeMask>(pl::MayChange::SHED) |
-                                        static_cast<pl::MayChangeMask>(pl::MayChange::REJECT));
-}
-
 // A policy that owns L1: a periodic look per track, renewed at each TRACK look end.
 void revisit_policy(PolicyScript& p) {
   p.confirmed = [](pl::PolicyContext& ctx, const sim::TrackView& v) { REQUIRE(periodic(ctx, v.id).status == AS::OK); };
@@ -394,6 +388,8 @@ TEST_CASE("policy interface: the time limit of a deferred admission", "[rrm][pol
     CHECK(r.t == 25500);   // exactly the limit after the deferral at 500
     CHECK(r.tag == "admission_timeout:2");
     CHECK(r.i1 == 0);
+    CHECK(r.i2 == 9);
+    CHECK(r.reason == "ERR_NOT_ADMITTED");
   }
   CHECK(h.host().admission_stats().auto_admitted == 1);
   CHECK(h.host().admission_stats().admitted == 0);
@@ -933,16 +929,24 @@ TEST_CASE("policy.order: a recipient that sheds the track inside a look-end or d
                                    "P on_track_deleted 1", "L1 on_track_deleted 1"});
   }
   SECTION("a discarded job: the later recipient gets the deletion hook only") {
-    for (const char* l1 : {"ALG-EXT-TL1-v1", "ALG-EDF-v1"}) {
-      INFO(l1);
+    for (bool periodic_job : {false, true}) {
+      CAPTURE(periodic_job);
       RunSpec s = default_spec(1000000);
-      s.rrm.overload = rrm::OverloadVariant::SKIP;   // the job expires at its deadline: the block holds the beam
       s.rrm.search = {.variant = rrm::SearchVariant::RESERVED, .phase_us = 0, .block_us = 600000,
                       .block_period_us = 10000000};
-      s.plugins = {l1, "ALG-EXT-TU-v1"};
-      s.params["ALG-EDF-v1"] = edf_params("c1", {0.0}, {250000}, {1});
+      s.plugins = {"ALG-EXT-TL1-v1", "ALG-EXT-TU-v1"};
+      s.script.l1_confirmed = [periodic_job](pl::L1Context& ctx, const sim::TrackView& v) {
+        pl::LookRequest q{.track = v.id, .latest_start_us = 499999};
+        if (periodic_job) q.period_us = 250000;
+        else {
+          q.mode = pl::ReleaseMode::EXPLICIT;
+          q.release_us = 250000;
+          q.deadline_us = 500000;
+        }
+        REQUIRE(ctx.request_look(q).status == AS::OK);
+      };
       s.host.may_change = all_changes();
-      s.host.order = {"ALG-EXT-TU-v1", l1};
+      s.host.order = {"ALG-EXT-TU-v1", "ALG-EXT-TL1-v1"};
       s.tracks = {{.id = 1, .t_conf = 2000, .period_us = 250000, .s_prev = 0}};
       PolicyScript& p = s.script.pol;
       p.layers = kL3;
@@ -956,23 +960,20 @@ TEST_CASE("policy.order: a recipient that sheds the track inside a look-end or d
       CHECK(h.count("PLUGIN_ERROR") == 0);
       CHECK(h.count("JOB_REQUEST") == 1);
       CHECK(calls_named(h, "P on_track_deleted", 1) == 1);
-      if (std::string(l1) == "ALG-EXT-TL1-v1") {
-        CHECK(calls_named(h, "L1 on_job_discarded", 1) == 0);
-        CHECK(calls_named(h, "L1 on_track_deleted", 1) == 1);
-      }
+      CHECK(calls_named(h, "L1 on_job_discarded", 1) == 0);
+      CHECK(calls_named(h, "L1 on_track_deleted", 1) == 1);
     }
   }
 }
 
 // ------------------------------------------------------------------------------ stock EDF after a deferred admission
 
-TEST_CASE("ALG-EDF-v1 after a deferred admission under SKIP: a window that has passed starts at the admission",
+TEST_CASE("ALG-EDF-v1 after a deferred admission: a window that has passed starts at the admission",
           "[rrm][policy][edf]") {
   // Period 100 000, last host look at 0: the window of EQ-09-001 is [100 000, 200 000).
   for (const int how : {0, 1, 2}) {   // 0 admit at 250 000, 1 the time limit at 250 000, 2 admit at 150 000
     INFO("case " << how);
     RunSpec s = default_spec(300000);
-    s.rrm.overload = rrm::OverloadVariant::SKIP;
     s.plugins = {"ALG-EDF-v1", "ALG-EXT-TU-v1"};
     s.params["ALG-EDF-v1"] = edf_params("c1", {0.0}, {100000}, {1});
     s.host.may_change = all_changes();
@@ -1006,12 +1007,11 @@ TEST_CASE("ALG-EDF-v1 after a deferred admission under SKIP: a window that has p
     if (how == 2) {   // the window is still open: EQ-09-001 as at an immediate admission
       CHECK(j.release_req_us == 100000);
       CHECK(j.deadline_us == 200000);
-      CHECK(j.latest_start_us == 199999);
     } else {
       CHECK(j.release_req_us == 250000);
       CHECK(j.deadline_us == 350000);
-      CHECK(j.latest_start_us == 349999);
     }
+    CHECK(j.latest_start_us == pl::kNoTime);
     CHECK(j.start_us == t_admit);
     CHECK(j.state == JS::DONE);
   }
@@ -1019,54 +1019,47 @@ TEST_CASE("ALG-EDF-v1 after a deferred admission under SKIP: a window that has p
 
 TEST_CASE("a first EXPLICIT request without latest_start is accepted after a deferred admission, its window passed",
           "[rrm][policy]") {
-  // The form of the first request of ALG-VKB-v1, ALG-WB-v1 and ALG-MWMR-v1 (EQ-09-001: r = s_ref + T, d = r + T, no
-  // latest_start), here with T = 100 000 and the last host look at 0, admitted at 250 000: the host accepts it under
-  // every overload variant; the job is released at once and is late from its request on.
-  for (const rrm::OverloadVariant overload :
-       {rrm::OverloadVariant::DEFER_MINREV, rrm::OverloadVariant::SKIP, rrm::OverloadVariant::CATCHUP}) {
-    INFO("overload " << static_cast<int>(overload));
-    RunSpec s = default_spec(300000);
-    s.rrm.overload = overload;
-    s.plugins = {"ALG-EXT-TL1-v1", "ALG-EXT-TU-v1"};
-    s.host.may_change = all_changes();
-    s.tracks = {{.id = 1, .t_conf = 1000, .period_us = kT, .s_prev = 0}};
-    s.script.l1_confirmed = [](pl::L1Context& ctx, const sim::TrackView& v) {
-      pl::LookRequest req;
-      req.track = v.id;
-      req.mode = pl::ReleaseMode::EXPLICIT;
-      req.release_us = v.t_last_look_us + kT;
-      req.deadline_us = req.release_us + kT;
-      REQUIRE(ctx.request_look(req).status == AS::OK);
-    };
-    s.script.l1_complete = [](pl::L1Context& ctx, const sim::LookOutcome& o, const pl::JobView&) {
-      if (o.deleted) return;
-      pl::LookRequest req;
-      req.track = o.track_id;
-      req.mode = pl::ReleaseMode::EXPLICIT;
-      req.release_us = o.t_start_us + kT;
-      req.deadline_us = req.release_us + kT;
-      REQUIRE(ctx.request_look(req).status == AS::OK);
-    };
-    PolicyScript& p = s.script.pol;
-    p.layers = kL3;
-    p.events = PE::TRACK_CONFIRMED | PE::TIMER;
-    p.confirmed = [](pl::PolicyContext& ctx, const sim::TrackView& v) {
-      REQUIRE(ctx.defer_admission(v.id) == AS::OK);
-      REQUIRE(ctx.set_timer(250000 - ctx.now(), 1) == AS::OK);
-    };
-    p.timer = [](pl::PolicyContext& ctx, std::uint64_t) { REQUIRE(ctx.admit(1) == AS::OK); };
-    Harness h(s);
-    REQUIRE_NOTHROW(h.run());   // STRICT
-    CHECK(h.count("PLUGIN_ERROR") == 0);
-    REQUIRE(h.rrm().jobs().size() >= 1);
-    const rrm::JobRecord& j = h.job(1);
-    CHECK(j.request_us == 250000);
-    CHECK(j.release_req_us == 100000);
-    CHECK(j.deadline_us == 200000);
-    CHECK(j.start_us == 250000);
-    CHECK(j.state == JS::DONE);
-    CHECK(h.count("DEADLINE_MISS") == 1);
-  }
+  // The policy retains the original release and deadline even when admission comes after the deadline.
+  RunSpec s = default_spec(300000);
+  s.plugins = {"ALG-EXT-TL1-v1", "ALG-EXT-TU-v1"};
+  s.host.may_change = all_changes();
+  s.tracks = {{.id = 1, .t_conf = 1000, .period_us = kT, .s_prev = 0}};
+  s.script.l1_confirmed = [](pl::L1Context& ctx, const sim::TrackView& v) {
+    pl::LookRequest req;
+    req.track = v.id;
+    req.mode = pl::ReleaseMode::EXPLICIT;
+    req.release_us = v.t_last_look_us + kT;
+    req.deadline_us = req.release_us + kT;
+    REQUIRE(ctx.request_look(req).status == AS::OK);
+  };
+  s.script.l1_complete = [](pl::L1Context& ctx, const sim::LookOutcome& o, const pl::JobView&) {
+    if (o.deleted) return;
+    pl::LookRequest req;
+    req.track = o.track_id;
+    req.mode = pl::ReleaseMode::EXPLICIT;
+    req.release_us = o.t_start_us + kT;
+    req.deadline_us = req.release_us + kT;
+    REQUIRE(ctx.request_look(req).status == AS::OK);
+  };
+  PolicyScript& p = s.script.pol;
+  p.layers = kL3;
+  p.events = PE::TRACK_CONFIRMED | PE::TIMER;
+  p.confirmed = [](pl::PolicyContext& ctx, const sim::TrackView& v) {
+    REQUIRE(ctx.defer_admission(v.id) == AS::OK);
+    REQUIRE(ctx.set_timer(250000 - ctx.now(), 1) == AS::OK);
+  };
+  p.timer = [](pl::PolicyContext& ctx, std::uint64_t) { REQUIRE(ctx.admit(1) == AS::OK); };
+  Harness h(s);
+  REQUIRE_NOTHROW(h.run());   // STRICT
+  CHECK(h.count("PLUGIN_ERROR") == 0);
+  REQUIRE(h.rrm().jobs().size() >= 1);
+  const rrm::JobRecord& j = h.job(1);
+  CHECK(j.request_us == 250000);
+  CHECK(j.release_req_us == 100000);
+  CHECK(j.deadline_us == 200000);
+  CHECK(j.start_us == 250000);
+  CHECK(j.state == JS::DONE);
+  CHECK(h.count("DEADLINE_MISS") == 1);
 }
 
 // ---------------------------------------------------------------------------------------------- timers: the chain
@@ -1266,7 +1259,6 @@ TEST_CASE("policy interface: a timer set in init follows the layer rule", "[rrm]
 
 TEST_CASE("policy interface: the actions of the owned roles in the JOB_DISCARDED hook", "[rrm][policy]") {
   RunSpec s = default_spec(450000);
-  s.rrm.overload = rrm::OverloadVariant::SKIP;   // the first job of track 1 expires: the block holds the beam
   s.rrm.search = {.variant = rrm::SearchVariant::RESERVED, .phase_us = 0, .block_us = 300000,
                   .block_period_us = 10000000};
   s.plugins = {"ALG-EXT-TU-v1"};
@@ -1280,7 +1272,8 @@ TEST_CASE("policy interface: the actions of the owned roles in the JOB_DISCARDED
   p.confirmed = [](pl::PolicyContext& ctx, const sim::TrackView& v) {
     if (v.id != 1) return;
     REQUIRE(ctx.admit(1) == AS::OK);
-    REQUIRE(periodic(ctx, 1).status == AS::OK);
+    const pl::LookRequest q{.track = 1, .period_us = kT, .latest_start_us = ctx.now() + kT - 1};
+    REQUIRE(ctx.request_look(q).status == AS::OK);
   };
   p.discarded = [&](pl::PolicyContext& ctx, const pl::JobView& j) {
     if (hooks++ != 0) return;
@@ -1392,9 +1385,8 @@ TEST_CASE("policy interface: world permissions and the order of the checks", "[r
   }
 }
 
-TEST_CASE("EDF shifts its SKIP window at the old deadline", "[rrm][policy][admission]") {
+TEST_CASE("EDF shifts its first window at the old deadline", "[rrm][policy][admission]") {
   RunSpec s = default_spec(202000);
-  s.rrm.overload = rrm::OverloadVariant::SKIP;
   s.plugins = {"ALG-EDF-v1", "ALG-EXT-TU-v1"};
   s.params["ALG-EDF-v1"] = edf_params("c1", {0.0}, {kT}, {1});
   s.tracks = {{.id = 1, .t_conf = 1000, .s_prev = 0}};
@@ -1414,7 +1406,7 @@ TEST_CASE("EDF shifts its SKIP window at the old deadline", "[rrm][policy][admis
   CHECK(j.request_us == 2 * kT);
   CHECK(j.release_req_us == 2 * kT);
   CHECK(j.deadline_us == 3 * kT);
-  CHECK(j.latest_start_us == 3 * kT - 1);
+  CHECK(j.latest_start_us == pl::kNoTime);
   CHECK(j.start_us == 2 * kT);
   CHECK(j.state == JS::DONE);
   CHECK(h.count("DEADLINE_MISS") == 0);

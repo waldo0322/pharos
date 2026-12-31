@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Column table of detections.csv (CH12 12.4.2). Normative source of the column table once code exists (CH12 12.2.5);
+# Column table of detections.csv (CH12 12.4.2). Normative source of the column table (CH12 12.2.5);
 # src/core/records/log_schema_table.cpp and log_columns.hpp are generated from this file by
 # tools/schema/log_schema_tool.py.
 
@@ -90,7 +90,7 @@ frame = "-"
 nullable = true
 since = "1.0"
 glossary = ""
-desc = "Track the job was intended to observe. Empty for search."
+desc = "Track the look was scheduled for."
 
 [[column]]
 name = "k_int"
@@ -260,7 +260,7 @@ frame = "-"
 nullable = true
 since = "1.0"
 glossary = ""
-desc = "track the detection was assigned to or created (empty for NONE)"
+desc = "Track that received the detection. Empty for NONE."
 
 [[column]]
 name = "truth_provenance"

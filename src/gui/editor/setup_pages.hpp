@@ -61,8 +61,9 @@ constexpr FieldOwner field_owner(std::string_view p) {
   if (p.starts_with("geo.") || p.starts_with("models.MDL-GEO-")) return {P::Site, "Coverage and geometry"};
   if (p.starts_with("models.MDL-TGT-RCS")) return {P::AircraftModels, "Radar cross section (RCS) fluctuations"};
   if (p.starts_with("target_model.") || p.starts_with("models.MDL-TGT-")) return {P::AircraftModels, "Random target motion"};
-  if (p == "radar.beam_switch_us" || p == "radar.dwell_time_us" || p == "radar.max_dwells_per_look" ||
-      p == "radar.min_set_interval_us" || p == "models.MDL-RRM-POINTING-v1" || p == "models.MDL-RRM-TIMELINE-v1")
+  if (p == "radar.beam_switch_us" || p.starts_with("radar.dwell_") || p == "radar.max_dwells_per_look" ||
+      p == "radar.min_set_interval_us" || p == "models.MDL-RAD-DWELL-v1" || p == "models.MDL-RRM-POINTING-v1" ||
+      p == "models.MDL-RRM-TIMELINE-v1")
     return {P::Radar, "Beam timing and pointing"};
   if (p.starts_with("radar.waveform.") || p.starts_with("radar.range.") || p.starts_with("radar.stc.") ||
       p == "models.MDL-RAD-RANGE-v1") return {P::Radar, "Waveform and range"};
@@ -76,8 +77,7 @@ constexpr FieldOwner field_owner(std::string_view p) {
   if (p == "radar_control.policy_may_change") return {P::Policy, "Policy permissions"};
   if (p.starts_with("plugins.")) return {P::Policy, "Plug-in behavior"};
   if (p.starts_with("alg.")) return {P::Policy, "Policy parameters"};
-  if (p.starts_with("models.ALG-") || p == "models.MDL-RRM-DECOVH-v1" || p == "models.MDL-RRM-OVERLOAD-v1" ||
-      p == "models.MDL-RRM-RELOOK-v1") return {P::Policy, "Scheduling options"};
+  if (p.starts_with("models.ALG-") || p == "models.MDL-RRM-DECOVH-v1") return {P::Policy, "Scheduling options"};
   if (p.starts_with("evaluation.acc.") || p.starts_with("evaluation.assign.") || p.starts_with("evaluation.gospa.") ||
       p == "evaluation.misassoc_count" || p == "models.MDL-EVL-SAMPLE-v1") return {P::Evaluation, "Accuracy and assignment"};
   if (p.starts_with("evaluation.fail.") || p.starts_with("evaluation.lost.") || p.starts_with("evaluation.survival.") ||

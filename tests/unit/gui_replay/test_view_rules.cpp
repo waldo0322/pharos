@@ -3,15 +3,21 @@
 // rule at the times where it changes, the handling of ACQUIRE tracks, the run-end rules, the equality conditions of
 // the table's last column at L3 and L2, the records replay reads besides the table (binding and F1 time, final track
 // records, updates.csv positions, release modes, the running look's threshold, plug-in counters, warning totals, the
-// look a stopped run left running with the release and deadline of its job), and the time index of the replay controls.
+// look a stopped run left running with the release and deadline of its job, the look that finished at a stop without a
+// row, the time of each look by the length of its dwells), and the time index of the replay controls.
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
+#include <optional>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/records/row_builder.hpp"
+#include "gui/display/cell_text.hpp"
 #include "gui/replay/open_checks.hpp"
 #include "gui/replay/replay_index.hpp"
 #include "gui/replay/run_files.hpp"
@@ -50,6 +56,7 @@ struct LookSpec {
   double pd_hat = -1.0;
   bool f1_lost = false;     // looks.csv f1_lost = 1
   std::int64_t target = -1; // truth_target_id of a DONE row with a track; < 0: the TrackId
+  Time dwell = 1000;        // dwell_us
 };
 
 void write_look(FolderWriter& w, const LookSpec& l) {
@@ -59,6 +66,7 @@ void write_look(FolderWriter& w, const LookSpec& l) {
   if (!l.cause.empty()) r.set("end_cause", l.cause);
   r.set("t_req_us", l.t_req).set("release_req_us", l.release).set("release_us", l.release).set("deadline_us", l.deadline);
   r.set("t_term_us", l.t_term).set("rel_deadline_us", l.deadline - l.release).set("k", l.k).set("combine", "BLAIR-OR");
+  r.set("dwell_us", l.dwell);
   if (l.start >= 0) {
     r.set("start_us", l.start).set("end_us", l.end).set("look_no", l.look_no);
     r.set("aim_t_us", l.start).set("aim_r_m", 50'000.0 + static_cast<double>(l.job)).set("aim_b_rad", 0.01 * static_cast<double>(l.job));
@@ -82,10 +90,10 @@ void write_look(FolderWriter& w, const LookSpec& l) {
 }
 
 void write_dwell(FolderWriter& w, std::uint64_t job, std::string_view kind, std::int64_t track, Time look_start, std::int64_t idx,
-                 std::int64_t k) {
+                 std::int64_t k, Time length = 1000, Time t_sw = 0) {
   SchemaRow r(fid::kDwells);
-  const Time s = look_start + idx * 1000;
-  r.set("run", std::int64_t{7}).set("start_us", s).set("end_us", s + 1000).set("idx", idx).set("k", k);
+  const Time s = look_start + t_sw + idx * length;
+  r.set("run", std::int64_t{7}).set("start_us", s).set("end_us", s + length).set("idx", idx).set("k", k);
   r.set("look_start_us", look_start).set("task_kind", kind).set("job_id", job).set("waveform", std::int64_t{8});
   if (track != 0) r.set("track_id", track);
   r.set("combine", "BLAIR-OR").set("b_hat_rad", 0.001 * static_cast<double>(s / 1000)).set("e_hat_rad", 0.03);
@@ -98,6 +106,35 @@ void write_event(FolderWriter& w, EventRow e) {
   std::vector<sim::core::Cell> c(v.cells.begin(), v.cells.end());
   c[0] = std::int64_t{7};
   w.row(fid::kEvents, c);
+}
+
+// The manifest of a run that its user stopped at t_us.
+void stop_run(const fs::path& d, Time t_us) {
+  using sim::serial::Value;
+  edit_manifest(d, [t_us](Value& m) {
+    Value stop = Value::object();
+    stop.set("t_us", Value::string(std::to_string(t_us)));
+    stop.set("code", Value::null());
+    stop.set("rule", Value::string("STOP_USER"));
+    stop.set("message", Value::string("stopped"));
+    m.find("run")->set("stop", std::move(stop));
+  });
+}
+
+// Both places of the manifest name version 1.0 of looks.csv, whose header has no dwell_us column.
+std::string looks_header_1_0() {
+  const std::string_view header = rec::log_schema(fid::kLooks)->header;
+  constexpr std::string_view last = ",dwell_us";
+  REQUIRE(header.ends_with(last));
+  return std::string(header.substr(0, header.size() - last.size())) + "\n";
+}
+void name_looks_1_0(const fs::path& d) {
+  using sim::serial::Value;
+  edit_manifest(d, [](Value& m) {
+    m.find("schemas")->find("csv")->set("looks", Value::string("1.0"));
+    for (Value& f : m.find("log")->find("files")->as_array())
+      if (f.find("path")->as_string() == "looks.csv") f.set("schema", Value::string("1.0"));
+  });
 }
 
 // An eval_events.csv row (CH12 12.6.5): EVAL_PRIMARY (cause NONE) or EVAL_FAIL with cause F1 (sub GRID).
@@ -114,7 +151,7 @@ void write_eval(FolderWriter& w, Time t_us, Time t_evt_us, std::string_view kind
 }
 
 // The hand-made run: two tracks, two targets, ten jobs, a stop, a search block (see the cases below).
-fs::path write_run(std::string_view name, bool l3, std::string_view opportunistic) {
+fs::path write_run(std::string_view name, bool l3, std::string_view opportunistic, bool own_echo = false) {
   const fs::path d = fresh_dir(name);
   FolderWriter w(d);
   // looks.csv in termination order
@@ -167,17 +204,17 @@ fs::path write_run(std::string_view name, bool l3, std::string_view opportunisti
   write_event(w, EventRow(Event::TRACK_CONFIRM, ms(3000)).track(1).tag("M-OF-N"));
   write_event(w, EventRow(Event::STOP_START, ms(3500)).reason("DECISION").i1(ms(3800)));
   write_event(w, EventRow(Event::STOP_END, ms(3800)).reason("DECISION"));
-  if (l3) write_event(w, EventRow(Event::JOB_UPDATE, ms(4200)).job(6).track(1).i1(ms(4000)).i2(ms(4500)));
+  if (l3) write_event(w, EventRow(Event::JOB_UPDATE, ms(4200)).job(6).track(1).i1(ms(4000)).i2(ms(4500)).f1(1000.0));
   if (l3) {
     write_event(w, EventRow(Event::JOB_REQUEST, ms(4550)).job(7).track(1).reason("PERIODIC").tag("TRACK").i1(ms(5000))
-                       .i2(ms(5500)));
+                       .i2(ms(5500)).f1(1000.0));
   }
   write_event(w, EventRow(Event::BLOCK_START, ms(4600)).i1(1).i2(ms(4800)));
   write_event(w, EventRow(Event::BLOCK_END, ms(4800)).i1(1));
   if (l3) write_event(w, EventRow(Event::TRACK_UPDATE, ms(5500)).track(1).det(9).i1(1).i2(ms(5499)));
   if (l3) {
     write_event(w, EventRow(Event::JOB_REQUEST, ms(6002)).job(9).track(1).reason("EXPLICIT").tag("TRACK").i1(ms(8000))
-                       .i2(ms(8500)));
+                       .i2(ms(8500)).f1(1000.0));
   }
   write_event(w, EventRow(Event::TRUTH_END, ms(7000)).target(2).reason("DECLARED_END"));
   write_event(w, EventRow(Event::TRACK_DELETE, ms(8000)).track(1).reason("COUNT_K").i1(2));
@@ -240,6 +277,7 @@ fs::path write_run(std::string_view name, bool l3, std::string_view opportunisti
   spec.config_toml = "[radar]\nbeam_switch_us = 0\ndwell_time_us = 1000\n\n[run]\nend_us = " + std::to_string(kEnd) +
                      "\n\n[track_class.aircraft]\ndwells = 2\nweight = 1.0\n\n[tracker.assoc]\nopportunistic = \"" +
                      std::string(opportunistic) + "\"\n";
+  if (own_echo) spec.config_toml += "\n[models]\nMDL-RAD-MULTITGT-v1 = \"OWN-ECHO\"\n";
   spec.scenario_toml = minimal_scenario();
   w.finish(spec);
   return d;
@@ -254,7 +292,7 @@ const RunStaticBuilder with_eta = [](const RunFolder& f, std::string*) -> std::o
   return rs;
 };
 
-ReplayIndex& index_of(std::string_view name, bool l3, std::string_view opportunistic = "ON") {
+ReplayIndex& index_of(std::string_view name, bool l3, std::string_view opportunistic = "ON", bool own_echo = false) {
   static std::vector<std::pair<std::string, std::unique_ptr<ReplayIndex>>> cache;
   for (auto& [n, ix] : cache) {
     if (n == name) return *ix;
@@ -262,7 +300,7 @@ ReplayIndex& index_of(std::string_view name, bool l3, std::string_view opportuni
   std::optional<sim::serial::JsonSchema> schema = embedded_manifest_schema();
   REQUIRE(schema.has_value());
   RunFolder rf;
-  const OpenError e = check_run_folder(write_run(name, l3, opportunistic), *schema, rf);
+  const OpenError e = check_run_folder(write_run(name, l3, opportunistic, own_echo), *schema, rf);
   INFO(to_token(e.reason) << " " << e.file << " " << e.detail);
   REQUIRE(e.ok());
   auto ix = std::make_unique<ReplayIndex>();
@@ -335,6 +373,11 @@ TEST_CASE("13.2.15 live tracks, status and init_phase", "[gui_replay][13.2.15]")
   CHECK(t.tracks[0].x_upd[0] == 7.0);
   CHECK(t.tracks[0].p_exist == 0.6);
   CHECK(t.tracks[0].consecutive_misses == 1);
+  // An update from another track's look at 5.5 s restarts the count. An L2 run does not record it.
+  CHECK(at(ix, ms(5499)).tracks[0].consecutive_misses == 1);
+  CHECK(at(ix, ms(5500)).tracks[0].consecutive_misses == 0);
+  CHECK(at(ix, ms(6002)).tracks[0].consecutive_misses == 2);  // the next own look brings its own count
+  CHECK(at(index_of("rules_l2", false), ms(5500)).tracks[0].consecutive_misses == 1);
   CHECK(track_ids(at(ix, ms(7999))) == std::vector<TrackId>{1, 2});
   CHECK(track_ids(at(ix, ms(8000))) == std::vector<TrackId>{2});
   CHECK(track_ids(at(ix, kEnd)).empty());  // SCENARIO_END deletes the rest
@@ -476,6 +519,8 @@ TEST_CASE("13.2.15 equality conditions at L3 and L2", "[gui_replay][13.2.15][REQ
   CHECK_FALSE(c.wedges_equal);
   const ReplayIndex& off = index_of("rules_l2_off", false, "OFF");
   CHECK(off.conditions_at(ms(4000)).posterior_unequal == std::vector<TrackId>{2});  // opportunistic OFF
+  const ReplayIndex& own = index_of("rules_l2_own_echo", false, "ON", true);
+  CHECK(own.conditions_at(ms(4000)).posterior_unequal == std::vector<TrackId>{2});
 }
 
 TEST_CASE("13.2.15 ended tracks, eval binding and counters", "[gui_replay]") {
@@ -616,6 +661,386 @@ TEST_CASE("13.2.8 F1 state: the primary's EVAL_FAIL row by processing time, at i
   CHECK(t.ended_eval[0].t_f1_us == ms(5450));
 }
 
+TEST_CASE("replay shows archived event names from events.csv", "[gui_replay][13.2.10]") {
+  const auto d = fresh_dir("archived_events");
+  {
+    FolderWriter w(d);
+    w.raw(fid::kEvents, "run,t_us,event,qclass,source,target_id,track_id,job_id,det_id,reason,code,i1,i2,f1,f2,f3,tag\n"
+                        "7,1000,RELOOK_ADVANCE,,HOST_JOB,,1,2,,,,400000,320000,,,,\n"
+                        "7,2000,RELOOK_CREATE,,HOST_JOB,,2,3,,,,,,,,,\n");
+    for (const auto f : {fid::kSummary, fid::kQuant, fid::kTargets, fid::kTracks, fid::kEvalEvents, fid::kTruth,
+                         fid::kLooks}) w.touch(f);
+    FinishSpec spec;
+    spec.config_toml = minimal_config(ms(1000));
+    spec.scenario_toml = minimal_scenario();
+    w.finish(spec);
+  }
+  const auto schema = embedded_manifest_schema();
+  REQUIRE(schema);
+  RunFolder rf;
+  REQUIRE(check_run_folder(d, *schema, rf).ok());
+  ReplayIndex ix;
+  REQUIRE(ix.build(std::move(rf)));
+  const auto& events = ix.stores()[Ring::EVENT];
+  REQUIRE(events.size() == 2);
+  const auto& col = display::ring_columns(Ring::EVENT)[2];
+  CHECK(display::cell_screen_text(events.row(0)[2], col, ix.stores().strings) == "RELOOK_ADVANCE");
+  CHECK(display::cell_screen_text(events.row(1)[2], col, ix.stores().strings) == "RELOOK_CREATE");
+}
+
+TEST_CASE("Waiting jobs use the releases, clamp and deadline at the replay time", "[gui_replay][13.2.9]") {
+  const auto d = fresh_dir("waiting_times");
+  {
+    FolderWriter w(d);
+    write_event(w, EventRow(Event::RUN_START, 0).tag("SCN-BLAIR-T1"));
+    write_event(w, EventRow(Event::CLAMP_MIN_REVISIT, ms(100)).job(1).track(1).i1(ms(110)).i2(ms(300)));
+    write_event(w, EventRow(Event::JOB_REQUEST, ms(100)).job(1).track(1).reason("EXPLICIT").tag("TRACK")
+                       .i1(ms(300)).i2(ms(450)).f1(1000.0));
+    write_event(w, EventRow(Event::JOB_UPDATE, ms(160)).job(1).track(1).i1(ms(180)).i2(ms(600)).f1(1000.0));
+    write_event(w, EventRow(Event::JOB_UPDATE, ms(200)).job(1).track(1).i1(ms(250)).i2(ms(500)).f1(1000.0));
+    write_event(w, EventRow(Event::CLAMP_MIN_REVISIT, ms(200)).job(1).track(1).i1(ms(225)).i2(ms(400)));
+    write_event(w, EventRow(Event::JOB_UPDATE, ms(200)).job(1).track(1).i1(ms(400)).i2(ms(350)).f1(1000.0));
+    write_event(w, EventRow(Event::JOB_UPDATE, ms(240)).job(1).track(1).i1(ms(320)).i2(ms(370)).f1(1000.0));
+    write_look(w, {.job = 1, .track = 1, .t_req = ms(100), .release = ms(320), .deadline = ms(370),
+                   .start = ms(340), .end = ms(341), .t_term = ms(341), .look_no = 1});
+    for (const auto f : {fid::kSummary, fid::kQuant, fid::kTargets, fid::kTracks, fid::kEvalEvents, fid::kTruth})
+      w.touch(f);
+    FinishSpec spec;
+    spec.level = "L3";
+    spec.config_toml = minimal_config(ms(1000));
+    spec.scenario_toml = minimal_scenario();
+    w.finish(spec);
+  }
+  const auto schema = embedded_manifest_schema();
+  REQUIRE(schema);
+  RunFolder rf;
+  REQUIRE(check_run_folder(d, *schema, rf).ok());
+  ReplayIndex ix;
+  REQUIRE(ix.build(std::move(rf)));
+  const auto check = [&](Time t, Time requested, Time effective, Time deadline, bool clamped) {
+    INFO(t);
+    const auto table = at(ix, t);
+    REQUIRE(table.unstarted.size() == 1);
+    const auto& j = table.unstarted.front();
+    CHECK(j.release_req_us == requested);
+    CHECK(j.release_us == effective);
+    CHECK(j.deadline_us == deadline);
+    CHECK(j.clamped == clamped);
+    CHECK(j.state == (effective <= t ? JobStateCode::RELEASED : JobStateCode::PENDING));
+  };
+  check(ms(150), ms(110), ms(300), ms(450), true);
+  check(ms(160), ms(180), ms(180), ms(600), false);
+  check(ms(190), ms(180), ms(180), ms(600), false);
+  check(ms(200), ms(225), ms(400), ms(350), true);
+  check(ms(240), ms(320), ms(320), ms(370), false);
+  check(ms(199), ms(180), ms(180), ms(600), false);
+}
+
+TEST_CASE("A look that v1.0.x repeated early with FAST waits at its new time", "[gui_replay][13.2.9]") {
+  // Job 1 misses at 0.101 s. The next look of the track, job 2, moves from 0.5 s to 0.2 s and keeps its relative deadline.
+  const auto d = fresh_dir("relook_advance");
+  {
+    FolderWriter w(d);
+    std::string events(rec::log_schema(fid::kEvents)->header);
+    events += "\n7,0,RUN_START,,ENGINE,,,,,,,,,,,,SCN-BLAIR-T1\n"
+              "7,101000,JOB_REQUEST,,POLICY_L1,,1,2,,PERIODIC,,500000,900000,,,,TRACK\n"
+              "7,101000,RELOOK_ADVANCE,,HOST_JOB,,1,2,,,,500000,200000,,,,\n";
+    w.raw(fid::kEvents, events);
+    w.raw(fid::kLooks, looks_header_1_0());
+    for (const auto f : {fid::kSummary, fid::kQuant, fid::kTargets, fid::kTracks, fid::kEvalEvents, fid::kTruth})
+      w.touch(f);
+    FinishSpec spec;
+    spec.level = "L3";
+    spec.status = "ABORT_USER";
+    spec.config_toml = minimal_config(ms(1000));
+    spec.scenario_toml = minimal_scenario();
+    w.finish(spec);
+  }
+  stop_run(d, ms(190));
+  name_looks_1_0(d);
+  RunFolder rf;
+  REQUIRE(check_run_folder(d, embedded_manifest_schema().value(), rf).ok());
+  ReplayIndex ix;
+  REQUIRE(ix.build(std::move(rf)));
+  const ReplayTables r = at(ix, ms(150));
+  REQUIRE(r.unstarted.size() == 1);
+  CHECK(r.unstarted.front().release_us == ms(200));
+  CHECK(r.unstarted.front().release_req_us == ms(200));
+  CHECK(r.unstarted.front().deadline_us == ms(600));
+  CHECK_FALSE(r.unstarted.front().clamped);
+}
+
+TEST_CASE("The time of a look follows the length of its own dwells", "[gui_replay][13.2.9]") {
+  // The configuration has dwells of 1 ms and a beam switch of 0.1 ms. Job 1 has three dwells, requested with 1 ms,
+  // updated to 2 ms, at one instant to 1 ms and 1.5 ms, and to the 2 ms of its look. Job 2, one dwell of 1.5 ms, never
+  // starts. Only an L3 run records the requests and updates.
+  constexpr Time start = ms(340), end = start + 3 * ms(2) + 100;
+  for (const bool l3 : {true, false}) {
+    INFO((l3 ? "L3" : "L2"));
+    const auto d = fresh_dir(l3 ? "look_time_l3" : "look_time_l2");
+    {
+      FolderWriter w(d);
+      write_event(w, EventRow(Event::RUN_START, 0).tag("SCN-BLAIR-T1"));
+      if (l3) {
+        write_event(w, EventRow(Event::JOB_REQUEST, ms(100)).job(1).track(1).reason("EXPLICIT").tag("TRACK")
+                           .i1(ms(300)).i2(ms(450)).f1(1000.0));
+        write_event(w, EventRow(Event::JOB_UPDATE, ms(160)).job(1).track(1).i1(ms(180)).i2(ms(600)).f1(2000.0));
+        write_event(w, EventRow(Event::JOB_UPDATE, ms(200)).job(1).track(1).i1(ms(250)).i2(ms(500)).f1(1000.0));
+        write_event(w, EventRow(Event::JOB_UPDATE, ms(200)).job(1).track(1).i1(ms(400)).i2(ms(450)).f1(1500.0));
+        write_event(w, EventRow(Event::JOB_UPDATE, ms(240)).job(1).track(1).i1(ms(320)).i2(ms(370)).f1(2000.0));
+        write_event(w, EventRow(Event::JOB_REQUEST, end).job(2).track(1).reason("EXPLICIT").tag("TRACK")
+                           .i1(ms(900)).i2(ms(990)).f1(1500.0));
+        for (std::int64_t i = 0; i < 3; ++i) write_dwell(w, 1, "TRACK", 1, start, i, 3, 2'000, 100);
+      }
+      write_look(w, {.job = 1, .track = 1, .t_req = ms(100), .release = ms(320), .deadline = ms(370), .start = start,
+                     .end = end, .t_term = end, .k = 3, .look_no = 1, .dwell = 2000});
+      write_look(w, {.job = 2, .track = 1, .state = "RELEASED", .cause = "SCENARIO_END", .t_req = end,
+                     .release = ms(900), .deadline = ms(990), .t_term = ms(1000), .dwell = 1500});
+      for (const auto f : {fid::kSummary, fid::kQuant, fid::kTargets, fid::kTracks, fid::kEvalEvents, fid::kTruth})
+        w.touch(f);
+      FinishSpec spec;
+      spec.level = l3 ? "L3" : "L2";
+      spec.config_toml = minimal_config(ms(1000));
+      const std::string no_switch = "beam_switch_us = 0";
+      spec.config_toml.replace(spec.config_toml.find(no_switch), no_switch.size(), "beam_switch_us = 100");
+      spec.scenario_toml = minimal_scenario();
+      w.finish(spec);
+    }
+    const auto schema = embedded_manifest_schema();
+    REQUIRE(schema);
+    RunFolder rf;
+    REQUIRE(check_run_folder(d, *schema, rf).ok());
+    ReplayIndex ix;
+    REQUIRE(ix.build(std::move(rf)));
+    const auto waiting = [&](Time t) {
+      INFO("t = " << t);
+      const ReplayTables r = at(ix, t);
+      REQUIRE(r.unstarted.size() == 1);
+      return r.unstarted.front().exec_us;
+    };
+    // Three dwells and the switch: the length in force at t (L3), or the length of the look itself (L2).
+    CHECK(waiting(ms(100)) == (l3 ? 3'100 : 6'100));
+    CHECK(waiting(ms(159)) == (l3 ? 3'100 : 6'100));
+    CHECK(waiting(ms(160)) == 6'100);
+    CHECK(waiting(ms(199)) == 6'100);
+    CHECK(waiting(ms(200)) == (l3 ? 4'600 : 6'100));
+    CHECK(waiting(ms(239)) == (l3 ? 4'600 : 6'100));
+    CHECK(waiting(ms(240)) == 6'100);
+    CHECK(waiting(start - 1) == 6'100);
+    CHECK(waiting(ms(199)) == 6'100);   // and back
+    for (const Time t : {start, start + 1, end - 1}) {
+      INFO("t = " << t);
+      const ReplayTables r = at(ix, t);
+      REQUIRE(r.beam.has_running);
+      CHECK(r.beam.running.job.exec_us == 6'100);
+      CHECK(r.beam.running.job.end_us == 346'100);
+      CHECK(r.beam.busy_until_us == 346'100);
+      CHECK(r.beam.running.first_dwell_us == 340'100);
+    }
+    CHECK_FALSE(at(ix, end).beam.has_running);
+    CHECK(waiting(end) == 1'600);
+    CHECK(waiting(ms(1000)) == 1'600);
+    // The beams of the look keep the length of its dwells, while it runs and afterwards: one per started dwell from
+    // dwells.csv, one for the look from its looks.csv row.
+    for (const auto& [t, dwells] : {std::pair<Time, std::size_t>{start + 100, 1}, {start + 2'100, 2}, {end, 3},
+                                    {ms(1000), 3}}) {
+      INFO("t = " << t);
+      const ReplayTables r = at(ix, t);
+      CHECK(r.wedges.size() == (l3 ? dwells : 1));
+      for (const Wedge& beam : r.wedges) {
+        CHECK(beam.dwell_us == 2'000);
+        CHECK(beam.running == (t < end));
+      }
+    }
+  }
+}
+
+TEST_CASE("Only a recording of looks.csv 1.0 may leave out the length of a dwell", "[gui_replay][13.2.9]") {
+  // One job with a request, an update and the start of its look, which runs at the stop. The three rows hold the
+  // length in f1; f2, the range that gives it, stays empty.
+  const std::string_view kinds[] = {"JOB_REQUEST", "JOB_UPDATE", "LOOK_START"};
+  const auto opened = [](std::string_view name, bool old, std::set<int> without, ReplayIndex& ix) {
+    const fs::path d = fresh_dir(name);
+    {
+      FolderWriter w(d);
+      write_event(w, EventRow(Event::RUN_START, 0).tag("SCN-BLAIR-T1"));                         // line 2
+      std::vector<EventRow> rows{
+          EventRow(Event::JOB_REQUEST, ms(180)).job(2).track(1).reason("PERIODIC").tag("TRACK").i1(ms(190)).i2(ms(205)),
+          EventRow(Event::JOB_UPDATE, ms(185)).job(2).track(1).i1(ms(192)).i2(ms(207)),
+          EventRow(Event::LOOK_START, ms(200)).job(2).track(1).tag("TRACK").i1(2).i2(ms(200))};  // lines 3 to 5
+      for (int i = 0; i < 3; ++i) {
+        if (!without.contains(i)) rows[i].f1(1500.0);
+        write_event(w, rows[i]);
+      }
+      if (old) w.raw(fid::kLooks, looks_header_1_0());
+      else w.touch(fid::kLooks);
+      for (const auto f : {fid::kSummary, fid::kQuant, fid::kTargets, fid::kTracks, fid::kEvalEvents, fid::kTruth})
+        w.touch(f);
+      FinishSpec spec;
+      spec.status = "ABORT_USER";
+      spec.config_toml = minimal_config(ms(1000));
+      spec.scenario_toml = minimal_scenario();
+      w.finish(spec);
+    }
+    stop_run(d, ms(201));
+    if (old) name_looks_1_0(d);
+    RunFolder rf;
+    REQUIRE(check_run_folder(d, embedded_manifest_schema().value(), rf).ok());
+    CHECK(rf.looks_1_0 == old);
+    return ix.build(std::move(rf)) ? std::string() : ix.error();
+  };
+  ReplayIndex complete;
+  CHECK(opened("lengths_complete", false, {}, complete).empty());
+  CHECK(at(complete, ms(200)).beam.running.job.exec_us == 3'000);
+  for (int i = 0; i < 3; ++i) {
+    INFO(kinds[i]);
+    ReplayIndex damaged;
+    CHECK(opened("lengths_without_" + std::to_string(i), false, {i}, damaged) ==
+          "events.csv, line " + std::to_string(3 + i) + ": column f1 of the " + std::string(kinds[i]) +
+              " row has no dwell length.");
+  }
+  // A recording of version 1.0 has none of them: every dwell has the length of the configuration, 1 ms.
+  ReplayIndex old;
+  CHECK(opened("lengths_1_0", true, {0, 1, 2}, old).empty());
+  for (const Time t : {ms(180), ms(185)}) {
+    const ReplayTables r = at(old, t);
+    REQUIRE(r.unstarted.size() == 1);
+    CHECK((r.unstarted[0].k > 0 ? r.unstarted[0].exec_us : r.unstarted[0].dwell_us) == (t < ms(185) ? 1'000 : 2'000));
+  }
+  CHECK(at(old, ms(200)).beam.running.job.exec_us == 2'000);
+}
+
+TEST_CASE("A stopped run shows the jobs that waited at the stop from their events", "[gui_replay][13.2.15]") {
+  // Beam switch 0.1 ms, stop at 0.241 s. Job 1 runs at the stop, jobs 2, 3 and 5 wait: none of them has a looks.csv row.
+  // Job 4 was cancelled and has one. JOB_RELEASE and LOOK_START hold the number of dwells; it can change with every
+  // JOB_UPDATE, so each of them gives it from the last request or update on. A search job has one dwell without them.
+  const auto folder = [](std::string_view name, std::string_view level, bool stopped) {
+    const fs::path d = fresh_dir(name);
+    {
+      FolderWriter w(d);
+      write_event(w, EventRow(Event::RUN_START, 0).tag("SCN-BLAIR-T1"));
+      for (const TrackId track : {1u, 2u, 3u}) write_event(w, EventRow(Event::TRACK_INIT, ms(50)).track(track).reason("CUE"));
+      if (level == "L3") {
+        write_event(w, EventRow(Event::CLAMP_MIN_REVISIT, ms(100)).job(1).track(1).i1(ms(110)).i2(ms(300)));
+        write_event(w, EventRow(Event::JOB_REQUEST, ms(100)).job(1).track(1).reason("EXPLICIT").tag("TRACK")
+                           .i1(ms(300)).i2(ms(450)).f1(1500.0));
+        write_event(w, EventRow(Event::JOB_REQUEST, ms(150)).job(3).track(2).reason("PERIODIC").tag("INIT")
+                           .i1(ms(260)).i2(ms(500)).f1(2000.0));
+        write_event(w, EventRow(Event::JOB_UPDATE, ms(160)).job(1).track(1).i1(ms(200)).i2(ms(400)).f1(2000.0));
+        write_event(w, EventRow(Event::JOB_REQUEST, ms(170)).job(4).track(3).reason("EXPLICIT").tag("CONFIRM")
+                           .i1(ms(180)).i2(ms(300)).f1(1000.0));
+        write_event(w, EventRow(Event::JOB_RELEASE, ms(180)).job(4).track(3).tag("CONFIRM").i1(ms(300)).i2(2));
+        write_event(w, EventRow(Event::JOB_RELEASE, ms(200)).job(1).track(1).tag("TRACK").i1(ms(400)).i2(3));
+        write_event(w, EventRow(Event::JOB_CANCEL, ms(210)).job(4).track(3).reason("TRACK_END"));
+        write_event(w, EventRow(Event::JOB_UPDATE, ms(220)).job(1).track(1).i1(ms(220)).i2(ms(400)).f1(1000.0));
+        write_event(w, EventRow(Event::JOB_REQUEST, ms(230)).job(2).reason("EXPLICIT").tag("SEARCH")
+                           .i1(ms(235)).i2(ms(900)).f1(1000.0));
+        write_event(w, EventRow(Event::JOB_REQUEST, ms(230)).job(5).reason("EXPLICIT").tag("SEARCH")
+                           .i1(ms(950)).i2(ms(1900)).f1(1000.0));
+        write_event(w, EventRow(Event::JOB_RELEASE, ms(235)).job(2).tag("SEARCH").i1(ms(900)).i2(1));
+        write_event(w, EventRow(Event::LOOK_START, ms(240)).job(1).track(1).tag("TRACK").i1(2).i2(ms(240.1)).f1(1000.0));
+      }
+      write_look(w, {.job = 4, .kind = "CONFIRM", .track = 3, .state = "CANCELLED", .cause = "TRACK_END",
+                     .t_req = ms(170), .release = ms(180), .deadline = ms(300), .t_term = ms(210), .k = 2});
+      for (const auto f : {fid::kSummary, fid::kQuant, fid::kTargets, fid::kTracks, fid::kEvalEvents, fid::kTruth})
+        w.touch(f);
+      FinishSpec spec;
+      spec.level = std::string(level);
+      if (stopped) spec.status = "ABORT_USER";
+      spec.config_toml = minimal_config(ms(1000));
+      const std::string no_switch = "beam_switch_us = 0";
+      spec.config_toml.replace(spec.config_toml.find(no_switch), no_switch.size(), "beam_switch_us = 100");
+      spec.scenario_toml = minimal_scenario();
+      w.finish(spec);
+    }
+    if (stopped) stop_run(d, ms(241));
+    RunFolder rf;
+    REQUIRE(check_run_folder(d, embedded_manifest_schema().value(), rf).ok());
+    auto ix = std::make_unique<ReplayIndex>();
+    REQUIRE(ix->build(std::move(rf)));
+    return ix;
+  };
+  const auto l3 = folder("stopped_waiting_l3", "L3", true);
+  CHECK(l3->waiting_recorded());
+
+  struct Waiting {
+    sim::JobId job;
+    JobKindCode kind;
+    TrackId track;
+    Time requested, release, deadline;
+    int k;         // 0: no event gives it
+    Time exec_us;  // the time of the look, or 0
+    Time dwell_us; // the length of a dwell where the count is not known
+  };
+  const auto check = [&l3](Time t, const std::vector<Waiting>& expected) {
+    INFO("t = " << t);
+    const ReplayTables r = at(*l3, t);
+    std::vector<sim::JobId> ids, unknown;
+    for (const Waiting& e : expected) {
+      ids.push_back(e.job);
+      if (e.k == 0) unknown.push_back(e.job);
+    }
+    REQUIRE(job_ids(r) == ids);
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+      const Waiting& e = expected[i];
+      const JobRow& j = r.unstarted[i];
+      INFO("job " << e.job);
+      CHECK(j.kind == e.kind);
+      CHECK(j.track == e.track);
+      CHECK(j.release_req_us == e.requested);
+      CHECK(j.release_us == e.release);
+      CHECK(j.deadline_us == e.deadline);
+      CHECK(j.clamped == (e.release > e.requested));
+      CHECK(j.state == (e.release <= t ? JobStateCode::RELEASED : JobStateCode::PENDING));
+      CHECK(int{j.k} == e.k);
+      CHECK(j.exec_us == e.exec_us);
+      if (e.k == 0) CHECK(j.dwell_us == e.dwell_us);
+      CHECK(job_dwell_us(j, 100) == (e.k > 0 ? (e.exec_us - 100) / e.k : e.dwell_us));
+      // The track's row names the job as its next one.
+      for (const TrackRow& track : r.tracks) {
+        if (track.id != e.track) continue;
+        CHECK(track.has_pending);
+        CHECK(track.pending.release_us == e.release);
+        CHECK(int{track.pending.k} == e.k);
+      }
+    }
+    CHECK(l3->conditions_at(t).job_unequal == unknown);
+  };
+  using enum JobKindCode;
+  const Waiting first{1, TRACK, 1, ms(110), ms(300), ms(450), 0, 0, 1'500};
+  const Waiting updated{1, TRACK, 1, ms(200), ms(200), ms(400), 3, 6'100, 0};
+  const Waiting again{1, TRACK, 1, ms(220), ms(220), ms(400), 2, 2'100, 0};
+  const Waiting search{2, SEARCH, 0, ms(235), ms(235), ms(900), 1, 1'100, 0};
+  const Waiting open{3, INIT, 2, ms(260), ms(260), ms(500), 0, 0, 2'000};
+  const Waiting later{5, SEARCH, 0, ms(950), ms(950), ms(1900), 1, 1'100, 0};
+  check(ms(99), {});
+  check(ms(100), {first});
+  check(ms(149), {first});
+  check(ms(150), {first, open});
+  check(ms(160), {updated, open});
+  check(ms(200), {updated, open, {4, CONFIRM, 3, ms(180), ms(180), ms(300), 2, 2'100, 0}});
+  check(ms(210), {updated, open});
+  check(ms(219), {updated, open});
+  check(ms(220), {again, open});
+  check(ms(230), {again, search, open, later});
+  check(ms(239), {again, search, open, later});
+  for (const Time t : {ms(240), ms(241)}) {
+    check(t, {search, open, later});
+    const ReplayTables r = at(*l3, t);
+    REQUIRE(r.beam.has_running);
+    CHECK(r.beam.running.job.id == 1);
+    CHECK(int{r.beam.running.job.k} == 2);
+    CHECK(r.beam.running.job.exec_us == 2'100);
+  }
+  check(ms(100), {first});   // and back
+
+  // Below L3 the folder does not hold these jobs: the empty list is not a number of waiting jobs.
+  const auto l2 = folder("stopped_waiting_l2", "L2", true);
+  CHECK_FALSE(l2->waiting_recorded());
+  CHECK(at(*l2, ms(241)).unstarted.empty());
+  CHECK(folder("finished_waiting_l2", "L2", false)->waiting_recorded());
+}
+
 TEST_CASE("13.2.9 pending jobs carry the release mode of their JOB_REQUEST row (L3)", "[gui_replay][13.2.9]") {
   const ReplayIndex& ix = index_of("rules_l3", true);
   ReplayTables t = at(ix, ms(4600));
@@ -673,7 +1098,7 @@ TEST_CASE("13.2.9 a stopped run: the look running at the stop (LOOK_START, no lo
                    .start = ms(100), .end = ms(101), .t_term = ms(101), .look_no = 1});
     write_event(w, EventRow(Event::RUN_START, 0).tag("SCN-BLAIR-T1"));
     write_event(w, EventRow(Event::TRACK_INIT, ms(50)).track(1).reason("CUE"));
-    write_event(w, EventRow(Event::LOOK_START, ms(200)).job(2).track(1).tag("TRACK").i1(1).i2(ms(200)));
+    write_event(w, EventRow(Event::LOOK_START, ms(200)).job(2).track(1).tag("TRACK").i1(1).i2(ms(200)).f1(1000.0));
     for (const sim::core::FileId f : {fid::kSummary, fid::kQuant, fid::kTargets, fid::kTracks, fid::kEvalEvents,
                                       fid::kTruth}) {
       w.touch(f);
@@ -725,6 +1150,92 @@ TEST_CASE("13.2.9 a stopped run: the look running at the stop (LOOK_START, no lo
     CHECK(r.beam.running.first_dwell_us == ms(200));
   }
   CHECK(at(ix, ms(251)).beam.state == BeamStateCode::FREE);   // nothing is recorded after the stop
+  CHECK(ix.stores().ended_look.empty());                      // the look did not finish
+}
+
+TEST_CASE("A look that finished when the run stopped is over in the replay", "[gui_replay][13.2.9]") {
+  // The hook after the look of job 2 stopped the run: looks.csv has no row of the look, LOOK_END has its end. The look
+  // takes a beam switch of 0.1 ms and two dwells of 2 ms from 0.2 s, and ends 1.1 ms after its deadline.
+  const fs::path d = fresh_dir("stopped_finished");
+  {
+    FolderWriter w(d);
+    write_event(w, EventRow(Event::RUN_START, 0).tag("SCN-BLAIR-T1"));
+    write_event(w, EventRow(Event::TRACK_INIT, ms(50)).track(1).reason("CUE"));
+    write_event(w, EventRow(Event::JOB_REQUEST, ms(180)).job(2).track(1).reason("PERIODIC").tag("TRACK").i1(ms(190))
+                       .i2(ms(203)).f1(2000.0));
+    write_event(w, EventRow(Event::LOOK_START, ms(200)).job(2).track(1).tag("TRACK").i1(2).i2(ms(200.1)).f1(2000.0));
+    write_event(w, EventRow(Event::LOOK_END, ms(204.1)).job(2).track(1).i1(ms(200)).i2(1'100));
+    for (std::int64_t i = 0; i < 2; ++i) write_dwell(w, 2, "TRACK", 1, ms(200), i, 2, 2000, 100);
+    for (const sim::core::FileId f : {fid::kLooks, fid::kSummary, fid::kQuant, fid::kTargets, fid::kTracks,
+                                      fid::kEvalEvents, fid::kTruth}) {
+      w.touch(f);
+    }
+    FinishSpec spec;
+    spec.status = "ABORT_USER";
+    spec.config_toml = minimal_config(ms(1000));
+    const std::string no_switch = "beam_switch_us = 0";
+    spec.config_toml.replace(spec.config_toml.find(no_switch), no_switch.size(), "beam_switch_us = 100");
+    spec.scenario_toml = minimal_scenario();
+    w.finish(spec);
+  }
+  stop_run(d, ms(204.1));
+  const auto schema = embedded_manifest_schema();
+  REQUIRE(schema);
+  RunFolder rf;
+  REQUIRE(check_run_folder(d, *schema, rf).ok());
+  ReplayIndex ix;
+  REQUIRE(ix.build(std::move(rf)));
+  CHECK(ix.t_end() == ms(204.1));
+  CHECK(at(ix, ms(199)).beam.state == BeamStateCode::FREE);
+  for (const Time t : {ms(200), ms(202.1), Time{204'099}}) {
+    INFO("t = " << t);
+    const ReplayTables r = at(ix, t);
+    CHECK(r.beam.state == BeamStateCode::LOOK);
+    REQUIRE(r.beam.has_running);
+    CHECK(r.beam.running.job.id == 2);
+    CHECK(r.beam.running.job.state == JobStateCode::RUNNING);
+    CHECK(r.beam.busy_until_us == ms(204.1));
+    for (const Wedge& w : r.wedges) CHECK(w.running);
+  }
+  for (const Time t : {ms(204.1), ms(205)}) {
+    INFO("t = " << t);
+    const ReplayTables r = at(ix, t);
+    CHECK(r.beam.state == BeamStateCode::FREE);
+    CHECK_FALSE(r.beam.has_running);
+    REQUIRE(r.wedges.size() == 2);
+    for (const Wedge& w : r.wedges) {
+      CHECK_FALSE(w.running);
+      CHECK(w.kind == JobKindCode::TRACK);
+      CHECK(w.dwell_us == 2'000);
+    }
+  }
+  // The row of the look has what the events and dwells of the folder give, and nothing else.
+  const RecordStores& stores = ix.stores();
+  const auto columns = display::ring_columns(Ring::LOOK);
+  REQUIRE(stores.ended_look.size() == columns.size());
+  const std::vector<std::pair<std::string_view, std::int64_t>> numbers{
+      {"run", 7}, {"job_id", 2}, {"track_id", 1}, {"t_req_us", 180'000}, {"release_req_us", 190'000},
+      {"release_us", 190'000}, {"deadline_us", 203'000}, {"start_us", 200'000}, {"end_us", 204'100},
+      {"t_term_us", 204'100}, {"lateness_us", 1'100}, {"k", 2}, {"wf0", 8}, {"dwell_us", 2'000}};
+  const std::vector<std::pair<std::string_view, std::string_view>> texts{{"task_kind", "TRACK"}, {"job_state", "DONE"}};
+  for (std::size_t c = 0; c < columns.size(); ++c) {
+    const std::string_view name = columns[c].name;
+    INFO(name);
+    const Cell cell = stores.ended_look[c];
+    const auto number = std::find_if(numbers.begin(), numbers.end(), [&](const auto& x) { return x.first == name; });
+    const auto text = std::find_if(texts.begin(), texts.end(), [&](const auto& x) { return x.first == name; });
+    if (number != numbers.end()) CHECK(cell_as_int(cell) == number->second);
+    else if (text != texts.end()) CHECK(stores.strings.text(cell) == text->second);
+    else if (name == "clamped") CHECK(cell == cell_bool(false));
+    else CHECK(cell_empty(cell));
+  }
+  // The look is no recorded row, and the bin has its time once.
+  CHECK(stores[Ring::LOOK].size() == 0);
+  REQUIRE(stores[Ring::OCC].size() == 1);
+  const OccBin b = occ_from_cells(stores[Ring::OCC].row(0));
+  CHECK(b.o.track_us == 4'000);
+  CHECK(b.o.sw_us == 100);
+  CHECK(b.o.idle_us == 200'000);
 }
 
 namespace {
@@ -739,9 +1250,10 @@ void build_stopped_requested(ReplayIndex& ix, std::string_view name, bool update
     write_event(w, EventRow(Event::RUN_START, 0).tag("SCN-BLAIR-T1"));
     write_event(w, EventRow(Event::TRACK_INIT, ms(50)).track(1).reason("CUE"));
     write_event(w, EventRow(Event::JOB_REQUEST, ms(180)).job(2).track(1).reason("PERIODIC").tag("TRACK").i1(ms(190))
-                       .i2(ms(205)));
-    if (updated) write_event(w, EventRow(Event::JOB_UPDATE, ms(185)).job(2).track(1).i1(ms(192)).i2(ms(207)));
-    write_event(w, EventRow(Event::LOOK_START, ms(200)).job(2).track(1).tag("TRACK").i1(1).i2(ms(200)));
+                       .i2(ms(205)).f1(1000.0));
+    if (updated)
+      write_event(w, EventRow(Event::JOB_UPDATE, ms(185)).job(2).track(1).i1(ms(192)).i2(ms(207)).f1(1000.0));
+    write_event(w, EventRow(Event::LOOK_START, ms(200)).job(2).track(1).tag("TRACK").i1(1).i2(ms(200)).f1(1000.0));
     for (const sim::core::FileId f : {fid::kLooks, fid::kSummary, fid::kQuant, fid::kTargets, fid::kTracks,
                                       fid::kEvalEvents, fid::kTruth}) {
       w.touch(f);
@@ -793,6 +1305,74 @@ TEST_CASE("13.2.9 a stopped run: the running look's job has the release and dead
     CHECK(u.beam.running.job.id == 2);
     CHECK(u.beam.running.job.release_us == ms(192));
     CHECK(u.beam.running.job.deadline_us == ms(207));
+  }
+}
+
+TEST_CASE("The look that runs at a stop has the time of its own dwells", "[gui_replay][13.2.9]") {
+  // Two dwells and a beam switch of 0.1 ms from 0.2 s; the run stops 0.5 ms later, so that looks.csv has no row of the
+  // look. LOOK_START is an L3 event; in a recording of looks.csv 1.0 it has no dwell length, and the length of the
+  // configuration, 1 ms, holds.
+  struct Recording {
+    std::string_view name, level;
+    std::optional<double> dwell_us;
+    Time exec_us;
+  };
+  for (const Recording& saved : {Recording{"stopped_length", "L3", 2000.0, 4'100},
+                               Recording{"stopped_1_0", "L3", std::nullopt, 2'100},
+                               Recording{"stopped_l2", "L2", std::nullopt, 0}}) {
+    INFO(saved.name);
+    const bool old = saved.level == "L3" && !saved.dwell_us;
+    const fs::path d = fresh_dir(saved.name);
+    {
+      FolderWriter w(d);
+      write_event(w, EventRow(Event::RUN_START, 0).tag("SCN-BLAIR-T1"));
+      write_event(w, EventRow(Event::TRACK_INIT, ms(50)).track(1).reason("CUE"));
+      if (saved.level == "L3") {
+        EventRow request(Event::JOB_REQUEST, ms(180));
+        request.job(2).track(1).reason("PERIODIC").tag("TRACK").i1(ms(190)).i2(ms(205));
+        EventRow look(Event::LOOK_START, ms(200));
+        look.job(2).track(1).tag("TRACK").i1(2).i2(ms(200.1));
+        if (saved.dwell_us) {
+          request.f1(*saved.dwell_us);
+          look.f1(*saved.dwell_us);
+        }
+        write_event(w, request);
+        write_event(w, look);
+      }
+      if (old) w.raw(fid::kLooks, looks_header_1_0());
+      else w.touch(fid::kLooks);
+      for (const sim::core::FileId f : {fid::kSummary, fid::kQuant, fid::kTargets, fid::kTracks, fid::kEvalEvents,
+                                        fid::kTruth}) {
+        w.touch(f);
+      }
+      FinishSpec spec;
+      spec.level = std::string(saved.level);
+      spec.status = "ABORT_USER";
+      spec.config_toml = minimal_config(ms(1000));
+      const std::string no_switch = "beam_switch_us = 0";
+      spec.config_toml.replace(spec.config_toml.find(no_switch), no_switch.size(), "beam_switch_us = 100");
+      spec.scenario_toml = minimal_scenario();
+      w.finish(spec);
+    }
+    stop_run(d, ms(200.5));
+    if (old) name_looks_1_0(d);
+    const auto schema = embedded_manifest_schema();
+    REQUIRE(schema);
+    RunFolder rf;
+    REQUIRE(check_run_folder(d, *schema, rf).ok());
+    ReplayIndex ix;
+    REQUIRE(ix.build(std::move(rf)));
+    CHECK(ix.t_end() == ms(200.5));
+    for (const Time t : {ms(200), ms(200.5)}) {
+      INFO("t = " << t);
+      const ReplayTables r = at(ix, t);
+      REQUIRE(r.beam.has_running == (saved.exec_us > 0));
+      if (!r.beam.has_running) continue;
+      CHECK(r.beam.running.job.exec_us == saved.exec_us);
+      CHECK(r.beam.running.job.end_us == 200'000 + saved.exec_us);
+      CHECK(r.beam.busy_until_us == 200'000 + saved.exec_us);
+      CHECK(r.beam.running.first_dwell_us == 200'100);
+    }
   }
 }
 

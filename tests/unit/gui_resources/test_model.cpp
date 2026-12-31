@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -47,7 +48,7 @@ void play(res_test::DemoRun& run, ResourcesModel& m, const Strings& str, Time st
 
 }  // namespace
 
-TEST_CASE("13.2.9 live run: calculations at most gui.text_refresh_hz, values with t_cut and the display mark",
+TEST_CASE("13.2.9 live run: calculations at most text_refresh_hz, values with t_cut and the display mark",
           "[model]") {
   res_test::DemoRun run(res_test::DemoRun::Options{});
   ResourcesModel m(MetricsWorker::Mode::INLINE);
@@ -110,6 +111,22 @@ TEST_CASE("13.2.9 live run: calculations at most gui.text_refresh_hz, values wit
   CHECK(rev->heads.size() == 4 + 3 + 2);   // class, tracks, intervals, mean, three quantiles, max, gap
 }
 
+TEST_CASE("The counters of a policy have the names that the policy gave them", "[model]") {
+  res_test::DemoRun run(res_test::DemoRun::Options{});
+  // Two names that are also a code of a setting and a counter of PHAROS.
+  run.scene.counters.plugin_counters = {PluginCounterRow{0, run.scene.intern("LOOK"), 3.0},
+                                        PluginCounterRow{0, run.scene.intern("N_LOOKS"), 4.0}};
+  ResourcesModel model(MetricsWorker::Mode::INLINE);
+  model.update(run.scene.view(1'000'000, GuiState::PAUSED), Strings{}, nullptr);
+  const auto* counters = model.view().table("plugins");
+  REQUIRE(counters);
+  REQUIRE(counters->rows.size() == 2);
+  CHECK(counters->rows[0][1].text == "LOOK");
+  CHECK(counters->rows[0][2].text == "3");
+  CHECK(counters->rows[1][1].text == "N_LOOKS");
+  CHECK(counters->rows[1][2].text == "4");
+}
+
 TEST_CASE("Every terminal queue uses the same waiting jobs as the timeline", "[model][queue]") {
   res_test::DemoRun run(res_test::DemoRun::Options{});
   run.scene.unstarted = {JobRow{.kind = JobKindCode::SEARCH}, JobRow{.kind = JobKindCode::TRACK}};
@@ -135,6 +152,204 @@ TEST_CASE("Every terminal queue uses the same waiting jobs as the timeline", "[m
       CHECK(kinds->rows.back()[4].text == "1");
     }
   }
+}
+
+TEST_CASE("The values of a run that ended after its last snapshot name their time", "[model][queue]") {
+  // An error of the policy ended the run. The page holds the snapshot of 1.471 s, not one of the end.
+  res_test::DemoRun run(res_test::DemoRun::Options{});
+  run.scene.unstarted = {JobRow{.kind = JobKindCode::SEARCH}, JobRow{.kind = JobKindCode::TRACK}};
+  run.scene.head.t_us = 1'471'100;
+  const Strings en{};
+  struct Shown {
+    std::string engine, count, jobs;
+    std::vector<std::string> notes;
+  };
+  const auto shown = [&](GuiState state, Boundary boundary) {
+    run.scene.head.boundary = boundary;
+    ResourcesModel model(MetricsWorker::Mode::INLINE);
+    model.update(run.scene.view(1'471'100, state), en, nullptr);
+    const auto name = [&](std::string_view table, std::size_t column) {
+      const TextTable* t = model.view().table(table);
+      REQUIRE(t);
+      const auto row = std::find_if(t->rows.begin(), t->rows.end(),
+                                    [](const auto& r) { return r.front().copy == "N_JOBS_UNSERVED"; });
+      REQUIRE(row != t->rows.end());
+      return (*row)[column].text;
+    };
+    return Shown{name("engine", 0), name("engine", 1), name("jobs", 0), model.view().notes};
+  };
+  const std::string note = "The values here are those at 1.471 s, the last update before the run ended.";
+  const Shown failed = shown(GuiState::ABORTED, Boundary::INSTANT);
+  CHECK(failed.engine == "Jobs waiting at 1.471 s");
+  CHECK(failed.jobs == "Jobs waiting at 1.471 s");
+  CHECK(failed.count == "2");
+  CHECK(std::find(failed.notes.begin(), failed.notes.end(), note) != failed.notes.end());
+  for (const GuiState state : {GuiState::ABORTED, GuiState::FINISHED}) {
+    const Shown ended = shown(state, Boundary::END);
+    CHECK(ended.engine == "Jobs waiting at end");
+    CHECK(ended.jobs == "Jobs waiting at end");
+    CHECK(ended.count == "2");
+    CHECK(std::find(ended.notes.begin(), ended.notes.end(), note) == ended.notes.end());
+  }
+}
+
+TEST_CASE("The end of a run adds the look on the beam to shares calculated for the same time", "[model]") {
+  // At the maximum speed the page shows the time of the last snapshot. An error of the policy ends the run after it,
+  // and the look on the beam has taken 2.1 ms of its 4.1 ms.
+  res_test::Scene scene(10'000'000, 1'000'000, 1'000, 100);
+  scene.head.t_us = 1'000'000;
+  scene.beam.has_running = true;
+  JobRow& job = scene.beam.running.job;
+  job.id = 2;
+  job.kind = JobKindCode::TRACK;
+  job.track = 1;
+  job.state = JobStateCode::RUNNING;
+  job.release_us = job.start_us = 997'900;
+  job.deadline_us = 1'500'000;
+  job.end_us = 1'002'000;
+  job.k = 2;
+  job.exec_us = 4'100;
+  const Strings en{};
+  ResourcesModel model(MetricsWorker::Mode::INLINE);
+  std::int64_t wall = 0;
+  const auto shares = [&](GuiState state) {   // of tracking and of idle time
+    ViewModel vm = scene.view(1'000'000, state);
+    vm.wall_us = wall += 1'000'000;
+    model.update(vm, en, nullptr);
+    model.update(vm, en, nullptr);
+    REQUIRE(model.last());
+    std::pair<double, double> x{-1.0, -1.0};
+    for (const sim::eval::RtMetric& m : model.last()->all.metrics) {
+      if (m.e == 36) x.first = m.y;
+      if (m.e == 41) x.second = m.y;
+    }
+    return x;
+  };
+  CHECK(shares(GuiState::RUNNING) == std::pair(0.0, 1.0));
+  CHECK(shares(GuiState::ABORTED) == std::pair(0.0021, 0.9979));
+  CHECK(shares(GuiState::ABORTED) == std::pair(0.0021, 0.9979));
+  CHECK(model.submissions() == 2);
+}
+
+TEST_CASE("A stopped recording below L3 explains the missing jobs and the idle time", "[model][queue]") {
+  res_test::DemoRun::Options o;
+  o.t_end_us = 1'000'000;
+  o.l3_events = false;
+  res_test::DemoRun run(o);
+  run.scene.source = ViewSource::REPLAY;
+  run.scene.unstarted.clear();
+  const Strings en{};
+  const std::string note = en.fmt("panel.resources.note.waiting", {{"level", "L2"}});
+  CHECK(note == "Jobs that still waited or ran when the run stopped are not recorded at Recording level L2. "
+                "The values here leave them out, so the time of the last look counts as idle.");
+  struct Shown {
+    std::string engine, search, track;
+    bool note = false;
+  };
+  const auto shown = [&](bool recorded) {
+    ResourcesModel model(MetricsWorker::Mode::INLINE);
+    ViewModel vm = run.scene.view(1'000'000, GuiState::REPLAY);
+    vm.waiting_recorded = recorded;
+    model.update(vm, en, nullptr);
+    const auto* counters = model.view().table("engine");
+    REQUIRE(counters);
+    const auto found = std::find_if(counters->rows.begin(), counters->rows.end(),
+                                    [](const auto& row) { return row.front().copy == "N_JOBS_UNSERVED"; });
+    REQUIRE(found != counters->rows.end());
+    const auto* kinds = model.view().table("jobs");
+    REQUIRE(kinds);
+    REQUIRE(kinds->rows.size() == 4);
+    CHECK(kinds->rows.back()[1].copy == (recorded ? "0" : ""));
+    const auto& notes = model.view().notes;
+    return Shown{(*found)[1].text, kinds->rows.back()[1].text, kinds->rows.back()[4].text,
+                 std::find(notes.begin(), notes.end(), note) != notes.end()};
+  };
+  const Shown finished = shown(true);
+  CHECK(finished.engine == "0");
+  CHECK(finished.search == "0");
+  CHECK(finished.track == "0");
+  CHECK_FALSE(finished.note);
+  const Shown stopped = shown(false);
+  CHECK(stopped.engine == "Not recorded");
+  CHECK(stopped.search == "Not recorded");
+  CHECK(stopped.track == "Not recorded");
+  CHECK(stopped.note);
+}
+
+TEST_CASE("The page says until when the requested utilization of a stopped recording is known", "[model]") {
+  res_test::Scene scene(10'000'000, 100'000, 1'000, 100);
+  scene.rs.log_level = "L3";
+  scene.source = ViewSource::REPLAY;
+  scene.event_row(0, "TRACK_CONFIRM", "", 1);
+  scene.event_row(300'000, "JOB_REQUEST", "PERIODIC", 1, 1, 400'000, 1'400'000);
+  JobRow job;
+  job.id = 1;
+  job.kind = JobKindCode::TRACK;
+  job.track = 1;
+  job.request_us = 300'000;
+  job.release_req_us = job.release_us = 400'000;
+  job.deadline_us = 1'400'000;
+  job.k = 0;
+  job.dwell_us = 1'500;
+  scene.unstarted = {job};
+  const Strings en{};
+  const std::string note = en.fmt("panel.resources.note.dwell_count", {{"t", "0.300 s"}});
+  const auto notes = [&] {
+    ResourcesModel model(MetricsWorker::Mode::INLINE);
+    model.update(scene.view(500'000, GuiState::REPLAY), en, nullptr);
+    model.update(scene.view(500'000, GuiState::REPLAY), en, nullptr);  // takes the finished calculation
+    REQUIRE(model.last());
+    return model.view().notes;
+  };
+  const auto unknown = notes();
+  CHECK(std::find(unknown.begin(), unknown.end(), note) != unknown.end());
+  scene.unstarted[0].k = 2;
+  scene.unstarted[0].exec_us = 3'100;
+  const auto known = notes();
+  CHECK(std::find(known.begin(), known.end(), note) == known.end());
+
+  // Below L3 the job is not recorded at all. It was requested after the confirmation of its track at 0.2 s or later.
+  scene.new_run();
+  scene.rs.log_level = "L2";
+  scene.event_row(200'000, "TRACK_CONFIRM", "", 1);
+  ViewModel vm = scene.view(500'000, GuiState::REPLAY);
+  const auto shown = [&](bool recorded) {
+    vm.waiting_recorded = recorded;
+    ResourcesModel model(MetricsWorker::Mode::INLINE);
+    model.update(vm, en, nullptr);
+    model.update(vm, en, nullptr);
+    REQUIRE(model.last());
+    const TextCell* mean = cell_of(model.view(), "unom", "U_NOM_MEAN_FRAC");
+    REQUIRE(mean);
+    return std::pair{mean->text, model.view().notes};
+  };
+  const std::string missing = "The requested utilization is known until 0.200 s, because a tracking job requested later "
+                              "can be missing from the record.";
+  const auto stopped = shown(false);
+  CHECK(stopped.first.empty());
+  CHECK(std::find(stopped.second.begin(), stopped.second.end(), missing) != stopped.second.end());
+  const auto finished = shown(true);
+  CHECK_FALSE(finished.first.empty());
+  CHECK(std::find(finished.second.begin(), finished.second.end(), missing) == finished.second.end());
+}
+
+TEST_CASE("A decision stop time shorter than a millisecond keeps its microseconds", "[model]") {
+  const auto shown = [](Time stop_us) {
+    res_test::Scene scene(10'000'000, 1'000'000, 1'000, 100);
+    scene.event_row(100'000, "STOP_START", "DECISION", 0, 0, 100'000 + stop_us);
+    scene.event_row(100'000 + stop_us, "STOP_END", "DECISION");
+    ResourcesModel model(MetricsWorker::Mode::INLINE);
+    model.update(scene.view(1'000'000), Strings{}, nullptr);
+    model.update(scene.view(1'000'000), Strings{}, nullptr);  // takes the finished calculation
+    const auto* counters = model.view().table("engine");
+    REQUIRE(counters);
+    const auto row = std::find_if(counters->rows.begin(), counters->rows.end(),
+                                  [](const auto& r) { return r.front().copy == "STOP_TIME_DECISION_US"; });
+    REQUIRE(row != counters->rows.end());
+    return (*row)[2].text;
+  };
+  CHECK(shown(400) == "0.0004 s");
+  CHECK(shown(4'800) == "0.005 s");
 }
 
 TEST_CASE("13.2.9 run end: one more calculation after FINALIZING with t_cut = T_end; FINISHED shows summary.csv",
@@ -286,7 +501,7 @@ TEST_CASE("13.2.9 without L3 rows: 79, 83, 84, 86 and the EXPLICIT count are not
   CHECK_FALSE(m.l3_rows());
   const ResourcesView& v = m.view();
   REQUIRE_FALSE(v.notes.empty());
-  CHECK(v.notes.front() == en.tr("panel.resources.note.no_l3"));
+  CHECK(v.notes.front() == en.tr("panel.resources.note.live"));
   for (const char* token : {"DEADLINE_MISS_REQ_FRAC", "DEADLINE_POSTPONED_FRAC", "DEADLINE_NONIMPLICIT_FRAC"}) {
     const TextCell* c = cell_of(v, "deadlines", token);
     REQUIRE(c != nullptr);
@@ -303,6 +518,20 @@ TEST_CASE("13.2.9 without L3 rows: 79, 83, 84, 86 and the EXPLICIT count are not
   REQUIRE(rev != nullptr);
   CHECK(rev->rows[0].back().text == "Unavailable");   // 79 (largest update gap) needs TRACK_UPDATE
   CHECK_FALSE(rev->rows[0][3].text.empty());  // 76 does not
+  for (const GuiState ended : {GuiState::ABORTED, GuiState::FINISHED}) {  // an end without a summary
+    ViewModel vm = run.scene.view(1000000);
+    vm.state = ended;
+    m.update(vm, en, nullptr);
+    REQUIRE_FALSE(m.view().notes.empty());
+    CHECK(m.view().notes.front() == en.tr("panel.resources.note.live_ended"));
+  }
+
+  run.scene.source = ViewSource::REPLAY;
+  run.scene.rs.log_level = "L2";
+  ResourcesModel replay(MetricsWorker::Mode::INLINE);
+  replay.update(run.scene.view(1000000), en, nullptr);
+  REQUIRE_FALSE(replay.view().notes.empty());
+  CHECK(replay.view().notes.front() == en.tr("panel.resources.note.no_l3"));
 }
 
 TEST_CASE("A new run in the same session starts the screen again; no run shows nothing", "[model]") {
@@ -323,6 +552,33 @@ TEST_CASE("A new run in the same session starts the screen again; no run shows n
   m.update(none, en, nullptr);
   CHECK(m.view().tables.empty());
   CHECK(m.view().source == en.tr("panel.resources.no_run"));
+}
+
+TEST_CASE("A longer run in the same session leaves nothing of the last one on the page", "[model]") {
+  const auto texts = [](const ResourcesModel& m) {
+    std::vector<std::string> out;
+    for (const auto& table : m.view().tables)
+      for (const auto& row : table.rows)
+        for (const auto& cell : row) out.push_back(table.id + ": " + cell.text);
+    return out;
+  };
+  const Strings en{};
+  res_test::DemoRun last(res_test::DemoRun::Options{});
+  ResourcesModel m(MetricsWorker::Mode::INLINE);
+  last.advance(500'000);
+  m.update(last.scene.view(500'000), en, nullptr);
+  const auto earlier = texts(m);
+  // Another dwell length gives other jobs. The page is hidden until the run has passed the last one.
+  res_test::DemoRun next(res_test::DemoRun::Options{.t_d_us = 5'000});
+  next.advance(4'000'000);
+  last.scene.stores = next.scene.stores;
+  ViewModel vm = last.scene.view(4'000'000);
+  vm.wall_us = 20'000'000;
+  m.update(vm, en, nullptr);
+  ResourcesModel fresh(MetricsWorker::Mode::INLINE);
+  fresh.update(vm, en, nullptr);
+  CHECK(texts(m) != earlier);
+  CHECK(texts(m) == texts(fresh));
 }
 
 TEST_CASE("Resource table titles and the statistics source resolve to English", "[model][strings]") {

@@ -7,12 +7,11 @@ Usage (repository root):  python -I tools/python/ch12/tv_log.py <out_dir>
 Every sample value is data in this file. The script reads no other input (no chapter text, no earlier
 vector file) and uses the Python standard library only. It writes
   <out_dir>/tests/vectors/TV-LOG-nnn.toml   (CH14 14.1.6 vector files)
-  <out_dir>/tv_log_blocks.md                (the tables and text blocks quoted in CH12)
 Repository location: tools/python/ch12/tv_log.py.
-The Korean table headings and sample texts of the blocks are written as Unicode escapes (appendix F F.10.4 rule 2).
 """
 import hashlib, math, os, struct, sys
 from decimal import Decimal
+from fractions import Fraction
 
 # --------------------------------------------------------------------------- serialization (CH12 12.2)
 
@@ -162,11 +161,11 @@ def example_hash(text):
 TV001 = [
     ('0000000000000000', '0'), ('8000000000000000', '−0'), ('3fb999999999999a', '0.1'), ('4059000000000000', '100'),
     ('3e7ad7f29abcaf48', '1e−7'), ('4341c37937e08000', '1e16'), ('0000000000000001', '5e−324'),
-    ('7fefffffffffffff', '\uCD5C\uB300 \uC720\uD55C\uAC12'), ('40c3880000000000', '10⁴'), ('40f86a0000000000', '10⁵'),
+    ('7fefffffffffffff', 'largest finite value'), ('40c3880000000000', '10⁴'), ('40f86a0000000000', '10⁵'),
     ('3f50624dd2f1a9fc', '0.001'), ('3f1a36e2eb1c432d', '0.0001'), ('40fe240c9fbe76c9', '123456.789'),
     ('c004000000000000', '−2.5'), ('4132d68700000000', '1234567'), ('3eb92a737110e454', '1.5e−6'),
     ('402ba18a998fffa0', '$-\\ln10^{-6}$'), ('4340000000000000', '$2^{53}$'), ('430c6bf526340000', '10¹⁵'),
-    ('3fd5555555555555', '1/3'), ('0010000000000000', '\uCD5C\uC18C \uC815\uADDC\uC218'), ('441ac53a7e04bcda', '1.2345678901234568e20'),
+    ('3fd5555555555555', '1/3'), ('0010000000000000', 'smallest positive normal value'), ('441ac53a7e04bcda', '1.2345678901234568e20'),
     ('43b0000000000010', '$2^{60}+2^{12}$'), ('4480f0cf064dd592', '10²²'), ('bf201f31f46ed246', '−0.000123'),
     ('3f91df46a2529d39', 'π/180'), ('3fa999999999999a', '0.05'), ('41b1de784a000000', '299792458'),
     ('410095cee147ae14', '135865.86'), ('3f90624dd2f1a9fc', '0.016'), ('415854a640000000', '6378137'),
@@ -304,7 +303,7 @@ Z3 = [0.0, 0.0, 0.0]
 # Waveform 8 tracking gate of the sample (CH06 6.6, EQ-06-011, EQ-06-038): bin spacing 90 m, gate half length 775 m,
 # GATE-RELATIVE gives J = rd[775/90] = 9 and 2J + 1 = 19 bins; a target at the gate center (j = 0) has bin index b = J.
 DR_W8 = 90.0
-GATE_J_W8 = int(math.floor(775.0 / DR_W8 + 0.5))
+GATE_J_W8 = math.floor(Fraction(775.0 / DR_W8) + Fraction(1, 2))
 N_BINS_GATE_W8 = 2 * GATE_J_W8 + 1
 GATE_BIN_W8 = GATE_J_W8
 SIGMA_R_W8 = DR_W8 / math.sqrt(12.0)                 # sigma_R = dr / sqrt(12), one division of binary64 values
@@ -325,50 +324,50 @@ TARGET0 = dict(
     sse_acc_m2ps4=0.03125, n_grid=59, sse_pos_grid_m2=88.5, sse_vel_grid_m2ps2=14.75, sse_acc_grid_m2ps4=0.921875,
     n_man_on=0, n_man_undet=0, sum_lambda_man_us=0, n_norow=0)
 
-RECORDS = [   # (stream, record, description in the CH12 table, field values), in stream order
-    ('truth', 'SPAWN', '\uD45C\uC801 0, $t$ = 0, AIRCRAFT, RCS 1, $\\mathbf p$ = (10000, 60000, 3000), $\\mathbf v$ = (−150, 0, 0)',
+RECORDS = [   # (stream, record, unused description, field values), in stream order
+    ('truth', 'SPAWN', '',
      dict(target_id=0, t_us=0, **{'class': 1}, rcs_mean_m2=1.0, p_enu_m=[10000.0, 60000.0, 3000.0], v_enu_mps=[-150.0, 0.0, 0.0])),
-    ('truth', 'SAMPLE', '\uD45C\uC801 0, $t$ = 0, \uC704\uC640 \uAC19\uC740 $\\mathbf p$, $\\mathbf v$, $\\mathbf a$ = 0',
+    ('truth', 'SAMPLE', '',
      dict(target_id=0, t_us=0, p_enu_m=[10000.0, 60000.0, 3000.0], v_enu_mps=[-150.0, 0.0, 0.0], a_enu_mps2=Z3)),
-    ('truth', 'SAMPLE', '\uD45C\uC801 0, $t$ = 50 000, $\\mathbf p$ = (9992.5, 60000, 3000)',
+    ('truth', 'SAMPLE', '',
      dict(target_id=0, t_us=50000, p_enu_m=[9992.5, 60000.0, 3000.0], v_enu_mps=[-150.0, 0.0, 0.0], a_enu_mps2=Z3)),
-    ('timeline', 'DWELL', '2 000 000–2 001 000, TRACK, \uD2B8\uB799 1, job 2, $i$ = 0, $k$ = 2, \uD30C\uD615 8, BLAIR-OR, (0.1625, 0.0495, 61010), 775, $-\\ln10^{-6}$',
+    ('timeline', 'DWELL', '',
      dict(start_us=2000000, end_us=2001000, task_kind=1, track_id=1, job_id=2, idx=0, k=2, waveform=8, combine=1,
           b_hat_rad=0.1625, e_hat_rad=0.0495, r_hat_m=61010.0, gate_half_m=775.0, threshold_lin=13.815510557964274)),
-    ('timeline', 'DWELL', '\uAC19\uC740 look\uC758 $i$ = 1',
+    ('timeline', 'DWELL', '',
      dict(start_us=2001000, end_us=2002000, task_kind=1, track_id=1, job_id=2, idx=1, k=2, waveform=8, combine=1,
           b_hat_rad=0.1625, e_hat_rad=0.0495, r_hat_m=61010.0, gate_half_m=775.0, threshold_lin=13.815510557964274)),
-    ('timeline', 'JOB', '$t$ = 2 002 000, job 2, DONE, $r_j$ = 2 000 000, $d_j$ = 3 000 000, $s_j$ = 2 000 000, $f_j$ = 2 002 000',
+    ('timeline', 'JOB', '',
      dict(t_us=2002000, job_id=2, task_kind=1, track_id=1, state=1, end_cause=0, release_us=2000000, deadline_us=3000000,
           start_us=2000000, end_us=2002000, k=2, clamped=0)),
-    ('meas', 'DET', '\uAC80\uCD9C 2, bin 9, $\\Re$ = 52.75, $r$ = 61005, \uCD9C\uCC98 \uD45C\uC801 0',
+    ('meas', 'DET', '',
      dict(det_id=2, start_us=2000000, idx=0, k_int=1, bin=GATE_BIN_W8, snr_lin=52.75, range_m=61005.0, b_rad=0.16245,
           e_rad=0.04952, r_b_lin=0.0125, r_e_lin=-0.004, sigma_r_m=SIGMA_R_W8, sigma_b_rad=0.00075, sigma_e_rad=0.0008,
           rho_be=0.0, t_meas_us=2000000, angle_src=1, domain_warn=0, provenance=0, merged=0, false_alarm=0, n_contrib=1)),
-    ('meas', 'TRUTH_ROW', 'dwell 0, \uD45C\uC801 0, RCS 0.8125, $\\bar\\Re$ = 58.5, $\\Sigma$ = 0.9921875, $L_p$ = 0.0625 dB, has_obs = 1',
+    ('meas', 'TRUTH_ROW', '',
      dict(start_us=2000000, idx=0, target_id=0, t_truth_us=2000000, range_m=61003.5, b_rad=0.16241, e_rad=0.04949,
           vr_mps=-24.5, bin=GATE_BIN_W8, rcs_m2=0.8125, snr_mean_lin=58.5, snr_inst_lin=46.25, sigma_lin=0.9921875,
           pointing_loss_db=0.0625, scan_gain_db=-0.125, doppler_loss_db=0.0, illum=1, has_obs=1,
           obs_snr_lin=52.75)),
-    ('track', 'INIT_STATE', '\uD2B8\uB799 1, $t_{post}$ = 1 000 000, $\\mathbf x$ = (9852, 60004, 2996, −148, 1, 0), $\\mathbf P$ \uB300\uAC01 (2500, 2500, 2500, 10000, 10000, 10000)',
+    ('track', 'INIT_STATE', '',
      dict(track_id=1, t_post_us=1000000, x=[9852.0, 60004.0, 2996.0, -148.0, 1.0, 0.0], P_ut=[float(p) for p in P_INIT])),
-    ('track', 'UPDATE', '\uD2B8\uB799 1, $t_{post}$ = 2 000 000, \uAC80\uCD9C 2, \uBAA8\uB4DC 2\uAC1C(0.9, 0.1), `has_p` = 1, $p$ = 0.995',
+    ('track', 'UPDATE', '',
      dict(track_id=1, t_post_us=2000000, det_id=2, opportunistic=0, x=[9850.25, 60010.5, 2995.0, -149.5, 0.25, -0.125],
           P_ut=[float(p) for p in P_UPD], n_modes=2, mu=[0.9, 0.1], has_p=1, p_exist=0.995, nis=1.25)),
-    ('track', 'MISS', '\uD2B8\uB799 1, $t$ = 3 002 000, job 3, `has_p` = 1, $p$ = 0.9, $\\hat P_D$ = 0.85, \uC5F0\uC18D miss 1',
+    ('track', 'MISS', '',
      dict(track_id=1, t_us=3002000, job_id=3, has_p=1, p_exist=0.9, pd_hat_used=0.85, cons_miss=1)),
-    ('eval', 'EVENT', 'EVAL_COV_ENTER, \uD45C\uC801 0, t = 0',
+    ('eval', 'EVENT', '',
      dict(t_us=0, t_evt_us=0, kind=1, target_id=0, track_id=0, cause=0, sub=0, sub_cov=0, **NOERR)),
-    ('eval', 'EVENT', 'EVAL_PRIMARY, \uD45C\uC801 0, \uD2B8\uB799 1, t = 1 001 000',
+    ('eval', 'EVENT', '',
      dict(t_us=1001000, t_evt_us=1001000, kind=2, target_id=0, track_id=1, cause=0, sub=0, sub_cov=0, **NOERR)),
-    ('eval', 'EVENT', 'EVAL_CENSOR, \uD45C\uC801 0, \uD2B8\uB799 1, SCENARIO_END, t = 4 000 000',
+    ('eval', 'EVENT', '',
      dict(t_us=4000000, t_evt_us=4000000, kind=6, target_id=0, track_id=1, cause=0, sub=19, sub_cov=0, **NOERR)),
-    ('eval', 'TARGET', '\uD45C\uC801 0, CENSORED, \uD3C9\uAC00 0–4 000 000, \uC8FC \uD2B8\uB799 1, \uD074\uB798\uC2A4 \uC774\uB984 `aircraft`, $t_{ref}$ = 1 000 000, \uACA9\uC790 \uD45C\uBCF8 59', TARGET0),
-    ('eval', 'METRIC', 'FAIL_FRAC RATIO', dict(e=1, metric='FAIL_FRAC', group='ALL', form=1, defined=1, a=0.0, b=1.0, y=0.0, n=1)),
-    ('eval', 'METRIC', 'RMSE_POS_M RMS', dict(e=10, metric='RMSE_POS_M', group='ALL', form=2, defined=1, a=1.125, b=2.0, y=0.0, n=2)),
-    ('eval', 'METRIC', 'LATENESS_Q0_US QUANT', dict(e=28, metric='LATENESS_Q0_US', group='ALL', form=4, defined=1, a=0.0, b=0.0, y=0.0, n=2)),
-    ('eval', 'METRIC', 'N_TARGETS COUNT', dict(e=0, metric='N_TARGETS', group='ALL', form=5, defined=1, a=0.0, b=0.0, y=0.0, n=1)),
-    ('eval', 'QUANT', 'e = 28, (−998 000, 2)', dict(e=28, n_pairs=1, pairs=[[-998000.0, 2]])),
+    ('eval', 'TARGET', '', TARGET0),
+    ('eval', 'METRIC', '', dict(e=1, metric='FAIL_FRAC', group='ALL', form=1, defined=1, a=0.0, b=1.0, y=0.0, n=1)),
+    ('eval', 'METRIC', '', dict(e=10, metric='RMSE_POS_M', group='ALL', form=2, defined=1, a=1.125, b=2.0, y=0.0, n=2)),
+    ('eval', 'METRIC', '', dict(e=28, metric='LATENESS_Q0_US', group='ALL', form=4, defined=1, a=0.0, b=0.0, y=0.0, n=2)),
+    ('eval', 'METRIC', '', dict(e=0, metric='N_TARGETS', group='ALL', form=5, defined=1, a=0.0, b=0.0, y=0.0, n=1)),
+    ('eval', 'QUANT', '', dict(e=28, n_pairs=1, pairs=[[-998000.0, 2]])),
 ]
 FIXED_LEN = {('truth', 'SAMPLE'): 86, ('truth', 'SPAWN'): 72, ('timeline', 'DWELL'): 77, ('timeline', 'JOB'): 62,
              ('meas', 'DET'): 122, ('meas', 'TRUTH_ROW'): 128, ('track', 'MISS'): 43, ('track', 'INIT_STATE'): 230,
@@ -426,7 +425,7 @@ COLS = {
                      'aim_err_r_m', 'aim_err_b_rad', 'aim_err_e_rad', 'aim_err_cross_m', 'aim_err_b_bw', 'aim_err_e_bw',
                      'truth_t_us', 'truth_p_e_m', 'truth_p_n_m', 'truth_p_u_m', 'truth_v_e_mps', 'truth_v_n_mps',
                      'truth_v_u_mps', 'truth_a_mps2', 'est_err_pos_m', 'est_err_vel_mps', 'nees3', 'nees6', 'f1_pre_ok',
-                     'f1_lost', 'man0', 'man1', 'man2', 'man3']),
+                     'f1_lost', 'man0', 'man1', 'man2', 'man3', 'dwell_us']),
     'updates.csv': (['run', 't_us', 'track_id', 'job_id', 'det_id', 'n_det', 'opportunistic', 't_post_us', 'nis', 'nis_dim',
                      'innov_r_m', 'innov_b_rad', 'innov_e_rad', 'innov_cov_00', 'innov_cov_01', 'innov_cov_02',
                      'innov_cov_11', 'innov_cov_12', 'innov_cov_22', 'x_e_m', 'x_n_m', 'x_u_m', 'v_e_mps', 'v_n_mps',
@@ -460,7 +459,7 @@ COLS = {
                         'db_rad', 'de_rad', 'thb_rad', 'the_rad', 'dn', 'swap_to'],
     'quant.csv': ['run', 'e', 'value', 'count'],
 }
-COL_COUNT = {'events.csv': 17, 'dwells.csv': 45, 'detections.csv': 29, 'looks.csv': 125, 'updates.csv': 61,
+COL_COUNT = {'events.csv': 17, 'dwells.csv': 45, 'detections.csv': 29, 'looks.csv': 126, 'updates.csv': 61,
              'tracks.csv': 32, 'targets.csv': 80, 'truth.csv': 17, 'grid_err.csv': 8, 'gospa.csv': 9, 'summary.csv': 12,
              'eval_events.csv': 17, 'quant.csv': 4}
 CSV_FILES = ['events.csv', 'dwells.csv', 'detections.csv', 'looks.csv', 'updates.csv', 'tracks.csv', 'targets.csv',
@@ -568,7 +567,7 @@ def csv_files(H):
         + [float(p) for p in P_UPD]
         + [0.9, 0.1, None, 0.995, 0.85, 0, 0, False, None, 0, 61003.5, 0.16241, 0.04949, 6.5, 9e-05, 1e-05, 5.5, 0.0032,
            0.00036, 2000000, 9850.0, 60010.0, 2995.5, -150.0, 0.0, 0.0, 0.0, 0.75, 0.5, 0.0125, 0.02, True, False, False,
-           False, None, None]]
+           False, None, None, 1000]]
     rows['updates.csv'] = [
         [RUN, 2002000, 1, 2, 2, 1, False, 2000000, 1.25, 3, -5.0, -5e-05, 2e-05, 142.1875, 0.0, 0.0, 6.25e-07, 0.0, 7.5e-07]
         + upd + [float(p) for p in P_UPD]
@@ -617,9 +616,8 @@ MODEL_ORDER = ['id', 'version', 'variant', 'title', 'role', 'result_impact', 'st
                'adr', 'deviations_run', 'citations', 'equations', 'validation', 'approx', 'params', 'params_changed',
                'card_params', 'class', 'experimental_values', 'validation_values', 'reference_changed']
 
-# PRM records of appendix E (E.3.0 summary table) for the items of the sample and the document-level PRMs:
-# (id, models, applies_when) with applies_when = [(model, variants)] or None (no condition: the rows whose E.3.0
-# condition column says "always").
+# PRM records for the sample items and document-level PRMs:
+# (id, models, applies_when) with applies_when = [(model, variants)] or None (no condition).
 PRM_RECORDS = [
     ('PRM-001', [], None),
     ('PRM-013', [], None),
@@ -632,7 +630,7 @@ PRM_RECORDS = [
 
 
 def run_prm(U):
-    """Appendix E Algorithm E.2 (EQ-E-015) for variant-only conditions: U maps item ID -> variant of the run."""
+    """Select applicable PRMs for variant-only conditions. U maps each item ID to its run variant."""
     out = {m: [] for m in U}
     for pid, models, aw in sorted(PRM_RECORDS, key=lambda r: int(r[0][4:])):
         if not models: continue
@@ -651,7 +649,7 @@ DEVIATIONS_DOC = [p for p, models, aw in sorted(PRM_RECORDS, key=lambda r: int(r
 
 def model(**kw):
     kw['params'] = deep_sort(kw['params'])
-    kw['deviations_run'] = []                            # filled by Algorithm E.2 below (manifest())
+    kw['deviations_run'] = []                            # filled by run_prm in manifest()
     kw.setdefault('experimental_values', [])             # 12.7.2: enumeration values of the item's keys by class;
     kw.setdefault('validation_values', [])               # the sample's params hold no enumeration key
     kw.setdefault('reference_changed', [])               # params_changed of layer REFERENCE (the sample has none)
@@ -685,7 +683,7 @@ MODELS = [
           params={'radar_control.pfa_lin': 1e-06}, params_changed=[], card_params=['radar_control.pfa_lin'],
           **{'class': 'STANDARD'}),
 ]
-RUN_PRM = run_prm({m['id']: m['variant'] for m in MODELS})     # models[].deviations_run (Algorithm E.2, ascending IDs)
+RUN_PRM = run_prm({m['id']: m['variant'] for m in MODELS})     # models[].deviations_run, ascending IDs
 PLUGIN_EDF = {'index': 0, 'alg_id': 'ALG-EDF-v1', 'variant': 'STATIC', 'short_name': 'EDF', 'layers': ['L1'],
               'api_required': '1.0', 'l2_mode': None, 'requires_may_change': [], 'decision_kinds': [], 'counters': [],
               'uses_rng': False, 'reads_class_meta': True, 'admission_release_rule': None}
@@ -740,8 +738,9 @@ def manifest(csv, st, H):
         'flags': {'exploratory': None, 'exploratory_reasons': None, 'oracle': False, 'plugin_lenient': False,
                   'allow_unknown_keys': False, 'experimental_marks': [], 'reference_marks': []},
         'registry': {'hash': example_hash('registry example'), 'n_entries': 102, 'deviations_doc': DEVIATIONS_DOC},
-        'plugin_api': '1.0',                                         # host plugin API of CH08 8.6.5
-        'schemas': {'csv': {k: '1.0' for k in SCHEMAS_CSV}, 'streams': deep_sort({s: 1 for s in ORDER})},
+        'plugin_api': '1.1',                                         # host plugin API of CH08 8.6.5
+        'schemas': {'csv': {k: '1.1' if k == 'looks' else '1.0' for k in SCHEMAS_CSV},
+                    'streams': deep_sort({s: 1 for s in ORDER})},
         'config': {'hash': sha(jcs(TV002_INPUT)), 'hash_result_keys': hres, 'hash_cell': sha(jcs(cell)),
                    'hash_scenario': example_hash('scenario hash example'), 'resolved': resolved,
                    'files': [{'path': 'config.resolved.toml', 'sha256': example_hash('config text example')},
@@ -811,9 +810,14 @@ def envelope_line(env):
     return '- Source target envelope: outside ' + ', '.join('%s (%s)' % (a, PRM[a]) for a in env['outside'])
 
 
-def premises_line(reg):
+def premises_lines(reg):
     d = reg['deviations_doc']
-    return '- Document-level premises: ' + (', '.join(d) if d else '-')
+    return ['- Document-level premises: ' + ', '.join(d)] if d else []
+
+
+def model_note(asterisk):
+    return ('A %s after a value marks a change from the default. Deviations lists every deviation registered for the model, '
+            'including those of variants that this run does not use.' % asterisk)
 
 
 def card_rows(M):
@@ -822,7 +826,7 @@ def card_rows(M):
         keys = sorted(set(m['card_params']) | set(m['params_changed']), key=lambda k: k.encode('ascii'))
         kp = '; '.join(k + '=' + value_text(m['params'][k]) + ('*' if k in m['params_changed'] else '') for k in keys)
         mrows.append([m['id'], m['title'], m['role'], m['variant'], kp, ', '.join(m['equations']),
-                      '; '.join(m['citations']), m['basis'], ', '.join(m['deviations_run']), 
+                      '; '.join(m['citations']), m['basis'], ', '.join(m['deviations']),
                       ', '.join(m['validation']['tv'] + m['validation']['tst']), m['approx']])
     prows = []
     for p in M['plugins']:
@@ -862,13 +866,13 @@ def card_md(M, w_registry=False):
          '- Flags: oracle=%d, plugin_lenient=%d' % (M['flags']['oracle'], M['flags']['plugin_lenient']),
          '- Policy may change: %s' % (', '.join(pm) if pm else '-'),
          envelope_line(M['scenario']['truth_envelope']),
-         premises_line(M['registry']),
+         *premises_lines(M['registry']),
          '- Class metadata read by: %s' % (', '.join(cm) if cm else '-')]
     if w_registry:
         L.append('- Warning: W-REGISTRY (registry of this executable differs from the manifest)')
     L.append('')
     mrows, prows = card_rows(M)
-    L += [md_line(MH), '|' + '---|' * len(MH)] + [md_line(r) for r in mrows] + ['']
+    L += [model_note('`*`'), '', md_line(MH), '|' + '---|' * len(MH)] + [md_line(r) for r in mrows] + ['']
     L += [md_line(PH), '|' + '---|' * len(PH)] + [md_line(r) for r in prows]
     return '\n'.join(L) + '\n'
 
@@ -891,7 +895,8 @@ def card_tex(M):
     L = ['\\begin{longtable}{@{}p{2.6cm}p{3.0cm}lp{1.6cm}p{2.8cm}p{1.8cm}p{2.6cm}lp{1.4cm}p{1.8cm}p{2.2cm}@{}}', '\\toprule',
          ' & '.join(MH) + ' \\\\', '\\midrule', '\\endhead']
     L += [' & '.join(tex_cell(c) for c in r) + ' \\\\' for r in mrows]
-    L += ['\\bottomrule', '\\end{longtable}', '\\begin{longtable}{@{}rp{2.4cm}lllp{2.4cm}p{3.0cm}ll@{}}', '\\toprule',
+    L += ['\\bottomrule', '\\end{longtable}', model_note('\\texttt{*}'),
+          '\\begin{longtable}{@{}rp{2.4cm}lllp{2.4cm}p{3.0cm}ll@{}}', '\\toprule',
           ' & '.join(PH) + ' \\\\', '\\midrule', '\\endhead']
     L += [' & '.join(tex_cell(c) for c in r) + ' \\\\' for r in prows]
     L += ['\\bottomrule', '\\end{longtable}']
@@ -979,7 +984,10 @@ def campaign_manifest(Hc, files, runs):
         'excluded': [{'cell': x[0], 'run': x[1], 'status': x[3]} for x in runs if x[3] != 'OK'],
         'exploratory': False, 'exploratory_reasons': [],
         'warnings': [{'code': 'W-ABORTED', 'cell': 1,
-                      'message': 'W-ABORTED campaign:c1 n_abort = 1: stopped runs are excluded from aggregation'}],
+                      'message': 'W-ABORTED campaign:c1 n_abort = 1: stopped runs are left out of the cell estimates; '
+                                 'decision limits count them with assumed outcomes; in pairs of stage-one runs the '
+                                 'failure fraction counts all their targets as failed and the other metrics get no '
+                                 'estimate'}],
         'campaign_hash': Hc,
         'batch_files': [{'path': f, 'rows': files[f].count('\n') - 1, 'sha256': sha(files[f].encode('utf-8'))}
                         for f in BATCH_FILES],
@@ -1007,7 +1015,7 @@ TV011_ARM = 'EDF'                                                          # arm
 
 
 def per_target(e, row):
-    """CH11 11.12 table: (in the row set, a_i, b_i) for one targets.csv row (MAINTAINED)."""
+    """target_term in src/eval/stats/target_terms.cpp: (in the row set, a_i, b_i) of a targets.csv row (MAINTAINED)."""
     run, tid, cls, w, state, n, sse = row
     if e == 1: return True, (1.0 if state == 'FAILED' else 0.0), 1.0
     if e == 8: return True, (w if state == 'CENSORED' else 0.0), None
@@ -1084,15 +1092,12 @@ def main(out):
     me = open(os.path.abspath(__file__), 'rb').read()
     script_sha = sha(me)
     vec = os.path.join(out, 'tests', 'vectors'); os.makedirs(vec, exist_ok=True)
-    B = []                                                   # markdown blocks for CH12
     TV = {}
     # 001
     rows = []
     for h, label in TV001:
         x = f_of_hex(h)
         rows.append((h, label, txt(x), toml_txt(x), es_num(x)))
-    B.append('## TV-LOG-001\n\n| \uC785\uB825(binary64 16\uC9C4) | \uAC12 | CSV·JSON | TOML | JCS |\n|---|---|---|---|---|\n'
-             + ''.join('| `%s` | %s | `%s` | `%s` | `%s` |\n' % r for r in rows))
     TV['TV-LOG-001'] = ('Shortest round-trip number text for CSV, JSON, TOML and JCS', ['INF-SERIAL-v1:STANDARD'],
                         [('row %02d' % i, {'binary64_hex': h}, {'csv_json': c, 'toml': t, 'jcs': j})
                          for i, (h, l, c, t, j) in enumerate(rows)])
@@ -1101,32 +1106,17 @@ def main(out):
     full = sha(j); hres = sha(jcs(prune(TV002_INPUT, {'logging.*'})))
     alt = dict(TV002_INPUT); alt['logging'] = dict(TV002_INPUT['logging'], level='L3')
     assert sha(jcs(alt)) != full and sha(jcs(prune(alt, {'logging.*'}))) == hres
-    B.append('## TV-LOG-002\n\n| \uD56D\uBAA9 | \uAE30\uB300\uAC12 |\n|---|---|\n| JCS \uCD9C\uB825(UTF-8 %d\uBC14\uC774\uD2B8) | `%s` |\n| SHA-256(\uC804\uCCB4) | `%s` |\n'
-             '| h_res | `%s` |\n' % (len(j.encode()), j, full, hres))
     TV['TV-LOG-002'] = ('JCS canonical form, configuration hash and result-key hash', ['INF-MANIFEST-v1:JSON-2020-12'],
                         [('sample object', {'json': pretty(TV002_INPUT) + '\n'},
                           {'jcs': j, 'jcs_bytes': len(j.encode()), 'sha256_full': full, 'hash_result_keys': hres})])
     # 003
     enc, st, H = tv003()
-    t = '## TV-LOG-003\n\n| \uC2A4\uD2B8\uB9BC | \uB808\uCF54\uB4DC | \uC8FC\uC694 \uAC12 | \uAE38\uC774 | \uB808\uCF54\uB4DC \uBC14\uC774\uD2B8(16\uC9C4) |\n|---|---|---|---|---|\n'
-    t += ''.join('| `%s` | `%s` | %s | %d | `%s` |\n' % (s, n, d, len(b), b.hex()) for s, n, d, b in enc)
-    t += '\n| \uC2A4\uD2B8\uB9BC | \uB808\uCF54\uB4DC \uC218 | \uC2A4\uD2B8\uB9BC \uBC14\uC774\uD2B8 \uC218(\uBA38\uB9AC\uC640 \uD2C0 \uD3EC\uD568) | \uC2A4\uD2B8\uB9BC \uD574\uC2DC |\n|---|---|---|---|\n'
-    t += ''.join('| `%s` | %d | %d | `%s` |\n' % (s, st[s][0], st[s][1], st[s][2]) for s in ORDER)
-    t += '\nH = `%s`\n' % H
-    miss = [b for s, n, d, b in enc if n == 'MISS'][0]
-    t += '\nMISS = `%s`\n' % miss.hex()
-    B.append(t)
     TV['TV-LOG-003'] = ('Sample hash records, stream digests and result hash', ['INF-HASH-v2:SHA256-RECORDS'],
                         [('records', {'records_hex': [b.hex() for s, n, d, b in enc]},
                           dict({'result_hash': H}, **{'%s_digest' % s: st[s][2] for s in ORDER},
                                **{'%s_records' % s: st[s][0] for s in ORDER}))])
     # 004
     csv = csv_files(H)
-    t = '## TV-LOG-004\n\n'
-    for f in CSV_FILES:
-        t += '`%s`\n\n```text\n%s```\n\n' % (f, csv[f])
-    t += '| \uD30C\uC77C | \uC704 \uB0B4\uC6A9\uC758 SHA-256 |\n|---|---|\n' + ''.join('| `%s` | `%s` |\n' % (f, sha(csv[f].encode())) for f in CSV_FILES)
-    B.append(t)
     TV['TV-LOG-004'] = ('Sample CSV rows of the same sample', ['INF-SERIAL-v1:STANDARD'],
                         [(f, {'file': f}, {'content': csv[f], 'sha256': sha(csv[f].encode())}) for f in CSV_FILES])
     # 006
@@ -1136,13 +1126,6 @@ def main(out):
     M8 = dict(M); M8['run'] = dict(M['run'], run_index=8)
     Menv = dict(M); Menv['env'] = dict(M['env'], cpu_model='other CPU', wall_s=9.0)
     assert digest(Menv) == M['manifest_digest'] and digest(M8) != M['manifest_digest']
-    B.append('## TV-LOG-006\n\n| \uD56D\uBAA9 | \uAE30\uB300\uAC12 |\n|---|---|\n| \uD30C\uC77C \uD06C\uAE30 | %d \uBC14\uC774\uD2B8 |\n| \uD30C\uC77C SHA-256 | `%s` |\n'
-             '| manifest_digest | `%s` |\n| config.hash_cell | `%s` |\n\n```json\n%s```\n'
-             % (len(mb), sha(mb), M['manifest_digest'], M['config']['hash_cell'], mtext))
-    dk = '```json\n%s\n```\n\n```json\n%s\n```\n\n| \uD310 | Declared WCET \uCE78 |\n|---|---|\n| \uCE21\uC815\uAC12 \uD310 | `%s` |\n| \uCD9C\uCC98 \uC0C1\uC218·\uC124\uACC4\uAC12 \uD310 | `%s` |\n' % (
-        pretty(DK_MEASURED), pretty(DK_PUBLISHED), wcet_cell({'decision_kinds': DK_MEASURED}),
-        wcet_cell({'decision_kinds': DK_PUBLISHED}))
-    B.append('## TV-LOG-006 decision_kinds\n\n' + dk)
     TV['TV-LOG-006'] = ('Sample run manifest, summary hash and schema check', ['INF-MANIFEST-v1:JSON-2020-12'],
                         [('manifest', {'json_file': 'manifest.json'},
                           {'content': mtext, 'bytes': len(mb), 'sha256': sha(mb), 'manifest_digest': M['manifest_digest'],
@@ -1153,8 +1136,6 @@ def main(out):
                           {'card_cell': wcet_cell({'decision_kinds': DK_PUBLISHED})})])
     # 007
     done = 'status=OK\nresult_hash=%s\nmanifest_sha256=%s\n' % (H, sha(mb))
-    B.append('## TV-LOG-007\n\n' + ''.join('| %s | `%s` |\n' % (x, folder(*x)) for x in TV007)
-             + '\nDONE %d bytes `%s`\n\n```text\n%s```\n' % (len(done), sha(done.encode()), done))
     TV['TV-LOG-007'] = ('Run folder names and the DONE file', ['INF-CAMPAIGN-v1:STANDARD'],
                         [('folder %d' % i, {'kind': k, 'id': a, 'cell_or_seed': c, 'run': r}, {'folder': folder(k, a, c, r)})
                          for i, (k, a, c, r) in enumerate(TV007)]
@@ -1164,18 +1145,12 @@ def main(out):
     Mo = dict(M); Mo['scenario'] = dict(M['scenario'], truth_envelope=dict(M['scenario']['truth_envelope'],
                                                                           outside=['RANGE', 'ELEV']))
     mdo = card_md(Mo)
-    B.append('## TV-LOG-008\n\n| \uD56D\uBAA9 | \uAE30\uB300\uAC12 |\n|---|---|\n| md | `%s` |\n| tex | `%s` |\n| md W-REGISTRY | `%s` |\n'
-             '| md outside RANGE, ELEV | `%s` |\n\n```text\n%s```\n\n```text\n%s```\n\noutside line: `%s`\n'
-             % (sha(md.encode()), sha(tex.encode()), sha(mdw.encode()), sha(mdo.encode()), md, tex,
-                envelope_line(Mo['scenario']['truth_envelope'])))
     TV['TV-LOG-008'] = ('Model card Markdown and LaTeX from the sample manifest', ['INF-MODELCARD-v1:STANDARD'],
                         [('card', {'manifest': 'TV-LOG-006'},
                           {'model_card_md': md, 'md_sha256': sha(md.encode()), 'tex_sha256': sha(tex.encode()),
                            'md_w_registry_sha256': sha(mdw.encode()), 'md_outside_range_elev_sha256': sha(mdo.encode())})])
     # 009
     rho0, nbytes, Hc, bfiles, runs = tv009()
-    B.append('## TV-LOG-009\n\n| rho(0,0) | `%s` (%d) |\n| stream bytes | %d |\n| H_camp | `%s` |\n\n```text\nbatch_runs.csv\n%s\nbatch_cells.csv\n%s```\n'
-             % (rho0.hex(), len(rho0), nbytes, Hc, bfiles['batch_runs.csv'], bfiles['batch_cells.csv']))
     TV['TV-LOG-009'] = ('Campaign hash and aggregation rows', ['INF-CAMPAIGN-v1:STANDARD'],
                         [('campaign', {'cells': 2, 'runs_per_cell': 3},
                           {'rho_0_0_hex': rho0.hex(), 'stream_bytes': nbytes, 'campaign_hash': Hc,
@@ -1185,17 +1160,11 @@ def main(out):
     ctext = pretty(C) + '\n'; cb = ctext.encode('utf-8')
     Cenv = dict(C); Cenv['env'] = dict(C['env'], threads=8, wall_s=4.0)
     assert digest(Cenv) == C['manifest_digest']
-    B.append('## TV-LOG-010\n\n| \uD56D\uBAA9 | \uAE30\uB300\uAC12 |\n|---|---|\n| \uD30C\uC77C \uD06C\uAE30 | %d \uBC14\uC774\uD2B8 |\n| \uD30C\uC77C SHA-256 | `%s` |\n'
-             '| manifest_digest | `%s` |\n\n' % (len(cb), sha(cb), C['manifest_digest'])
-             + ''.join('| `%s` | %d | `%s` |\n' % (x['path'], x['rows'], x['sha256']) for x in C['batch_files'])
-             + '\n```json\n%s```\n' % ctext)
     TV['TV-LOG-010'] = ('Sample campaign manifest of the TV-LOG-009 campaign', ['INF-CAMPAIGN-v1:STANDARD'],
                         [('campaign manifest', {'campaign': 'TV-LOG-009'},
                           {'content': ctext, 'bytes': len(cb), 'sha256': sha(cb), 'manifest_digest': C['manifest_digest']})])
     # 011
     t11, r11 = tv011()
-    B.append('## TV-LOG-011\n\n```text\n%s```\n\n' % t11 + ''.join(
-        '| %s | %d | %s |\n' % (r[5], r[3], repr(r[7])) for r in r11) + '\nsha256 `%s`\n' % sha(t11.encode()))
     TV['TV-LOG-011'] = ('Class rows of the cell aggregation', ['INF-CAMPAIGN-v1:STANDARD'],
                         [('class rows', {'targets': [list(map(str, r)) for r in TV011]},
                           {'batch_cells_csv': t11, 'sha256': sha(t11.encode())})])
@@ -1206,7 +1175,6 @@ def main(out):
     open(os.path.join(out, 'manifest.json'), 'w', encoding='utf-8', newline='').write(mtext)
     open(os.path.join(out, 'campaign_manifest.json'), 'w', encoding='utf-8', newline='').write(ctext)
     open(os.path.join(out, 'model_card.md'), 'w', encoding='utf-8', newline='').write(md)
-    open(os.path.join(out, 'tv_log_blocks.md'), 'w', encoding='utf-8', newline='\n').write('\n'.join(B))
     print('H =', H)
     for s in ORDER: print(' ', s, st[s])
     print('manifest', len(mb), sha(mb), M['manifest_digest'])

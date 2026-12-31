@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 # scenarios/scn_overload_demo.toml -- SCN-OVERLOAD-DEMO
 # Overload demonstration (GUI): scn_load_base.toml with 300 aircraft and nominal rho_s = 0.6
-# (exactly 0.6002401, T_f = 999 600 us, n_s = 600); all-covered U-hat at least 1.2002401 (CH10 10.6.7, TV-SCN-007).
+# (0.6002401 rounded to seven decimals, T_f = 999 600 us, n_s = 600). With all 300 targets in coverage the load
+# is at least 1.20024 (two 1 ms dwells per period of at most 1 s, CH10 10.5.4).
 # Differences from scn_load_base.toml: meta.id, meta.purpose, run.master_seed, search.dwells_per_frame,
 # target_group[ac].count and logging.level (CH10 10.6.7).
 [meta]
@@ -22,11 +23,11 @@ MDL-RRM-SEARCH-v1 = "SCHEDULED"
 
 [scenario]
 min_elev_deg = 0.5
-minsep.mode = "WARN"        # dense group: whole-life REDRAW nears the redraw limit (CH10 10.6.6)
+minsep.mode = "WARN"        # in dense groups REDRAW can exhaust the attempt limit (CH10 10.6.6)
 
 [search]
 frame_us = 999_600          # T_f / n_s must be an integer number of us (CH08 8.8.1): 1666 us here
-dwells_per_frame = 600      # rho_s = 600 x 1 ms / 0.9996 s = 0.6002401 (nominal 0.6)
+dwells_per_frame = 600      # rho_s = 600 x 1 ms / 0.9996 s (0.6002401 rounded to seven decimals, nominal 0.6)
 
 [logging]
 level = "L3"                # GUI demonstration: full logs

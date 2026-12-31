@@ -11,7 +11,7 @@
 # Dependencies: gui_display (input fields; it brings gui_shell, geo, serial, base), config and registry (resolver,
 # schema, embedded registry), platform (rename and flush of the save). Minimal unit list:
 #   "base;geo;serial;registry;config;platform;gui_skeleton;gui_shell;gui_display;gui_editor_core"
-# With "num;kernel;targets;radar;scenario" configured before it, the tests also build the stage-S3 adapter over
+# With "num;kernel;targets;eval_stats;radar;scenario" configured before it, the tests also build the stage-S3 adapter over
 # world::scenario::ScenarioResolver (tests/unit/gui_editor/world_stage.*) and check REQ-GUI-048 on it.
 pilot_unit(gui_editor_core
   SOURCES src/app/preview.cpp

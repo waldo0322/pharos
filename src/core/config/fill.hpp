@@ -40,12 +40,12 @@ std::optional<serial::TomlValue> member_default(const Element& target_field, con
 VariantMap select_variants(const Merged& d, const registry::Registry& reg, ValidationLog& log);
 
 // One level of track-class inheritance (CH10 10.2.5): the child gets the parent's registry class defaults, then the
-// parent's declared values, then its own; inherit is removed and the parent recorded in d.class_parents. Violations
-// are CFG_RANGE.
+// parent's declared values, then its own. The expansion removes inherit. Violations are CFG_RANGE.
 void expand_class_inheritance(Merged& d, const Schema& schema, ValidationLog& log);
 
-// U: ACTIVE entries whose result impact is not ORACLE and whose used_if holds for d, plus the IDs in forced
-// (the [models] of a FULL resolved file, CH10 10.1.8). ID byte order.
+// U: ACTIVE entries whose result impact is not ORACLE and whose used_if holds for d, plus those in forced (the
+// [models] retained after target expansion, CH10 10.1.8) whose used_if would hold with other targets or groups: only
+// the atoms on policy.plugins, variants and other keys are tested. ID byte order.
 std::vector<std::string> used_items(const Merged& d, const Schema& schema, const registry::Registry& reg,
                                     const VariantMap& variants, std::span<const std::string> forced);
 
@@ -54,8 +54,9 @@ std::vector<std::string> used_items(const Merged& d, const Schema& schema, const
 void check_used_variants(const Merged& d, const registry::Registry& reg, const VariantMap& variants,
                          std::span<const std::string> used, ValidationLog& log);
 
-// Track classes the run can create (CH10 10.2.5): the track_class of every target and group; byte order.
-std::vector<std::string> used_classes(const Merged& d, const Schema& schema, const VariantMap& variants);
+// Classes named by targets and groups, plus the track_class tables retained after expansion (10.2.5), in byte order.
+std::vector<std::string> used_classes(const Merged& d, const Schema& schema, const VariantMap& variants,
+                                      const serial::TomlValue* retained);
 
 // A key is active when its used_if holds (or, without one, one of its items is in U) and its variants hold the
 // run variant of the defining item (CH10 10.1.6a).

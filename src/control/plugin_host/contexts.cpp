@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // src/control/plugin_host/contexts.cpp (sim_control). The read services behind ReadContext (CH08 8.6.4): visibility
-// (8.6a.1), track views with TrackView.pending, jobs as plugin views (INIT / CONFIRM tracks masked), the planning
+// (8.6.4), track views with TrackView.pending, jobs as plugin views (INIT / CONFIRM tracks masked), the planning
 // functions of CH07 7.13.3 with the domain of 8.6.4, the plugin random streams (CH02 2.7.4) and oracle_accel (8.7).
 // The context classes themselves are in contexts.hpp.
 #include <algorithm>
@@ -33,7 +33,7 @@ bool PluginHost::visible(TrackId track) const {
 
 bool PluginHost::visible_to(plugin::Layer layer, TrackId track) const {
   if (visible(track)) return true;
-  // Inside the L3 on_track_confirmed of a track, L3 already sees that track (8.6a.1).
+  // Inside the L3 on_track_confirmed of a track, L3 already sees that track (8.6.4).
   if (layer != plugin::Layer::L3 || track == 0 || tracks_.view(track) == nullptr) return false;
   return track == in_confirm_of_ || deferred(track);   // the L3 owner also sees the tracks it deferred
 }
@@ -50,7 +50,7 @@ const TrackView* PluginHost::read_track(plugin::Layer layer, TrackId track) cons
   if (!visible_to(layer, track)) return nullptr;
   TrackView& v = view_cache_[track];
   v = *tracks_.view(track);
-  v.pending = pending_info(track);   // the current unstarted TRACK job (TV-RRM-029 (a))
+  v.pending = pending_info(track);   // the current unstarted TRACK job
   return &v;
 }
 
@@ -90,7 +90,7 @@ std::optional<plugin::JobView> PluginHost::read_job(JobId id) const {
 }
 
 PredictResult PluginHost::read_predict(plugin::Layer layer, TrackId track, Time t) const {
-  // SPEC-GAP: CH07 7.13.3 gives NO_TRACK for a track the plugin does not see; the values are NaN here.
+  // A hidden track gives NO_TRACK and NaN prediction fields (CH07 7.13.3, CH08 8.6.4).
   if (!visible_to(layer, track)) return no_track_prediction();
   return tracks_.predict_state(track, t);
 }
@@ -130,6 +130,7 @@ double PluginHost::read_plan_pd(plugin::Layer layer, TrackId track, std::int8_t 
 }
 
 rng::Stream PluginHost::make_rng(std::size_t plugin, std::uint64_t index) const {
+  slots_[plugin].rng_called = true;
   return rng_factory_.make(slots_[plugin].entity, index);   // entity = lowest layer number (CH02 2.7.4)
 }
 
@@ -137,7 +138,7 @@ plugin::OracleResult PluginHost::read_oracle(plugin::Layer layer, TrackId track,
   const plugin::OracleResult none{plugin::ApiStatus::ERR_NOT_PERMITTED, Vec<3>{{kNaN, kNaN, kNaN}}};
   if (!cfg_.oracle_enabled || oracle_ == nullptr) return none;
   if (t > now_) return {plugin::ApiStatus::ERR_OUT_OF_RANGE, none.accel_enu_mps2};
-  // SPEC-GAP: 8.7 does not say whether oracle_accel of a track the plugin does not see is ERR_NO_TRACK; it is.
+  // The oracle also respects the caller's track visibility (CH08 8.7).
   if (!visible_to(layer, track)) return {plugin::ApiStatus::ERR_NO_TRACK, none.accel_enu_mps2};
   const std::optional<Vec<3>> a = oracle_->accel_enu_mps2(track, t);
   if (!a) return {plugin::ApiStatus::ERR_NO_TRACK, none.accel_enu_mps2};

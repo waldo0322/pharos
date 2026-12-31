@@ -4,6 +4,8 @@
 #include "gui/model/strings.hpp"
 
 #include <algorithm>
+#include <array>
+#include <map>
 #include <utility>
 
 #include "core/records/log_codes.hpp"
@@ -31,7 +33,7 @@ struct ArgRow {
   std::array<ArgKind, 5> args;
 };
 
-constexpr std::array<ArgRow, 20> kArgs{{
+constexpr std::array<ArgRow, 19> kArgs{{
     {"BLOCK_START", {kCount, kTime, kPlain, kPlain, kPlain}},
     {"CLAMP_MIN_REVISIT", {kTime, kTime, kPlain, kPlain, kPlain}},
     {"COVERAGE_EXIT", {kCount, kCount, kRange, kAngle, kAngle}},
@@ -40,12 +42,11 @@ constexpr std::array<ArgRow, 20> kArgs{{
     {"DECISION_REPORT", {kCount, kDuration, kPlain, kPlain, kPlain}},
     {"JOB_DISCARD", {kTime, kCount, kPlain, kPlain, kPlain}},
     {"JOB_RELEASE", {kTime, kCount, kPlain, kPlain, kPlain}},
-    {"JOB_REQUEST", {kTime, kTime, kPlain, kPlain, kPlain}},
-    {"JOB_UPDATE", {kTime, kTime, kPlain, kPlain, kPlain}},
+    {"JOB_REQUEST", {kTime, kTime, kDuration, kRange, kPlain}},
+    {"JOB_UPDATE", {kTime, kTime, kDuration, kRange, kPlain}},
     {"LOOK_END", {kTime, kDuration, kPlain, kPlain, kPlain}},
-    {"LOOK_START", {kCount, kTime, kPlain, kPlain, kPlain}},
+    {"LOOK_START", {kCount, kTime, kDuration, kPlain, kPlain}},
     {"PDEST_UPDATE", {kCount, kCount, ArgKind{Quantity::DECIBEL, "dB"}, ArgKind{Quantity::DECIBEL, "dB"}, kPlain}},
-    {"RELOOK_ADVANCE", {kTime, kTime, kPlain, kPlain, kPlain}},
     {"STOP_START", {kTime, kCount, kPlain, kPlain, kPlain}},
     {"TRACK_CONFIRM", {kCount, kCount, kProb, kPlain, kPlain}},
     {"TRACK_DELETE", {kCount, kCount, kProb, ArgKind{Quantity::POSITION, "m"}, ArgKind{Quantity::BEAMWIDTHS, ""}}},
@@ -85,6 +86,117 @@ bool string_known(const Cell* row, int c, const StringTable& s) noexcept {
 
 const display::ColumnInfo& event_column(int c) noexcept { return display::ring_columns(Ring::EVENT)[static_cast<std::size_t>(c)]; }
 
+bool shows_warning(const Cell* row, const EventRowView& rv, const StringTable& strings) noexcept {
+  const std::string_view event = string_cell(row, kEvEvent, strings);
+  return (event == "WARNING" || event == "CFG_WARNING") && !rv.blanked(kEvCode);
+}
+
+std::string event_title(const Cell* row, const EventRowView& rv, const StringTable& strings, const EventLabels& labels,
+                        std::size_t position) {
+  const std::string_view event = string_cell(row, kEvEvent, strings);
+  if (!shows_warning(row, rv, strings)) return event_display_name(event);
+  const std::string_view code = string_cell(row, kEvCode, strings);
+  if (code == "W-MINSEP") {
+    std::string title = Strings{}.tr("finding.separation_event");
+    if (rv.blanked(kEvTarget) || cell_empty(row[kEvTarget])) return title;
+    title += ": " + target_label(labels.run, cell_as_int(row[kEvTarget]));
+    if (labels.partner && event == "CFG_WARNING") {
+      if (const auto other = labels.partner(position)) title += " and " + target_label(labels.run, *other);
+    }
+    return title;
+  }
+  if (const auto warning = variant_text(code); warning.recognized) return warning.name;
+  if (event == "CFG_WARNING") {
+    static constexpr std::pair<std::string_view, std::string_view> causes[]{
+        {"W-LAMBDA", "the run duration differs from the 180 s reference for the false-deletion bound"},
+        {"W-CFGUNKNOWN", "an unrecognized setting was ignored"}, {"W-CFGINACTIVE", "a setting is inactive"},
+        {"W-QRAMK", "the Q-RAM model has multiple dwell counts with little effect on signal-to-noise ratio"},
+        {"W-PLGRULE", "a policy component reported a configuration warning"},
+        {"W-CAMPDUP", "two campaign entries have the same configuration"},
+        {"W-SPAWNOUT", "a target appears outside coverage"}, {"W-NOCUE", "a target has no cue"},
+        {"W-AIRLIM", "a target exceeds its acceleration limit"},
+        {"W-CUECLAMP", "the cue range was limited"}, {"W-BLAIRGEO", "the Blair preset uses a curved Earth model"},
+        {"W-HIGHLOAD", "estimated beam demand reaches or exceeds capacity"}};
+    for (const auto& [key, message] : causes)
+      if (key == code) return "Input warning · " + std::string(message);
+  }
+  return event_display_name(event);
+}
+
+// The tag has names only where CH12 12.3.2 fixes its values. Names that a policy defines (a decision kind, a counter),
+// actions, model and scenario IDs and settings appear as recorded.
+std::string tag_text(std::string_view event, std::string_view tag) {
+  if (event == "TRACK_CONFIRM" && tag == "IMMEDIATE") return "Confirmed as soon as acquisition finished";
+  for (const std::string_view fixed : {"TRUTH_SPAWN", "JOB_REQUEST", "JOB_RELEASE", "LOOK_START", "TRACK_CONFIRM",
+                                       "TRACK_UPDATE"})
+    if (event == fixed) return event_display_name(tag);
+  return std::string(tag);
+}
+
+// The text search in one pass over the rows. What a row shows follows from a few recorded values that many rows share,
+// so each answer is worked out once.
+class TextSearch {
+ public:
+  TextSearch(std::string_view text, const StringTable& strings, const EventLabels& labels, std::uint32_t columns)
+      : text_(text), strings_(strings), labels_(labels), columns_(columns),
+        number_(text.find_first_not_of("0123456789.") == text.npos) {}
+
+  // seq: the event number of the row, position: its place in the store.
+  bool finds(const Cell* row, const EventRowView& rv, std::size_t position, std::uint64_t seq) {
+    const auto filled = [&](int c) { return !rv.blanked(c) && !cell_empty(row[c]); };
+    const auto shown = [&](int c) { return has(event_shown_text(row, c, rv, strings_, labels_, position)); };
+    const Cell event = row[kEvEvent];
+    if (known(kEvEvent, event, 0, [&] {
+          const auto recorded = string_cell(row, kEvEvent, strings_);
+          std::string words(recorded);
+          std::replace(words.begin(), words.end(), '_', ' ');
+          return has(recorded) || has(words) || has(event_display_name(recorded));
+        }))
+      return true;
+    if (shows_warning(row, rv, strings_)) {  // a title with the names of targets belongs to one row
+      if (string_cell(row, kEvCode, strings_) == "W-MINSEP" ? shown(kEvEvent) :
+          known(kTitle, event, row[kEvCode], [&] { return shown(kEvEvent); })) return true;
+    }
+    for (const int c : {kEvSource, kEvReason, kEvCode, kEvTag})
+      if (filled(c) && known(c, row[c], c == kEvTag ? event : 0, [&] { return has(string_cell(row, c, strings_)) || shown(c); }))
+        return true;
+    if (on_screen(kEvTarget) && filled(kEvTarget) && known(kEvTarget, row[kEvTarget], 0, [&] { return shown(kEvTarget); }))
+      return true;
+    if (!number_) return false;
+    if (on_screen(kEvTime) && filled(kEvTime)) {
+      if (row[kEvTime] != time_) {  // rows come in time order, often several with one time
+        time_ = row[kEvTime];
+        time_found_ = has(std::to_string(cell_as_int(time_))) || has(event_cell_text(row, kEvTime, rv, strings_));
+      }
+      if (time_found_) return true;
+    }
+    for (const int c : {kEvTrack, kEvJob, kEvDet})
+      if (on_screen(c) && filled(c) && has(std::to_string(cell_as_int(row[c])))) return true;
+    return on_screen(kEventColumns) && has(std::to_string(seq));
+  }
+
+ private:
+  static constexpr int kTitle = kEventColumns;
+
+  bool on_screen(int c) const noexcept { return ((columns_ >> c) & 1u) != 0; }
+  bool has(std::string_view s) const noexcept { return contains_ascii_nocase(s, text_); }
+  template <class F>
+  bool known(int part, Cell a, Cell b, F&& find) {
+    const auto [it, added] = answers_.try_emplace({static_cast<Cell>(part), a, b}, false);
+    if (added) it->second = find();
+    return it->second;
+  }
+
+  std::string_view text_;
+  const StringTable& strings_;
+  const EventLabels& labels_;
+  std::uint32_t columns_;
+  bool number_;
+  std::map<std::array<Cell, 3>, bool> answers_;  // by column and recorded values
+  Cell time_ = kEmptyCell;
+  bool time_found_ = false;
+};
+
 }  // namespace
 
 int event_min_level(std::string_view event, std::string_view code) noexcept {
@@ -112,7 +224,8 @@ ArgKind event_arg_kind(std::string_view event, std::string_view code, int column
   const ArgKind fallback = slot < 2 ? kCount : kPlain;
   if (event == "WARNING") {
     // 12.3.2: W-SAMEBIN carries the dwell start (µs) and the bin number, W-POINTRMIN the prediction time t_p (µs),
-    // W-POINTFOV the predicted bearing and elevation (rad, BE); the other classes leave the arguments empty.
+    // W-POINTFOV the predicted bearing and elevation (rad, BE), W-PLG the policy index and the API status (two counts);
+    // the other classes leave the arguments empty.
     if (code == "W-SAMEBIN" && slot == 0) return kTime;
     if (code == "W-POINTRMIN" && slot == 0) return kTime;
     if (code == "W-POINTFOV" && (slot == 2 || slot == 3)) return kAngle;
@@ -164,39 +277,6 @@ bool event_passes(const Cell* row, const EventRowView& rv, const StringTable& st
       case EventFilter::Class::ALL: break;
     }
   }
-  if (!f.text.empty()) {
-    const bool separation = shown(kEvCode) && string_cell(row, kEvCode, strings) == "W-MINSEP";
-    bool hit = separation && contains_ascii_nocase(Strings{}.tr("finding.separation_event"), f.text);
-    for (int c : {kEvEvent, kEvSource, kEvReason, kEvCode, kEvTag}) {
-      if (shown(c) && contains_ascii_nocase(string_cell(row, c, strings), f.text)) {
-        hit = true;
-        break;
-      }
-    }
-    if (!hit) {
-      for (int c : {kEvEvent, kEvSource, kEvCode}) {
-        if (shown(c) && contains_ascii_nocase(event_display_name(string_cell(row, c, strings)), f.text)) {
-          hit = true;
-          break;
-        }
-      }
-    }
-    if (!hit && shown(kEvEvent)) {
-      const auto event = string_cell(row, kEvEvent, strings);
-      // Match the displayed event words without allocating for each row.
-      for (std::size_t pos = 0; pos + f.text.size() <= event.size() && !hit; ++pos) {
-        hit = true;
-        for (std::size_t i = 0; i < f.text.size(); ++i) {
-          char a = event[pos+i], b = f.text[i];
-          if (a == '_') a = ' ';
-          if (a >= 'A' && a <= 'Z') a = static_cast<char>(a + ('a'-'A'));
-          if (b >= 'A' && b <= 'Z') b = static_cast<char>(b + ('a'-'A'));
-          if (a != b) { hit = false; break; }
-        }
-      }
-    }
-    if (!hit) return false;
-  }
   return true;
 }
 
@@ -227,6 +307,30 @@ std::string event_cell_text(const Cell* row, int c, const EventRowView& rv, cons
     s += unit;
   }
   return s;
+}
+
+std::string event_shown_text(const Cell* row, int c, const EventRowView& rv, const StringTable& strings,
+                             const EventLabels& labels, std::size_t position) {
+  if (c == kEvEvent) return event_title(row, rv, strings, labels, position);
+  if (c < 0 || c >= kEventColumns || rv.blanked(c) || cell_empty(row[c])) return {};
+  switch (c) {
+    case kEvTarget: return target_label(labels.run, cell_as_int(row[c]));
+    case kEvSource: return event_display_name(string_cell(row, c, strings));
+    case kEvReason: return outcome_cell(string_cell(row, c, strings));
+    case kEvCode: return variant_cell(string_cell(row, c, strings));
+    case kEvTag: return tag_text(string_cell(row, kEvEvent, strings), string_cell(row, c, strings));
+    default: return event_cell_text(row, c, rv, strings);
+  }
+}
+
+std::string_view event_explanation(const Cell* row, int c, const EventRowView& rv, const StringTable& strings) {
+  if (c == kEvEvent && shows_warning(row, rv, strings)) {
+    if (const auto warning = variant_text(string_cell(row, kEvCode, strings)); warning.recognized) return warning.tooltip;
+  }
+  if ((c != kEvEvent && c != kEvReason && c != kEvCode) || rv.blanked(c)) return {};
+  const auto recorded = string_cell(row, c, strings);
+  const auto text = c == kEvReason ? outcome_text(recorded) : variant_text(recorded);
+  return text.recognized ? std::string_view(text.tooltip) : std::string_view();
 }
 
 display::CellText event_cell_copy(const Cell* row, int c, const EventRowView& rv, const StringTable& strings) {
@@ -284,11 +388,11 @@ std::string event_column_head(int c, std::string_view event, std::string_view co
         {"TRACK_CONFIRM", {nullptr, nullptr, "Existence probability"}},
         {"TRACK_DELETE", {"Consecutive looks without detection", nullptr, "Existence probability", "Range uncertainty", "Angular uncertainty"}},
         {"DEADLINE_MISS", {"Lateness", "Deadline"}},
-        {"JOB_REQUEST", {"Release", "Deadline"}},
-        {"JOB_UPDATE", {"Revised release", "Revised deadline"}},
+        {"JOB_REQUEST", {"Release", "Deadline", "Dwell length", "Predicted range"}},
+        {"JOB_UPDATE", {"Revised release", "Revised deadline", "Dwell length", "Predicted range"}},
         {"JOB_RELEASE", {"Deadline", "Dwells per look"}},
         {"JOB_DISCARD", {"Deadline"}},
-        {"LOOK_START", {"Dwells per look", "First dwell start"}},
+        {"LOOK_START", {"Dwells per look", "First dwell start", "Dwell length"}},
         {"LOOK_END", {"Look start", "Lateness"}},
         {"PLUGIN_ERROR", {"Policy index"}},
         {"PLUGIN_COUNT", {"Policy index", nullptr, "Counter total"}},
@@ -298,9 +402,8 @@ std::string event_column_head(int c, std::string_view event, std::string_view co
         {"PLAN_SUBMIT", {"Policy index", "Plan entries"}},
         {"PLUGIN_TIMER", {"Policy index", "Timer tag"}},
         {"SCENARIO_END", {"Live targets", "Live tracks"}},
-        {"STOP_START", {"Suspension end"}},
+        {"STOP_START", {"Decision hold end"}},
         {"DECISION_REPORT", {"Policy index", "Worst-case decision time"}},
-        {"RELOOK_ADVANCE", {"Previous release", "New release"}},
         {"FRAME_BOUNDARY", {"Search frame"}},
         {"TRACK_UPDATE", {"Other-job detection", "Estimate time", "Squared discrepancy", "Gate score"}},
         {"TRUTH_SPAWN", {nullptr, nullptr, "Mean radar cross section"}},
@@ -330,11 +433,8 @@ void EventIndex::clear() {
   front_ = 0;
   names_.clear();
   codes_.clear();
-  store_ = nullptr;
+  generation_ = 0;
   last_seq_ = 0;
-  received_ = 0;
-  first_seq_ = 0;
-  built_ = false;
 }
 
 void EventIndex::add_choice(std::vector<std::string>& set, std::string_view v) {
@@ -343,15 +443,24 @@ void EventIndex::add_choice(std::vector<std::string>& set, std::string_view v) {
   if (it == set.end() || *it != v) set.emplace(it, v);
 }
 
-void EventIndex::update(const RecordStore& events, const StringTable& strings, const EventView& view, const EventFilter& f) {
-  const bool restarted = store_ != &events || events.received() < received_ || events.last_seq() < last_seq_ ||
-                         (events.size() > 0 && events.seq(0) < first_seq_);
-  if (restarted || !built_ || !(view == view_) || !(f == filter_)) {
+namespace {
+
+// A name that does not fit in a publication can arrive after its row.
+bool names_known(const Cell* row, const StringTable& strings) noexcept {
+  for (const int c : {kEvEvent, kEvSource, kEvReason, kEvCode, kEvTag})
+    if (!string_known(row, c, strings)) return false;
+  return true;
+}
+
+}  // namespace
+
+void EventIndex::update(const RecordStore& events, const StringTable& strings, const EventView& view, const EventFilter& f,
+                        const EventLabels& labels) {
+  if (!built_for(events, view, f)) {
     clear();
-    store_ = &events;
+    generation_ = events.generation();
     view_ = view;
     filter_ = f;
-    built_ = true;
   }
   if (events.size() > 0) {  // rows the store dropped at its cap leave from the front
     const std::uint64_t s0 = events.seq(0);
@@ -361,17 +470,21 @@ void EventIndex::update(const RecordStore& events, const StringTable& strings, c
       front_ = 0;
     }
   }
+  TextSearch search(filter_.text, strings, labels, view_.columns);
   for (std::size_t i = first_row_after(events, last_seq_); i < events.size(); ++i) {
     const Cell* row = events.row(i);
+    if (!strings.closed() && !names_known(row, strings)) {
+      last_seq_ = events.seq(i) - 1;  // the next update starts with this row
+      return;
+    }
     const EventRowView rv = event_row_view(row, strings, view_);
     if (!rv.visible) continue;
     add_choice(names_, string_cell(row, kEvEvent, strings));
     if (!rv.blanked(kEvCode)) add_choice(codes_, string_cell(row, kEvCode, strings));
-    if (event_passes(row, rv, strings, filter_)) entries_.push_back(Entry{events.seq(i), rv.blank});
+    if (event_passes(row, rv, strings, filter_) && (filter_.text.empty() || search.finds(row, rv, i, events.seq(i))))
+      entries_.push_back(Entry{events.seq(i), rv.blank});
   }
   last_seq_ = events.last_seq();
-  received_ = events.received();
-  if (events.size() > 0) first_seq_ = events.seq(0);
 }
 
 std::size_t EventIndex::first_at_or_after(const RecordStore& events, Time t) const noexcept {

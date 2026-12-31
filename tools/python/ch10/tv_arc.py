@@ -8,7 +8,8 @@
 #               (EQ-10-007, end time EQ-05-018), and the maximum slant range of 3 g and 5 g AWAY turns at 133 km.
 # Run: python -I tools/python/ch10/tv_arc.py   (writes tv_arc_out.json next to this file)
 import json, math, os, sys
-sys.dont_write_bytecode = True  # no __pycache__ under tools/ (appendix F F.4.6)
+from fractions import Fraction
+sys.dont_write_bytecode = True  # no __pycache__ under tools/
 import numpy as np
 from scipy.integrate import solve_ivp
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -20,7 +21,9 @@ RMAX8 = 135865.9419656                             # waveform 8 receive-window u
 
 
 def llround(x):
-    return int(math.floor(x + 0.5)) if x >= 0 else -int(math.floor(-x + 0.5))
+    q = abs(Fraction(x))
+    n = math.floor(q + Fraction(1, 2))
+    return n if x >= 0 else -n
 
 
 def sec(us):

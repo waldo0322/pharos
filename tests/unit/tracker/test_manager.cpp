@@ -2,7 +2,8 @@
 // Track manager runs (CH07 7.1.3): single-target cue -> ACQUIRE -> IMMEDIATE confirmation -> track looks -> misses ->
 // deletion; REQ-TRK-016 timing, REQ-TRK-014 (miss counting per track), opportunistic updates, REQ-TRK-004
 // (FIRST-DWELL range rule), the TV-TRK-024 BLAIR-OR k = 2 initialisation cases, REQ-TRK-003 (prediction queries do
-// not change the result), and the TM_TICK rules of 7.10.3 (covariance guard, running-look skip).
+// not change the result), the planning functions of 7.13.3 for an unknown track and for a predicted position at or
+// above the radar, and the TM_TICK rules of 7.10.3 (covariance guard, running-look skip).
 #include <cmath>
 #include <cstring>
 #include <set>
@@ -10,10 +11,13 @@
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
+#include <catch2/matchers/catch_matchers_exception.hpp>
 
 #include <pharos/geo.hpp>
 
 #include "control/trackmgmt/track_manager.hpp"
+#include "core/geo/errors.hpp"
 #include "tracker_test_util.hpp"
 
 using namespace sim;
@@ -153,6 +157,36 @@ TrackId start_track(Scene& s, const Target& tg, Time t_cue, std::uint32_t cue_id
   return id;
 }
 
+// A confirmed track of tg from a cue and detections without errors: the cue at 1 s, two INIT looks and a look every
+// second until t_last.
+TrackId track_without_errors(Scene& s, const Target& tg, Time t_last) {
+  core::Cue q = s.cue(tg, 1000000, 0);
+  const geo::Rbe z = geo::enu_to_rbe(s.radar.geo().site, tg.at(q.t_us));
+  q.bearing_rad = z.b_rad;
+  q.elevation_rad = z.e_rad;
+  s.tm.on_cue(q, q.t_us);
+  const TrackId id = s.tm.live_tracks().back();
+  for (const Time t : {Time{1000000}, Time{1100000}}) {
+    const LookExec L = s.look(id, core::DwellKind::INIT, t, 1);
+    s.run(L, {{s.det(tg, L.ts_us, 10)}});
+  }
+  for (Time t = 2000000; t <= t_last; t += 1000000) {
+    const LookExec L = s.look(id, core::DwellKind::TRACK, t, 1);
+    s.run(L, {{s.det(tg, L.ts_us, 10)}});
+  }
+  return id;
+}
+
+// The time after t at which the predicted path of the track passes the vertical axis of the radar.
+Time overhead_time(const Scene& s, TrackId id, Time t) {
+  for (int n = 0; n < 5; ++n) {
+    const PredictResult r = s.tm.predict_state(id, t);
+    const double* x = r.x_pred.v;
+    t += std::llround(-1e6 * (x[0] * x[3] + x[1] * x[4]) / (x[3] * x[3] + x[4] * x[4]));
+  }
+  return t;
+}
+
 }  // namespace
 
 TEST_CASE("Track manager: single-target life cycle (cue, ACQUIRE, IMMEDIATE, track, delete)", "[tracker][manager][TST-TRK-016]") {
@@ -258,7 +292,14 @@ TEST_CASE("Track manager: FIRST-DWELL range rule (REQ-TRK-004)", "[tracker][mana
       CHECK(r.det_ids.size() == 1);
       CHECK(r.t_post_us == L.ts_us + 1000 * static_cast<Time>(i));
       CHECK(r.m_dim == ((rule == RangePerLook::FIRST_DWELL && i > 0) ? 2 : 3));
-      if (r.m_dim == 3) ++n_range;
+      // EQ-11-021: d2 covers the components that the update used; det_d2 always holds the three-component statistic.
+      if (r.m_dim == 3) {
+        CHECK(r.d2 == r.det_d2.front());
+        ++n_range;
+      } else {
+        CHECK(tt::rel(r.d2, tt::angle_statistic(r.nu_first, r.s_first)) < 1e-12);
+        CHECK(r.d2 < r.det_d2.front());
+      }
     }
     CHECK(n_range == (rule == RangePerLook::FIRST_DWELL ? 1 : 3));
   }
@@ -390,6 +431,78 @@ TEST_CASE("Track manager: prediction queries do not change the run (REQ-TRK-003)
   CHECK(std::memcmp(va->mu, vb->mu, sizeof(va->mu)) == 0);
   CHECK(va->p_exist == vb->p_exist);
   CHECK(va->t_last_update_us == vb->t_last_update_us);
+}
+
+TEST_CASE("Track manager: predict_pos_cov of an unknown track gives NO_TRACK and NaN in every value",
+          "[tracker][manager]") {
+  Scene s(tt::two_look_init());
+  const PosCovResult r = s.tm.predict_pos_cov(99, 1000000);
+  CHECK(r.status == PlanStatus::NO_TRACK);
+  std::vector<double> values{r.r_m, r.b_rad, r.e_rad};
+  for (int i = 0; i < 3; ++i) {
+    values.push_back(r.p_enu_m.v[i]);
+    for (int j = 0; j < 3; ++j) {
+      values.push_back(r.p_cov_m2.m[i][j]);
+      values.push_back(r.s_rbe.m[i][j]);
+    }
+  }
+  CHECK(values.size() == 24);
+  for (const double x : values) CHECK(std::isnan(x));
+}
+
+TEST_CASE("Track manager: a predicted position at the radar or straight above it stops the planning functions",
+          "[tracker][manager]") {
+  using Catch::Matchers::Message;
+  SECTION("less than 1 m from the radar: GEO_R_MIN in all three functions") {
+    // The target flies through the radar site at 60 s. The last look is at a range of 17.7 km.
+    const Target tg{Vec<3>{{0.0, 36000.0, 12000.0}}, Vec<3>{{0.0, -600.0, -200.0}}};
+    Scene s(tt::two_look_init());
+    const TrackId id = track_without_errors(s, tg, 32000000);
+    REQUIRE(s.tm.view(id) != nullptr);
+    const Time t0 = overhead_time(s, id, 60000000);
+    CHECK(std::abs(t0 - 60000000) < 10000);
+    int inside = 0;
+    int outside = 0;
+    for (Time t = t0 - 4000; t <= t0 + 4000; t += 500) {   // 632 m/s: 0.32 m per step
+      const PredictResult p = s.tm.predict_state(id, t);   // has no limit
+      REQUIRE(p.status == PlanStatus::OK);
+      const double* x = p.x_pred.v;
+      const double r = std::sqrt(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]);
+      INFO("t = " << t << ", predicted range " << r << " m");
+      if (r < 1.0) {
+        ++inside;
+        CHECK_THROWS_MATCHES(s.tm.predict_pos_cov(id, t), geo::DomainError, Message("GEO_R_MIN"));
+        CHECK_THROWS_MATCHES(s.tm.expected_snr_db(id, 8, 1, t), geo::DomainError, Message("GEO_R_MIN"));
+        CHECK_THROWS_MATCHES(s.tm.plan_pd(id, 8, 1, t, 0), geo::DomainError, Message("GEO_R_MIN"));
+      } else {
+        ++outside;
+        CHECK(s.tm.predict_pos_cov(id, t).status == PlanStatus::OK);
+        CHECK(s.tm.expected_snr_db(id, 8, 1, t).status == PlanStatus::OK);
+        CHECK(std::isfinite(s.tm.plan_pd(id, 8, 1, t, 0)));
+      }
+    }
+    CHECK(inside > 0);
+    CHECK(outside > 0);
+  }
+  for (const double z : {10000.0, -10000.0}) {
+    DYNAMIC_SECTION("on the vertical axis, 10 km " << (z > 0.0 ? "above" : "below")
+                                                    << " the radar: GEO_ZENITH in predict_pos_cov only") {
+      // The target passes the axis at 50 s.
+      const Target tg{Vec<3>{{0.0, 30000.0, z}}, Vec<3>{{0.0, -600.0, 0.0}}};
+      Scene s(tt::two_look_init());
+      const TrackId id = track_without_errors(s, tg, 25000000);
+      REQUIRE(s.tm.view(id) != nullptr);
+      const Time t0 = overhead_time(s, id, 50000000);
+      CHECK(std::abs(t0 - 50000000) < 10000);
+      const PredictResult p = s.tm.predict_state(id, t0);
+      REQUIRE(p.status == PlanStatus::OK);
+      REQUIRE(std::hypot(p.x_pred.v[0], p.x_pred.v[1]) < 1e-6 * std::abs(p.x_pred.v[2]));
+      CHECK_THROWS_MATCHES(s.tm.predict_pos_cov(id, t0), geo::DomainError, Message("GEO_ZENITH"));
+      CHECK(s.tm.expected_snr_db(id, 8, 1, t0).status == PlanStatus::OK);
+      CHECK(std::isfinite(s.tm.plan_pd(id, 8, 1, t0, 0)));
+      CHECK(s.tm.predict_pos_cov(id, t0 + 1000).status == PlanStatus::OK);   // 0.6 m beside the axis
+    }
+  }
 }
 
 TEST_CASE("Track manager: TM_TICK covariance guard and running-look skip (7.10.3)", "[tracker][manager][TST-TRK-022]") {

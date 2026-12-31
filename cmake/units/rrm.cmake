@@ -29,7 +29,6 @@ pilot_unit(rrm
     src/control/rrm/job.cpp
     src/control/rrm/job_table.cpp
     src/control/rrm/release_rule.cpp
-    src/control/rrm/relook.cpp
     src/control/rrm/threshold.cpp
     src/control/rrm/pointing.cpp
     src/control/rrm/plan.cpp
@@ -51,6 +50,7 @@ pilot_unit(rrm
   TESTS
     tests/unit/rrm/harness.cpp
     tests/unit/rrm/test_job_rules.cpp
+    tests/unit/rrm/test_dwell_length.cpp
     tests/unit/rrm/test_timeline.cpp
     tests/unit/rrm/test_overhead.cpp
     tests/unit/rrm/test_plugin_api.cpp

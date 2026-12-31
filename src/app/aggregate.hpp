@@ -70,7 +70,7 @@ struct RunData {
   std::string result_hash_hex;                      // DONE result_hash (64 digits; empty for REJECTED)
   std::array<std::uint8_t, 32> result_hash{};       // the same 32 bytes (EQ-12-012); all zero for REJECTED
   std::string build_identity;                       // JCS of tool.code.commit, tool.spec_version, build, registry.hash
-  std::string l1_identity;                          // JCS of the recorded revisit owner and its parameters, empty if unknown
+  std::string l1_identity;                          // JCS of the L1 owner, parameters and class dwell counts, empty if unknown
   std::vector<SummaryRow> summary;                  // summary.csv rows (empty for REJECTED)
   std::vector<QuantSamples> quant;                  // quant.csv, by e
   std::vector<stats::TargetRow> targets;            // targets.csv, TargetId order
@@ -138,6 +138,7 @@ struct CellRow {
 struct PairCsvRow {
   stats::PairRow row;
   bool comparable = false;
+  std::string reason;  // README.txt
 };
 
 struct TimeseriesRow {
@@ -227,6 +228,8 @@ struct RunRead {
   std::string detail;                               // what failed (kNoDone, kMismatch)
   RunData data;
   StopTriple stop;                                  // status from DONE, rule and t_us from manifest run.stop
+  std::string reason;                               // code, t_us and message of a stop, or the first validation error
+                                                    // of a REJECTED run; empty for OK
 };
 
 // Algorithm 12.5 for one run folder: DONE and the manifest against DONE.manifest_sha256 and done_manifest_mismatch

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT
 // src/app/run_observer.hpp  (part of sim_app; no Win32, no GUI types; not part of the plugin API)
-// The run observer of CH13 13.1.3, as printed there. Two includes differ from the printed block: RunStatus is
-// declared in log/log_api.hpp (CH13 names log/exporter.hpp), and EngineReadView is the abstract interface of
-// core/engine_read_view.hpp.
+// Run callbacks and the read-only engine view for observers.
 #pragma once
 #include <condition_variable>
 #include <cstdint>
@@ -12,7 +10,7 @@
 #include <utility>
 #include <vector>
 #include "core/engine.hpp"            // core::IStepObserver, core::StepKind, core::Control (CH02 2.4.1)
-#include "core/engine_read_view.hpp"  // core::EngineReadView (CH13 13.3b.4)
+#include "core/engine_read_view.hpp"  // core::EngineReadView
 #include "log/log_api.hpp"            // sim::log::RunStatus (CH12 12.11.1); sim_app may depend on sim_log (CH02 2.1.3)
 #include "pharos/types.hpp"           // Time (CH02 2.4a)
 

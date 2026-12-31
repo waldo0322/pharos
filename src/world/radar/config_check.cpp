@@ -39,9 +39,7 @@ std::vector<ConfigFinding> check_radar_config(const RadarConfig& c) {
     out.push_back({"CFG_RANGE", "radar.waveform.n_sub"});
   if (!waveform_column_is_default(c.waveform_keys.dr_m, [](const Waveform& w) { return w.dr_m; }))
     out.push_back({"CFG_RANGE", "radar.waveform.dr_m"});
-  // SPEC-GAP: 6.2 lets a reference key take another value (REFERENCE_CHANGED) but gives no domain for the changed
-  // values the sensor cannot compute with. Refused here: a gate half-length that is not a positive number (6.6.2 domain
-  // h_g > 0), a dwell time below 1 us, an STC exponent outside 0 - 8 (the power is formed as left-to-right products).
+  // Guard the schema limits on the track gate, dwell time and STC exponent at sensor construction.
   const double hg = c.ref.track_gate_half_m;
   if (!(hg > 0.0 && std::isfinite(hg))) {
     out.push_back({"CFG_RANGE", "radar.range.track_gate_half_m"});

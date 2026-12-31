@@ -40,9 +40,10 @@ struct SingerParams {         // target.aircraft.singer.* (5.4.5)
 bool check_markov(const AircraftModelParams& prm, const MarkovCtParams& mk, Findings& findings, TargetId tid);
 // 5.4.3 range (0 <= sigma_m <= a_lat,max, tau_m > 0), as a CFG_CROSS_KEY finding.
 bool check_singer(const AircraftModelParams& prm, const SingerParams& sg, Findings& findings, TargetId tid);
-// 5.4.4 conditions: end > start and 0 < A_w < omega_w pi / 2 as CFG_CROSS_KEY, A_w v_0 <= a_lat,max (it needs the
-// possibly sampled spawn speed) as SCN_GEN_PARAM.
-bool check_weave(const AircraftModelParams& prm, const WeaveSpec& w, double v0_mps, Findings& findings, TargetId tid);
+// 5.4.4 conditions: end > start and 0 < A_w < omega_w pi / 2 as CFG_CROSS_KEY. A_w v_0 <= a_lat,max and an end inside
+// the time range after the spawn time is added (both need values that can be sampled) as SCN_GEN_PARAM.
+bool check_weave(const AircraftModelParams& prm, const WeaveSpec& w, double v0_mps, Time t_spawn_us, Findings& findings,
+                 TargetId tid);
 
 // MARKOV-CT (5.4.2 pseudocode). Returns TURN macros without peak, times relative to t_spawn. a_max_i is the member's
 // upper bound min(a_max, a(n_i)) of a group with a type binding (5.11.2), or a_max. slot: ledger cell of purpose 2.

@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
 # scenarios/scn_load_base.toml -- base of SCN-LOAD-<n> and SCN-OVERLOAD-DEMO
-# n manoeuvring aircraft tracked with k = 2 dwells at the periods of the shared static period table,
-# plus a scheduled search load (nominal rho_s = 0.3; exactly 0.30012 because T_f / n_s must be an integer, CH10 10.6.6).
-# SCN-LOAD-<n> = this file with target_group[ac].count = n (CH15 EXP-ALG-LADDER, EXP-ALG-SCHED).
-# Class values (altitude, speed, RCS and turn sets) and the MARKOV-CT distribution are registry values (CH10 10.6.2).
+# n maneuvering aircraft tracked with k = 2 dwells at the periods of the shared static period table,
+# plus a scheduled search load (nominal rho_s = 0.3, 0.3001200 rounded to seven decimals, CH10 10.6.6).
+# SCN-LOAD-<n> = this file with target_group[ac].count = n (campaigns/exp_alg_ladder_paper.toml, exp_alg_sched_paper.toml).
+# Class values (altitude, speed, RCS and turn sets) and the MARKOV-CT distribution are registry values (CH10 10.6.5).
 [meta]
 kind = "SCENARIO"
 format_version = "1.0"
@@ -22,11 +22,11 @@ MDL-RRM-SEARCH-v1 = "SCHEDULED"
 
 [scenario]
 min_elev_deg = 0.5
-minsep.mode = "WARN"        # dense ladder: whole-life REDRAW nears or hits the redraw limit at n = 400-500 (CH10 10.6.6)
+minsep.mode = "WARN"        # in dense groups REDRAW can exhaust the attempt limit (CH10 10.6.6)
 
 [search]
 frame_us = 999_600          # T_f / n_s must be an integer number of us (CH08 8.8.1): 3332 us here
-dwells_per_frame = 300      # rho_s = 300 x 1 ms / 0.9996 s = 0.30012 (nominal 0.3); the ladder uses 0, 0.3, 0.6
+dwells_per_frame = 300      # rho_s = 300 x 1 ms / 0.9996 s (0.3001200 rounded to seven decimals, nominal 0.3)
 
 [track_class.aircraft]
 dwells = 2                  # declared k; equal to the band k of the shared static period table
@@ -36,7 +36,7 @@ name = "ac"
 kind = "AIRCRAFT"
 count = 100
 track_class = "aircraft"
-spawn_us = [0, 10_000_000]  # all targets appear in the first 10 s; the in-coverage count then decays (CH10 10.6.6)
+spawn_us = [0, 10_000_000]  # all targets appear in the first 10 s; the in-coverage count can then change (CH10 10.6.6)
 slant_range_m = [20_000.0, 100_000.0]
 bearing_max_deg = 60.0
 course_spread_deg = 45.0

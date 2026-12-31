@@ -11,7 +11,7 @@
 // - the last own-look row of the track (LookIndex, looks.csv): p_exist, pd_hat_used, rel_deadline_us, aim_err_b_bw,
 //   aim_err_e_bw, truth_a_mps2;
 // - the evaluator rows (ViewModel::eval_tracks): matched target and F1 state (analyst view only);
-// - ended tracks (ViewModel::ended, gui.track.ended_fade_us): TrackId, end reason, and the columns of their last own
+// - ended tracks (ViewModel::ended, GuiParams::track_ended_fade_us): TrackId, end reason, and the columns of their last own
 //   look row, the 13.2.8 replay sources of the same columns; in replay also the final tracks.csv looks/hits and
 //   binding (ViewModel::track_finals) and the F1 state and time the track had at its end (ViewModel::ended_eval).
 #pragma once
@@ -55,9 +55,7 @@ struct TrackColumn {
 const std::array<TrackColumn, kTrackColCount>& track_columns() noexcept;
 const TrackColumn& track_column(TrackCol c) noexcept;
 
-// SPEC-GAP: 13.4.4 asks for "the EQ ID of the formula" in the copy of a display-only value. The display range and
-// angles come from EQ-04-009; the speed |v| and the slack (deadline minus displayed time and remaining execution) have no EQ number and carry the section that
-// defines them.
+// Copied range and angles carry EQ-04-009. Speed and slack carry the track table section ID.
 inline constexpr std::string_view kRbeEqId = "EQ-04-009";
 inline constexpr std::string_view kTracksSectionId = "13.2.8";
 
@@ -69,7 +67,7 @@ inline constexpr double kNoValue = std::numeric_limits<double>::quiet_NaN();
 // integers they came from, so the exact copy equals the CSV text (REQ-GUI-045).
 struct TrackTableRow {
   TrackId id = 0;
-  bool ended = false;                      // grey row (13.2.8): ended within gui.track.ended_fade_us
+  bool ended = false;                      // grey row (13.2.8): ended within GuiParams::track_ended_fade_us
   display::TrackGlyph glyph = display::TrackGlyph::INIT_ACQUIRE;
   std::string status;                      // INIT-ACQUIRE, INIT-CONFIRMING, CONFIRMED, COAST or the end reason token
   std::string end_reason;                  // specific recorded cause, including the boundary on a coverage exit
@@ -142,7 +140,7 @@ display::CellText track_cell_copy(const TrackTableRow& r, TrackCol c, const Stri
 // The table between two refreshes: rows, filter and sort order. Owned by one TRACKS screen instance.
 class TrackTableModel {
  public:
-  // Rebuilds the rows from vm when a refresh is due (gui.text_refresh_hz from vm.gui), when force is set or when the
+  // Rebuilds the rows from vm when a refresh is due (GuiParams::text_refresh_hz from vm.gui), when force is set or when the
   // run, the view source or the truth display changed. Returns true when the rows were rebuilt.
   bool refresh(const ViewModel& vm, bool force);
   // Sort and filter changes apply at once (13.3b.7: at once when the sort column changes).
@@ -175,6 +173,7 @@ class TrackTableModel {
   TrackCol sort_col_ = TrackCol::ID;
   bool sort_desc_ = false;
   const RunStatic* rs_ = nullptr;
+  std::uint64_t generation_ = 0;  // of the look store
   ViewSource source_ = ViewSource::NONE;
   bool truth_ = false;
   std::uint64_t snapshot_seq_ = 0;

@@ -25,7 +25,7 @@ gui::ObserverConfig observer_config(const GuiObserverConfig& c, const gui::GuiPa
   o.snapshot_period_us = p.snapshot_period_us;  // P_snap
   o.start_paused = p.pacing_start_paused;
   o.compute_checksum = c.compute_checksum;
-  o.timer_res_us = timer_res_us;                // what the engine thread achieved (13.3b.1, U-10)
+  o.timer_res_us = timer_res_us;                // what the engine thread achieved
   return o;
 }
 
@@ -93,7 +93,7 @@ gui::TrackRow track_row(const TrackView& v, std::uint8_t phase) {
 // The run constants
 
 gui::GuiParams gui_params_of_table(const serial::TomlValue& gui_table) {
-  // The editor's reader takes the dotted paths of C ("gui.pacing.max_lag_us"); RunStatic carries the [gui] table.
+  // The editor reads from the root of the tree. RunStatic carries only the display table.
   serial::TomlValue root;
   if (gui_table.is_table()) root.set("gui", gui_table);
   return gui::editor::gui_params_of(root);
@@ -116,6 +116,7 @@ gui::RunStatic gui_run_static(const RunStatic& rs) {
   g.radar.tau_e_us = rs.radar.tau_e_us;
   g.radar.r_min_m = rs.radar.r_min_m;
   g.radar.r_max_m = rs.radar.r_max_m;
+  g.radar.r_max_long_m = rs.radar.r_max_long_m;
   g.radar.eta = rs.radar.eta;
   g.radar.b_max_rad = rs.radar.b_max_rad;
   g.radar.e_max_rad = rs.radar.e_max_rad;
@@ -135,6 +136,7 @@ gui::RunStatic gui_run_static(const RunStatic& rs) {
   for (const TargetStatic& t : rs.targets) {
     g.targets.push_back(gui::TargetStatic{t.target_id, t.cls, t.label, t.t_spawn_us, t.t_end_us});
   }
+  g.target_range_max_m = rs.target_range_max_m;
   for (const PluginStatic& p : rs.plugins) {
     g.plugins.push_back(gui::PluginStatic{p.alg_id, p.variant, p.short_name, p.layers, p.counter_names});
   }

@@ -79,7 +79,12 @@ std::string variant_cell(std::string_view recorded, std::string_view owner) {
   return variant.recognized ? variant.name : std::string(recorded);
 }
 
+VariantText outcome_text(std::string_view recorded) { return variant_text(recorded, "OUTCOME"); }
+
+std::string outcome_cell(std::string_view recorded) { return variant_cell(recorded, "OUTCOME"); }
+
 const char* supplied_template_text(std::string_view id, bool description) {
+  if (id == "SCN-LOAD-W2-BASE") id = "SCN-LOAD-W2";
   std::string key = "template.";
   for (char c : id) key += c == '-' ? '_' : c >= 'A' && c <= 'Z' ? char(c - 'A' + 'a') : c;
   key += description ? ".description" : ".title";
@@ -92,7 +97,7 @@ const char* supplied_example_title(const Strings& strings, std::string_view scen
   static constexpr ExampleTitle titles[]{
       {"SCN-LOAD-BASE", K("scene.busy_example")}, {"SCN-ARC-SINGLE", K("scene.open_example")},
       {"SCN-DEMO-50AC", K("template.scn_demo_50ac.title")},
-      {"SCN-LOAD-W2", K("template.scn_load_w2.title")},
+      {"SCN-LOAD-W2-BASE", K("template.scn_load_w2.title")},
       {"SCN-OVERLOAD-DEMO", K("template.scn_overload_demo.title")},
       {"SCN-BLAIR-T1", K("template.scn_blair_t1.title")},
       {"SCN-BLAIR-T2", K("template.scn_blair_t2.title")},

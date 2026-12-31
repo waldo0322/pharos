@@ -59,7 +59,7 @@ std::string window_header(const WindowKey& key, const ViewModel& vm, const Strin
 // Notice under the header when the stores lost or dropped rows of this screen (13.3b.6, REQ-GUI-027); "" otherwise.
 std::string history_notice(const RecordStores& stores, bool truth_shown, const Strings& str);
 
-// 13.3b.7: numeric strings change at most gui.text_refresh_hz times per second; in between the old text stays.
+// 13.3b.7: numeric strings change at most GuiParams::text_refresh_hz times per second; in between the old text stays.
 class RefreshGate {
  public:
   // True when a new string may be shown at wall-clock time wall_us (always on the first call); then restarts the wait.

@@ -4,9 +4,7 @@
 #endif
 // src/core/records/stream_id.hpp (sim_core, internal). The five hash streams of INF-HASH-v2 in the
 // CH03 3.8.1 order. The declaration is the one of CH02 2.4.4.
-// SPEC-GAP: CH02 2.4.4 declares StreamId inside src/core/services.hpp together with IRecordSink, and
-// that header includes pharos/plugin_api.hpp. The record hasher needs StreamId but nothing else of
-// services.hpp, so the enum lives here and services.hpp includes this header.
+// The record hasher and IRecordSink share this enumeration without a dependency on the plug-in API.
 #pragma once
 
 #include <cstddef>

@@ -7,7 +7,7 @@ namespace sim::gui::tables {
 
 namespace {
 
-constexpr double kDefaultRefreshHz = 4.0;  // gui.text_refresh_hz default (13.6.1)
+constexpr double kDefaultRefreshHz = 4.0;  // GuiParams::text_refresh_hz default (13.6.1)
 
 constexpr char lower_ascii(char c) noexcept { return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c; }
 

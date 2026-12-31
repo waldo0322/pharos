@@ -33,6 +33,7 @@ struct LookSpec {
   JobKindCode kind = JobKindCode::SEARCH;
   TrackId track = 0;
   JobStateCode state = JobStateCode::DONE;
+  Time t_req = -1;        // -1: equal to release
   Time release_req = -1;  // -1: equal to release
   Time release = 0;
   Time deadline = 0;
@@ -40,6 +41,7 @@ struct LookSpec {
   Time end = -1;
   Time t_term = -1;       // -1: end
   int k = 1;
+  Time dwell = -1;        // -1: the run's t_d_us
   bool clamped = false;
   std::string end_cause;  // "" = empty
 };

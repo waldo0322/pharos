@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // MDL-TGT-BLAIR6-v1 (CH05 5.3) on MDL-TGT-AIRSEG-v1 and MDL-TGT-TRUTHGRID-v1: TV-TGT-003, TV-TGT-007, TV-TGT-008,
-// TV-TGT-009, the 5.3.7 acceptance criteria, REQ-TGT-002 (order independence), REQ-TGT-011 (no W-AIRLIM), CH10
+// TV-TGT-009, TV-TGT-035, the 5.3.7 acceptance criteria, REQ-TGT-002 (order independence), REQ-TGT-011 (no W-AIRLIM), CH10
 // TV-SCN-006 (T1 a_h channel bits), the RECON-TEXT figures of 5.3.6 and the bits of the T1 - T6 truths.
 #include <catch2/catch_test_macros.hpp>
 
@@ -78,6 +78,19 @@ Metrics metrics(const Built& b, int n) {
 }
 
 }  // namespace
+
+TEST_CASE("TV-TGT-035 Blair figure coordinates to ENU and angles", "[targets][blair][TV-TGT-035]") {
+  const geo::Site site = tt::blair_geo().site;
+  const double xb = 70000.0, yb = 20000.0, zb = 1260.0;
+  // The figure angle is positive to the left of north (EQ-05-022).
+  const double rho = std::hypot(xb, yb);
+  const geo::Rbe polar{std::hypot(rho, zb), -std::atan2(yb, xb), std::atan2(zb, rho)};
+  const Vec<3> enu = geo::rbe_to_enu(site, polar);
+  CHECK(tt::dist3(enu, tt::vec(-20000.0, 70000.0, 1260.0)) <= 1e-10);
+  const geo::Rbe angles = geo::enu_to_rbe(site, enu);
+  CHECK(std::fabs(geo::rad_to_deg(angles.b_rad) - (-15.945396)) <= 5e-7);
+  CHECK(std::fabs(geo::rad_to_deg(angles.e_rad) - 0.991544) <= 5e-7);
+}
 
 TEST_CASE("TV-TGT-007 Blair RECON-FIG states", "[targets][blair][TV-TGT-007]") {
   struct Row { int n; double t; Vec<3> p, v, a; };
@@ -188,9 +201,9 @@ TEST_CASE("TV-TGT-003 aircraft truth step error against an independent Dormand-P
     ev = std::max(ev, tv);
     ea = std::max(ea, ta);
   }
-  CHECK(ep <= 1e-4);  // computed 1.22e-5 m
-  CHECK(ev <= 1e-5);  // computed 3.45e-7 m/s
-  CHECK(ea <= 1e-4);  // computed 1.45e-5 m/s^2
+  CHECK(ep <= 1e-4);  // computed 1.199e-5 m
+  CHECK(ev <= 1e-5);  // computed 3.473e-7 m/s
+  CHECK(ea <= 1e-4);  // computed 1.392e-5 m/s^2
 }
 
 TEST_CASE("REQ-TGT-011 / 5.2.8: no W-AIRLIM for Blair RECON-FIG; maxima of a_n", "[targets][blair]") {

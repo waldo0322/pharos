@@ -10,12 +10,12 @@
 #include <string>
 #include <string_view>
 
+#include "core/utf8_path.hpp"
 #include "log/run_folder.hpp"
 
 namespace sim::gui::replay {
 
-// A UTF-8 path name as a path, without the ANSI code page (the tree and run folders may hold non-ASCII names).
-std::filesystem::path path_from_utf8(std::string_view utf8);
+using core::path_from_utf8;
 std::string path_to_utf8(const std::filesystem::path& p);
 
 // The bytes of a file, or nothing when it does not exist or cannot be read.

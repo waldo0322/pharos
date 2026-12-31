@@ -69,7 +69,8 @@ TEST_CASE("TV-EVL-012 run bootstrap: indices, replicates and percentile limits (
 }
 
 TEST_CASE("TV-EVL-012 paired bootstrap difference and r_AB (REQ-EVL-020)", "[eval_stats][TV-EVL-012][TST-EVL-020]") {
-  // The spec names A = policy B, B = policy A: the difference is F_B - F_A.
+  // pair_row takes the candidate first and the baseline second. It returns candidate minus baseline,
+  // here policy B minus policy A.
   std::vector<st::CellRun> a;
   std::vector<st::CellRun> b;
   for (const st::RunMetric& m : ratio_runs(kFailB)) a.push_back({st::RunStatus::kOk, 10, m});
@@ -111,6 +112,17 @@ TEST_CASE("Undefined replicates: dropped from the ranks, W-BOOTUNDEF above the l
   // A rank outside [1, N']: N' = 10 at a = 0.025 gives floor(11 * 0.025) = 0.
   std::vector<std::optional<double>> few(10, 1.0);
   CHECK_FALSE(st::percentile_bounds(few, 0.025, 0.01).ok);
+  // The smallest tail that a configuration allows, 0.001 / 2 (EQ-11-045), with the largest omitted share: 99 of 9999
+  // replicates undefined leave N' = 9900, floor(9901 * 0.0005) = 4 and 9901 - 4 = 9897. One more is above 1 %.
+  std::vector<std::optional<double>> tail(9999);
+  for (std::size_t i = 99; i < tail.size(); ++i) tail[i] = static_cast<double>(i - 98);
+  const st::BootBounds small = st::percentile_bounds(tail, 0.0005, 0.01);
+  REQUIRE(small.ok);
+  CHECK(small.n_defined == 9900);
+  CHECK(small.lo == 4.0);
+  CHECK(small.hi == 9897.0);
+  tail[99] = std::nullopt;
+  CHECK_FALSE(st::percentile_bounds(tail, 0.0005, 0.01).ok);
   // Ties are ordered by replicate number; the value is the same either way.
   std::vector<std::optional<double>> ties(9999, 0.5);
   const st::BootBounds t = st::percentile_bounds(ties, 0.025, 0.01);
@@ -173,7 +185,20 @@ TEST_CASE("IndexCache returns the same indices and respects its budget", "[eval_
   CHECK(std::vector<std::uint32_t>(o.begin(), o.end()) != keep);
 }
 
-TEST_CASE("DESC rows: BOOT_PCT for multi-target cells, CP for single-target metrics 1-7 and 63", "[eval_stats][rows]") {
+TEST_CASE("EQ-11-058: a quantile needs enough values for an interval", "[eval_stats][bootstrap]") {
+  // max(p, 1 - p)^n <= a: 0.5^6 = 0.0156 and 0.95^72 = 0.0249 are the first powers below 0.025.
+  CHECK_FALSE(st::quantile_has_interval(0.5, 5, 0.025));
+  CHECK(st::quantile_has_interval(0.5, 6, 0.025));
+  CHECK_FALSE(st::quantile_has_interval(0.95, 71, 0.025));
+  CHECK(st::quantile_has_interval(0.95, 72, 0.025));
+  CHECK(st::quantile_has_interval(0.05, 72, 0.025));
+  CHECK_FALSE(st::quantile_has_interval(0.05, 71, 0.025));
+  CHECK_FALSE(st::quantile_has_interval(1.0, 1'000'000'000'000, 0.025));  // a maximum never has one
+  CHECK_FALSE(st::quantile_has_interval(0.5, 0, 0.025));
+}
+
+TEST_CASE("DESC rows: BOOT_PCT and DEC_MAX for multi-target cells, CP for single-target metrics 1-7 and 63",
+          "[eval_stats][rows]") {
   st::StatParams p;
   p.master_seed = kM;
   st::IndexCache cache(kM, p.n_boot);
@@ -185,14 +210,23 @@ TEST_CASE("DESC rows: BOOT_PCT for multi-target cells, CP for single-target metr
   const std::vector<st::RunMetric> runs = ratio_runs(kFailA);
   const st::MetricRow row = st::desc_row(cell, spec, runs, p, cache);
   CHECK(*row.estimate == 0.0875);
-  CHECK(row.method == st::CiMethod::kBootPct);
-  CHECK(*row.ci_lo == 0.025);  // 95 % two-sided = the 97.5 % one-sided ranks 250 and 9750
-  CHECK(*row.ci_hi == 0.1625);
+  // Eight runs with 7 failures are too few for the bootstrap alone: the limits of TV-EVL-012 at 0.025 on each side.
+  CHECK(row.method == st::CiMethod::kDecMax);
+  CHECK(std::fabs(*row.ci_lo - 0.0222279637) <= 1e-10);
+  CHECK(std::fabs(*row.ci_hi - 0.2181353664) <= 1e-10);
   CHECK(*row.ci_level == 0.95);
   CHECK(row.n_runs == 8);
   CHECK(row.n_targets == 80);
   CHECK(row.n_samples == 80);
   CHECK_FALSE(row.decision.has_value());
+
+  // The same counts as a metric that is no target fraction: the bootstrap limits of EQ-11-043 at any number of runs.
+  st::RowSpec ratio = spec;
+  ratio.e = 27;
+  const st::MetricRow boot = st::desc_row(cell, ratio, runs, p, cache);
+  CHECK(boot.method == st::CiMethod::kBootPct);
+  CHECK(*boot.ci_lo <= 0.0875);
+  CHECK(*boot.ci_hi >= 0.0875);
 
   // Single-target cell: 200 runs, 3 failures -> CP [L_0.025, U_0.025](3, 200).
   std::vector<st::RunMetric> single(200);

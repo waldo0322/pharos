@@ -25,7 +25,7 @@ double printed(int decimals) { return 0.5 * std::pow(10.0, -decimals) + 1e-12; }
 
 struct Tv008 {
   Vec<3> p;
-  double sxs, sys;   // SLANT pixels, full precision (chk_tv_precision.py)
+  double sxs, sys;   // SLANT pixels, full precision (independent Python calculation)
   double gxs, gys;   // GROUND pixels
   double b_deg, r_km;
   double psxs, psys, pgxs, pgys, pb, pr;  // printed: pixels 4 decimals, B-scope 6 decimals
@@ -81,7 +81,7 @@ TEST_CASE("Layer toggles: every layer of a screen starts on; the truth layer nee
 
 TEST_CASE("PPI camera: EQ-13-015 view, fit to the field of view, zoom about the cursor, pan, follow", "[gui_geo][view]") {
   const Canvas c{100.0, 50.0, 1000.0, 600.0};
-  // Blair face: alpha_f = 0, B_max = 60 deg, gui.ppi.max_range_m = 150 km. The sector spans x in +-129 903.8 m and
+  // Blair face: alpha_f = 0, B_max = 60 deg, GuiParams::ppi_max_range_m = 150 km. The sector spans x in +-129 903.8 m and
   // y in [0, 150 000] m; on a 1000 x 600 px canvas the width limits the scale.
   const PpiCamera f = fit_camera(c, 0.0, sim::geo::deg_to_rad(60.0), 150000.0);
   CHECK(std::fabs(f.xc_m) <= 1e-6);
@@ -125,7 +125,7 @@ TEST_CASE("PPI camera: EQ-13-015 view, fit to the field of view, zoom about the 
   CHECK(k.kappa == f.kappa);
 }
 
-TEST_CASE("Range rings every gui.ppi.ring_step_m up to the farthest visible radius, thinned when crowded",
+TEST_CASE("Range rings every ppi_ring_step_m up to the farthest visible radius, thinned when crowded",
           "[gui_geo][view]") {
   const Canvas c{0.0, 0.0, 800.0, 800.0};
   const PpiCamera cam{0.0, 0.0, 0.004};  // 25 km = 100 px; corners at 141.4 km
@@ -163,6 +163,40 @@ TEST_CASE("13.2.6 scope limits: B-scope [-B_max, B_max] x [0, max range km], C-s
   const AxisLimits d = scope_home(GeoScreen::C_SCOPE, empty, GuiParams{});
   CHECK(d.x0 == -60.0);
   CHECK(d.y0 == -45.0);
+}
+
+TEST_CASE("The maps show the window of the longest dwell only when a target flies beyond what they show otherwise",
+          "[gui_geo][view]") {
+  // Far ends of the receive windows of dwells of 1.0, 1.2 and 2.0 ms with a pulse of 93.6 us.
+  constexpr double kWindow10 = 135'865.942, kWindow12 = 165'845.188, kWindow20 = 285'762.171;
+  struct Case {
+    const char* what;
+    double shortest, longest, target, map;  // windows, farthest covered target, ppi_max_range_m
+    double window, beam, fit;
+  };
+  const Case cases[]{
+      {"no target in the coverage", kWindow10, kWindow20, 0, 150e3, kWindow10, 150e3, 150e3},
+      {"near targets", kWindow10, kWindow20, 129'700, 150e3, kWindow10, 150e3, 150e3},
+      {"a target beyond the shortest dwell", kWindow10, kWindow20, 140e3, 150e3, kWindow20, 150e3, 150e3},
+      {"a target beyond the map range", kWindow10, kWindow20, 243e3, 150e3, kWindow20, kWindow20, kWindow20},
+      {"one length, near targets", kWindow12, kWindow12, 100e3, 150e3, kWindow12, 150e3, kWindow12},
+      {"one length, target beyond the map range", kWindow12, kWindow12, 160e3, 150e3, kWindow12, kWindow12, kWindow12},
+      {"another map range, near targets", kWindow10, kWindow20, 100e3, 50e3, kWindow10, 50e3, kWindow10},
+      {"another map range, a target inside it", kWindow10, kWindow20, 160e3, 200e3, kWindow20, 200e3, 200e3},
+      {"another map range, a far target", kWindow10, kWindow20, 243e3, 200e3, kWindow20, 200e3, kWindow20}};
+  for (const Case& c : cases) {
+    INFO(c.what);
+    geo_test::World w;
+    w.rs.radar.r_max_m = c.shortest;
+    w.rs.radar.r_max_long_m = c.longest;
+    w.rs.target_range_max_m = c.target;
+    w.ds.gui.ppi_max_range_m = c.map;
+    const MapRanges m = map_ranges(w.rs, w.ds.gui);
+    CHECK(m.window_m == c.window);
+    CHECK(m.beam_m == c.beam);
+    CHECK(m.fit_m == c.fit);
+    CHECK(scope_home(GeoScreen::B_SCOPE, w.rs, w.ds.gui).y1 == c.beam / 1000.0);
+  }
 }
 
 TEST_CASE("TV-GUI-008 through the screens: scene marks (EQ-13-014, EQ-13-016) and the PPI camera (EQ-13-015)",

@@ -12,9 +12,8 @@ namespace sim::rng {
 
 // CH03 3.5.3: a distribution function called outside its domain (NaN included) is E-NUM. sim_base cannot throw
 // sim_core's RunAbort (CH02 2.4b.4), so the stream throws this type before drawing anything, like
-// sim::geo::DomainError (CH04 4.4.6). The two catch sites, run_one and the plug-in host, turn it into RunAbort{NUM}
-// with rule = this->rule at the current microsecond (CH02 Algorithm 2.3) through
-// core::run_error_of_current_exception (src/core/failure.hpp).
+// sim::geo::DomainError (CH04 4.4.6). The plug-in host turns the exception into RunAbort{NUM}.
+// run_one records the E-NUM stop directly.
 class DomainError final : public std::exception {
  public:
   explicit DomainError(const char* rule_token) noexcept : rule(rule_token) {}

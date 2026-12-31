@@ -52,8 +52,7 @@ struct Notice {
 };
 
 // The shell is also the editor link of the three editor screens (gui/model/editor_link.hpp: the screens find the
-// editor service by a dynamic_cast of their ShellActions). SPEC-GAP: the 13.2.0 data of SCENARIO, SETTINGS and POLICY
-// is in no view-model member; the link is empty with the demo editor.
+// editor service by a dynamic_cast of their ShellActions). The demo editor leaves the link empty.
 class ShellCore final : public ShellActions, public editor_panels::EditorLink {
  public:
   ShellCore(IWallClock& clock, IEditorService& editor, IRunLauncher& launcher, IReplayService& replay,
@@ -218,6 +217,7 @@ class ShellCore final : public ShellActions, public editor_panels::EditorLink {
     TrialBaseline a;
     std::string source;
     bool modified = false;
+    bool other_settings = false;   // A's inputs were found, but this program resolves them to other settings
   };
   struct TrialOrigin {
     GuiFsm fsm;
@@ -256,7 +256,7 @@ class ShellCore final : public ShellActions, public editor_panels::EditorLink {
   bool recording_replaced_ = false;
   std::optional<RecordingError> recording_error_;
   std::optional<ScreenId> indexed_destination_;
-  bool apply_gui_pending_ = false;  // 13.3.1: apply gui.* at the first passed validation after an open
+  bool apply_gui_pending_ = false;  // 13.3.1: apply GuiParams at the first passed validation after an open
   bool quit_ = false;
   bool dialog_for_exit_ = false;    // the DISCARD_EDITS dialog answers a window close
   std::string last_run_id_;         // the folder REPLAY_THIS and COMPARE_WITH open: the run folder of the last run
@@ -280,7 +280,7 @@ class ShellCore final : public ShellActions, public editor_panels::EditorLink {
   std::string parent_pair_folder_;
   bool pair_gui_pending_ = false;
   std::optional<bool> replay_viewpoint_;
-  bool apply_replay_gui_pending_ = false;  // 13.3.1: apply the run's gui.* once the replay index is ready
+  bool apply_replay_gui_pending_ = false;  // 13.3.1: apply the run's GuiParams once the replay index is ready
   std::optional<std::int64_t> starting_speed_;
   std::optional<RerunVerdict> rerun_;
   editor_panels::EditorScreens editor_screens_;

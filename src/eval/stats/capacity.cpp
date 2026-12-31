@@ -17,19 +17,21 @@ std::vector<CapacityPoint> sorted_axis(std::span<const CapacityPoint> axis) {
   return pts;
 }
 
-// Monotone envelope: the largest n_j such that every n_l <= n_j satisfies ok.
+// Monotone envelope: the largest n_j such that every n_l <= n_j satisfies ok. below: no axis value is accepted, which
+// n_star = 0 alone does not tell, because 0 can be an axis value.
 template <class Ok>
 void envelope(const std::vector<CapacityPoint>& pts, Ok ok, std::int64_t& n_star, bool& below, bool& above) {
   n_star = 0;
+  below = true;
   bool alive = true;
   for (const CapacityPoint& c : pts) {
     if (alive && c.present && ok(c)) {
       n_star = c.n;
+      below = false;
     } else {
       alive = false;
     }
   }
-  below = n_star == 0;
   above = alive && !pts.empty();
 }
 

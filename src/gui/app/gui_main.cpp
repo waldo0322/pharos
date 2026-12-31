@@ -46,8 +46,6 @@ struct ComScope {
   bool ok;
 };
 
-std::filesystem::path path_from_utf8(const std::string& s) { return std::filesystem::path(wide_from_utf8(s)); }
-
 class ShellSelfTestScript final : public IGuiScript {
  public:
   explicit ShellSelfTestScript(std::string png) : png_(std::move(png)) {}
@@ -83,11 +81,10 @@ int gui_main(const GuiLaunch& launch) {
   std::filesystem::path install_root = platform::deploy_root();
   if (install_root.empty()) install_root = L".";
   std::filesystem::path gui_dir = install_root / L"gui";
-  if (launch.self_test) {
-    const std::filesystem::path png = path_from_utf8(launch.png);
-    gui_dir = png.parent_path() / (png.stem().wstring() + L"_gui");
-  } else if (script != nullptr) {
-    gui_dir = path_from_utf8(launch.script_dir) / L"gui";
+  if (hidden) {
+    const auto& name = launch.self_test ? launch.png : launch.script_dir;
+    const std::filesystem::path path(wide_from_utf8(name));   // malformed UTF-8 gives the replacement character
+    gui_dir = launch.self_test ? path.parent_path() / (path.stem().wstring() + L"_gui") : path / L"gui";
   }
   std::error_code ec;
   std::filesystem::create_directories(gui_dir, ec);

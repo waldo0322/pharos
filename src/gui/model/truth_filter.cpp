@@ -51,7 +51,7 @@ bool truth_column(Ring r, int column) noexcept {
     case Ring::DWELL_TRUTH:
     case Ring::TRUTH: return true;
     case Ring::DET: return column >= 25;    // truth_provenance, truth_merged, truth_false_alarm, truth_n_contrib
-    case Ring::LOOK: return column >= 97;   // truth_target_id ... man3
+    case Ring::LOOK: return column >= 97 && column <= 124;   // truth_target_id ... man3
     case Ring::DWELL:                       // dwells.csv 1 - 22: no truth column
     case Ring::EVENT:                       // events.csv: rows and cells by operator_view_event()
     case Ring::EVAL:                        // eval_events.csv: hidden as rows (13.2.10, source EVALUATOR)

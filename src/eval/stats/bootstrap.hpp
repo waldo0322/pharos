@@ -9,8 +9,8 @@
 // leaves [1, N'_boot]).
 //
 // The key holds neither cell nor policy, so every cell and arm with the same R uses the same indices, and a paired
-// bootstrap is paired by construction (EQ-11-043). IndexCache keeps the indices per (e, R) (CH11 11.14 #15: allowed,
-// results unchanged) up to a memory budget, dropping the least recently used set first.
+// bootstrap is paired by construction (EQ-11-043). IndexCache keeps the indices per (e, R) up to a memory
+// budget, dropping the least recently used set first.
 
 #include <cstddef>
 #include <cstdint>
@@ -77,6 +77,10 @@ struct BootBounds {
 // values[b-1] is replicate b; nullopt marks an undefined replicate.
 [[nodiscard]] BootBounds percentile_bounds(std::span<const std::optional<double>> values, double a,
                                            double bootundef_max_frac);
+
+// EQ-11-058: whether n values can limit their quantile of level p at tail probability a on each side. No resample leaves
+// the range of the values, and all n of them lie on one side of the quantile with probability max(p, 1 - p)^n.
+[[nodiscard]] bool quantile_has_interval(double p, std::int64_t n, double a) noexcept;
 
 // Replicate values theta*_b, b = 1 .. N_boot, of f(idx) over the indices of one (e, R).
 template <class F>

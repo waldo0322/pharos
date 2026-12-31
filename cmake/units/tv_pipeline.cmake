@@ -4,7 +4,7 @@
 #                            the binding type and evaluate_case (no Catch2: usable by a later --verify vectors)
 #   tests/harness/bindings/  binding table TV ID -> evaluation function, per TV family and answering unit
 #   tests/harness/arch/      the field name rule EQ-02-008 as a test-side checker (TV-ARC-005)
-#   tests/harness/harness_api.hpp  ITruthOverride, IAmplitudeGate, ITrackInjector and the per-run Seams object
+#   tests/harness/harness_api.hpp  standalone test interfaces exercised by test_harness_api.cpp
 #   tests/unit/tv/           Catch2 front end (one test case per binding, coverage test) and harness self-tests
 # The Python side (tools/vv/tvlib.py, tools/python/<chapter>/tv_emit.py) writes the TV files; see
 # tests/vectors/README.md. Dependencies: the units whose code the bindings call (registry and pu_regtool for H_reg,
@@ -43,9 +43,6 @@ pilot_unit(tv_pipeline
   INCLUDES
     "${CMAKE_SOURCE_DIR}/tests/harness")
 target_include_directories(pu_tv_pipeline PRIVATE "${CMAKE_SOURCE_DIR}/tests")
-if(PILOT_REGISTRY_DOCS)
-  target_compile_definitions(pu_tv_pipeline_tests PRIVATE PILOT_REGISTRY_DOCS)
-endif()
 
 # The vectors whose runner is the test-hooks build (Runner::kTestHooks; TV-SCN-009 reads the candidates that only
 # pu_scenario_th reports, CH14 14.1.2 and 14.2.4 rule S6) run in pu_tv_pipeline_th_tests: the loader, the comparison and
@@ -70,14 +67,10 @@ function(_tv_pipeline_th_targets)
 endfunction()
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _tv_pipeline_th_targets)
 
-# The emitter checks of tools/vv/test_tvlib.py (tvlib.paired, the row width of SpecDoc.tables, one removed field per
-# chapter emitter). They run the generators of the Python environment of CH14 14.1.6 (NumPy, SciPy, mpmath), so the
-# entry is configured only with an interpreter that has them; name it with -DPython3_EXECUTABLE=<path>. The tree is
-# given relative to the build folder when the build folder lies inside it, so the command line stays ASCII
-# (CH02 2.10.4).
+# The emitter checks require the Python packages of CH14 14.1.6.
 find_package(Python3 3.11 COMPONENTS Interpreter)
 set(_tvp_py_ok FALSE)
-if(PILOT_REGISTRY_DOCS AND Python3_FOUND AND Python3_Interpreter_FOUND AND NOT "${Python3_VERSION}" VERSION_LESS "3.11")
+if(Python3_FOUND AND Python3_Interpreter_FOUND AND NOT "${Python3_VERSION}" VERSION_LESS "3.11")
   execute_process(COMMAND "${Python3_EXECUTABLE}" -I -c "import numpy, scipy, mpmath"
                   RESULT_VARIABLE _tvp_py_rc OUTPUT_QUIET ERROR_QUIET)
   if(_tvp_py_rc EQUAL 0)
@@ -94,6 +87,9 @@ if(_tvp_py_ok)
   add_test(NAME pu_tv_emitter_field_counts
     COMMAND "${Python3_EXECUTABLE}" -I -B "${_tvp_root}/tools/vv/test_tvlib.py"
     WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+  add_test(NAME pu_tv_reference_rows
+    COMMAND "${Python3_EXECUTABLE}" -I -B "${_tvp_root}/tools/python/ch11/test_ref_stat_rows.py"
+    WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 else()
-  message(STATUS "pu_tv_emitter_field_counts: requires PILOT_REGISTRY_DOCS and Python 3.11 or later with NumPy, SciPy, mpmath")
+  message(STATUS "pu_tv_emitter_field_counts, pu_tv_reference_rows: require Python 3.11 or later with NumPy, SciPy, mpmath")
 endif()

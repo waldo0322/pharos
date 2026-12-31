@@ -21,13 +21,13 @@ inline constexpr std::size_t kRingCount = 8;
 
 constexpr std::size_t ring_index(Ring r) noexcept { return static_cast<std::size_t>(r); }
 
-// Columns per element (13.1.4, TV-GUI-007): dwells.csv 1-22, dwells.csv 45, detections.csv 29, looks.csv 125,
+// Columns per element (13.1.4, TV-GUI-007): dwells.csv 1-22, dwells.csv 45, detections.csv 29, looks.csv 126,
 // events.csv 17, eval_events.csv 17, truth.csv 17, OCC 9.
-inline constexpr std::array<int, kRingCount> kRingColumns{22, 45, 29, 125, 17, 17, 17, 9};
+inline constexpr std::array<int, kRingCount> kRingColumns{22, 45, 29, 126, 17, 17, 17, 9};
 
 // Column (0-based) that holds the record time, for the "store start time" of 13.3b.6: dwells.csv start_us,
 // detections.csv start_us, looks.csv t_term_us, events.csv / eval_events.csv / truth.csv t_us; OCC: the bin number j
-// (time j * Delta_u). SPEC-GAP: 13.3b.6 shows the store start time but does not name the time column of each ring.
+// (time j * Delta_u).
 inline constexpr std::array<int, kRingCount> kRingTimeColumn{1, 1, 2, 13, 1, 1, 1, 0};
 
 // Column formats of each element, one letter per column, taken from the CH12 file schemas (12.3-12.6 "Type" columns):
@@ -38,7 +38,7 @@ inline constexpr std::array<std::string_view, kRingCount> kRingColumnTypes{
     "IIIIIISIUISFFFFFFIIIIIIBBSIFFFFIFFFFFFFIFBUIB",             // DWELL_TRUTH: dwells.csv 1-45
     "IUIIIUSIIIFFFFFFFFFFISBSIIBBI",                             // DET: detections.csv
     "IUSIISSIIIIIIIIIIIIBIIIIIIIIIIISIFFFFBIUFFFFFFFFIIFFFFFFFFFFIFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFIIBSIFFFFFFFFFI"
-    "FFFFFFFFFFFBBBBBB",                                         // LOOK: looks.csv
+    "FFFFFFFFFFFBBBBBBI",                                        // LOOK: looks.csv
     "IISISIIUUSSIIFFFS",                                         // EVENT: events.csv
     "IIISIISSSSFFFFFFI",                                         // EVAL: eval_events.csv
     "IIIFFFFFFFFFFFFBF",                                         // TRUTH: truth.csv

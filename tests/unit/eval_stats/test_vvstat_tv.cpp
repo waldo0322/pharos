@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: MIT
-// INF-VVSTAT-v1 against the CH14 statistics vectors (TST-VV-005): TV-VV-007 - TV-VV-011, TV-VV-014, TV-VV-018, the
-// two-stage part of TV-VV-016 and the S1 bundle #20 examples of 14.6.6. Expected values are the generators'
-// full-precision outputs (vv_stats.py, vv_stats_extra.py, ch14_checks.py, ch14_perm.py, ms_paired_tost.py,
-// vv_stats_m20.py, c14_offset.py, ch14_checks_b.py re-run with the CH14 14.11 environment); each value is also
-// checked against the number the chapter prints, within half a unit of its last digit.
+// INF-VVSTAT-v1 statistics vectors (TST-VV-005). Full-precision reference values come from independent
+// Python calculations outside this repository. Rounded values are checked within half a last digit.
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
@@ -135,6 +132,28 @@ TEST_CASE("TV-VV-008 EQ-14-008 multi-cell goodness of fit", "[vvstat][TV-VV-008]
   // A cell with expected probability 1 and a different count gives p = 0 at once.
   const std::vector<vv::BinCell> sure{{9, 10, 1.0}};
   CHECK(vv::multicell(sure).p == 0.0);
+}
+
+TEST_CASE("Deterministic binomial cells contribute no degrees of freedom", "[vvstat][TST-VV-005]") {
+  SECTION("two random cells and two deterministic cells") {
+    const vv::BinCell cells[] = {{0, 10, 0.0}, {55, 100, 0.5}, {10, 10, 1.0}, {45, 100, 0.5}};
+    const auto result = vv::multicell(cells);
+    CHECK(result.df == 2);
+    CHECK(result.x2 == 2.0);
+    CHECK(rel_ok(result.p, std::exp(-1.0), 1e-12));  // chi-square with two degrees of freedom
+  }
+  SECTION("only matching deterministic cells") {
+    const vv::BinCell cells[] = {{0, 10, 0.0}, {10, 10, 1.0}};
+    const auto result = vv::multicell(cells);
+    CHECK(result.df == 0);
+    CHECK(result.p == 1.0);
+  }
+  SECTION("an impossible count before a random cell") {
+    const vv::BinCell cells[] = {{1, 10, 0.0}, {50, 100, 0.5}};
+    const auto result = vv::multicell(cells);
+    CHECK(result.df == 1);
+    CHECK(result.p == 0.0);
+  }
 }
 
 TEST_CASE("TV-VV-009 bundle decision and Holm thresholds", "[vvstat][TV-VV-009][TST-VV-005]") {
@@ -330,7 +349,7 @@ TEST_CASE("EQ-14-019 SHOW, EQ-14-026 Spearman, EQ-14-027 one-sided t, EQ-14-012"
 
 TEST_CASE("t-based p-values stay in [0, 1]; inputs outside the INF-VVSTAT-v1 domain are ERROR",
           "[vvstat]") {
-  // Large t with df >= 50: F_t of EQ-11-047 can exceed 1 by a few ulp.
+  // num::t_cdf caps A at 1 (EQ-11-047). The maximum with zero is a guard.
   for (double se : {0.01, 0.012, 0.015, 0.017, 0.0172, 0.0175}) {
     INFO("se = " << se);
     const double p = vv::band_p(1.2, 1.0, 0.0, se, 200);  // true p below 1e-22

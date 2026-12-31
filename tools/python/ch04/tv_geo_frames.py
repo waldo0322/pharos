@@ -2,7 +2,7 @@
 # tv_geo_frames.py -- test vectors for CH04 frames (LLA/ECEF/ENU/BE/FACE/UV, Jacobians).
 # Oracle: mpmath at 60 digits (independent of binary64 formulas).
 import sys, math, json
-sys.dont_write_bytecode = True  # no __pycache__ under tools/ (appendix F F.4.6)
+sys.dont_write_bytecode = True  # no __pycache__ under tools/
 sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import geo_lib as g
 import mpmath as mp

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// tests/unit/registry/test_regtool_fields.cpp: the field rules of CH02 2.8.1 and appendix E E.1.3, the cross checks
+// tests/unit/registry/test_regtool_fields.cpp: the field rules of CH02 2.8.1 and registry/deviations.toml, the cross checks
 // of Algorithm 2.7, on a small hand-written registry and on the committed registry of this repository. Every
 // registry sim_regtool accepts must also load in the executable's reader (CH02 2.8.2).
 // The format is that of 2.8.1: status ACTIVE, DEFERRED or DEPRECATED (used_if on ACTIVE entries only),
@@ -739,7 +739,7 @@ TEST_CASE("bib keys with a dot, long versions, empty J integers", "[registry][re
   CHECK(err.message == "integer expected");
 }
 
-TEST_CASE("registry/deviations.toml follows appendix E E.1.3", "[registry][regtool]") {
+TEST_CASE("registry/deviations.toml PRM field rules", "[registry][regtool]") {
   auto with_dev = [](std::string_view dev) {
     return std::vector<InputFile>{{"registry/rad.toml", std::string(kRegistry)},
                                   {"registry/alg.toml", std::string(kAlgHead) + std::string(kEdf)},
@@ -779,6 +779,9 @@ TEST_CASE("registry/deviations.toml follows appendix E E.1.3", "[registry][regto
       {"revert element of another form", replace_once(base, "\"radar.dwell_time_us = 1000\"", "\"set it back\""), "revert element"},
       {"merged_into that is no PRM ID", replace_once(base, "merged_into = \"PRM-604\"", "merged_into = \"PRM-6\""), "no PRM ID"},
       {"ACTIVE record without impact", replace_once(base, "impact = \"none measured\"\n", ""), "required field impact missing"},
+      {"repeated model", replace_once(base, R"(models = ["MDL-RAD-DWELL-v1"])",
+                                      R"(models = ["MDL-RAD-DWELL-v1", "MDL-RAD-DWELL-v1"])"),
+       "PRM_SCHEMA: models names MDL-RAD-DWELL-v1 twice"},
       {"model of applies_when outside models", replace_once(base, "  model = \"MDL-RAD-DWELL-v1\"\n  variant", "  model = \"ALG-EDF-v1\"\n  variant"),
        "applies_when.model is not in models"},
       {"unknown meta field", replace_once(base, "kind = \"DEVIATIONS\"", "kind = \"DEVIATIONS\"\narea = \"DOC\""), "unknown field area"},
@@ -837,7 +840,7 @@ TEST_CASE("the committed registry passes sim_regtool and its hash equals the emb
   sim::regtool::check_registry(parsed, &schema.root, {"ALG-EDF-v1"}, problems);
   INFO(lines(problems));
   CHECK(problems.empty());
-  CHECK(regtest::builtin_entry_count(parsed) == 93);   // registry_index.md section 13 (no ALG-EXT- entry)
+  CHECK(regtest::builtin_entry_count(parsed) == 93);   // Built-in entries only, without ALG-EXT- (CH00 0.6.3).
   const auto blob = sim::regtool::registry_blob(parsed);
   REQUIRE(blob.ok);
   // the --verify smoke copy check of CH02 2.8.2: the repository copy gives the embedded H_reg

@@ -61,12 +61,6 @@ std::vector<std::string_view> enum_values(const TomlValue& v) {
   return out;
 }
 
-// The default a key value is compared with: a registry default, or (a user class) none to compare with.
-struct Reference {
-  std::optional<TomlValue> value;  // the registry default or class value
-  bool declared_counts = false;    // no registry value: a declared value counts as changed (CH10 10.1.6)
-};
-
 class Finder {
  public:
   explicit Finder(const ExploratoryInput& in)
@@ -120,7 +114,7 @@ class Finder {
 
   // One value of C. path is the configuration path in the message spelling; element tells an element field, whose
   // experimental values and fields the manifest can see only through flags.experimental_marks (CH12 12.7.1).
-  void judge(const Element& e, const std::string& path, const TomlValue& v, const Reference& ref, bool element) {
+  void judge(const Element& e, const std::string& path, const TomlValue& v, const std::optional<TomlValue>& ref, bool element) {
     bool class_reason = false;
     for (std::string_view x : enum_values(v)) {
       const VariantClass vc = e.class_of_value(x);
@@ -134,8 +128,8 @@ class Finder {
         if (!validation_purpose_) cause(ExploratoryReason::kValidationVariant, what);
       }
     }
-    const bool differs = ref.value ? !same_value(v, *ref.value) : ref.declared_counts;
-    if (e.key_class == VariantClass::kExperimental && (differs || !ref.value)) {
+    const bool differs = ref && !same_value(v, *ref);
+    if (e.key_class == VariantClass::kExperimental && (differs || !ref)) {
       cause(ExploratoryReason::kExperimentalVariant, path);
       mark(path);
     }
@@ -148,20 +142,8 @@ class Finder {
       if ((e.scope != Scope::kGlobal && e.scope != Scope::kPlugin) || (e.files & kFileLayers) == 0) continue;
       const TomlValue* v = in_.c.find_path(e.path);
       if (v == nullptr) continue;
-      judge(e, e.path, *v, Reference{global_default(e, ctx_), false}, false);
+      judge(e, e.path, *v, global_default(e, ctx_), false);
     }
-  }
-
-  // A class key of class cls: a standard class compares with its registry class value; an inheriting class with the
-  // registry class value of its parent; a class without registry values counts every key it declared (or received
-  // from a parent that has none) as changed (CH10 10.1.6, 10.2.5).
-  Reference class_reference(const Element& e, const std::string& cls, std::string_view name) const {
-    std::string base = cls;
-    if (const auto it = in_.d.class_parents.find(cls); it != in_.d.class_parents.end()) base = it->second;
-    if (is_predefined_class(base)) return Reference{e.class_default(base), false};
-    const TomlValue* tc = in_.d.tree.find("track_class");
-    const TomlValue* table = tc != nullptr ? tc->find(cls) : nullptr;
-    return Reference{std::nullopt, table != nullptr && table->find_path(name) != nullptr};
   }
 
   void track_classes() {
@@ -172,9 +154,7 @@ class Finder {
         const std::string key = "track_class." + cls + "." + std::string(name);
         const TomlValue* v = in_.c.find_path(key);
         if (v == nullptr) continue;
-        const Reference ref = class_reference(e, cls, name);
-        // A key a user class did not declare holds the default fill gave it (CH07 7.3.7 other-class defaults).
-        judge(e, key, *v, ref.value || ref.declared_counts ? ref : Reference{e.class_default(cls), false}, false);
+        judge(e, key, *v, e.class_reference(cls), false);
       }
     }
   }
@@ -188,7 +168,7 @@ class Finder {
       const std::string head = e.path.substr(0, star), tail = e.path.substr(star + 3);
       for (const std::string& cls : in_.classes) {
         const std::string key = head + "." + cls + "." + tail;
-        if (const TomlValue* v = in_.c.find_path(key)) judge(e, key, *v, Reference{e.default_value, false}, false);
+        if (const TomlValue* v = in_.c.find_path(key)) judge(e, key, *v, e.default_value, false);
       }
     }
   }
@@ -214,26 +194,26 @@ class Finder {
         const SchemaMatch sm = in_.schema.match(prefix + f);
         if (sm.element == nullptr || sm.element->scope != Scope::kTarget) return;
         judge(*sm.element, display_path(in_.d.tree, element_key(section, i, f)), v,
-              Reference{member_default(*sm.element, src->as_array()[i], ctx_), false}, true);
+              member_default(*sm.element, src->as_array()[i], ctx_), true);
       });
     }
   }
 
   // The registry default of an element field; a BLAIR-PRESET target takes rcs_mean_m2 and life_us from the compiled
   // Blair table (CH10 10.3.2).
-  static Reference element_reference(const Element& e, const TreeContext& ec, const TomlValue& el, std::string_view f) {
+  static std::optional<TomlValue> element_reference(const Element& e, const TreeContext& ec, const TomlValue& el,
+                                                     std::string_view f) {
     if (e.scope == Scope::kTarget && (f == "rcs_mean_m2" || f == "life_us")) {
       const TomlValue* kind = el.find("kind");
       const TomlValue* preset = el.find("preset");
       if (kind != nullptr && kind->is_string() && kind->as_string() == "BLAIR-PRESET" && preset != nullptr &&
           preset->is_string()) {
         if (const BlairDefaults* b = blair_defaults(preset->as_string())) {
-          return Reference{f == "rcs_mean_m2" ? TomlValue::real(b->rcs_mean_m2) : TomlValue::integer(b->life_us),
-                           false};
+          return f == "rcs_mean_m2" ? TomlValue::real(b->rcs_mean_m2) : TomlValue::integer(b->life_us);
         }
       }
     }
-    return Reference{element_default(e, ec), false};
+    return element_default(e, ec);
   }
 
   template <class F>

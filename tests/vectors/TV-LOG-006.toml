@@ -8,7 +8,7 @@ tag = "D"
 
 [meta.generator]
 script = "tools/python/ch12/tv_log.py"
-script_sha256 = "12a5c52eb1b5acfbc97c8027586f9868d206686e548c41f370b3d7256fbdd6ee"
+script_sha256 = "8ce66e3afef1b3fe380e8643c12506aba8f920854bffb7b975c855ccd26230c5"
 env = { python = "3.12.7" }
 
 [[case]]
@@ -23,9 +23,9 @@ prune_cell = ["run.master_seed", "run.index", "logging.*"]
 
 [case.expected]
 bytes = 12970
-sha256 = "599ddb5fc7a06f1a91dfb8cc9044a2d69fee097893c2144652323373e2ba6efa"
-rewritten_sha256 = "599ddb5fc7a06f1a91dfb8cc9044a2d69fee097893c2144652323373e2ba6efa"
-manifest_digest = "b13dbf3b2b3a520bb27ae66851e5b3621a4f553aa3891d2751e0accf0284784d"
+sha256 = "a1ae16f84fd559d176652b7c165273f29a2beadc4a3a5ef5a561d9d8b4cf2b8d"
+rewritten_sha256 = "a1ae16f84fd559d176652b7c165273f29a2beadc4a3a5ef5a561d9d8b4cf2b8d"
+manifest_digest = "b87cae8eb6a35056b38fe83f24e212dab77bc56b2942c9a313ab0a7dbc4ef15f"
 config_hash = "23d864730d435ff2ee722576587e5cfa58b6c51f2af8ee7ea76cd65cc3ade0e5"
 hash_result_keys = "1f1085cf50a30c3cef7ba64b9b8049c98ce239c99548b5abba653af7f4f1c8ed"
 hash_cell = "0e801a888bd5e90cc20e9270b76d9344b79be2f570dcec947df46de1f5a28b8b"
@@ -47,7 +47,7 @@ edits = [
 ]
 
 [case.expected]
-manifest_digest = "b13dbf3b2b3a520bb27ae66851e5b3621a4f553aa3891d2751e0accf0284784d"
+manifest_digest = "b87cae8eb6a35056b38fe83f24e212dab77bc56b2942c9a313ab0a7dbc4ef15f"
 
 [case.tolerance]
 mode = "EXACT"
@@ -64,7 +64,7 @@ edits = [
 ]
 
 [case.expected]
-manifest_digest = "c125ecabc685efab9e39020b7dca70a254161269470b5014337e3667affc9e89"
+manifest_digest = "7ae179e8058c3f1d93391d3bd1e175c5840fe440757541245b445e7ace6e91aa"
 
 [case.tolerance]
 mode = "EXACT"
@@ -234,5 +234,5 @@ basis = "EXACT"
 
 [[data]]
 path = "tests/vectors/data/tv-log-006_manifest.json"
-sha256 = "599ddb5fc7a06f1a91dfb8cc9044a2d69fee097893c2144652323373e2ba6efa"
+sha256 = "a1ae16f84fd559d176652b7c165273f29a2beadc4a3a5ef5a561d9d8b4cf2b8d"
 format = "JSON"

@@ -290,7 +290,8 @@ TEST_CASE("TV-TRK-004 CT coefficient functions at the branch boundary", "[tracke
     CHECK(tt::rel(t.c, r.c) <= 1e-10);
     CHECK(tt::rel(t.ds, r.ds) <= 1e-10);
     CHECK(tt::rel(t.dc, r.dc) <= 1e-10);
-    // Record: the spec states a maximum relative error of 2.2e-12 (ds at 1.001e-2) and <= 2e-15 elsewhere.
+    // REQ-TRK-008 allows a relative error of 1e-10. The tighter checks record 2.3e-12 for ds at 0.01001
+    // and 2e-15 for s, c and dc at 0.00999 and 0.3.
     if (r.w == 0.01001) {
       CHECK(tt::rel(t.ds, r.ds) <= 2.3e-12);
     } else if (r.w != 1e-5) {

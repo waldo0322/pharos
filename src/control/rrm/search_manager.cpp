@@ -22,7 +22,7 @@ void ResourceManager::on_frame_boundary(std::uint64_t m, Time now) {   // 8.8.1 
   const Time next = core::time_add_or_abort(s.phase_us, core::time_mul_or_abort(static_cast<Time>(m + 1), s.frame_us, now),
                                             now);
   if (next < cfg_.t_end_us) queue_.enqueue(make_item(EventKind::FRAME_BOUNDARY, next, 0, 0, m + 1));
-  // L2 -> L3 on_frame(m) follows in the plugin host (CH02 2.3.2a FRAME_BOUNDARY row).
+  // The plug-in host then delivers on_frame(m), by default in L2, L3, L1 order (PluginHost::build_routes).
 }
 
 void ResourceManager::search_next(JobId id, Time now) {   // Algorithm 8.6 (c)
@@ -38,7 +38,7 @@ void ResourceManager::search_next_task(std::uint64_t c, const JobRecord* prev, T
   const SearchConfig& s = cfg_.search;
   const Time t_s = s.frame_us / s.dwells_per_frame;
   const Time first = core::time_add_or_abort(s.phase_us, core::time_mul_or_abort(static_cast<Time>(c), t_s, now), now);
-  const ReleaseResult rr = search_release(cfg_.overload, s.frame_us, prev, first, now);   // D_s = T_f
+  const ReleaseResult rr = search_release(s.frame_us, prev, first, now);   // D_s = T_f
   NewJob nj;
   nj.kind = JobKind::SEARCH;
   nj.track = 0;
@@ -46,7 +46,6 @@ void ResourceManager::search_next_task(std::uint64_t c, const JobRecord* prev, T
   nj.mode = ReleaseMode::EXPLICIT;
   nj.r_req = rr.r_req;
   nj.d = rr.d;
-  nj.x = rr.x;
   nj.k = 1;
   nj.weight = s.weight;
   nj.cell = static_cast<std::int32_t>(c);

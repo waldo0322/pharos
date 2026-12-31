@@ -3,8 +3,6 @@
 // function that the sensor, RadarView::beamwidth_rad and the evaluator call. CH06 places it in
 // src/core/num/ because it is a stateless pure function. Building the 601-point table needs the
 // antenna pattern (CH06 EQ-06-027) and belongs to the radar code.
-// SPEC-GAP: CH06 gives the code but no header name or namespace; sim::num and this file are the
-// tree's choice.
 #pragma once
 
 #include <array>

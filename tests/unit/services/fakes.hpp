@@ -289,7 +289,7 @@ class FakeSensor final : public sim::world::IRadarSensor {
   FakeSensor(const sim::world::ITargetSim& targets, sim::core::IRecordSink& bus, Log& log)
       : targets_(targets), bus_(bus), log_(log) {}
 
-  void begin_look(Time look_start_us, std::uint8_t k) override {
+  void begin_look(Time look_start_us, std::uint8_t k, Time, sim::world::TargetId) override {
     look_start_us_ = look_start_us;
     k_ = k;
     executed_ = 0;
@@ -607,17 +607,19 @@ class FakeRrm final : public sim::control::IResourceManager {
     look_.exec.t0_us = now;
     look_.exec.ts_us = ts;
     look_.exec.k = 1;
+    look_.exec.dwell_us = kDwellUs;
     look_.exec.combine = 1;
     look_.cmd = {};
     if (next->kind != JobKind::SEARCH) {   // a SEARCH look only occupies the timeline: no dwell is computed
       const sim::PredictResult pred = tracker_.predict_state(next->track, ts);
-      const sim::core::DwellAim aim{50e3, 0.0, 0.06};
+      const sim::core::DwellAim aim{50e3, 0.0, 0.06, kDwellUs};
       tap_.before_pointing(next->track, now, pred, aim);   // every look whose job has a track
       sim::core::DwellCommand& c = cmd_[0];
       c = sim::core::DwellCommand{};
       c.key = sim::DwellKey{ts, 0};
       c.look_start_us = ts;
       c.look_k = 1;
+      c.dwell_us = kDwellUs;
       c.kind = next->kind;
       c.r_hat_m = aim.r_hat_m;
       c.b_hat_rad = aim.b_hat_rad;
@@ -676,6 +678,8 @@ class FakeRrm final : public sim::control::IResourceManager {
     std::array<sim::core::Cell, 36> cells{};   // columns 2 - 37
     cells[0] = static_cast<std::uint64_t>(id);
     bus_.row_part(fid::kLooks, rec::looks_key(id, j.track), sim::core::RowPart{2, cells});
+    const std::array<sim::core::Cell, 1> dwell{sim::core::Cell{kDwellUs}};   // column 126
+    bus_.row_part(fid::kLooks, rec::looks_key(id, j.track), sim::core::RowPart{126, dwell});
     // 38 - 97 empty for a job that track management gives no columns: not DONE, or SEARCH.
     if (j.state != JobState::DONE || j.kind == JobKind::SEARCH) {
       const std::array<sim::core::Cell, 60> none{};
@@ -755,6 +759,7 @@ class FakeRrm final : public sim::control::IResourceManager {
     r.start_us = j.start_us;
     r.end_us = j.end_us;
     r.k = j.k;
+    r.dwell_us = kDwellUs;
     r.waveform[0] = j.waveform;
     r.state = j.state;
     r.end_cause = cause;
@@ -1247,7 +1252,8 @@ class MiniRunContext final : public sim::core::IEngineHandlers,
     if (r == sim::core::DispatchResult::STARTED) {
       if (const sim::control::StartedLook* look = rrm_.started_look()) {
         n_running_dwells_ = 0;
-        if (!look->cmd.empty()) sensor_.begin_look(look->exec.ts_us, look->exec.k);
+        if (!look->cmd.empty())
+          sensor_.begin_look(look->exec.ts_us, look->exec.k, look->exec.dwell_us, sim::world::kNoTarget);
       }
     }
     close_pending_look_rows(now);

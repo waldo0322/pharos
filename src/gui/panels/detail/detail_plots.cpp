@@ -123,7 +123,7 @@ constexpr std::array<PlotId, kPlotCount> kAnalystPlots{
     PlotId::DET_STAT, PlotId::TRUTH_OBS, PlotId::NIS,       PlotId::NEES,      PlotId::EXISTENCE, PlotId::MISSES,
     PlotId::REVISIT,  PlotId::RESOURCES, PlotId::AIM_ERROR, PlotId::EST_ERROR, PlotId::MANEUVER};
 
-// scipy.stats.chi2.ppf(0.025, dof), chi2.ppf(0.975, dof) (tv_gui_misc.py), shortest round-trip binary64 text.
+// scipy.stats.chi2.ppf(0.025, dof), chi2.ppf(0.975, dof), shortest round-trip binary64 text.
 constexpr std::array<Chi2Interval, 4> kChi2{{
     {1, 0.0009820691171752555, 5.023886187314888},
     {2, 0.05063561596857975, 7.377758908227871},

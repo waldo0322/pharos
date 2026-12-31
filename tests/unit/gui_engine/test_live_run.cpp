@@ -290,7 +290,7 @@ TEST_CASE("REQ-ARC-020 / TST-ARC-011: a render thread that takes no snapshot doe
   const std::vector<gui::GuiEvent> want{gui::GuiEvent::START_OK, gui::GuiEvent::SCENARIO_END, gui::GuiEvent::FINALIZED};
   CHECK(g.events == want);
   CHECK(g.snapshots == 1);
-  // The tap rings are sized by the run's gui.* values (RunStatic::gui), 8192 looks here, so the END
+  // The tap rings are sized by the run's GuiParams values (RunStatic::gui), 8192 looks here, so the END
   // snapshot alone carries every row of the run: one LOOK row per job, the 174 looks of SCN-BLAIR-T1 (8 INIT and 166
   // TRACK at the periods of table blair6, tests/unit/app/test_closed_loop.cpp) and the unserved job after T_end.
   CHECK(g.stores[gui::Ring::LOOK].received() == 175);
@@ -514,7 +514,7 @@ TEST_CASE("REQ-GUI-012, REQ-GUI-041: a slow scripted clock re-anchors only above
   const gtest::GuiRunOut g = gtest::run_gui(c);
   check_session(g);
   check_same_as_run(g, run);
-  const std::int64_t l_max = 250'000;   // gui.pacing.max_lag_us default
+  const std::int64_t l_max = 250'000;   // GuiParams::pacing_max_lag_us default
   std::int64_t drops = 0;
   std::uint64_t reanchors = 0;
   for (const InstantStart& s : starts) {

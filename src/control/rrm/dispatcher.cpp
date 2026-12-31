@@ -147,9 +147,7 @@ JobRecord* ResourceManager::select(const std::vector<JobRecord*>& e, Time t) {
 Aim ResourceManager::aim_for(const JobRecord& j, Time t_p, Time now, PredictResult* pred_out) {
   const PredictResult pr = tracks_.predict_state(j.track, t_p);
   if (pr.status != PlanStatus::OK) {
-    // SPEC-GAP: 8.3a says the pointing accepts every prediction, but not what to do when the track source has no
-    // prediction for a job's track (status NO_TRACK / NO_ESTIMATE). A job of an ended track is cancelled before it
-    // can start, so this is treated as an internal error.
+    // CH08 8.3a.1: any status other than OK stops the run with E-RES INTERNAL.
     core::abort_run_from(Source::DISPATCHER, ErrorClass::RES, now, "INTERNAL",
                          "no prediction for track {} of job {} (status {})", j.track, j.id,
                          static_cast<int>(pr.status));
@@ -184,8 +182,7 @@ void ResourceManager::fill_pointing(JobRecord& j, Time t) {
       break;
     }
     case PointingVariant::REQUEST_TIME: {   // experimental: stored at the request or the last revision (EQ-08-010)
-      // SPEC-GAP: the evaluator call before pointing takes "the prediction"; for REQUEST-TIME the prediction behind
-      // aim_req is not stored by Algorithm 8.1, so the call gets the prediction at t_s from the current estimate.
+      // CH08 8.3a.3: predict from the current estimate for the evaluator only. Keep the requested aim.
       slot_.pred0 = tracks_.predict_state(j.track, ts);
       for (int i = 0; i < j.k; ++i) aims[i] = j.aim_req;
       break;
@@ -230,6 +227,7 @@ void ResourceManager::start_look(JobRecord& j, Time t) {
   x.t0_us = t;
   x.ts_us = ts;
   x.k = static_cast<std::uint8_t>(j.k);
+  x.dwell_us = j.dwell_us;
   for (int i = 0; i < j.k; ++i) x.waveform[i] = j.waveform;
   x.threshold_lin = std::numeric_limits<double>::quiet_NaN();   // a search look has no threshold (8.10)
   x.combine = static_cast<std::uint8_t>(1 + static_cast<int>(cfg_.look_combine));   // CH12 code (CH02 2.4.3)
@@ -239,9 +237,10 @@ void ResourceManager::start_look(JobRecord& j, Time t) {
     j.threshold_lin = eta;
     for (int i = 0; i < j.k; ++i) {
       core::DwellCommand& c = slot_.cmd[static_cast<std::size_t>(i)];
-      c.key = DwellKey{time_add_or_abort(ts, time_mul_or_abort(i, cfg_.dwell_us, t), t), static_cast<std::uint8_t>(i)};
+      c.key = DwellKey{time_add_or_abort(ts, time_mul_or_abort(i, j.dwell_us, t), t), static_cast<std::uint8_t>(i)};
       c.look_start_us = ts;
       c.look_k = static_cast<std::uint8_t>(j.k);
+      c.dwell_us = j.dwell_us;
       c.kind = j.kind;
       c.waveform = j.waveform;
       c.threshold_lin = eta;
@@ -251,12 +250,12 @@ void ResourceManager::start_look(JobRecord& j, Time t) {
     fill_pointing(j, t);   // 8.3a, EQ-08-008 .. EQ-08-011
     j.aim0 = Aim{slot_.cmd[0].r_hat_m, slot_.cmd[0].b_hat_rad, slot_.cmd[0].e_hat_rad, slot_.cmd[0].rdot_hat_mps};
     // CH03 Algorithm 3.4 step 4 (read-only): every look with a track (TRACK, INIT, CONFIRM), CH08 Algorithm 8.5.
-    events_.before_pointing(j.track, t, slot_.pred0, j.aim0);
+    events_.before_pointing(j.track, t, slot_.pred0, j.aim0, j.dwell_us);
   }
   rec({.token = "LOOK_START", .t_us = t, .job_id = j.id, .track_id = j.track, .i1 = j.k, .i2 = ts,
-       .tag = kind_token(j.kind)});
-  // The run assembler calls sensor.begin_look(ts, k) for this look after dispatch() returns, through started_look()
-  // (CH02 Algorithm 2.1, CH06 6.13.2). A search look occupies the beam only: no command, no sensor call.
+       .f1 = static_cast<double>(j.dwell_us), .tag = kind_token(j.kind)});
+  // The run assembler calls sensor.begin_look(ts, k, t_d,J, target) for this look after dispatch() returns, through
+  // started_look() (CH02 Algorithm 2.1, CH06 6.13.2). A search look occupies the beam only: no command, no sensor call.
   if (commands) {
     slot_.started.cmd = std::span<const core::DwellCommand>(slot_.cmd.data(), static_cast<std::size_t>(j.k));
     for (int i = 0; i < j.k; ++i)
@@ -290,7 +289,7 @@ void ResourceManager::on_block_start(std::uint64_t m, Time now) {   // Algorithm
   const Time bm = time_add_or_abort(s.phase_us, time_mul_or_abort(static_cast<Time>(m), s.block_period_us, now), now);
   if (beam_ != BeamState::FREE || bm != now) {
     core::abort_run_from(Source::SEARCH_MGR, ErrorClass::RES, now, "INTERNAL",
-                         "reserved block {} at {} starts while the beam is not FREE", m, bm);
+                         "reserved block {} at {} starts while the antenna is not FREE", m, bm);
   }
   const Time end = time_add_or_abort(bm, s.block_us, now);
   beam_ = BeamState::RESERVED;

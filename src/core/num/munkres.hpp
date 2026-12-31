@@ -23,10 +23,8 @@ struct MunkresWorkspace {
   std::vector<std::int32_t> path;   // (row, col) pairs, flattened
 };
 
-// row_to_col[i] = column assigned to row i. Status OutOfDomain when c is not square or has a
-// non-finite element.
-// SPEC-GAP: the spec requires a finite square matrix but does not name the failure for other
-// input; OutOfDomain (E-NUM) is this tree's choice.
+// row_to_col[i] is the column assigned to row i. A nonsquare matrix or nonfinite cost gives
+// OutOfDomain (CH03 3.10.11).
 [[nodiscard]] Status munkres(const sim::linalg::DynMat& c, std::vector<std::int32_t>& row_to_col,
                              MunkresWorkspace& ws);
 

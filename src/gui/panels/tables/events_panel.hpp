@@ -58,14 +58,18 @@ class EventsPanel final : public RunObservation {
   const EventFilter& filter() const noexcept { return filter_; }
 
  private:
+  EventView view_of(const ViewModel& vm) const noexcept;  // with the columns on screen
+  EventLabels labels_of(const ViewModel& vm) const;       // uses vm: valid as long as it is
   bool draw_filters(PanelContext& ctx);  // true: go to the entered time
   void draw_table(PanelContext& ctx, float height);
   void draw_footer(PanelContext& ctx);
   void go_to_time(PanelContext& ctx);
   void select_event(PanelContext& ctx, std::size_t k, int col, bool seek = true);
 
-  EventIndex index_;
+  mutable EventIndex index_;  // includes_event brings it up to date for a filter that no frame has drawn yet
   std::array<float, kEventColumns> visible_widths_{};
+  std::array<float, kEventColumns> grown_widths_{};  // the widths that the values on screen gave their columns
+  bool compact_ = true;  // the last layout had only the standard columns, and the events filled the list
   EventFilter filter_;
   RefreshClock clock_;
   std::string track_text_, job_text_, goto_text_;

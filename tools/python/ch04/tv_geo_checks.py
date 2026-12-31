@@ -3,7 +3,7 @@
 # binary64 implementation written from the CH04 text (operation order as specified),
 # 50-digit mpmath oracle where marked. INF-RNG-v1 from tools/python/ch03/tv_rng.py.
 import sys, os, math
-sys.dont_write_bytecode = True  # no __pycache__ under tools/ (appendix F F.4.6)
+sys.dont_write_bytecode = True  # no __pycache__ under tools/
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'ch03'))
 import io, contextlib
@@ -145,7 +145,7 @@ for n in range(200000):
     if n < 2: print('  first draws', n, repr(phi), repr(lam), k, repr(h))
 print('  max |dh| = %.3e m, max a|dphi| = %.3e m, max a cos(phi)|dlam| = %.3e m, draws = %d' % (mh, mphi, mlam, st.draws))
 
-print('\n== B. EQ-04-043 ==')
+print('\n== B. Coriolis and centripetal terms ==')
 for v in [251.0, 457.0, 2000.0, 3000.0, 4734.0]:
     a = 2.0 * OM * v
     print('  v=%6.0f  2wv=%.6f  T2=%.6f  T4=%.6f  1ms move=%.4f  a/g0=%.4f' % (v, a, 0.5 * a * 4, 0.5 * a * 16, v * 1e-3, a / G0))

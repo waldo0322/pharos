@@ -133,7 +133,7 @@ TEST_CASE("N4: P(m, x) pseudocode against the CH03 reference procedure and P + Q
     double x;
     double p;
   };
-  // Values of the 3.10.4 pseudocode run in the generation environment (tv_num.py / vf_num.py code).
+  // Values of the 3.10.4 pseudocode run in the generation environment (tv_num.py).
   const Row rows[] = {
       {1, 13.815510557964274, 0x1.ffffde7210be4p-1},
       {3, 2.5, 0x1.d322a79094ba1p-2},

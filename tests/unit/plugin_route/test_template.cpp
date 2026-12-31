@@ -37,6 +37,10 @@ class EmptyParams final : public pl::ParamSet {
 
 // 00 0.6.1a ALG ID form (the regex of valid_alg_id), with the extension prefix of 00 0.6.3.
 static_assert(pl::detail::valid_alg_id("ALG-EXT-TEMPLATE-v1"));
+static_assert(!pl::detail::valid_alg_id("ALG-EXT-TEMPLATE-v0"));
+static_assert(!pl::detail::valid_alg_id("ALG-EXT-TEMPLATE-v01"));
+static_assert(pl::detail::valid_alg_id("ALG-EXT-TEMPLATE-v123456789012345678"));
+static_assert(!pl::detail::valid_alg_id("ALG-EXT-TEMPLATE-v1234567890123456789"));
 
 }  // namespace
 

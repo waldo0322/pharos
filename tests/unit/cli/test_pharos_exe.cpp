@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -15,6 +16,7 @@
 #include "app/cli.hpp"
 #include "app/plugin_table.hpp"
 #include "core/serial/jcs.hpp"
+#include "core/utf8_path.hpp"
 #include "unit/cli/cli_test_util.hpp"
 
 namespace {
@@ -37,7 +39,7 @@ void require_started() {
 fs::path run_folder(const fs::path& out, std::string_view scenario_id) {
   fs::path found;
   std::error_code ec;
-  for (const auto& e : fs::directory_iterator(out / clitest::u8path(scenario_id), ec))
+  for (const auto& e : fs::directory_iterator(out / sim::core::path_from_utf8(scenario_id), ec))
     if (e.is_directory()) found = e.path();
   return found;
 }
@@ -101,6 +103,7 @@ TEST_CASE("pharos.exe --run SCN-BLAIR-T1 twice, --version against its manifest (
   INFO(a.err);
   REQUIRE(a.code == 0);
   CHECK(a.out.empty());
+  CHECK(a.err.empty());
   const Result b = exe({"--run", t1, "--out", "b"}, cwd);
   REQUIRE(b.code == 0);
   const fs::path dir_a = run_folder(cwd / "a", "SCN-BLAIR-T1");
@@ -124,7 +127,16 @@ TEST_CASE("pharos.exe --run SCN-BLAIR-T1 twice, --version against its manifest (
   // The folder exists now: E-CFG OUTPUT_EXISTS, exit code 2.
   const Result again = exe({"--run", t1, "--out", "a"}, cwd);
   CHECK(again.code == 2);
-  CHECK(again.err.find("E-CFG OUTPUT_EXISTS") != std::string::npos);
+  CHECK(again.err == "E-CFG OUTPUT_EXISTS SCN-BLAIR-T1/s1996-r00000: the run folder exists\n");
+  // An overwrite that stopped after it had moved the run away: the run gets its folder back, and the message says so.
+  const fs::path trash = fs::path(dir_a) += ".trash";
+  fs::rename(dir_a, trash);
+  const Result back = exe({"--run", t1, "--out", "a"}, cwd);
+  CHECK(back.code == 2);
+  CHECK(back.err == "E-CFG OUTPUT_EXISTS SCN-BLAIR-T1/s1996-r00000: the run folder exists (restored from "
+                    "SCN-BLAIR-T1/s1996-r00000.trash after an interrupted overwrite)\n");
+  CHECK(clitest::lines_of(clitest::read_text(dir_a / "DONE")) == done_a);
+  CHECK_FALSE(fs::exists(trash));
 
   // TST-ARC-009: every --version value equals the manifest field of the same path written by the same executable.
   const sim::serial::Value manifest = clitest::read_json(dir_a / "manifest.json");
@@ -141,6 +153,88 @@ TEST_CASE("pharos.exe --run SCN-BLAIR-T1 twice, --version against its manifest (
   }
   // The manifest's build.exe_sha256 is the SHA-256 of pharos.exe (Algorithm 2.4).
   CHECK(manifest_text(manifest, "build.exe_sha256").size() == 64);
+}
+
+TEST_CASE("pharos.exe --run accepts spaces, parentheses and Korean letters in the scenario name", "[cli][exe]") {
+  require_started();
+  const fs::path cwd = clitest::fresh_dir("exe_input_path");
+  const fs::path plain = clitest::repo_root() / "scenarios" / "scn_arc_single.toml";
+  const fs::path copy = cwd / u8"arc (시험)+~.toml";
+  fs::copy_file(plain, copy);
+  const std::string name = clitest::u8string(copy.filename());
+  REQUIRE(exe({"--run", clitest::u8string(plain), "--out", "plain"}, cwd).code == 0);
+  REQUIRE(exe({"--run", name, "--out", "copy"}, cwd).code == 0);
+  const fs::path dir = run_folder(cwd / "copy", "SCN-ARC-SINGLE");
+  const auto done = clitest::lines_of(clitest::read_text(dir / "DONE"));
+  REQUIRE(done.size() == 3);
+  CHECK(done[0] == "status=OK");
+  CHECK(done[1] == clitest::lines_of(clitest::read_text(run_folder(cwd / "plain", "SCN-ARC-SINGLE") / "DONE")).at(1));
+  CHECK_FALSE(clitest::read_text(dir / "model_card.md").empty());
+
+  std::ofstream(copy, std::ios::app | std::ios::binary) << "\ntrack_class = \"nosuch\"\n";
+  REQUIRE(exe({"--run", name, "--out", "bad"}, cwd).code == 2);
+  const fs::path bad = run_folder(cwd / "bad", "SCN-ARC-SINGLE");
+  CHECK(fs::exists(bad / "config.resolved.toml"));
+  CHECK_FALSE(fs::exists(bad / "scenario.resolved.toml"));
+  CHECK(clitest::read_text(bad / "DONE").starts_with("status=REJECTED\n"));
+}
+
+TEST_CASE("pharos.exe reports validation errors, a stop and campaign counts on standard error", "[cli][exe]") {
+  require_started();
+  const fs::path cwd = clitest::fresh_dir("exe_status");
+  const std::string t1 = clitest::u8string(clitest::repo_root() / "scenarios" / "scn_blair_t1.toml");
+  const Result bad = exe({"--run", t1, "--out", "bad", "--set", "loging.level='L1'"}, cwd);
+  REQUIRE(bad.code == 2);
+  CHECK(bad.out.empty());
+  CHECK(clitest::lines_of(bad.err).size() == 1);
+  CHECK(bad.err == "E-CFG CFG_UNKNOWN_KEY --set#1 loging.level = \"L1\": key is not in the schema\n");
+
+  // A printed folder has the separator of the system, also when --out was given with "/".
+  const auto native = [](const char* folder) { return clitest::u8string(fs::path(folder).make_preferred()); };
+
+  // The squared gain overflows at the first dwell.
+  const std::vector<std::string> stopping{"--run", t1, "--out", "runs/stop", "--set", "radar.gain_lin=1e200", "--overwrite"};
+  const Result stop = exe(stopping, cwd);
+  REQUIRE(stop.code == 3);
+  CHECK(stop.out.empty());
+  CHECK(clitest::lines_of(stop.err).size() == 1);
+  CHECK(stop.err.starts_with("ABORT_NUMERIC t_us=1000 RAD_MONO_CAL: "));
+  CHECK(stop.err.ends_with(" " + native("runs/stop/SCN-BLAIR-T1/s1996-r00000") + "\n"));
+
+  // The rest of an interrupted overwrite: a displaced run and new results next to the run.
+  const std::string run = "runs/stop/SCN-BLAIR-T1/s1996-r00000";
+  for (const char* rest : {".trash", ".tmp"}) {
+    fs::create_directory(cwd / (run + rest));
+    std::ofstream(cwd / (run + rest) / "DONE") << "done";
+  }
+  const Result conflict = exe(stopping, cwd);
+  CHECK(conflict.code == 3);
+  CHECK(conflict.err.starts_with("ABORT_IO conflicting run folders " + native(run.c_str()) + ", " +
+                                 native((run + ".trash").c_str()) + ", " + native((run + ".tmp").c_str()) + ". "));
+
+  const std::string file = clitest::write_two_arm_campaign(cwd);
+  const Result batch = exe({"--campaign", file, "--out", "runs/batch", "--threads", "1",
+                            "--set", "target[t].track_class='nosuch'"}, cwd);
+  REQUIRE(batch.code == 2);
+  CHECK(batch.out.empty());
+  const std::vector<std::string> counts = clitest::lines_of(batch.err);
+  REQUIRE(counts.size() == 2);
+  CHECK(counts[0] ==
+        "campaign OK=0 REJECTED=20 ABORT_PLUGIN=0 ABORT_NUMERIC=0 ABORT_RESOURCE=0 ABORT_IO=0 ABORT_USER=0");
+  // The first run in cell and run order: its arm, the first error of its validation and its folder.
+  CHECK(counts[1].starts_with("REJECTED arm=EDF run_index=0 E-CFG "));
+  CHECK(counts[1].find("nosuch") != std::string::npos);
+  CHECK(counts[1].ends_with(" " + native("runs/batch/CLI-TWO-ARMS/c00000/r00000")));
+
+  // The reading stops at the last run, so the counts of the runs before it are no result of the campaign.
+  std::ofstream(cwd / "runs" / "batch" / "CLI-TWO-ARMS" / "c00001" / "r00009" / "manifest.json",
+                std::ios::app | std::ios::binary)
+      << "\n";
+  const Result partial = exe({"--campaign", file, "--out", "runs/batch", "--threads", "1",
+                              "--set", "target[t].track_class='nosuch'"}, cwd);
+  CHECK(partial.code == 1);
+  CHECK(partial.err.starts_with("E-IO AGGREGATE_HASH CLI-TWO-ARMS/c00001/r00009: "));
+  CHECK(partial.err.find("campaign OK=") == std::string::npos);
 }
 
 TEST_CASE("pharos.exe --validate on every file of scenarios/", "[cli][exe]") {
@@ -270,12 +364,25 @@ TEST_CASE("pharos.exe --campaign with 1 and 4 workers: the same batch files (REQ
   CHECK(std::count_if(lines.begin(), lines.end(), [](const std::string& l) { return l.rfind("cell=", 0) == 0; }) == 2);
 }
 
-TEST_CASE("REQ-ARC-019: the first statement of wmain is _set_FMA3_enable(0)", "[cli][exe]") {
-  const std::string text = clitest::read_text(clitest::repo_root() / "src" / "app" / "main.cpp");
-  const std::size_t at = text.find("int wmain(int argc, wchar_t** argv) {");
-  REQUIRE(at != std::string::npos);
-  std::size_t from = text.find('\n', at) + 1;
-  while (text.compare(from, 2, "  ") == 0 && text.compare(from + 2, 2, "//") == 0) from = text.find('\n', from) + 1;
-  const std::string first = text.substr(from, text.find(';', from) - from);
-  CHECK(first == "  const int fma3_enable_ret = _set_FMA3_enable(0)");
+TEST_CASE("REQ-ARC-019: the first statement of wmain is _set_FMA3_enable(0)", "[cli][exe][REQ-EXE-021]") {
+  for (bool gui : {false, true}) {
+    CAPTURE(gui);
+    const auto src = clitest::repo_root() / "src";
+    const auto lines = clitest::lines_of(clitest::read_text((gui ? src / "gui" : src) / "app" / "main.cpp"));
+    auto it = std::find(lines.begin(), lines.end(), "int wmain(int argc, wchar_t** argv) {");
+    REQUIRE(it != lines.end());
+    const auto next = [&] {
+      while (it != lines.end() && ++it != lines.end())
+        if (!it->starts_with("  //")) return *it;
+      return std::string{};
+    };
+    if (gui) {
+      CHECK(next().starts_with("  if (_set_FMA3_enable(0) != 0) {"));
+    } else {
+      CHECK(next().starts_with("  const int fma3_enable_ret = _set_FMA3_enable(0);"));
+      CHECK(next().starts_with("  if (fma3_enable_ret != 0) {"));
+    }
+    CHECK(next() == R"(    std::fputs("E-RES FMA3_DISABLE\n", stderr);)");
+    CHECK(next() == "    return 1;");
+  }
 }

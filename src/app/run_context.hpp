@@ -112,6 +112,8 @@ class RunContext final : public core::IEngineHandlers, public core::IEvalTap, pu
   void close_look_row(JobId job, TrackId track, Time now);
   void close_pending_look_rows(Time now);
   void note_control_call() noexcept;
+  // The target whose cue opened the track, for the sensor alone (MDL-RAD-MULTITGT-v1:OWN-ECHO). kNoTarget for track 0.
+  [[nodiscard]] world::TargetId target_of(TrackId track) const noexcept;
 
   // ---- not owned ----
   log::ILogSink& bus_;
@@ -156,6 +158,8 @@ class RunContext final : public core::IEngineHandlers, public core::IEvalTap, pu
 
   // ---- run state of the assembler ----
   std::uint32_t cue_counter_ = 0;                       // cue_id of the next CUE item (CH05 5.9.2)
+  std::vector<world::TargetId> cue_target_;             // [cue_id]: the target of the cue
+  std::vector<world::TargetId> track_target_;           // [TrackId]: the target whose cue opened the track
   std::int64_t live_targets_ = 0;                       // spawned and not ended
   bool in_truth_item_ = false;
   std::int64_t control_calls_in_truth_items_ = 0;

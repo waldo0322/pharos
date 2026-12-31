@@ -5,6 +5,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cwchar>
 #include <thread>
 
@@ -78,6 +79,11 @@ int mode_signal(DWORD event, DWORD group, int preset) {
 int wmain(int argc, wchar_t** argv) {
   if (argc != 2) return 2;
   const wchar_t* m = argv[1];
+  if (std::wcscmp(m, L"lock_exit") == 0) {
+    const sp::FileLock lock(L"run.lock");
+    if (lock.status() != sp::FileLock::Status::held) return 26;
+    std::_Exit(0);  // no stack unwinding
+  }
   if (std::wcscmp(m, L"console") == 0) return mode_console();
   if (std::wcscmp(m, L"detach_own") == 0) return mode_detach_own();
   if (std::wcscmp(m, L"detach_shared") == 0) return mode_detach_shared();

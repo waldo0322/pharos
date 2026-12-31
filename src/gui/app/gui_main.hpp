@@ -5,7 +5,7 @@
 //
 // The services come from the caller: the program on the engine passes the factory of app::GuiEngineServices
 // (app/run_launcher.hpp: scenario editor, run launcher on run_one); without a factory the window runs the demo set
-// (demo editor, fake run source), which the pilot program pharos_gui and the shell's self-test use.
+// (demo editor, fake run source), which pharos_gui and the shell's self-test use.
 #if defined(SIM_PLUGIN_TU)
 #error "plug-in boundary: a host header was included from a plug-in translation unit (CH02 2.1.3, 2.3.1)"
 #endif

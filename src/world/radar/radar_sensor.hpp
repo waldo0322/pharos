@@ -50,9 +50,8 @@ struct BinNoise {
                                 rng::DrawSlot* slot);
 
 #if defined(PHAROS_TEST_HOOKS)
-// Test-build hooks of the sensor (CH06 6.13.2, CH02 2.4.2, meaning CH14 14.5.1): call sites only inside
-// PHAROS_TEST_HOOKS blocks, so that pharos.exe has none (CH14 14.1.2 rule S6). The run assembler of the test build
-// hands the run's Seams::amplitude (IAmplitudeGate) over through an adapter.
+// Tests supply SensorTestHooks directly. An optional IAmplitudeCut sets the signal amplitude
+// to zero after the phase draw.
 class IAmplitudeCut {
  public:
   virtual ~IAmplitudeCut() = default;
@@ -92,7 +91,7 @@ class RadarSensor final : public IRadarSensor {
   RadarSensor(const RadarSensorSetup& setup, const ITargetSim& targets, target::RcsSampler& rcs,
               core::IRecordSink& bus);
 
-  void begin_look(Time look_start_us, std::uint8_t k) override;
+  void begin_look(Time look_start_us, std::uint8_t k, Time dwell_us, TargetId target) override;
   void execute_dwell(const DwellCommand& cmd) override;
   void finish_look(LookReturn& ret, TruthSidecar& side) override;
 
@@ -133,9 +132,8 @@ class RadarSensor final : public IRadarSensor {
   void warn_monodomain(JobId job, DetectionId det, Time t_us);
 
   RadarConfig cfg_;
-  std::int64_t td_;     // t_d = radar.dwell_time_us
   MonoParams mono_;     // k_m0, r_max
-  geo::GeoConfig geo_;
+  geo::GeoConfig geo_;  // td_s, the receive window, belongs to the look that began last (BEGIN_LOOK)
   std::uint64_t master_;
   std::uint64_t run_;
   rng::DrawSlot* rx_slot_;
@@ -160,6 +158,8 @@ class RadarSensor final : public IRadarSensor {
   bool look_open_ = false;
   Time t_s_ = 0;
   int k_ = 0;
+  std::int64_t td_ = 0;               // t_d,J, the length of each dwell
+  std::size_t own_ = 0;               // index of the target of the look, set and read with OWN-ECHO only
   std::uint64_t look_no_ = 0;
   std::array<DwellRaw, kMaxDwellsPerLook> raw_{};
   std::vector<TruthRow> rows_;

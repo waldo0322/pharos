@@ -34,13 +34,14 @@ void for_each_leaf(const TomlValue& t, const std::string& prefix, const auto& f)
 
 std::vector<std::string_view> views(const std::vector<std::string>& v) { return {v.begin(), v.end()}; }
 
-bool ascii_message(std::string_view s) {
-  if (s.size() > 200) return false;
+// How a message of validate_of breaks the string limits of PluginCheck; empty for a valid message.
+std::string_view message_defect(std::string_view s) {
+  if (s.size() > 200) return "is longer than 200 bytes";
   for (char c : s) {
     const auto u = static_cast<unsigned char>(c);
-    if (u < 0x20 || u > 0x7E) return false;
+    if (u < 0x20 || u > 0x7E) return "has a character outside printable ASCII";
   }
-  return true;
+  return {};
 }
 
 int lowest_layer(const registry::Registry& reg, std::string_view id) {
@@ -144,14 +145,14 @@ const LeafTable::Leaf* LeafTable::find(std::string_view key) const {
 
 // ---------------------------------------------------------------------------------------------- ParamSet
 
-ConfigParamSet::ConfigParamSet(const TomlValue& c, const Schema& schema, std::string_view short_name,
+ConfigParamSet::ConfigParamSet(const TomlValue& c, const Schema& schema, std::string_view config_prefix,
                                std::span<const std::string> classes)
     : classes_(classes.begin(), classes.end()) {
   std::sort(classes_.begin(), classes_.end());
   class_views_ = views(classes_);
-  const std::string plugin_prefix = "alg." + std::string(short_name) + ".";
+  const std::string plugin_prefix = "alg." + std::string(config_prefix) + ".";
   const std::string class_prefix = plugin_prefix + "*.";
-  for (const Element* e : schema.plugin_elements(short_name)) {
+  for (const Element* e : schema.plugin_elements(config_prefix)) {
     if (e->scope == Scope::kClass && e->path.compare(0, class_prefix.size(), class_prefix) == 0) {
       const std::string name = e->path.substr(class_prefix.size());
       for (const std::string& cls : classes_) {
@@ -233,7 +234,8 @@ void ConfigParamSet::set_class_dwells(std::string_view cls, std::int64_t dwells)
 const LeafTable::Leaf* ConfigParamSet::get(std::string_view key, std::string_view cls, LT t) const {
   const LeafTable::Leaf* l = cls.empty() ? leaves_.find(key) : leaves_.find(class_key(key, cls));
   if (l == nullptr || l->type != t) {
-    note();
+    if (cls.empty()) note({key});
+    else note({cls, ".", key});
     return nullptr;
   }
   return l;
@@ -278,7 +280,7 @@ std::span<const std::string_view> ConfigParamSet::get_string_array(std::string_v
 std::int64_t ConfigParamSet::class_dwells(std::string_view cls) const {
   const auto it = dwells_.find(cls);
   if (it == dwells_.end() || !std::binary_search(class_views_.begin(), class_views_.end(), cls)) {
-    note();
+    note({"track_class.", cls, ".dwells"});
     return 0;
   }
   return it->second;
@@ -323,7 +325,7 @@ ConfigView::ConfigView(const TomlValue& c, const Schema& schema, std::span<const
 const LeafTable::Leaf* ConfigView::get(std::string_view path, LT t) const {
   const LeafTable::Leaf* l = leaves_.find(path);
   if (l == nullptr || l->type != t) {
-    note();
+    note({path});
     return nullptr;
   }
   return l;
@@ -393,7 +395,8 @@ void check_plugins(TomlValue& c, const Merged& d, const Schema& schema, const re
   auto list_error = [&](std::string text) {
     log.error(Stage::kS2, "CFG_PLUGIN", src, "policy.plugins", merged_text, std::move(text));
   };
-  // List-level checks in list order: registration and API MINOR, then layers L1, L2, L3, then "no L1".
+  // List-level checks in list order: registration and API MINOR, then layers L1, L2, L3, then "no L1", which is left
+  // out after an ID that is not registered, because that plug-in can be the L1 owner.
   std::vector<const plugin::detail::Registration*> regs(ids.size(), nullptr);
   for (std::size_t i = 0; i < ids.size(); ++i) {
     for (const plugin::detail::Registration* r : table) {
@@ -418,7 +421,8 @@ void check_plugins(TomlValue& c, const Merged& d, const Schema& schema, const re
     }
     if (layer == "L1") l1 = first != nullptr;
   }
-  if (!l1) list_error("no plugin takes layer L1. Select one L1 owner, for example ALG-EDF-v1 with this L2 policy.");
+  if (!l1 && std::find(regs.begin(), regs.end(), nullptr) == regs.end())
+    list_error("no plugin takes layer L1. Add one L1 owner, for example ALG-EDF-v1.");
 
   // policy.order (optional): each plug-in of policy.plugins exactly once.
   if (const TomlValue* order = policy->find("order"); order != nullptr && order->is_array()) {
@@ -436,20 +440,30 @@ void check_plugins(TomlValue& c, const Merged& d, const Schema& schema, const re
 
   // S2_CALL of the static functions of every registered plug-in (no plug-in object exists at S2).
   const plugin::MayChangeMask allowed = may_change_mask(c);
+  AccessRecord access;   // the first refused key of each call, whichever object refused it
   const ConfigView view(c, schema, classes);
+  view.note_in(access);
   for (std::size_t i = 0; i < ids.size(); ++i) {
     if (regs[i] == nullptr) continue;
     const std::string& id = ids[i];
-    const std::string path = "alg." + registry::short_name(id);
-    const ConfigParamSet params(c, schema, registry::short_name(id), classes);
+    const std::string path = "alg." + registry::config_prefix(id);
+    const ConfigParamSet params(c, schema, registry::config_prefix(id), classes);
+    params.note_in(access);
     auto call = [&](std::string_view name, const auto& fn) -> bool {
-      params.clear();
-      view.clear();
+      access.clear();
       const unsigned before = _mm_getcsr();
+      bool threw = false;
+      PluginText what;
       try {
         fn();
       } catch (...) {
-        log.error(Stage::kS2, "CFG_PLUGIN", src, path, "-", id + ": " + std::string(name) + " threw");
+        threw = true;
+        what = current_exception_text();
+      }
+      if (threw) {
+        _mm_setcsr(before);   // not in the handler: on x64 the code after it resumes with the MXCSR of the throw
+        log.error(Stage::kS2, "CFG_PLUGIN", src, path, "-",
+                  id + ": " + std::string(name) + " threw" + (what.size() == 0 ? "" : ": ") + std::string(what.view()));
         return false;
       }
       if ((_mm_getcsr() & kMxcsrControl) != (before & kMxcsrControl)) {
@@ -457,8 +471,10 @@ void check_plugins(TomlValue& c, const Merged& d, const Schema& schema, const re
         log.error(Stage::kS2, "CFG_PLUGIN", src, path, "-", id + ": " + std::string(name) + " changed MXCSR");
         return false;
       }
-      if (params.violated() || view.violated()) {
-        log.error(Stage::kS2, "CFG_PLUGIN", src, path, "-", id + ": " + std::string(name) + " access");
+      if (access.violated()) {
+        log.error(Stage::kS2, "CFG_PLUGIN", src, path, "-",
+                  id + ": " + std::string(name) + " access: " + std::string(access.refused_key()) +
+                      " is absent, not readable or has another type");
         return false;
       }
       return true;
@@ -483,10 +499,11 @@ void check_plugins(TomlValue& c, const Merged& d, const Schema& schema, const re
     }
     plugin::PluginCheck check;
     if (!call("validate_of", [&] { check = regs[i]->validate_of(params, view); })) continue;
-    const bool contract = std::all_of(check.warnings.begin(), check.warnings.end(), ascii_message) &&
-                          std::all_of(check.errors.begin(), check.errors.end(), ascii_message);
-    if (!contract) {
-      log.error(Stage::kS2, "CFG_PLUGIN", src, path, "-", id + ": validate_of message");
+    std::string_view defect;   // of the first invalid message
+    for (const std::string& w : check.warnings) if (defect.empty()) defect = message_defect(w);
+    for (const std::string& x : check.errors) if (defect.empty()) defect = message_defect(x);
+    if (!defect.empty()) {
+      log.error(Stage::kS2, "CFG_PLUGIN", src, path, "-", id + ": validate_of message " + std::string(defect));
       continue;
     }
     for (const std::string& w : check.warnings) log.warning(Stage::kS2, "CFG_PLUGIN_RULE", src, path, "-", id + ": " + w);

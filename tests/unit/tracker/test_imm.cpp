@@ -204,9 +204,8 @@ TEST_CASE("TV-TRK-007 IMM update sequence, AUGMENT-OWN", "[tracker][TV-TRK-007]"
 }
 
 TEST_CASE("TV-TRK-006 / TV-TRK-007 against the generator's full-precision output", "[tracker][TV-TRK-006][TV-TRK-007]") {
-  // The CH07 tables print 6-9 decimals, coarser than their rel 1e-9 tolerance for most entries; this case checks
-  // rel 1e-9 (mode probabilities abs 1e-9) against the repr output of the staged tv_imm.py with no printing slack.
-  // tv_imm.py uses varsigma_omega = (10 pi/180)^2 unrounded; so does this case.
+  // The cases above use rounded values. Here the full-precision reference uses the unrounded fill
+  // variance (10 pi/180)^2. Its Python generator tv_imm.py is outside this repository.
   const tt::FakeRadar radar;
   const geo::Site& site = radar.geo().site;
   for (const MixingRule mix : {MixingRule::ZERO_FILL, MixingRule::AUGMENT_OWN}) {
@@ -273,7 +272,7 @@ TEST_CASE("EQ-07-030 mode probability floor", "[tracker][MDL-TRK-IMM-v1]") {
   CHECK(tt::rel(mu[1], std::exp(-1.0) / (1.0 + std::exp(-1.0))) <= 1e-15);
 }
 
-TEST_CASE("IMM with CV-CT-CA and CV-CA, both mixing rules, against trk_ref.py", "[tracker][MDL-TRK-IMM-v1]") {
+TEST_CASE("IMM with CV-CT-CA and CV-CA, both mixing rules, against the Python reference", "[tracker][MDL-TRK-IMM-v1]") {
   // Modes of different dimension in the mixing (EQ-07-023 - EQ-07-025), the three-mode transition (EQ-07-019, Pade)
   // and the CA mode, on the TV-TRK-006 measurements (reference rows: tv_imm3_ref.hpp).
   const tt::FakeRadar radar;
@@ -357,7 +356,7 @@ TEST_CASE("IMM with CV-CT-CA and CV-CA, both mixing rules, against trk_ref.py", 
         }
       }
       INFO("set " << set << " mixing " << mix << ": worst " << worst);
-      CHECK_NOFAIL(worst <= 2e-12);   // the agreement measured against trk_ref.py
+      CHECK_NOFAIL(worst <= 2e-12);   // the agreement measured against the Python reference
     }
   }
   CHECK(checked == 24 * 21);

@@ -32,6 +32,7 @@
 #include "imgui_impl_win32.h"
 #include "implot.h"
 
+#include "core/utf8_path.hpp"
 #include "gui/app/d3d_host.hpp"
 #include "gui/app/gui_fonts.hpp"
 #include "gui/app/gui_main.hpp"
@@ -52,6 +53,7 @@
 #include "unit/gui_editor/world_stage.hpp"
 #endif
 
+#include "capture_environment.hpp"
 #include "unit/gui_editor_panels/native_picker_capture.hpp"
 #include "unit/gui_editor_panels/native_prompt_capture.hpp"
 
@@ -156,7 +158,7 @@ struct Harness {
     if (!capture.empty()) {
       std::vector<std::uint8_t> px;
       unsigned w = 0, h = 0;
-      const fs::path file = out / fs::path(std::u8string(capture.begin(), capture.end()));
+      const fs::path file = out / sim::core::path_from_utf8(capture);
       std::string err = "read-back failed";
       if (host.read_back(&px, &w, &h)) err = write_png_bgra(utf8_from_wide(file.wstring()), px, w, h);
       if (err.empty()) {
@@ -255,9 +257,10 @@ TEST_CASE("visual check of SCENARIO, SETTINGS and POLICY in a hidden window", "[
     h.editor->setup_page = editor::SetupPage::Radar;
     h.capture(ScreenId::SETTINGS, "2_radar_errors");
   }
-  // Valid again but for a band k that EDF does not allow with the declared dwells (CFG_COMBINATION rule 11, S2).
+  // Withhold K and request a band count different from the class count (CFG_COMBINATION rule 11, S2).
   h.pending.push_back([](editor::ScenarioDoc& d) { return d.set_value("run.end_us", "180000000"); });
   h.pending.push_back([](editor::ScenarioDoc& d) { return d.revert("radar_control.pfa_lin"); });
+  h.pending.push_back([](editor::ScenarioDoc& d) { return d.set_value("radar_control.policy_may_change", "[]"); });
   h.pending.push_back([](editor::ScenarioDoc& d) { return d.set_value("alg.edf.aircraft.k", "[1]"); });
   if (h.until("EDIT with rule 11", [&] {
         if (!invalid()) return false;
@@ -271,6 +274,7 @@ TEST_CASE("visual check of SCENARIO, SETTINGS and POLICY in a hidden window", "[
 
   // Back to a valid file, then a run of the fake source.
   h.pending.push_back([](editor::ScenarioDoc& d) { return d.set_value("alg.edf.aircraft.k", "[2]"); });
+  h.pending.push_back([](editor::ScenarioDoc& d) { return d.revert("radar_control.policy_may_change"); });
   if (h.until("valid again", [&] { return h.editor->last_validation() != nullptr && h.editor->last_validation()->valid; })) {
     const fs::path saved = fs::path(edtest::scratch("visual")) / "scn_visual.toml";
     UserEventArgs save;
@@ -447,7 +451,7 @@ class SetupWalkthrough final : public IGuiScript {
       FAIL("Expected the grouped Input checks table");
     };
     if (large_text) {
-      steps_.push_back({"chooser","100 targets sharing one beam",{}});
+      steps_.push_back({"chooser","100 targets sharing one antenna",{}});
       steps_.push_back({"large-example","SCN-LOAD-BASE",[](ShellCore& c){c.open_example(true);}});
       steps_.push_back({"large-selected-flight","Edit source group",select_encounter});
       steps_.push_back({"large-site","Face tilt",[](ShellCore& c){
@@ -465,7 +469,7 @@ class SetupWalkthrough final : public IGuiScript {
       }});
       return;
     }
-    steps_.push_back({"chooser","100 targets sharing one beam",{}});
+    steps_.push_back({"chooser","100 targets sharing one antenna",{}});
     steps_.push_back({"startup","Output destination",[](ShellCore& c){ c.open_screen(ScreenId::RUN_CONTROL); }});
     steps_.push_back({"cancel-startup","Follow one target",[](ShellCore&){
       ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape,true);
@@ -655,7 +659,7 @@ class SetupWalkthrough final : public IGuiScript {
       io.AddKeyEvent(ImGuiMod_Ctrl,true);
       io.AddKeyEvent(ImGuiKey_N,true);
     }});
-    steps_.push_back({"ten-templates","300 targets sharing one beam",[](ShellCore&){
+    steps_.push_back({"ten-templates","300 targets sharing one antenna",[](ShellCore&){
       auto& io = ImGui::GetIO();
       io.AddKeyEvent(ImGuiKey_N,false);
       io.AddKeyEvent(ImGuiMod_Ctrl,false);
@@ -742,7 +746,7 @@ class SetupWalkthrough final : public IGuiScript {
     steps_.push_back({"dismiss-model-information","Model information",[](ShellCore&){ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape,true);}});
     steps_.push_back({"open-commented-scenario","SCN-RECORDING-COPY",[this](ShellCore& c){
       auto file = templates_ / "commented.toml";
-      edtest::write_text(file,"# Measurement notes\n" + edtest::read_text(fs::u8path(copy_path_)));
+      edtest::write_text(file,"# Measurement notes\n" + edtest::read_text(sim::core::path_from_utf8(copy_path_)));
       UserEventArgs a; a.path = edtest::utf8(file); a.confirm = UserEventArgs::Answer::YES;
       c.raise(GuiEvent::OPEN_SCENARIO,a);
     }});
@@ -912,7 +916,7 @@ class SetupWalkthrough final : public IGuiScript {
       CHECK(rendered.find("Run settings") != rendered.npos);
     }
     if (step.filename == "chooser") {
-      CHECK(rendered.find("Each job holds the beam until it finishes.") != rendered.npos);
+      CHECK(rendered.find("Each job holds the antenna until it finishes.") != rendered.npos);
       CHECK(rendered.find("from its first looks to its tracking results.") != rendered.npos);
     }
     if (step.filename == "hidden-tracker-field") {
@@ -1007,7 +1011,7 @@ class SetupWalkthrough final : public IGuiScript {
       CHECK(rendered.find("145.550") != rendered.npos);
     }
     if (step.filename == "ten-templates") for (const char* name : {"Benchmark flight 1 of 6 (Blair et al.)","Benchmark flight 6 of 6 (Blair et al.)",
-          "One target on a constant-range arc","100 targets sharing one beam","Two target groups with different weights","300 targets sharing one beam"})
+          "One target on a constant-range arc","100 targets sharing one antenna","Two target groups with different weights","300 targets sharing one antenna"})
       CHECK(rendered.find(name) != rendered.npos);
     if (step.filename == "reopened-recording") {
       REQUIRE(core.editor_screens().editor->doc() != nullptr);
@@ -1067,7 +1071,7 @@ class SetupWalkthrough final : public IGuiScript {
 }  // namespace
 
 TEST_CASE("Normal Setup confirmations in a hidden native window", "[.setup-prompts]") {
-  const auto* root = _wgetenv(L"PHAROS_SETUP_CAPTURE_ROOT");
+  const auto root = setup_capture::environment(L"PHAROS_SETUP_CAPTURE_ROOT");
   REQUIRE(root);
   const auto library = edtest::repo_root() / "scenarios";
   SetupTestDirectory scratch;
@@ -1084,7 +1088,7 @@ TEST_CASE("Normal Setup confirmations in a hidden native window", "[.setup-promp
     std::optional<std::int64_t> speed;
     std::string run_root;
     SetupServices services(library,speed,run_root,300'000);
-    const auto output = fs::path(root) / ("setup-" + std::to_string(width) + (theme == Theme::DARK ? "-dark" : "-light"));
+    const auto output = fs::path(*root) / ("setup-" + std::to_string(width) + (theme == Theme::DARK ? "-dark" : "-light"));
     fs::create_directories(output);
     MSG quit{};
     while (PeekMessageW(&quit,nullptr,WM_QUIT,WM_QUIT,PM_REMOVE)) {}
@@ -1095,9 +1099,9 @@ TEST_CASE("Normal Setup confirmations in a hidden native window", "[.setup-promp
 }
 
 TEST_CASE("Native Setup picker evidence on a private Windows desktop", "[.native-picker]") {
-  const auto* root = _wgetenv(L"PHAROS_SETUP_CAPTURE_ROOT");
+  const auto root = setup_capture::environment(L"PHAROS_SETUP_CAPTURE_ROOT");
   REQUIRE(root);
-  const auto dir = fs::path(root) / "native-windows";
+  const auto dir = fs::path(*root) / "native-windows";
   fs::create_directories(dir);
   SteadyWallClock clock;
   DemoEditor editor{0};
@@ -1120,16 +1124,16 @@ TEST_CASE("Native Setup picker evidence on a private Windows desktop", "[.native
 
 #if defined(GUI_EDITOR_HAVE_SCENARIO)
 TEST_CASE("Setup workspace screen evidence at both release sizes", "[gui_editor_panels][visual][workspace]") {
-  const auto* root = _wgetenv(L"PHAROS_SETUP_CAPTURE_ROOT");
-  const auto* single = _wgetenv(L"PHAROS_SETUP_CAPTURE_PASS");
+  const auto root = setup_capture::environment(L"PHAROS_SETUP_CAPTURE_ROOT");
+  const auto single = setup_capture::environment(L"PHAROS_SETUP_CAPTURE_PASS");
   const int passes = root ? 8 : 4;
   for (int pass = 0; pass < passes; ++pass) {
-    if (single && std::stoi(single) != pass) continue;
+    if (single && std::stoi(*single) != pass) continue;
     const bool large = pass >= 4;
     const bool light = pass % 4 >= 2;
     const int width = pass % 2 ? 1600 : 1280;
     const int percent = large ? (width == 1280 ? 150 : 200) : 100;
-    const auto dir = (root ? fs::path(root) : fs::path(EDITOR_PANELS_VISUAL_OUT_U8)) /
+    const auto dir = (root ? fs::path(*root) : fs::path(EDITOR_PANELS_VISUAL_OUT_U8)) /
         ("setup-"+std::to_string(width)+(light ? "-light" : "-dark")+(large ? "-"+std::to_string(percent) : ""));
     fs::create_directories(dir);
     // Destroying the previous native test window posts WM_QUIT on this same Catch2 thread.

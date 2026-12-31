@@ -60,7 +60,9 @@ constexpr ModelBinding kRows[] = {
     {"MDL-RAD-DETECT-v1", "BLAIR-IQ", &none},
     {"MDL-RAD-DOPPLER-v1", "MATCHED", [](U& u) { u.radar.doppler = wr::DopplerVariant::MATCHED; }},
     {"MDL-RAD-DOPPLER-v1", "RESIDUAL", [](U& u) { u.radar.doppler = wr::DopplerVariant::RESIDUAL; }},
+    // MDL-RAD-DWELL-v1: the scenario environment builds the rule (world::scenario::make_scenario_env).
     {"MDL-RAD-DWELL-v1", "BLAIR", &none},
+    {"MDL-RAD-DWELL-v1", "BY-RANGE", &none},
     {"MDL-RAD-DWELLTIMING-v1", "SEQUENTIAL", &none},
     {"MDL-RAD-ENERGY-v1", "BLAIR", &none},
     // MDL-RAD-FA-v1 also decides EQ-07-043 or EQ-07-044 in the tracker.
@@ -90,7 +92,17 @@ constexpr ModelBinding kRows[] = {
     {"MDL-RAD-MONOPULSE-v1", "BLAIR-SIGNAL", [](U& u) { u.radar.monopulse = wr::MonopulseVariant::BLAIR_SIGNAL; }},
     {"MDL-RAD-MONOPULSE-v1", "GAUSS-249", [](U& u) { u.radar.monopulse = wr::MonopulseVariant::GAUSS_249; }},
     {"MDL-RAD-MONOPULSE-v1", "BLAIR-CAL", [](U& u) { u.radar.monopulse = wr::MonopulseVariant::BLAIR_CAL; }},
-    {"MDL-RAD-MULTITGT-v1", "SUPERPOSE-ALL", &none},
+    // MDL-RAD-MULTITGT-v1: the targets that a look receives, and the tracks that its detections can update.
+    {"MDL-RAD-MULTITGT-v1", "SUPERPOSE-ALL",
+     [](U& u) {
+       u.radar.multi_target = wr::MultiTargetVariant::SUPERPOSE_ALL;
+       u.tracker.own_echo = false;
+     }},
+    {"MDL-RAD-MULTITGT-v1", "OWN-ECHO",
+     [](U& u) {
+       u.radar.multi_target = wr::MultiTargetVariant::OWN_ECHO;
+       u.tracker.own_echo = true;
+     }},
     // MDL-RAD-PATTERN-v1: the sensor's pattern and the pointing-loss function of the evaluator (CH11 EQ-11-020).
     {"MDL-RAD-PATTERN-v1", "BLAIR-PI",
      [](U& u) {
@@ -148,9 +160,7 @@ constexpr ModelBinding kRows[] = {
     {"MDL-RRM-DISPATCH-v1", "NP-EDF", &none},
     {"MDL-RRM-HOSTJOB-v1", "STANDARD", &none},
     {"MDL-RRM-JOB-v1", "BLAIR", &none},
-    {"MDL-RRM-OVERLOAD-v1", "DEFER-MINREV", [](U& u) { u.rrm.overload = rrm::OverloadVariant::DEFER_MINREV; }},
-    {"MDL-RRM-OVERLOAD-v1", "SKIP", [](U& u) { u.rrm.overload = rrm::OverloadVariant::SKIP; }},
-    {"MDL-RRM-OVERLOAD-v1", "CATCHUP", [](U& u) { u.rrm.overload = rrm::OverloadVariant::CATCHUP; }},
+    {"MDL-RRM-OVERLOAD-v1", "DEFER-MINREV", &none},
     {"MDL-RRM-PFA-v1", "DECLARED", &none},
     // MDL-RRM-POINTING-v1: the dispatcher's prediction time and the evaluator's aim comparison (CH11 11.3).
     {"MDL-RRM-POINTING-v1", "LOOK-START",
@@ -163,8 +173,7 @@ constexpr ModelBinding kRows[] = {
        u.rrm.pointing = rrm::PointingVariant::REQUEST_TIME;
        u.eval.pointing = eval::PointingVariant::REQUEST_TIME;
      }},
-    {"MDL-RRM-RELOOK-v1", "NOMINAL", [](U& u) { u.rrm.relook = rrm::RelookVariant::NOMINAL; }},
-    {"MDL-RRM-RELOOK-v1", "FAST", [](U& u) { u.rrm.relook = rrm::RelookVariant::FAST; }},
+    {"MDL-RRM-RELOOK-v1", "NOMINAL", &none},
     {"MDL-RRM-SEARCH-v1", "SCHEDULED", [](U& u) { u.rrm.search.variant = rrm::SearchVariant::SCHEDULED; }},
     {"MDL-RRM-SEARCH-v1", "RESERVED", [](U& u) { u.rrm.search.variant = rrm::SearchVariant::RESERVED; }},
     {"MDL-RRM-SEARCH-v1", "NONE", [](U& u) { u.rrm.search.variant = rrm::SearchVariant::NONE; }},

@@ -27,10 +27,8 @@ namespace sim::gui::editor {
 
 enum class Slot : std::uint8_t { L1 = 0, L2 = 1, L3 = 2 };
 
-// The common variants shown with the policy (13.2.3): the same [models] keys as on SETTINGS; DECOVH is a policy key
-// (CH01 REQ-SYS-012).
-inline constexpr std::string_view kCommonPolicyModels[] = {"MDL-RRM-OVERLOAD-v1", "MDL-RRM-DECOVH-v1",
-                                                           "MDL-RRM-RELOOK-v1"};
+// Decision overhead is a policy key (CH01 REQ-SYS-012).
+inline constexpr std::string_view kCommonPolicyModels[] = {"MDL-RRM-DECOVH-v1"};
 
 struct SlotItem {
   std::string alg_id;
@@ -48,7 +46,9 @@ struct MetaRow {
   std::string api;                        // "<major>.<minor>"
   std::string l2_mode;                    // "KEY" / "SELECT" when the item takes L2, else ""
   std::vector<std::string> requires_may_change;  // tokens
-  bool requires_from_validation = false;  // false: the construction-time value ("registry default")
+  bool requires_from_validation = false;  // computed from resolved parameters, not the construction mask
+  bool permissions_pending = false;
+  std::vector<std::string> missing_permissions;  // rule 11 can name missing grants even without a resolved configuration
   struct Decision {
     std::string name;
     std::int64_t wcet_us = 0;             // construction-time value ("registry default")
@@ -56,7 +56,7 @@ struct MetaRow {
   std::vector<Decision> decision_kinds;
   bool decision_overhead_zero = false;    // MDL-RRM-DECOVH-v1 = ZERO: "not charged (ZERO)"
   std::vector<std::string> counters;
-  bool uses_rng = false;
+  std::optional<bool> uses_rng;            // absent without construction metadata
   std::vector<std::string> citations;
   std::string admission_release_rule;
   std::string basis;                      // registry basis token (SOURCE, CORRECTED, DERIVED, DESIGN); "" without entry
@@ -90,8 +90,8 @@ class PolicyModel {
   // The short name of an item: PluginMeta::short_name of a factory object, else the name part of the ALG ID.
   std::string short_name(std::string_view alg_id) const;
 
-  // The PluginMeta row of an item. c: the resolved configuration of the last validation (nullptr when none): the
-  // requires_may_change value is then the S2 value (Algorithm 2.6), the variant and DECOVH come from it.
+  // The PluginMeta row of an item. With a resolved configuration c, compute the permissions from its run classes
+  // and parameters (Algorithm 2.6). A failed inspection leaves only the registration and registry fields.
   std::optional<MetaRow> meta_row(std::string_view alg_id, const ScenarioDoc& doc, const serial::TomlValue* c,
                                   const cfg::Schema& schema, std::span<const std::string> classes) const;
 

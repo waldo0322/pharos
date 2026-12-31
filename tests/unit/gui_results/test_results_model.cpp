@@ -283,6 +283,28 @@ TEST_CASE("Cause counts and bars (13.2.12)", "[gui_results][model]") {
   CHECK(target_rows(t, all_rows(t.rows()), std::nullopt).size() == t.rows());
 }
 
+TEST_CASE("The end of a track says whether the tracker or the policy ended it", "[gui_results][model]") {
+  for (const char* column : {"end_reason", "del_reason"}) {
+    CAPTURE(column);
+    CHECK(cell_screen_text("REJECT", {column}) == "Refused by the policy");
+    CHECK(cell_screen_text("SHED", {column}) == "Dropped by the policy");
+    CHECK(cell_screen_text("EXISTENCE", {column}) == "Deleted by the tracker");
+  }
+}
+
+TEST_CASE("The explanation of an outcome says what happened, not what a policy may do", "[gui_results][model]") {
+  using text = std::string_view;
+  for (const char* column : {"end_reason", "del_reason", "sub", "target_sub"}) {
+    CAPTURE(column);
+    CHECK(cell_meaning("REJECT", {column}).name == text("Refused by the policy"));
+    CHECK(cell_meaning("REJECT", {column}).tooltip == text("The policy refused to admit the track."));
+    CHECK(cell_meaning("SHED", {column}).name == text("Dropped by the policy"));
+    CHECK(cell_meaning("SHED", {column}).tooltip == text("The policy dropped a previously admitted track."));
+  }
+  // Another column keeps the general text of a code.
+  CHECK(cell_meaning("REJECT", {"end_status"}).name == text(sim::gui::variant_text("REJECT").name));
+}
+
 TEST_CASE("Table order: numbers by value, empty cells last, ties in file order", "[gui_results][model]") {
   std::optional<CsvText> csv = CsvText::parse(
       "run,target_id,class,state,cause,sub,t_evt_us,primary_track_id,t_f1_us,t_del_us,del_reason\n"

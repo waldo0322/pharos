@@ -46,7 +46,7 @@ Value resolved_config(const RunSpec& r);
 void apply(Value& manifest, const RunSpec& r);
 Value manifest_of(const RunSpec& r);
 
-// The K_0 the tests use: the build's own (embedded configuration schema), so that logging.* and gui.* drop out as in
+// The K_0 the tests use: the build's own (embedded configuration schema), so that labels and recording settings drop out as in
 // EQ-12-013.
 const std::vector<std::string>& k0();
 

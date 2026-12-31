@@ -23,7 +23,7 @@ enum class TrackGlyph : std::uint8_t {
   INIT_CONFIRMING,  // square with a centre dot, outline only, YELLOW
   CONFIRMED,        // circle, filled, SKY_BLUE (consecutive misses 0)
   COASTING,         // circle, outline only, SKY_BLUE, label m<misses>
-  ENDED,            // x, GREY_60, label end-reason token (while fading, gui.track.ended_fade_us)
+  ENDED,            // x, GREY_60, label end-reason token (while fading, GuiParams::track_ended_fade_us)
 };
 
 enum class GlyphShape : std::uint8_t { SQUARE, SQUARE_DOT, CIRCLE, CROSS_X, PLUS };

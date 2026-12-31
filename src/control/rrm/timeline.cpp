@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: MIT
 // src/control/rrm/timeline.cpp (sim_control). MDL-RRM-JOB-v1 / MDL-RRM-TIMELINE-v1 engine procedures of CH08 8.3.6:
 // Algorithm 8.1 REQUEST, 8.3 ON_JOB_RELEASE, 8.13 ON_JOB_EXPIRE, 8.14 REVISE, 8.17 UPDATE_PENDING, 8.18 CANCEL,
-// 8.6 (a) ON_LOOK_END host part, the SCENARIO_END step, PLANNED plan application (8.3.5), relook (8.11) and the
+// 8.6 (a) ON_LOOK_END host part, the SCENARIO_END step, PLANNED plan application (8.3.5), and the
 // configuration rules of 8.16.3 that this unit can check. Dispatch is in dispatcher.cpp, search in
 // search_manager.cpp, host jobs in host_jobs.cpp, decision overhead in decision_overhead.cpp.
 #include "control/rrm/timeline.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 
 #include "control/rrm/api_adapters.hpp"
-#include "control/rrm/relook.hpp"
 #include "control/rrm/release_rule.hpp"
 #include "core/errors.hpp"
 
@@ -30,7 +30,7 @@ template <class... Args>
 }  // namespace
 
 std::optional<std::string> check_config(const RrmConfig& c) {
-  const Time td = c.dwell_us;
+  const Time td = c.dwell.shortest_us;   // the dwell of a search look
   if (c.max_dwells_per_look < 1 || c.max_dwells_per_look > static_cast<int>(core::kMaxLookDwells))
     return std::string("radar.max_dwells_per_look outside [1, 5]");
   if (c.beam_switch_us < 0 || c.beam_switch_us > 10000) return std::string("radar.beam_switch_us outside [0, 10000]");
@@ -44,9 +44,9 @@ std::optional<std::string> check_config(const RrmConfig& c) {
     const Time ts = s.frame_us / s.dwells_per_frame;
     const Time cs = core::time_add(td, c.beam_switch_us);
     if (cs == core::kTimeOverflow || ts <= cs) return std::string("SCHEDULED: T_s <= C_s");
-    // rho_s = n_s C_s / T_f < 1 (EQ-08-025), in integers
-    const Time load = core::time_mul(s.dwells_per_frame, cs);
-    if (load == core::kTimeOverflow || load >= s.frame_us) return std::string("SCHEDULED: rho_s >= 1");
+    // T_s > C_s also gives rho_s = n_s C_s / T_f < 1 (EQ-08-025). rho_search needs the product within the time range.
+    if (core::time_mul(s.dwells_per_frame, cs) == core::kTimeOverflow)
+      return std::string("SCHEDULED: n_s C_s exceeds the time range");
   }
   if (s.variant == SearchVariant::RESERVED) {
     if (s.block_us <= 0 || s.block_period_us <= 0 || s.block_us % td != 0 || s.block_period_us % td != 0)
@@ -59,9 +59,10 @@ std::optional<std::string> check_config(const RrmConfig& c) {
 double rho_search(const RrmConfig& c) noexcept {   // EQ-08-025
   const SearchConfig& s = c.search;
   switch (s.variant) {
-    case SearchVariant::SCHEDULED:   // n_s C_s < T_f for a validated configuration (check_config)
-      return static_cast<double>(core::time_mul(s.dwells_per_frame, core::time_add(c.dwell_us, c.beam_switch_us))) /
-             static_cast<double>(s.frame_us);
+    case SearchVariant::SCHEDULED: {   // n_s C_s < T_f for a validated configuration (check_config)
+      const Time cs = core::time_add(c.dwell.shortest_us, c.beam_switch_us);
+      return static_cast<double>(core::time_mul(s.dwells_per_frame, cs)) / static_cast<double>(s.frame_us);
+    }
     case SearchVariant::RESERVED:
       return static_cast<double>(s.block_us) / static_cast<double>(s.block_period_us);
     case SearchVariant::NONE: return 0.0;
@@ -149,9 +150,7 @@ Time ResourceManager::busy_until(Time now) const noexcept { return beam_ == Beam
 
 int ResourceManager::k_decl(TrackId track) const {
   const TrackView* v = tracks_.view(track);
-  // SPEC-GAP: the declared k of a track is track_class.<class>.dwells (8.2.5); the resource manager reads it from
-  // the host-side TrackView.k_decl (CH07 7.13.1). A request for a track without a view cannot pass the host checks;
-  // the fallback 1 (the key default) is only reached by host requests of a track the source does not know.
+  // TrackView.k_decl holds the class dwell count (CH07 7.13.1, CH08 8.2.5). Without a view, use one dwell.
   return v != nullptr ? v->k_decl : 1;
 }
 
@@ -183,18 +182,15 @@ RequestPreview ResourceManager::preview_request(const plugin::LookRequest& req, 
       return p;
     }
     const ReleaseResult rr =
-        periodic_release(cfg_.overload, req.period_us, basis, now, s_prev(req.track), cfg_.min_revisit_us);
+        periodic_release(req.period_us, basis, now, s_prev(req.track), cfg_.min_revisit_us);
     p.r_req = rr.r_req;
     p.d = rr.d;
-    p.x = rr.x;
   } else {
     p.r_req = req.release_us;
     p.d = req.deadline_us;
-    p.x = kNoTime;  // track EXPLICIT requests expire only through latest_start
   }
   if (req.latest_start_us != kNoTime) {
-    const Time xl = time_add_or_abort(req.latest_start_us, 1, now);
-    p.x = (p.x == kNoTime) ? xl : std::min(p.x, xl);
+    p.x = time_add_or_abort(req.latest_start_us, 1, now);
   }
   p.r = clamp_release(p.r_req, s_prev(req.track), cfg_.min_revisit_us, now);   // EQ-08-002
   if (p.x != kNoTime && p.x <= std::max(p.r, now)) p.status = plugin::ApiStatus::ERR_OUT_OF_RANGE;
@@ -219,6 +215,27 @@ JobId ResourceManager::request_look(const plugin::LookRequest& req, Time now) {
   nj.k = req.k == 0 ? k_decl(req.track) : req.k;   // the stored k is never 0 (8.2.1)
   nj.weight = class_weight(req.track);
   return create_job(nj, now).id;
+}
+
+LookCost ResourceManager::look_cost(JobKind kind, TrackId track, Time r, int k, Time now) const {
+  LookCost c;
+  c.dwell_us = cfg_.dwell.shortest_us;
+  if (kind != JobKind::SEARCH && !cfg_.dwell.one_length()) {
+    const PredictResult pr = tracks_.predict_state(track, std::max(r, now));
+    const double x = pr.x_pred.v[0];
+    const double y = pr.x_pred.v[1];
+    const double z = pr.x_pred.v[2];
+    const double range = std::sqrt((x * x + y * y) + z * z);   // |p|, as the pointing of the look (8.3a.1)
+    if (pr.status == PlanStatus::OK && std::isfinite(range)) c.range_m = range;
+    c.dwell_us = c.range_m ? core::dwell_length_us(cfg_.dwell, *c.range_m) : cfg_.dwell.longest_us;   // EQ-06-092
+  }
+  c.exec_us = exec_time(k, c.dwell_us, cfg_.beam_switch_us);
+  return c;
+}
+
+LookCost ResourceManager::updated_cost(const JobRecord& j, Time r, int k, Time now) const {
+  if (r != j.release_us) return look_cost(j.kind, j.track, r, k, now);
+  return {j.dwell_us, exec_time(k, j.dwell_us, cfg_.beam_switch_us), std::nullopt};
 }
 
 JobRecord& ResourceManager::create_job(const NewJob& nj, Time now) {
@@ -246,7 +263,9 @@ JobRecord& ResourceManager::create_job(const NewJob& nj, Time now) {
   j.period_us = nj.period;
   j.k = static_cast<std::int8_t>(nj.k);
   j.waveform = cfg_.waveform_id;   // radar.waveform.id for every dwell (REQ-RRM-038)
-  j.exec_us = exec_time(nj.k, cfg_.dwell_us, cfg_.beam_switch_us);
+  const LookCost cost = look_cost(j.kind, j.track, j.release_us, nj.k, now);
+  j.dwell_us = cost.dwell_us;
+  j.exec_us = cost.exec_us;
   j.weight = nj.weight;
   j.search_cell = nj.cell;
   j.clamped = j.release_us > j.release_req_us;
@@ -267,7 +286,8 @@ JobRecord& ResourceManager::create_job(const NewJob& nj, Time now) {
   queue_.enqueue(make_item(EventKind::JOB_RELEASE, std::max(J.release_us, now), J.id, J.version, J.id));
   if (J.expiry_us != kNoTime) queue_.enqueue(make_item(EventKind::JOB_EXPIRE, J.expiry_us, J.id, J.version, J.id));
   rec({.token = "JOB_REQUEST", .t_us = now, .job_id = J.id, .track_id = J.track, .i1 = J.release_us,
-       .i2 = J.deadline_us, .reason = mode_token(J.mode), .tag = kind_token(J.kind)});
+       .i2 = J.deadline_us, .f1 = static_cast<double>(J.dwell_us), .f2 = cost.range_m, .reason = mode_token(J.mode),
+       .tag = kind_token(J.kind)});
   return J;
 }
 
@@ -291,9 +311,7 @@ void ResourceManager::on_job_expire(JobId id, std::uint32_t version, Time now) {
   rec({.token = "JOB_DISCARD", .t_us = now, .job_id = j->id, .track_id = j->track, .i1 = j->deadline_us,
        .reason = "EXPIRY"});
   job_out(*j, now, EndCause::EXPIRY);
-  if (j->kind == JobKind::SEARCH) {
-    search_next_task(j->task_id, j, now);
-  } else if (j->kind == JobKind::TRACK && hook_sink_ != nullptr) {
+  if (j->kind == JobKind::TRACK && hook_sink_ != nullptr) {
     hook_sink_->hook_job_discarded(to_view(*j, false), now);   // L1 on_job_discarded (Algorithm 8.13)
   }
 }
@@ -341,13 +359,7 @@ UpdatePreview ResourceManager::preview_update(TrackId track, const plugin::Pendi
   p.r_req = upd.release_us ? *upd.release_us : j->release_req_us;
   p.latest_start = upd.latest_start_us ? *upd.latest_start_us : j->latest_start_us;
   p.r = clamp_release(p.r_req, s_prev(track), cfg_.min_revisit_us, now);
-  const bool skip_periodic = j->mode == ReleaseMode::PERIODIC && cfg_.overload == OverloadVariant::SKIP;
-  Time x = skip_periodic ? p.d : kNoTime;
-  if (p.latest_start != kNoTime) {
-    const Time xl = time_add_or_abort(p.latest_start, 1, now);
-    x = x == kNoTime ? xl : std::min(x, xl);
-  }
-  p.x = x;
+  if (p.latest_start != kNoTime) p.x = time_add_or_abort(p.latest_start, 1, now);
   return p;
 }
 
@@ -356,27 +368,22 @@ void ResourceManager::update_pending(TrackId track, const plugin::PendingUpdate&
   if (jp == nullptr) internal(now, "update_pending effect without a pending job");
   JobRecord& j = *jp;
   if (j.fixed_start_us != kNoTime) unfix(j, now);
-  if (upd.k) {
-    j.k = static_cast<std::int8_t>(*upd.k == 0 ? k_decl(track) : *upd.k);
-    j.exec_us = exec_time(j.k, cfg_.dwell_us, cfg_.beam_switch_us);
-  }
+  if (upd.k) j.k = static_cast<std::int8_t>(*upd.k == 0 ? k_decl(track) : *upd.k);
   if (upd.deadline_us) j.deadline_us = *upd.deadline_us;
   if (upd.release_us) j.release_req_us = *upd.release_us;
   if (upd.latest_start_us) j.latest_start_us = *upd.latest_start_us;
-  j.release_us = clamp_release(j.release_req_us, s_prev(track), cfg_.min_revisit_us, now);   // EQ-08-002
+  const Time r = clamp_release(j.release_req_us, s_prev(track), cfg_.min_revisit_us, now);   // EQ-08-002
+  const LookCost cost = updated_cost(j, r, j.k, now);
+  j.release_us = r;
+  j.dwell_us = cost.dwell_us;
+  j.exec_us = cost.exec_us;
   j.clamped = j.release_us > j.release_req_us;
   if (j.clamped) {
     rec({.token = "CLAMP_MIN_REVISIT", .t_us = now, .job_id = j.id, .track_id = j.track, .i1 = j.release_req_us,
          .i2 = j.release_us});
     events_.clamp_record(j.id, j.release_req_us, j.release_us);
   }
-  const bool skip_periodic = j.mode == ReleaseMode::PERIODIC && cfg_.overload == OverloadVariant::SKIP;
-  Time x = skip_periodic ? j.deadline_us : kNoTime;
-  if (j.latest_start_us != kNoTime) {
-    const Time xl = time_add_or_abort(j.latest_start_us, 1, now);
-    x = x == kNoTime ? xl : std::min(x, xl);
-  }
-  j.expiry_us = x;
+  j.expiry_us = j.latest_start_us == kNoTime ? kNoTime : time_add_or_abort(j.latest_start_us, 1, now);
   if (cfg_.pointing == PointingVariant::REQUEST_TIME) {
     PredictResult pr{};
     j.aim_req = aim_for(j, std::max(j.release_us, now), now, &pr);
@@ -384,7 +391,7 @@ void ResourceManager::update_pending(TrackId track, const plugin::PendingUpdate&
   }
   revise(j, now);
   rec({.token = "JOB_UPDATE", .t_us = now, .job_id = j.id, .track_id = j.track, .i1 = j.release_us,
-       .i2 = j.deadline_us});
+       .i2 = j.deadline_us, .f1 = static_cast<double>(j.dwell_us), .f2 = cost.range_m});
 }
 
 void ResourceManager::cancel_pending(TrackId track, Time now) {
@@ -416,9 +423,7 @@ PlanVerdict ResourceManager::plan_conflicts(std::span<const plugin::PlanEntry> e
 
 void ResourceManager::submit_plan(std::span<const plugin::PlanEntry> entries, std::uint16_t plugin_index, Time now) {
   rec({.token = "PLAN_SUBMIT", .t_us = now, .i1 = plugin_index, .i2 = static_cast<std::int64_t>(entries.size())});
-  // SPEC-GAP: 8.3.5 says the new plan clears every earlier fix that has not started and fixes the new entries, but
-  // not in which order the records come. Earlier fixes that the new plan does not renew are released first (JobId
-  // order, PLAN_UNFIX, REVISE); then the entries are fixed in list order, each with one REVISE.
+  // Release earlier fixes that the plan does not renew in JobId order, then fix entries in list order.
   std::vector<JobId> old;
   for (const auto& kv : fixed_) old.push_back(kv.second);
   std::sort(old.begin(), old.end());
@@ -442,56 +447,6 @@ void ResourceManager::submit_plan(std::span<const plugin::PlanEntry> entries, st
 
 void ResourceManager::reject_plan(const PlanVerdict& v, std::uint16_t plugin_index, Time now) {
   rec({.token = "PLAN_REJECT", .t_us = now, .job_id = v.failed_job, .i1 = plugin_index, .reason = v.condition});
-}
-
-// ------------------------------------------------------------------------------------------------ relook (8.11)
-
-void ResourceManager::apply_relook(TrackId track, std::int32_t consecutive_misses_after, JobId look_job, Time now) {
-  const JobRecord* look = jobs_.find(look_job);
-  if (look == nullptr || look->start_us == kNoTime) {
-    core::abort_run_from(Source::HOST_JOB, ErrorClass::RES, now, "INTERNAL", "relook for job {} that did not start",
-                         look_job);
-  }
-  JobRecord* pending = jobs_.unstarted_of(TaskKey{JobKind::TRACK, track});
-  const RelookDecision d =
-      relook_decide(cfg_.relook, consecutive_misses_after, look->start_us, pending, cfg_.min_revisit_us, now);
-  if (d.action == RelookAction::ADVANCE) {
-    JobRecord& j = *pending;
-    if (j.fixed_start_us != kNoTime) unfix(j, now);
-    const Time r_old = j.release_us;
-    j.release_req_us = d.release_us;
-    j.release_us = d.release_us;
-    j.deadline_us = d.deadline_us;
-    j.clamped = false;
-    const bool skip_periodic = j.mode == ReleaseMode::PERIODIC && cfg_.overload == OverloadVariant::SKIP;
-    Time x = skip_periodic ? j.deadline_us : kNoTime;            // SKIP expiry moves to the new deadline
-    if (j.latest_start_us != kNoTime) {                           // the latest_start expiry stays
-      const Time xl = time_add_or_abort(j.latest_start_us, 1, now);
-      x = x == kNoTime ? xl : std::min(x, xl);
-    }
-    j.expiry_us = x;
-    if (cfg_.pointing == PointingVariant::REQUEST_TIME) {
-      PredictResult pr{};
-      j.aim_req = aim_for(j, std::max(j.release_us, now), now, &pr);
-      j.request_time_aim = true;
-    }
-    revise(j, now);
-    rec({.token = "RELOOK_ADVANCE", .t_us = now, .job_id = j.id, .track_id = track, .i1 = r_old, .i2 = d.release_us});
-  } else if (d.action == RelookAction::CREATE) {
-    NewJob nj;
-    nj.kind = JobKind::TRACK;
-    nj.track = track;
-    nj.task_id = track;
-    nj.mode = ReleaseMode::EXPLICIT;
-    nj.r_req = d.release_us;
-    nj.d = d.deadline_us;
-    nj.k = k_decl(track);
-    nj.weight = class_weight(track);
-    // SPEC-GAP: 8.5.2 lists RELOOK_CREATE but not its order against the JOB_REQUEST of the new job; JOB_REQUEST
-    // (written by Algorithm 8.1) comes first.
-    const JobRecord& j = create_job(nj, now);
-    rec({.token = "RELOOK_CREATE", .t_us = now, .job_id = j.id, .track_id = track});
-  }
 }
 
 // ------------------------------------------------------------------------------------------------ 8.6 (a), end

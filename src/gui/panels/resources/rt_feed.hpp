@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -110,12 +111,12 @@ struct TrackEventRow {
 class RtRecordLog {
  public:
   void reset();
-  // Decodes the LOOK and EVENT store rows that arrived since the last call. A row with a string cell whose index has
-  // not arrived yet (13.3b.6) stops its ring until a later call. Returns true when a record was added.
+  // Decodes the LOOK and EVENT store rows that arrived since the last call and, once, RecordStores::ended_look. A row
+  // with a string cell whose index has not arrived yet (13.3b.6) stops its ring until a later call. Returns true when
+  // a record was added.
   bool ingest(const RecordStores& stores);
   // The track class of every track seen in a state table (13.3b.4 TrackRow::cls). Tracks never seen have no class.
-  // SPEC-GAP: no log row carries the class (13.2.9 names the snapshot cls or tracks.csv); a replay source
-  // gives it with set_class().
+  // Final track records can also supply the class through set_class().
   void observe_classes(std::span<const TrackRow> tracks);
   void set_class(TrackId track, std::string_view cls);
 
@@ -145,12 +146,12 @@ class RtRecordLog {
   std::vector<std::int8_t> tok_cache_;   // by string index
   std::uint64_t look_seq_ = 0;           // last decoded sequence number per ring
   std::uint64_t event_seq_ = 0;
+  bool ended_look_read_ = false;
   std::uint64_t version_ = 0;
 };
 
 // The run constants rt_metrics needs (RtParams of CH11 11.8) from RunStatic.
 struct RtConstants {
-  Time t_d_us = 0;
   Time t_sw_us = 0;
   double rho_s = 0.0;
   std::vector<double> quantiles;   // evaluation.rt.quantiles
@@ -172,6 +173,10 @@ struct RtRequest {
   // Released and pending jobs without a looks.csv row yet (13.2.9: such jobs come from the snapshot unstarted[]), as
   // job records left at the end of [0, t_cut).
   std::vector<core::JobRecordView> unstarted;
+  // The look on the beam when the run is over, which never gets a row. Its elapsed part counts in the shares of beam
+  // time, as in the occupancy bins. It is no finished look.
+  std::optional<core::JobRecordView> running;
+  bool waiting_recorded = true;                                 // ViewModel::waiting_recorded
   std::vector<std::pair<TrackId, std::uint32_t>> track_class;   // TrackId ascending -> index into classes
   std::vector<std::string> classes;                             // class names, ASCII order
 };
@@ -179,10 +184,13 @@ struct RtRequest {
 // The request at display time t_cut: prefixes of the logs, the unstarted jobs of the view model, the class map.
 RtRequest make_request(const RtRecordLog& log, const RunStatic& rs, std::span<const JobRow> unstarted, Time t_cut,
                        bool final, std::uint64_t run_key);
-// The job record of an unstarted job at t_cut (state PENDING or RELEASED, t_state_us = t_cut, deadline_req_us = the
-// current deadline: the JobRow carries no deadline at the request).
-// SPEC-GAP: 13.2.9 names unstarted[] without the record form; the running job is not added (unstarted[] only).
-core::JobRecordView unstarted_job_record(const JobRow& j, Time t_cut);
+// The unstarted job at t_cut (PENDING or RELEASED) with its own dwell length and k = 0 for a dwell count that is not
+// recorded. The current deadline is a fallback until assemble joins the original deadline and release mode from
+// JOB_REQUEST, as it does for completed jobs.
+// RtRequest::unstarted holds only PENDING and RELEASED jobs, so the running job is not among them.
+core::JobRecordView unstarted_job_record(const JobRow& j, Time t_sw_us, Time t_cut);
+// The running job in the form of a finished look, whose span rt_metrics cuts at t_cut (RtRequest::running).
+core::JobRecordView running_job_record(const JobRow& j, Time t_sw_us, Time t_cut);
 
 // The rt_metrics arguments in their CH11 11.8 orders, built from a request (records made after t_cut left out).
 struct RtInputs {
@@ -209,13 +217,17 @@ struct RtResult {
   bool failed = false;                 // the calculation threw (the screen keeps the previous values)
   std::vector<double> quantiles;
   eval::RtValues all;
+  Time unom_until = 0;                 // end of the steps of the requested utilization: t_cut, or the request of the
+                                       // first waiting tracking job whose dwell count the recording does not hold, or
+                                       // the first time at which a job that is not recorded can have been requested
   std::vector<ClassValues> classes;    // ASCII order of the class name
   std::size_t n_jobs = 0;              // job records in the call
   std::size_t n_tracks = 0;            // confirmed tracks
   std::size_t n_unclassified = 0;      // confirmed tracks without a known class (in the all-classes values only)
 };
 
-// The worker's calculation: assemble(), then rt_metrics for all tracks and once per class.
+// The worker's calculation: assemble(), then rt_metrics for all tracks and once per class. The requested utilization
+// (metrics 42 and 43) is undefined when a waiting tracking job or its dwell count is not recorded.
 RtResult compute(const RtRequest& req);
 
 }  // namespace sim::gui::resources

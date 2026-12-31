@@ -3,23 +3,24 @@
 #include "core/config/writer.hpp"
 #include "app/run_launcher.hpp"
 
+#include <set>
 #include <utility>
 
 #include <pharos/geo.hpp>
 
 #include "app/run_static.hpp"
+#include "app/scenario_check.hpp"
+#include "core/utf8_path.hpp"
+#include "generated/build_info.hpp"
 #include "log/run_folder.hpp"
 #include "gui/model/shell_core.hpp"
 #include "gui/replay/run_static_build.hpp"
-#include "world/scenario/resolver.hpp"
 
 namespace sim::app {
 
 namespace {
 
 namespace fs = std::filesystem;
-
-fs::path path_of_utf8(std::string_view s) { return fs::path(std::u8string(s.begin(), s.end())); }
 
 std::string utf8_of(const fs::path& p) {
   const std::u8string u = p.u8string();
@@ -29,7 +30,7 @@ std::string utf8_of(const fs::path& p) {
 }  // namespace
 
 fs::path gui_out_folder(std::string_view out_root_utf8, std::string_view config_hash, const fs::path& base_dir) {
-  fs::path root = path_of_utf8(out_root_utf8);
+  fs::path root = core::path_from_utf8(out_root_utf8);
   if (root.is_relative()) root = base_dir / root;
   if (config_hash.size() < 12) return root;
   // EQ-13-006: <out_root>/h<first 12 hex digits of H_cfg>. operator/ adds no separator after a trailing one.
@@ -39,7 +40,7 @@ fs::path gui_out_folder(std::string_view out_root_utf8, std::string_view config_
 RunSpec gui_run_spec(const gui::StartRequest& req, const fs::path& base_dir) {
   RunSpec spec{};
   spec.mode = RunMode::GUI;
-  spec.scenario_file = path_of_utf8(req.scenario_file);
+  spec.scenario_file = core::path_from_utf8(req.scenario_file);
   spec.presets_search_roots = {};       // as --run: the deploy root of SharedData (CH10 10.1.2)
   spec.cell = std::nullopt;
   if (req.policy_assignment) spec.set_list.push_back(*req.policy_assignment);
@@ -72,13 +73,18 @@ gui::EngineSession::RunFn RunLauncher::make_run(const gui::StartRequest& req) {
       diagnosis.stop = gui::StopInfo{stop.t_us, stop.code, stop.rule, stop.message};
       diagnosis.operation = stop.rule;
     } else if (!end && out.result.status == log::RunStatus::ABORT_IO && out.result.run_id.empty()) {
-      diagnosis.operation = "OUTPUT_CREATE";
-      diagnosis.stop = gui::StopInfo{-1, "E-IO", "OUTPUT_CREATE",
-          "PHAROS could not create the output folder or initialize its files."};
+      if (out.result.recovery_error.empty()) {
+        diagnosis.operation = "OUTPUT_CREATE";
+        diagnosis.stop = gui::StopInfo{-1, "E-IO", "OUTPUT_CREATE",
+            out.result.output_error.empty() ? "PHAROS could not create the output folder or initialize its files."
+                                            : out.result.output_error};
+      } else {   // the folders of an earlier overwrite kept the run from starting: no rule belongs to this
+        diagnosis.stop = gui::StopInfo{-1, "E-IO", {}, out.result.recovery_error};
+      }
     }
     out.perf = observer.last_perf();
     if (!out.result.run_id.empty()) {   // the run_id's '/' as the platform separator: one form of the path on screen
-      out.run_folder = utf8_of((spec.out_root / path_of_utf8(out.result.run_id)).make_preferred());
+      out.run_folder = utf8_of((spec.out_root / core::path_from_utf8(out.result.run_id)).make_preferred());
     }
     return out;
   };
@@ -102,7 +108,7 @@ ScenarioStageResult WorldScenarioStage::run(const core::config::ResolvedConfig& 
   // The base tables of the load estimate (CH10 10.5.4): the layer 2 - 3 declarations of the edited scenario, read
   // as run_one reads them for a run of the same file.
   o.base_edf = scn::base_edf_tables(input, deploy_root, files);
-  const scn::ResolvedScenario s = scn::ScenarioResolver(o).resolve(c, master_seed, run_index, log, &cancel);
+  const scn::ResolvedScenario s = check_s3(c, master_seed, run_index, std::move(o), log, &cancel);
   if (s.cancelled || cancel.load(std::memory_order_acquire)) {
     out.cancelled = true;
     return out;
@@ -110,11 +116,17 @@ ScenarioStageResult WorldScenarioStage::run(const core::config::ResolvedConfig& 
   out.ok = s.ok;
   out.scenario_hash = s.scenario_hash;
   out.experimental_marks = s.experimental_marks;
+  // The targets of a resolved file keep the name of their group in origin, but the file itself declares no group.
+  std::set<std::string> declared;
+  if (const auto* groups = c.tree.find("target_group"); groups && groups->is_array())
+    for (const auto& group : groups->as_array())
+      if (const auto* name = group.find("name"); name && name->is_string()) declared.insert(name->as_string());
   if (const auto* targets = s.tree.find("target"); targets && targets->is_array()) {
     for (const auto& target : targets->as_array()) {
       const auto* group = target.find_path("origin.group");
       const auto* id = target.find("id");
-      if (group && group->is_string() && id && id->is_int()) out.source_groups.emplace(id->as_int(), group->as_string());
+      if (group && group->is_string() && declared.contains(group->as_string()) && id && id->is_int())
+        out.source_groups.emplace(id->as_int(), group->as_string());
     }
   }
   if (!s.ok || s.env == nullptr) return out;
@@ -134,7 +146,7 @@ ScenarioStageResult WorldScenarioStage::run(const core::config::ResolvedConfig& 
     p.t_stop_us = g.t_stop_us;
     p.visible = g.cov;   // on G_i the target is alive, so its membership of V(t) is the coverage flag (EQ-10-019)
     p.t_cue_us = g.t_cue_us;
-    // SPEC-GAP: TargetGrid keeps (R, B, E) of EQ-04-009 but not p_i(t); the trail goes back through EQ-04-010.
+    // Recover trail positions from grid range and angles (CH04 EQ-04-010).
     p.p_enu.reserve(g.size());
     for (std::size_t j = 0; j < g.size(); ++j) {
       const Vec<3> e = geo::rbe_to_enu(s.env->geo.site, geo::Rbe{g.r_m[j], g.b_rad[j], g.e_rad[j]});
@@ -148,7 +160,8 @@ ScenarioStageResult WorldScenarioStage::run(const core::config::ResolvedConfig& 
 
 gui::replay::RunStaticBuilder replay_run_static(const SharedData& shared) {
   return [&shared](const gui::replay::RunFolder& f, std::string* error) -> std::optional<gui::RunStatic> {
-    std::optional<RunStatic> rs = build_run_static(ResolvedRunFiles{f.dir, f.config_toml, f.scenario_toml},
+    std::optional<RunStatic> rs = build_run_static(ResolvedRunFiles{f.dir, f.config_toml, f.scenario_toml,
+                                                                    f.manifest.find("models")},
                                                    shared.schema(), shared.registry(), shared.plugins(),
                                                    core::config::kResolvedFileVersion, error);
     if (!rs) return std::nullopt;
@@ -161,6 +174,8 @@ gui::replay::RunStaticBuilder replay_run_static(const SharedData& shared) {
     if (const serial::Value* plugins = f.manifest.find("plugins"); plugins != nullptr && plugins->is_array()) {
       const std::vector<serial::Value>& list = plugins->as_array();
       for (std::size_t i = 0; i < list.size() && i < rs->plugins.size(); ++i) {
+        if (const auto* name = list[i].find("short_name"); name && name->is_string())
+          rs->plugins[i].short_name = name->as_string();
         const serial::Value* counters = list[i].find("counters");
         if (counters == nullptr || !counters->is_array()) continue;
         for (const serial::Value& c : counters->as_array()) {
@@ -207,6 +222,9 @@ GuiEngineServices::GuiEngineServices(const GuiEngineSetup& setup, const gui::Ses
   ec.default_template = setup.default_template;
   ec.scenario_stage = &stage_;
   ec.version = core::config::kResolvedFileVersion;
+  const auto commit = build_info::kCodeCommit;
+  if (build_info::kCodeHasTag) ec.program_version = build_info::kCodeTag;
+  else ec.program_version = commit.find_first_not_of('0') == commit.npos ? build_info::kProgramVersion : commit;
   ec.debounce_us = session.validate_debounce_us;
   ec.threaded = setup.threaded_validation;
   ec.out_root = session.out_root;

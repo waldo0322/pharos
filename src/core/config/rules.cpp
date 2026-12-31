@@ -58,7 +58,7 @@ class Rules {
     for (const std::string& cls : in_.classes) k = std::max(k, int_at("track_class." + cls + ".dwells").value_or(0));
     for (const std::string& id : in_.used) {
       if (!registry::is_alg_id(id)) continue;
-      const std::string s = registry::short_name(id);
+      const std::string s = registry::config_prefix(id);
       for (const std::string& cls : in_.classes) {
         for (const TomlValue& x : arr(c_.find_path("alg." + s + "." + cls + ".k"))) {
           if (x.is_int()) k = std::max(k, x.as_int());
@@ -138,7 +138,7 @@ class Rules {
     }
   }
 
-  // CH10 10.1.7, CH06 6.2 and 6.3: the arrays of the waveform table are fixed. Their schema elements carry the fixed
+  // CH10 10.1.7, CH06 6.3: the arrays of the waveform table are fixed. Their schema elements carry the fixed
   // values as default and only the length (S1); an element that differs from the default is CFG_RANGE at S2.
   void fixed_arrays() {
     for (std::string_view key : kFixedArrayKeys) {
@@ -149,18 +149,17 @@ class Rules {
       const serial::TomlArray& fixed = e->default_value->as_array();
       for (std::size_t i = 0; i < got.size() && i < fixed.size(); ++i) {
         if (num(&got[i]) == num(&fixed[i])) continue;
-        // SPEC-GAP: the CFG_RANGE template of 10.5.2 ("value outside <range>") has no form for a fixed array, whose
-        // range string is empty; the text names the element and its fixed value.
+        // Report the first differing element and its fixed value (CH10 10.5.2).
         err("CFG_RANGE", std::string(key), v,
-            "element " + std::to_string(i) + " differs from the fixed value " + value_text(fixed[i]) + " (CH06 6.2)");
+            "element " + std::to_string(i) + " differs from the fixed value " + value_text(fixed[i]) + " (CH06 6.3)");
         break;
       }
     }
   }
 
-  // CFG_COMBINATION rules of CH10 10.5.2 judged here: 2, 4, 5, 6, 8, 16, 17, 24, 25. Rule 7 refuses nothing
-  // (the exploratory reason VALIDATION_VARIANT, exploratory.hpp), rule 11 is plugin_views.hpp, rules 12 and 19 are
-  // model_rules.hpp, rule 20 is apply_test_section.
+  // CFG_COMBINATION rules of CH10 10.5.2 judged here: 2, 4, 5, 6, 8, 16, 17, 24, 25. Rule 11 is in
+  // plugin_views.hpp. Rule 19 and the check that PLANNED has an L2 plug-in are in model_rules.hpp, and rule 20 is in
+  // apply_test_section. A validation variant is not refused here: it is an exploratory reason (10.1.6, exploratory.hpp).
   void combinations() {
     const std::string_view lookcomb = variant("MDL-RAD-LOOKCOMB-v1");
     const std::string_view fluct = variant("MDL-TGT-RCSFLUCT-v1");
@@ -210,7 +209,9 @@ class Rules {
     // 17
     const std::int64_t kmax = k_max();
     if (assoc == "IPDA-PDA" && lookcomb == "BLAIR-OR" && kmax >= 2) {
-      combo("MDL-TRK-ASSOC-v1", "IPDA-PDA cannot be combined with BLAIR-OR and k_max,cfg = " + std::to_string(kmax));
+      combo("MDL-TRK-ASSOC-v1", "IPDA-PDA cannot be combined with BLAIR-OR when the maximum dwell count for this "
+                                "check is at least two (here " + std::to_string(kmax) + "). Set radar.max_dwells_per_look "
+                                "= 1, or omit K from radar_control.policy_may_change and keep all dwell counts at one.");
     }
     // 24
     if (assoc == "IPDA-PDA" && variant("MDL-RAD-FA-v1") == "OFF") {
@@ -231,6 +232,7 @@ class Rules {
 
   void cross_keys() {
     const auto max_dwells = int_at("radar.max_dwells_per_look");
+    const auto spacing = int_at("radar.min_set_interval_us");
     for (const std::string& cls : in_.classes) {
       const std::string tc = "track_class." + cls;
       // X1
@@ -241,7 +243,7 @@ class Rules {
       // X4
       const auto vmin = num(at(tc + ".v_min_mps")), vmax = num(at(tc + ".v_max_mps"));
       if (vmin && vmax && *vmin > *vmax) cross(tc + ".v_min_mps", "X4: v_min_mps > v_max_mps");
-      // X2, X3, X25 (band edges)
+      // X2, X3, X25 (band edges), X28
       const std::string edf = "alg.edf." + cls;
       if (at(edf) == nullptr) continue;
       const auto k = arr(at(edf + ".k"));
@@ -259,6 +261,29 @@ class Rules {
       bool ordered = !edges.empty() && num(&edges[0]) == 0.0;
       for (std::size_t i = 1; i < edges.size(); ++i) ordered &= num(&edges[i]) > num(&edges[i - 1]);
       if (!edges.empty() && !ordered) cross(edf + ".band_edges_m", "X25: band_edges_m starts at 0.0 and increases");
+      for (std::size_t i = 0; i < periods.size(); ++i) {
+        if (periods[i].is_int() && spacing && periods[i].as_int() < *spacing) {
+          cross(edf + ".period_us", "X28: band period " + std::to_string(i) + " = " + std::to_string(periods[i].as_int()) +
+                                       " us is shorter than radar.min_set_interval_us = " + std::to_string(*spacing) + " us");
+          break;
+        }
+      }
+    }
+    // X27, X29, X30
+    if (const auto init = int_at("track_mgmt.init_dwells"); init && max_dwells && *init > *max_dwells) {
+      cross("track_mgmt.init_dwells", "X27: init_dwells > radar.max_dwells_per_look = " + std::to_string(*max_dwells));
+    }
+    if (const auto td = int_at("radar.dwell_time_us"); td && *td < 188) {
+      cross("radar.dwell_time_us", "X29: shorter than twice the 93.6 us pulse, so no echo can be received");
+    }
+    // X30: BY-RANGE chooses a length between the two.
+    if (variant("MDL-RAD-DWELL-v1") == "BY-RANGE") {
+      const auto shortest = int_at("radar.dwell_time_us"), longest = int_at("radar.dwell_max_us");
+      if (shortest && longest && *shortest > *longest) {
+        cross("radar.dwell_time_us", "X30: the shortest dwell is longer than radar.dwell_max_us = " +
+                                         std::to_string(*longest) + " us. Raise radar.dwell_max_us, or select " +
+                                         "models.MDL-RAD-DWELL-v1 = \"BLAIR\" for one length of all dwells");
+      }
     }
     // X7
     for (const char* s : {"vkb", "wb"}) {
@@ -281,8 +306,12 @@ class Rules {
     if (const auto a = int_at("track_mgmt.confirm.m"), b = int_at("track_mgmt.confirm.n"); a && b && *a > *b) {
       cross("track_mgmt.confirm.m", "X19: confirm.m > confirm.n");
     }
-    if (const auto p0 = num(at("track_mgmt.p0")); p0 && *p0 > 1.0 - kExistProbClamp) {
-      cross("track_mgmt.p0", "X20: p0 > 1 - epsilon_p (track_mgmt.exist.p_clamp, CH07 EQ-07-045)");
+    for (const char* key : {"track_mgmt.p0", "track_mgmt.confirm.p_confirm"}) {
+      if (const auto p = num(at(key)); p && *p > 1.0 - kExistProbClamp)
+        cross(key, "X20: must be at most 1 - 1e-12, the highest existence probability of a track");
+    }
+    if (const auto tau = num(at("track_mgmt.exist.tau_del")); tau && *tau <= kExistProbClamp) {
+      cross("track_mgmt.exist.tau_del", "X20: must be above 1e-12, the lowest existence probability of a track");
     }
     // X22, X23
     if (const auto a = num(at("evaluation.assign.diverge_thr")), b = num(at("evaluation.assign.assign_thr")); a && b && *a < *b) {
@@ -379,8 +408,8 @@ class Rules {
             cross(key(sp), "X10: speed below v_min = 50 m/s (target_model.aircraft.min_speed_mps, CH05 5.2.3)");
           }
         }
-        if (const auto x = f("segments.x0_m"), y = f("segments.y0_m"); x && y && std::sqrt(*x * *x + *y * *y) > 200000.0) {
-          cross(key("segments.x0_m"), "X11: initial horizontal distance above 200000 m");
+        if (const auto x = f("segments.x0_m"), y = f("segments.y0_m"); x && y && std::sqrt(*x * *x + *y * *y) > 500000.0) {
+          cross(key("segments.x0_m"), "X11: initial horizontal distance above 500000 m");
         }
         if (const auto r = f("arc.slant_range_m"), h = f("arc.alt_m"); r && h && site_h && !(*r > std::abs(*h - *site_h))) {
           cross(key("arc.slant_range_m"), "X12: arc.slant_range_m <= |arc.alt_m - site.height_m|");
@@ -396,15 +425,19 @@ class Rules {
     static const std::regex kDesign(R"((CH[0-9]{2}|ALG-EXT(-[A-Z0-9]+)+-v(0|[1-9][0-9]*)) \S.*)");
     for (const std::string& id : in_.used) {
       if (!registry::is_alg_id(id)) continue;
-      const std::string base = "alg." + registry::short_name(id);
+      const std::string base = "alg." + registry::config_prefix(id);
       const auto basis = arr(at(base + ".wcet_basis"));
-      const auto source = arr(at(base + ".wcet_source"));
-      for (std::size_t i = 0; i < basis.size() && i < source.size(); ++i) {
-        if (!basis[i].is_string() || basis[i].as_string().empty() || !source[i].is_string()) continue;
+      std::vector<std::string> source;
+      for (const TomlValue& v : arr(at(base + ".wcet_source"))) source.push_back(v.is_string() ? v.as_string() : "");
+      for (std::size_t i = 0; i < basis.size(); ++i) {
+        if (!basis[i].is_string() || basis[i].as_string().empty()) continue;
         const std::string& b = basis[i].as_string();
-        const std::string& s = source[i].as_string();
+        const std::string s(wcet_source_at(source, i));
         const std::regex& form = s == "MEASURED" ? kMeasured : (s == "PUBLISHED" ? kPublished : kDesign);
-        if (!std::regex_match(b, form)) cross(base + ".wcet_basis", "X26: element " + std::to_string(i) + " does not have the form of " + s);
+        if (std::regex_match(b, form)) continue;
+        const bool stated = i < source.size() && !source[i].empty();
+        cross(base + ".wcet_basis", "X26: element " + std::to_string(i) + " does not have the form that source " + s + " requires" +
+                                        (stated ? "" : " (wcet_source has no entry for this element)"));
       }
     }
   }
@@ -437,7 +470,7 @@ void assign_explicit_target_ids(TomlValue& c, const Merged& d, ValidationLog& lo
   const TomlValue* groups = c.find("target_group");
   const bool has_groups = groups != nullptr && groups->is_array() && !groups->as_array().empty();
   // CH10 10.3.6: at most 2^16 - 2 groups, so that the member TargetIds of EQ-10-006 stay in uint32.
-  // SPEC-GAP: the stage and token of that bound are not named; S2 SCN_TARGET_ID, with the explicit-target count.
+  // S2 reports this bound and the explicit target limit as SCN_TARGET_ID (CH10 10.5.2).
   constexpr std::size_t kMaxGroups = (std::size_t{1} << 16) - 2;
   if (has_groups && groups->as_array().size() > kMaxGroups) {
     const std::string key = element_key("target_group", kMaxGroups);

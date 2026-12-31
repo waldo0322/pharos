@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # 11 Evaluation models and metrics
 
-Describes PHAROS v1.0.1.
+Describes PHAROS v1.1.0.
 
 A track is the radar's estimate of a target's position and motion. The evaluator compares tracks with **truth**, the simulated target states, and records the outcome without directing the radar. A target can count as lost while the scheduler still gives its track beam time.
 
@@ -24,9 +24,9 @@ One run shows which targets failed and why, how accurately the radar tracked the
 | [MDL-EVL-GOSPA-v1](#mdl-evl-gospa-v1) | How well does the set of confirmed tracks match the set of targets? | 11.9 |
 | [MDL-EVL-STAT-v1](#mdl-evl-stat-v1) | How are estimates, intervals and policy differences calculated? | 11.10 |
 
-**Finding a metric.** Look up the `metric` name or its number `e` from `summary.csv` or `batch_cells.csv` in the table below. Rows of `summary.csv` without `e` are [counts](#count-rows), and [11.12](#1112-evaluation-output-types) explains its other columns, such as `a`, `b` and `n`. In `batch_cells.csv` the group `CLASS:<class>` restricts a metric to one track class. [11.10.10](#111010-metric-ordinals-and-aggregation-forms) tells how runs are combined. Unless stated otherwise, an empty population gives a blank value. In `summary.csv` undefined values have `n` = 0. A dash in the unit column marks a dimensionless value.
+**Finding a metric.** Look up the `metric` name or its number `e` from `summary.csv` or `batch_cells.csv` in the table below. Rows of `summary.csv` without `e` are [counts](#count-rows), and [CH12 12.6.4](12_logs_manifest.md#1264-summarycsv) explains its other columns, such as `a`, `b` and `n`. In `batch_cells.csv` the group `CLASS:<class>` restricts a metric to one track class. [11.10.10](#111010-metric-ordinals-and-aggregation-forms) tells how runs are combined. Unless stated otherwise, an empty population gives a blank value. In `summary.csv` undefined values have `n` = 0. A dash in the unit column marks a dimensionless value.
 
-- An *evaluated* target had enough time in [coverage](04_coordinates_earth.md#eq-04-038) after its [cue](05_target_models.md#mdl-tgt-cue-v1), the initial position report, for the nominal confirmation sequence ([EQ-11-002](#eq-11-002)).
+- An *evaluated* target had enough time in [coverage](04_coordinates_earth.md#eq-04-038) after its [cue](05_target_models.md#mdl-tgt-cue-v1), the initial position report, to meet the nominal lower bound on confirmation time ([EQ-11-002](#eq-11-002)).
 - Its *primary track* is the confirmed track used to score it ([11.2](#mdl-evl-assign-v1)).
 - By default the *accuracy set* and the *cost set* contain the evaluated targets that did not fail ([11.6](#mdl-evl-acc-v1), [11.8](#mdl-evl-cost-v1)).
 - A job is *counted* for a deadline if it completed, or if it never started and that deadline had passed when its end was reported ([EQ-11-029](#eq-11-029)).
@@ -47,7 +47,7 @@ One run shows which targets failed and why, how accurately the radar tracked the
 | 22 | `AIM_ERR_NORM_MEAN` | Mean angular aim error in two-way beamwidths, larger of the two axes | — | Looks of 20 | [EQ-11-020](#eq-11-020) |
 | 23 | `POINT_LOSS_MEAN_DB` | Mean two-way signal loss because the commanded beam is not centered on the target | dB | Looks of 20 | [EQ-11-020](#eq-11-020) |
 | 24, 25 | `NEES3_MEAN`, `NEES6_MEAN` | Mean squared errors of position and of position with velocity, normalized by the track covariance and dimension | — | Looks of 10 with a usable covariance | [EQ-11-021](#eq-11-021) |
-| 26 | `NIS_MEAN` | Mean squared discrepancy between measurement and prediction, scaled by its covariance and divided by the number of components the update used | — | Every update in the looks of 10 | [EQ-11-021](#eq-11-021) |
+| 26 | `NIS_MEAN` | Mean squared discrepancy between measurement and prediction over the components the update used, scaled by its covariance and divided by their number | — | Every update in the looks of 10 | [EQ-11-021](#eq-11-021) |
 | 27 | `DEADLINE_MISS_FRAC` | Share of tracking jobs that missed the effective deadline | — | Counted `TRACK` jobs | [EQ-11-029](#eq-11-029) |
 | 28–30 | `LATENESS_Q0_US`, `LATENESS_Q1_US`, `LATENESS_Q2_US` | Finish minus effective deadline at the quantiles of `evaluation.rt.quantiles` (0.5, 0.95 and 0.99 by default) | µs | Completed `TRACK` jobs | [EQ-11-029](#eq-11-029) |
 | 31 | `LATENESS_MAX_US` | Largest finish minus effective deadline | µs | Completed `TRACK` jobs | [EQ-11-029](#eq-11-029) |
@@ -55,7 +55,7 @@ One run shows which targets failed and why, how accurately the radar tracked the
 | 34 | `JITTER_RMS_US` | RMS change of the start delay (start minus release) from one look to the next | µs | Intervals of 32 | [EQ-11-030](#eq-11-030) |
 | 35 | `UPDATE_GAP_MAX_MEAN_US` | Longest time a track went without an update, averaged over tracks | µs | One value per primary track of an evaluated target | [EQ-11-030](#eq-11-030) |
 | 36–41 | `OCC_TRACK_FRAC`, `OCC_INIT_CONFIRM_FRAC`, `OCC_SEARCH_FRAC`, `OCC_RESERVED_FRAC`, `OCC_OVERHEAD_FRAC`, `OCC_IDLE_FRAC` | Share of the run the antenna spent on tracking, on initiation and confirmation, on search jobs, in reserved search blocks, waiting for policy decisions, and idle | — | Whole run | [EQ-11-031](#eq-11-031) |
-| 42, 43 | `U_NOM_MEAN_FRAC`, `U_NOM_END_FRAC` | Beam time per unit time requested by search and tracking (*requested utilization* in the user guide), averaged over the run and just before its end | — | Whole run | [EQ-11-032](#eq-11-032) |
+| 42, 43 | `U_NOM_MEAN_FRAC`, `U_NOM_END_FRAC` | Declared search share plus tracking demand estimated from deadline windows (*requested utilization*), averaged over the run and just before its end | — | Whole run | [EQ-11-032](#eq-11-032) |
 | 44 | `CLAMP_FRAC` | Minimum revisit [clamps](08_resource_management.md#823-minimum-revisit-clamp) per tracking job, including repeated clamps of one job | — | All `TRACK` jobs | [EQ-11-057](#eq-11-057) |
 | 45 | `ACQ_DELAY_MEAN_US` | Mean time from the cue to the confirmation of the primary track | µs | Evaluated targets with a primary track | [EQ-11-033](#eq-11-033) |
 | 46, 47 | `E_BAR_JPS`, `T_BAR` | Transmitted energy and dwell time spent on a target per second of coverage | J/s, — | Cost set, equal weight | [EQ-11-034](#eq-11-034) |
@@ -132,7 +132,8 @@ Times and durations are integer microseconds (µs) unless marked otherwise. Use 
 | $`r^{req}_J,r_J`$ | Requested and effective release | µs |
 | $`d^{req}_J,d_J`$ | Requested and effective deadline | µs |
 | $`s_J,t_s,f_J`$ | Dispatch, start of the first dwell, and finish | µs |
-| $`k_J,t_d,t_{sw},C_J`$ | Dwell count (also $`k`$), dwell duration, switching time and job cost | —, µs, µs, µs |
+| $`k_J,t_{d,J},t_{sw},C_J`$ | Dwell count (also $`k`$), duration of each dwell in job $`J`$, switching time and job cost | —, µs, µs, µs |
+| $`t_{\min},t_{\max}`$ | Shortest and longest [dwell lengths](06_radar_sensor_model.md#mdl-rad-dwell-v1) | µs |
 | $`\tau_e(w),P_t`$ | Pulse duration of waveform $`w`$ and peak transmit power | s, W |
 | $`\delta r,\delta b,\delta e,\gamma`$ | Track errors in range, bearing and elevation (truth minus estimate), and angular separation | m, rad, rad, rad |
 | $`\theta^B,\theta^E`$ | Two-way half-power beamwidths in bearing and elevation | rad |
@@ -152,7 +153,7 @@ The evaluator observes the following events without changing the run. [CH03 3.4]
 | Track initiation | [Binds](#eq-11-003) the track to the target of its cue. |
 | Track confirmation | Considers the track for [primary](#eq-11-003) status once, during look processing. |
 | Grid instant, every 50 ms before run end | Checks coverage and [loss](#mdl-evl-lost-v1), counts [swaps](#eq-11-005), takes [grid samples](#eq-11-052) and, if enabled, compares the [sets of tracks and targets](#mdl-evl-gospa-v1). |
-| Dispatch of `INIT`, `CONFIRM` or `TRACK` | Receives the actual track ID, dispatch time, prediction for the first dwell and [commanded aim](08_resource_management.md#83a3-remaining-dwell-command-fields) (range in m, bearing and elevation in rad) for every look at a track. Under experimental [`REQUEST-TIME`](08_resource_management.md#83a1-pointing-prediction) pointing the command dates from the time the request was accepted or last revised, so the evaluator predicts the live track again for the first dwell. Only a primary's own `TRACK` look supplies [pointing samples](#eq-11-020) and their warnings. |
+| Dispatch of `INIT`, `CONFIRM` or `TRACK` | Receives the actual track ID, dispatch time, dwell length, prediction for the first dwell and [commanded aim](08_resource_management.md#83a3-remaining-dwell-command-fields) (range in m, bearing and elevation in rad) for every look at a track. Under experimental [`REQUEST-TIME`](08_resource_management.md#83a1-pointing-prediction) pointing the command dates from the time the request was accepted or last revised, so the evaluator predicts the live track again for the first dwell. Only a primary's own `TRACK` look supplies [pointing samples](#eq-11-020) and their warnings. |
 | Sensor return, before tracking | Receives target rows by dwell and keeps the true source of each detection for the [misassociation marker](#eq-11-004). |
 | Track update | Compares the estimate with available truth at measurement time. An *opportunistic* update comes from another track's look and can trigger a [pre-update check](#mdl-evl-sample-v1). |
 | End of a job (completed, discarded, canceled or unserved) | Receives one job record for [timing](#mdl-evl-rt-v1) and [cost](#mdl-evl-cost-v1). |
@@ -166,7 +167,7 @@ At look end each update identifies the track and job, gives the measurement time
 
 For a live track the evaluator uses the tracker's own prediction without changing the track. If the prediction fails or the requested acceleration is unavailable, the run stops with `E-RES` (`INTERNAL`), source `EVALUATOR`.
 
-**Job data.** The record gives the job's ID, kind and track, its request time, its requested release (as last revised) and requested deadline, its effective release and deadline, start, finish, dwell count, the waveform of each dwell, clamp flag and release mode. It also gives the [state and end cause](08_resource_management.md#824-state-machine) and the time at which the job's end was reported, $`T_{end}`$ for a job still unserved then.
+**Job data.** The record gives the job's ID, kind and track, its request time, its requested release (as last revised) and requested deadline, its effective release and deadline, start, finish, dwell count, duration per dwell, the waveform of each dwell, clamp flag and release mode. It also gives the [state and end cause](08_resource_management.md#824-state-machine) and the time at which the job's end was reported, $`T_{end}`$ for a job still unserved then.
 
 ## 11.1 Principles
 
@@ -178,7 +179,7 @@ For a live track the evaluator uses the tracker's own prediction without changin
 
 ### 11.1.1 Evaluation interval
 
-The evaluator considers only the first interval in radar coverage. It counts the target if that interval leaves enough time after the cue for confirmation. The interval $`[t_{in,i},t^G_{out,i})`$ includes the entry sample and omits the exit sample. Ignoring reentry gives each target at most one outcome [A].
+The evaluator considers only the first interval in radar coverage. It counts the target if that interval meets the lower bound on time from cue to confirmation. The interval $`[t_{in,i},t^G_{out,i})`$ includes the entry sample and omits the exit sample. Ignoring reentry gives each target at most one outcome [A].
 
 <a id="eq-11-001"></a>
 **EQ-11-001 Coverage and evaluation interval** [A] to measure exposure independently of tracking decisions (ADR-1101)
@@ -193,17 +194,17 @@ t^G_{out,i}&=\min\big(\{t\in\mathcal G:t_{in,i}\lt t\lt t_{end,i},\ \neg\chi_i(t
 \end{aligned}
 ```
 
-For a target alive from $`t_{spawn,i}`$ to just before $`t_{end,i}`$, use the [CH04 coverage test](04_coordinates_earth.md#eq-04-038) with zero range margin and the pulse duration $`\tau_e(w_i)`$ of the common [waveform 8](06_radar_sensor_model.md#mdl-rad-waveform-v1) (ADR-0018). The evaluation grid has one instant, or *tick*, every $`\Delta_E`$ = 50,000 µs, from time zero to just before run end. [Cue generation](05_target_models.md#eq-05-060) uses the same test and grid with an additional range limit and gives at most one cue per target. Omit the cue time from the minimum if there is no cue. A cued target has therefore entered coverage by its cue time [D]. If it left and returned, the cue can come after the first exit.
+For a target alive from $`t_{spawn,i}`$ to just before $`t_{end,i}`$, use the [CH04 coverage test](04_coordinates_earth.md#eq-04-038) with the [longest dwell](06_radar_sensor_model.md#mdl-rad-dwell-v1), zero range margin and the pulse duration $`\tau_e(w_i)`$ of the common [waveform 8](06_radar_sensor_model.md#mdl-rad-waveform-v1) (ADR-0018). The evaluation grid has one instant, or *tick*, every $`\Delta_E`$ = 50,000 µs, from time zero to just before run end. [Cue generation](05_target_models.md#eq-05-060) uses the same test and grid with an additional range limit and gives at most one cue per target. Omit the cue time from the minimum if there is no cue. A cued target has therefore entered coverage by its cue time [D]. If it left and returned, the cue can come after the first exit.
 
-For a target that entered coverage, compare the time available from its cue with the nominal duration of the confirmation sequence.
+For a target that entered coverage, compare the time available from its cue with the nominal lower bound on the duration of the confirmation sequence.
 
 <a id="eq-11-002"></a>
-**EQ-11-002 Time from cue to end of exposure, and evaluated targets** [A] to allow the same acquisition opportunity under each policy
+**EQ-11-002 Time from cue to end of exposure, and evaluated targets** [A] to use the same inclusion threshold for every policy
 
 ```math
 \begin{aligned}
 t_{ref,i}&=t_{cue,i},\quad \varepsilon_i=t^G_{out,i}-t_{ref,i},\\
-T_{cm}&=(n_{init}-1+m_c)T_{min}+k_{init} t_d+t_{sw},\\
+T_{cm}&=(n_{init}-1+m_c)T_{min}+k_{init} t_{\min}+t_{sw},\\
 m_c&=\begin{cases}
 0 & \text{IMMEDIATE},\\
 1 & \text{EXISTENCE},\\
@@ -214,9 +215,10 @@ t_{cue,i}\lt t^G_{out,i},\ \varepsilon_i\ge T_{cm}\}.
 \end{aligned}
 ```
 
-Here $`n_{init}`$ is `track_mgmt.n_init` for [`CUE-LS` initiation](07_tracker_track_management.md#mdl-trk-init-v1), $`m_c`$ counts the extra looks of the [confirmation rule](07_tracker_track_management.md#mdl-trk-confirm-v1) and $`M_{conf}`$ is `track_mgmt.confirm.m`. `IMMEDIATE` is the default. `EXISTENCE` and `M-OF-N` are experimental. Each [host look](08_resource_management.md#eq-08-030) takes $`k_{init}`$ dwells (`track_mgmt.init_dwells`). The nominal time $`T_{cm}`$ allows a minimum revisit interval $`T_{min}`$ between starts plus the duration of the last look.
+Here $`n_{init}`$ is `track_mgmt.n_init` for [`CUE-LS` initiation](07_tracker_track_management.md#mdl-trk-init-v1), $`m_c`$ counts the extra looks of the [confirmation rule](07_tracker_track_management.md#mdl-trk-confirm-v1) and $`M_{conf}`$ is `track_mgmt.confirm.m`. `IMMEDIATE` is the default. `EXISTENCE` and `M-OF-N` are experimental. Each [host look](08_resource_management.md#eq-08-030) takes $`k_{init}`$ dwells (`track_mgmt.init_dwells`). Use the **shortest** dwell in $`T_{cm}`$. This policy-independent lower bound allows minimum spacing between starts and one final look. At longer ranges each host look can take up to $`k_{init}(t_{\max}-t_{\min})`$ µs longer. A look longer than $`T_{min}`$ can also delay the next start.
 
 **Equality qualifies.** With eight initiation looks, `IMMEDIATE`, $`T_{min}=100{,}000`$ µs, one dwell of 1,000 µs per look and $`t_{sw}=0`$, seven spacings and one dwell give 701,000 µs. A cue at 1,000,000 µs and a declared target end at 1,701,000 µs with no earlier coverage exit or run end leave exactly that much time.
+If all eight looks need 2 ms dwells, the last one can finish no earlier than 702,000 µs after the cue. A target with 701,000 µs after its cue still qualifies. The outcome can therefore be `F0` (`NOT_CONFIRMED`) even without competing work.
 
 Three kinds of target do not count. The first matching row applies at exposure end. It replaces any earlier decision on the target, while preserving the event records. All other targets belong to $`\mathcal N`$.
 
@@ -244,7 +246,7 @@ Compare signed true elevation $`E_i`$ above the local horizontal with the `MODEL
 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
-| <a id="req-evl-001"></a>REQ-EVL-001 | Changing only evaluation settings shall preserve the other four [stream hashes](03_execution_semantics.md#381-streams) for repeatable, successful runs with the oracle disabled. | Zero differences in `truth`, `timeline`, `meas` and `track`. | Not tested in v1.0.1. |
+| <a id="req-evl-001"></a>REQ-EVL-001 | Changing only evaluation settings shall preserve the other four [stream hashes](03_execution_semantics.md#381-streams) for repeatable, successful runs with the oracle disabled. | Zero differences in `truth`, `timeline`, `meas` and `track`. | [test_integration.cpp](../../tests/unit/app/test_integration.cpp) `[TST-EVL-001]` compares `evaluation.acc.maneuver_thr_mps2` set to `[5.0]` and `[5.0, 1.0]`. |
 | <a id="req-evl-002"></a>REQ-EVL-002 | Control and plug-in interfaces shall expose no evaluator state or outcome. | Two evaluation headers guarded before includes and no direct quoted `eval/` includes in the eight service headers checked. | [test_headers.cpp](../../tests/unit/services/test_headers.cpp) `[services][headers]` |
 | <a id="req-evl-003"></a>REQ-EVL-003 | The evaluator shall apply [EQ-11-001](#eq-11-001) and [EQ-11-002](#eq-11-002) to determine the interval and inclusion. | [TV-EVL-004](#tv-evl-004) C02b and C04 `SHORT`, C03 F0 at 1,201,000 µs, C14 `NO_CUE`. With the example settings, changing $`T_{min}`$ to 200,000 µs changes $`T_{cm}`$ to 1,401,000 µs. | [test_judge.cpp](../../tests/unit/eval/test_judge.cpp) `[TV][EVL][judge][TST-EVL-010]` and [test_run_assembly.cpp](../../tests/unit/app/test_run_assembly.cpp) `[app]` |
 | <a id="req-evl-029"></a>REQ-EVL-029 | The evaluator shall count low-elevation exposure by [EQ-11-056](#eq-11-056). | Three of five samples in [TV-EVL-021](#tv-evl-021). In the evaluator case, 0 low out of 100 covered. | [test_lost.cpp](../../tests/unit/eval/test_lost.cpp) `[TV][EVL][lost]` and [test_evaluator.cpp](../../tests/unit/eval/test_evaluator.cpp) `[EVL][evaluator]` |
@@ -294,6 +296,8 @@ n_c+1 & \exists d\in D_u:\mathrm{source}(d)\ne\pi(c),\\
 
 Start the consecutive count $`n_c`$ at zero when $`c`$ becomes primary. For each individual update $`u`$ of that track, while the target remains `OPEN`, inspect the full list $`D_u`$ of detection IDs. Use the single [origin label](06_radar_sensor_model.md#eq-06-040) for each detection, even for a merged return. One foreign detection suffices, including a false alarm, which has no target. An empty list resets the count, while a look without an update leaves it unchanged.
 
+With [`OWN-ECHO`](06_radar_sensor_model.md#mdl-rad-multitgt-v1) no neighbor can supply a detection. Only false alarms can advance the count for `MISASSOC_FRAC`.
+
 Apply any [pre-update check](#eq-11-006) first. On first reaching the required count $`M_{sw}`$, emit `EVAL_MISASSOC` with event time $`t_{mis,i}=t_u`$ and record time `t_us` at look end. The marker persists. It can label a later F1, but cannot cause one. Metric 55 gives the fraction of evaluated targets with a primary for which the marker exists and $`t_{mis,i}\lt t_{evt,i}`$.
 
 <a id="eq-11-005"></a>
@@ -312,18 +316,18 @@ At each grid instant after the target checks, process live confirmed tracks $`\m
 <a id="algorithm-11-2"></a>
 **Algorithm 11.2 Swap assignment at a grid instant**
 
-Divergence means that the distance to the assigned target exceeds the divergence threshold $`D_{th}`$. Start with assignment $`a_c=\mathrm{NONE}`$, no divergence and zero swaps and divergences. Superscripts $`-`$ and $`+`$ denote assignment before and after the step. Use the first matching row.
+Divergence means that the distance to the assigned target exceeds the divergence threshold $`D_{th}`$. Start with assignment $`a_c=\mathrm{NONE}`$, no divergence and zero swaps. Superscripts $`-`$ and $`+`$ denote assignment before and after the step. Use the first matching row.
 
 | Prior assignment | Action |
 |---|---|
 | None | Take the qualifying candidate, if any. The first assignment does not increment the swap count. |
 | Assigned target has left $`\mathcal Y(t)`$ | Take a qualifying candidate and clear divergence. Otherwise keep the old assignment and flag. |
-| Assigned target remains and its distance exceeds $`D_{th}`$ | Increment the divergence count only if the flag was clear. Set the flag. Then, if a candidate qualifies, take it and clear the flag. |
+| Assigned target remains and its distance exceeds $`D_{th}`$ | Set the divergence flag. If a candidate qualifies, take it and clear the flag. |
 | Assigned target remains at distance $`\le D_{th}`$ | Keep it even if another target is closer. Clear divergence. |
 
-For each change from one target to another, increment the track's swap count and emit `EVAL_SWAP` at the grid time with the previous `target_id` and the new `swap_to`. The target row reports its primary's count. Metric 56 sums the counts of all confirmed tracks.
+For each change from one target to another, increment the track's swap count and emit `EVAL_SWAP` at the grid time with the previous `target_id` and the new `swap_to`. The target row reports its primary's count. Metric 56 sums the counts of all confirmed tracks. Because `N_SWAP` compares positions, it can count a change of assignment even under [`OWN-ECHO`](06_radar_sensor_model.md#mdl-rad-multitgt-v1), when neither track used the other's echo.
 
-For example, a closer neighbor need not cause a swap. Start with no assignment, targets 1 and 2 present and both thresholds 1. Distances (0.5, 3.0) assign target 1. At (0.5, 0.4) keep target 1. At (2.0, 0.4) count one divergence and one swap to target 2, ending with divergence clear.
+For example, a closer neighbor need not cause a swap. Start with no assignment, targets 1 and 2 present and both thresholds 1. Distances (0.5, 3.0) assign target 1. At (0.5, 0.4) keep target 1. At (2.0, 0.4) the track diverges from target 1 and qualifies for target 2. Count one swap and clear the divergence flag.
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
@@ -344,7 +348,7 @@ For example, a closer neighbor need not cause a swap. Start with no assignment, 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
 | <a id="req-evl-011"></a>REQ-EVL-011 | The evaluator shall bind once by [EQ-11-003](#eq-11-003) and mark consecutive foreign updates by [EQ-11-004](#eq-11-004). | With $`M_{sw}=2`$, primary track 1, `MISASSOC` at 3,000,500 µs and F1 labeled `MISASSOC` at 4,000,500 µs. In the multiple-track case, one false and one redundant track. | [test_evaluator.cpp](../../tests/unit/eval/test_evaluator.cpp) and [test_evaluator_paths.cpp](../../tests/unit/eval/test_evaluator_paths.cpp) `[EVL][evaluator]` |
-| <a id="req-evl-012"></a>REQ-EVL-012 | Swap counting shall follow [Algorithm 11.2](#algorithm-11-2). | Exact assignments, counts and divergence flags in [TV-EVL-017](#tv-evl-017) S1–S4. The separate target-exit case gives one swap and zero divergences. | [test_assignment.cpp](../../tests/unit/eval/test_assignment.cpp) `[TV][EVL][assign]` |
+| <a id="req-evl-012"></a>REQ-EVL-012 | Swap counting shall follow [Algorithm 11.2](#algorithm-11-2). | Exact assignments, swap counts and divergence flags in [TV-EVL-017](#tv-evl-017) S1–S4. The separate target-exit case gives one swap and a clear divergence flag. | [test_assignment.cpp](../../tests/unit/eval/test_assignment.cpp) `[TV][EVL][assign]` |
 
 ## 11.3 Evaluation times (MDL-EVL-SAMPLE-v1)
 
@@ -415,7 +419,7 @@ A target whose lifetime [ends before run end](03_execution_semantics.md#324-trut
 
 The event keeps $`t_s`$ as its event time and records when the check ran. A check due at or after $`T_{end}`$ is dropped. In `looks.csv`, `f1_pre_ok` is true if the in-coverage F1 test passed, false if it found loss and empty if no such test ran. [Visibility](#eq-11-016) is sampled independently while the primary lives. For tests (`meta.purpose` = `TEST`), `test.eval.prepoint_off` = `true` turns the first-dwell checks off.
 
-**Delay.** Under [EQ-11-006](#eq-11-006), a position error that stays above a limit through the next grid check is detected within 50 ms [D] while the target remains in coverage and its primary is still scored. A shorter excursion can go unobserved. A check reported at look end can lag its sample by up to $`k\,t_d`$.
+**Delay.** Under [EQ-11-006](#eq-11-006), a position error that stays above a limit through the next grid check is detected within 50 ms [D] while the target remains in coverage and its primary is still scored. A shorter excursion can go unobserved. A check reported at look end can lag its sample by up to $`k\,t_{d,J}`$.
 
 The grid spacing has no configuration key.
 
@@ -530,8 +534,8 @@ These constants have no configuration keys.
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
 | `evaluation.lost.bw_source` | — | Width source (`TEXT` experimental) | — | `enum{MODEL, TEXT}` | MODEL | — | Match the reference pattern (ADR-0008) | [A] | `REFERENCE` |
-| `evaluation.lost.range_gates` | $`\rho_g`$ | Range limit in gates | — | `float64` | 1.5 | 1.5 | Blair and Watson, p. 6-1 | [P] | `REFERENCE` |
-| `evaluation.lost.gate_len_m` | $`G_r`$ | Gate length for loss | m | `float64` | 1575.0 | 1575.0 | Blair and Watson, p. 2-1 | [P] | `REFERENCE` |
+| `evaluation.lost.range_gates` | $`\rho_g`$ | Range limit in gates | — | `float64` | 1.5 | 1.5 (fixed) | Blair and Watson, p. 6-1 | [P] | `REFERENCE` |
+| `evaluation.lost.gate_len_m` | $`G_r`$ | Gate length for loss | m | `float64` | 1575.0 | 1575.0 (fixed) | Blair and Watson, p. 2-1 | [P] | `REFERENCE` |
 
 **Record of MDL-EVL-LOST-v1** ([registry](../../registry/evl.toml))
 
@@ -565,7 +569,7 @@ Scoring ends at the first failure. An evaluated target whose observation ends wi
 | `F0` | No track of the target had been confirmed when its exposure ended, unless `F3` came first. |
 | `F1` | A loss check found the primary track farther from the target than the [limits of 11.4](#mdl-evl-lost-v1). The track itself may live on. |
 | `F2A` | The tracker deleted the primary track while the target was in coverage, and a beam and range gate centered on the estimate would still have contained the target ([EQ-11-014](#eq-11-014)). |
-| `F2B` | The same deletion, but the target lay outside that beam or gate, or no estimate was available. |
+| `F2B` | The same deletion, but the target lay outside that beam or gate. |
 | `F3` | The policy refused to admit the track (`REJECT`) or dropped it (`SHED`). |
 
 Metrics 2–6 split [overall failure](#eq-11-024) by cause in this order. By default a deletion for a [predicted exit](#predicted-exit) censors the target. The evaluator keeps one state per target until it can determine the outcome.
@@ -590,7 +594,7 @@ V_i(\tau)=[\lvert\delta r\rvert\le h_V]\ \land
 [\lvert\delta e\rvert\le f_V\theta^E].
 ```
 
-At deletion use the termination prediction in [EQ-11-008](#eq-11-008) and the errors and widths in [EQ-11-009](#eq-11-009) and [EQ-11-010](#eq-11-010). The range half-length is $`h_V`$ and the angular limit is a fraction $`f_V`$ of each full width. **All three boundaries are inclusive.** The [near-site rules](#eq-11-013) still apply. Without an estimate the target counts as invisible.
+At deletion use the termination prediction in [EQ-11-008](#eq-11-008) and the errors and widths in [EQ-11-009](#eq-11-009) and [EQ-11-010](#eq-11-010). The range half-length is $`h_V`$ and the angular limit is a fraction $`f_V`$ of each full width. **All three boundaries are inclusive.** The [near-site rules](#eq-11-013) still apply.
 
 <a id="algorithm-11-5"></a>
 **Algorithm 11.5 Target state transitions**
@@ -603,7 +607,7 @@ Process events in [CH03 queue order](03_execution_semantics.md#331-queue-key). W
 | 2 | An F1 decision is possible ([step 2](#algorithm-11-3)) and the position error exceeds a [limit](#mdl-evl-lost-v1) | `F1`. Use `MISASSOC` if [already marked](#eq-11-004), otherwise the check kind in [11.3](#eq-11-006). |
 | 3 | Primary terminates by `SHED` or `REJECT` | `F3`, with the corresponding reason. Rejection includes a [deferred admission](08_resource_management.md#admission-transitions) decided later. |
 | 4 | Primary terminates by `COVERAGE_EXIT` while truth remains inside | Apply the predicted-exit rule below. |
-| 5 | Target still in coverage and primary deleted for `EXISTENCE`, `COUNT_K`, `SCORE`, `NO_UPDATE` or `COVARIANCE` | `F2A` if the estimate passes the [visibility test](#eq-11-014), `F2B` if it fails or there is no estimate. Keep the deletion reason. |
+| 5 | Target still in coverage and primary deleted for `EXISTENCE`, `COUNT_K`, `SCORE`, `NO_UPDATE` or `COVARIANCE` | `F2A` if the estimate passes the [visibility test](#eq-11-014), `F2B` if it fails. Keep the deletion reason. |
 | 6 | No primary and a bound track terminates by `REJECT` | `F3`, `REJECT`. |
 | 7 | No primary and a bound track terminates by `INIT_FAIL` | Save only the first such termination time and track as a provisional `F0`. Stay `OPEN`. |
 
@@ -655,12 +659,12 @@ A lost target's track can live on and keep using the antenna until the tracker d
 t_{w,i}&=\begin{cases}t_{del,c}&\text{if recorded},\\t_{end,i}&\text{otherwise},\end{cases}
 &\Lambda_i&=t_{del,c}-t_{F1,i}\quad\text{if recorded},\\
 \mathcal W_i&=\{J\in\mathcal J_c:t_{F1,i}\le s_J\lt t_{w,i}\},\\
-W_i^{time}&=\sum_{J\in\mathcal W_i}(k_Jt_d+t_{sw}),&
+W_i^{time}&=\sum_{J\in\mathcal W_i}(k_Jt_{d,J}+t_{sw}),&
 W_i^{energy}&=\sum_{J\in\mathcal W_i} k_J\big(P_t\tau_e(w)\big).
 \end{aligned}
 ```
 
-Here $`t_{F1,i}`$ is the F1 event time and $`\mathcal J_c`$ contains the completed jobs of primary $`c=c_i`$. Count the entire job if its start falls in the interval. A job already in progress at loss contributes nothing. Sum time in integer microseconds. For joules compute [energy per dwell](06_radar_sensor_model.md#eq-06-076) first, multiply by dwell count and add in increasing start order from 0.0 in binary64. Both sums are zero without F1.
+Here $`t_{F1,i}`$ is the F1 event time and $`\mathcal J_c`$ contains the completed jobs of primary $`c=c_i`$. Count the entire job if its start falls in the interval. A job already in progress at loss contributes nothing. Sum each job's dwell time and one switch in integer microseconds. For joules compute [energy per dwell](06_radar_sensor_model.md#eq-06-076) first, multiply by dwell count and add in increasing start order from 0.0 in binary64. Both sums are zero without F1.
 
 Metric 57 averages $`\Lambda_i`$ for evaluated F1 targets with recorded deletion. [Metric 75](#eq-11-055) also accounts for undeleted tracks. Metric 58 divides the sum of wasted beam time over evaluated F1 targets by run duration $`T_{end}`$. With no F1 the numerator and term count are both zero.
 
@@ -708,11 +712,11 @@ For each report time $`\tau_j`$ in seconds evaluate at `llround` of $`10^6\tau_j
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
-| `evaluation.fail.vis_range_m` | $`h_V`$ | Range half-length | m | `float64` | 775.0 | 775.0 | [Blair and Watson (1996)](C_references.md#blair1996tr), eq. (2.14), p. 2-5 | [P] | `REFERENCE` |
+| `evaluation.fail.vis_range_m` | $`h_V`$ | Range half-length | m | `float64` | 775.0 | 775.0 (fixed) | [Blair and Watson (1996)](C_references.md#blair1996tr), eq. (2.14), p. 2-5 | [P] | `REFERENCE` |
 | `evaluation.fail.vis_bw_frac` | $`f_V`$ | Fraction of each two-way width | — | `float64` | 0.5 | (0, 1] | Use half the full width on each side (ADR-0026) | [A] | `REFERENCE` |
 | `evaluation.fail.covexit_rule` | — | Predicted exit (`GRACE` experimental) | — | `enum{CENSOR, GRACE}` | CENSOR | — | Allow prediction to lead true exit (ADR-1102) | [A] | `REFERENCE` |
-| `evaluation.fail.covexit_grace_us` | $`h_C`$ | Remaining exposure allowed, required for `GRACE` | µs | `int64` | None | [0, 60000000] | Limit the lead allowed for censoring (ADR-1102) | [A] | `REFERENCE · experimental` |
-| `evaluation.survival.report_times_s` | $`\tau_j`$ | Time from coverage entry | s | `array<float64>` | [60.0, 120.0, 180.0] | (0, 3600], 1–10 elements | Report at minute intervals through 180 s, within the trajectory duration range of Blair and Watson, table 6.1 (ADR-1104) | [A] | `EXPERIMENT · experimental` |
+| `evaluation.fail.covexit_grace_us` | $`h_C`$ | Remaining exposure allowed, required for `GRACE` | µs | `int64` | None; required if `evaluation.fail.covexit_rule = GRACE` | [0, 60000000] | Limit the lead allowed for censoring (ADR-1102) | [A] | `REFERENCE · experimental` |
+| `evaluation.survival.report_times_s` | $`\tau_j`$ | Time from coverage entry | s | `array<float64>` | [60.0, 120.0, 180.0] | (0, 3600]; Length 1 to 10 | Report at minute intervals through 180 s, within the trajectory duration range of Blair and Watson, table 6.1 (ADR-1104) | [A] | `EXPERIMENT · experimental` |
 
 **Record of MDL-EVL-FAIL-v1** ([registry](../../registry/evl.toml))
 
@@ -728,7 +732,7 @@ For each report time $`\tau_j`$ in seconds evaluate at `llround` of $`10^6\tau_j
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
 | <a id="req-evl-008"></a>REQ-EVL-008 | Target outcomes shall follow [Algorithm 11.3](#algorithm-11-3) and [Algorithm 11.5](#algorithm-11-5). | In the 21 classification cases of [TV-EVL-004](#tv-evl-004), exact state, cause, subreason, coverage reason, event and record times in µs. | [test_judge.cpp](../../tests/unit/eval/test_judge.cpp) `[TV][EVL][judge][TST-EVL-010]` |
-| <a id="req-evl-009"></a>REQ-EVL-009 | An in-coverage operational deletion reaching the visibility decision shall give F2A only for a present, visible estimate and F2B otherwise. | [TV-EVL-004](#tv-evl-004) C06 gives F2A, C07 and C15 give F2B. | [test_judge.cpp](../../tests/unit/eval/test_judge.cpp) `[TV][EVL][judge][TST-EVL-010]` |
+| <a id="req-evl-009"></a>REQ-EVL-009 | An in-coverage operational deletion reaching the visibility decision shall give F2A if the estimate passes the visibility test and F2B otherwise. | [TV-EVL-004](#tv-evl-004) C06 gives F2A, C07 and C15 give F2B. | [test_judge.cpp](../../tests/unit/eval/test_judge.cpp) `[TV][EVL][judge][TST-EVL-010]` |
 | <a id="req-evl-010"></a>REQ-EVL-010 | A termination check shall test coverage first, then F1 where [Algorithm 11.3](#algorithm-11-3) allows it, then the cause of the termination. | [TV-EVL-004](#tv-evl-004) C08 censors at 60,001,000 µs and C11 gives F1 at 33,001,000 µs. | [test_judge.cpp](../../tests/unit/eval/test_judge.cpp) `[TV][EVL][judge][TST-EVL-010]` |
 | <a id="req-evl-021"></a>REQ-EVL-021 | The experimental survival and incidence estimates shall follow [EQ-11-017](#eq-11-017) and [EQ-11-018](#eq-11-018). | At five failure times in [TV-EVL-011](#tv-evl-011), absolute error at most $`10^{-10}`$ for each estimate and $`10^{-12}`$ for the deviation of their sum from 1. | [test_survival.cpp](../../tests/unit/eval_stats/test_survival.cpp) `[eval_stats][TV-EVL-011][TST-EVL-021]` |
 | <a id="req-evl-027"></a>REQ-EVL-027 | The evaluator shall compute deletion delays and waste by [EQ-11-016](#eq-11-016). | [TV-EVL-003](#tv-evl-003) gives 7,001,000 µs from F1, 9,472,811 µs from loss of visibility, 8,000 µs wasted and 748.8 J within $`10^{-12}`$ relative. | [test_evaluator.cpp](../../tests/unit/eval/test_evaluator.cpp) `[TV][EVL][evaluator][TST-EVL-004]` |
@@ -841,7 +845,9 @@ An onset $`t_{on,h}`$ is a change from false to true between consecutive retaine
 
 **Normalized errors.** Normalized estimation error squared (NEES) scales the posterior error by the uncertainty reported by the tracker. With unbiased errors and a correct covariance, the expected value per dimension is 1 [D]. A persistently larger mean suggests that the tracker understates its errors. For each updated look use the position block $`\mathbf P_{pp,\ell}`$ and the full position–velocity covariance $`\mathbf P_\ell`$ of the last posterior. Write $`\mathbf e_\ell`$ for the position error stacked above the velocity error.
 
-Normalized innovation squared (NIS) measures the discrepancy between a measurement and the combined prediction. `nis` is the gate statistic over range, bearing and elevation ([CH07 EQ-07-032](07_tracker_track_management.md#eq-07-032)). Its dimension `nis_dim` is 3 after every filter update. For update $`u`$ the evaluator divides the statistic $`d_u^2`$ by $`m_u`$, the number of components the update used.
+Normalized innovation squared (NIS) measures the discrepancy between a measurement and the combined prediction. The logged `nis` is the [gate statistic](07_tracker_track_management.md#eq-07-032) over range, bearing and elevation. Its dimension `nis_dim` is 3 after every filter update.
+
+For each update $`u`$, [CH07 7.2.2](07_tracker_track_management.md#722-measurements-per-look) identifies the detection and components used for the metric. Select the $`m_u`$ corresponding entries of the combined innovation $`\boldsymbol\nu_c`$ and the matching rows and columns of its covariance $`\mathbf S_c`$ at that update. This gives $`\boldsymbol\nu_u`$ and $`\mathbf S_u`$. Use $`m_u=1`$ for range alone, 2 for the angles alone and 3 for all components. In the last case $`d_u^2`$ equals the gate statistic $`d_c^2`$ for that detection.
 
 <a id="eq-11-021"></a>
 **EQ-11-021 NEES and NIS** [D]
@@ -852,11 +858,14 @@ Normalized innovation squared (NIS) measures the discrepancy between a measureme
 \eta^{(6)}_\ell&=\mathbf e_\ell^{\mathsf T}\mathbf P_\ell^{-1}\mathbf e_\ell,\\
 \overline{\mathrm{NEES}}_d&=\frac{\sum_{\ell\in\mathcal S_P}\eta^{(d)}_\ell/d}{\lvert\mathcal S_P\rvert},
 \quad d\in\{3,6\},&
+d_u^2&=\boldsymbol\nu_u^{\mathsf T}\mathbf S_u^{-1}\boldsymbol\nu_u,\\
 \overline{\mathrm{NIS}}&=\frac{\sum_{u\in\mathcal U}d_u^2/m_u}{\lvert\mathcal U\rvert}.
 \end{aligned}
 ```
 
 $`\mathcal S_P`$ contains the groups in $`\mathcal S`$ for which both Cholesky factorizations succeed. $`\mathcal U`$ contains every update of every group in $`\mathcal S`$, including groups without NEES. Sum the normalized terms in update order. The individual `nees3` and `nees6` fields in `updates.csv` and `looks.csv` give the raw quadratic forms.
+
+In v1.0.0 and v1.0.1, metric 26 (`NIS_MEAN`) divides the gate statistic for all three components by the number of components the update used. Do not compare those values with metric 26 from later releases.
 
 **Errors in `tracks.csv`.** The position and velocity RMSEs of a track use the last own filter update or acquisition fix of each completed own look, `INIT` and `CONFIRM` looks included, if truth exists at its measurement time. Divide the corresponding sums of squared errors by `n_err` and take square roots, in m and m/s respectively. Both fields are empty for zero such looks.
 
@@ -902,7 +911,7 @@ For example, if evaluated target 7 fails under A and is censored under B, using 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
 | `evaluation.acc.sample_set` | — | Accuracy selection | — | `enum{MAINTAINED, PRE-FAILURE}` | MAINTAINED | — | [Blair and Watson (1996)](C_references.md#blair1996tr), pp. 1-2 and B-7 | [P] | `REFERENCE` |
-| `evaluation.acc.maneuver_thr_mps2` | $`a_{th}`$ | Maneuver thresholds | m/s² | `array<float64>` | [5.0, 1.0] | (0, 100], length 1–4 | 5 from [Blair and Watson (1996)](C_references.md#blair1996tr), p. 6-2. For 1, [CH05 5.3.8](05_target_models.md#538-differences-from-the-source) | [P] + [D] | `REFERENCE` |
+| `evaluation.acc.maneuver_thr_mps2` | $`a_{th}`$ | Maneuver thresholds | m/s² | `array<float64>` | [5.0, 1.0] | (0, 100]; Length 1 to 4 | 5 from [Blair and Watson (1996)](C_references.md#blair1996tr), p. 6-2. For 1, [CH05 5.3.8](05_target_models.md#538-differences-from-the-source) | [P] + [D] | `REFERENCE` |
 | `evaluation.acc.maneuver_hold_us` | $`h_M`$ | Marker hold time | µs | `int64` | 0 | [0, 60000000] | Use instantaneous acceleration by default (ADR-1103) | [A] | `REFERENCE · experimental` |
 
 **Record of MDL-EVL-ACC-v1** ([registry](../../registry/evl.toml))
@@ -910,17 +919,17 @@ For example, if evaluated target 7 fails under A and is censored under B, using 
 | Field | Specification |
 |---|---|
 | Variants | `STANDARD` (default, only variant) [A] to compare errors at both observation times and common times. |
-| Domain and errors | On either factorization failure omit both NEES values and issue `W-NEESPD` once per track and posterior time across the metric and look calculations. |
+| Domain and errors | If either NEES factorization fails, omit both NEES values and issue `W-NEESPD` once per track and posterior time across the metric and look calculations. For NIS the tracker factors $`\mathbf S_u`$ before reporting the update. A failed pivot stops the run with `E-NUM NUM_CHOL_PIVOT` and a nonfinite statistic with `E-NUM NONFINITE`. |
 | Numerical method | Apply [Cholesky](03_execution_semantics.md#eq-03-027) to the position block first, then the full covariance. For each, [solve](03_execution_semantics.md#eq-03-028) with the lower factor and sum the squares of the solution. Sum the squares of a three-component error as $`(e_0^2+e_1^2)+e_2^2`$ in east, north, up order. Add samples in collection order within a target, then targets by ID and runs by index. |
 | Deviations | PRM-503 compares maneuver thresholds. PRM-115 groups updates by look. |
-| Code | [accuracy.cpp](../../src/eval/accuracy.cpp), [evaluator.cpp](../../src/eval/evaluator.cpp), [summary.cpp](../../src/eval/summary.cpp) |
+| Code | [gate.cpp](../../src/control/tracker/gate.cpp), [accuracy.cpp](../../src/eval/accuracy.cpp), [evaluator.cpp](../../src/eval/evaluator.cpp), [summary.cpp](../../src/eval/summary.cpp) |
 | Tests | [TV-EVL-005](#tv-evl-005), [TV-EVL-006](#tv-evl-006), [TV-EVL-020](#tv-evl-020), [TV-EVL-028](#tv-evl-028), [TST-EVL-013](#tst-evl-013) |
 | Sources | Position, velocity and acceleration RMSE plots [P], [Blair and Watson (1996)](C_references.md#blair1996tr), p. 6-2. NEES and NIS [B], [Bar-Shalom et al. (2001)](C_references.md#barshalom2001estimation). |
 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
 | <a id="req-evl-013"></a>REQ-EVL-013 | PHAROS shall use the selected targets and the updated-look, grid and pointing samples defined above. | Update counts 6 and 7 for `MAINTAINED` and `PRE-FAILURE` respectively. Update and grid RMSEs checked to relative $`10^{-10}`$, detected delay 100,000 µs. Pointing range within $`10^{-8}`$ m, cross-range within relative $`10^{-10}`$, beamwidths within $`5\times10^{-11}`$ rad and normalized angles within $`5\times10^{-11}`$. The sums for 20, 21 and 22 have absolute tolerances $`10^{-6}`$ m², $`5\times10^{-7}`$ m² and $`5\times10^{-11}`$ respectively. Pointing-loss totals agree bit for bit with first-dwell sums. | [test_accuracy.cpp](../../tests/unit/eval/test_accuracy.cpp) `[TV][EVL][acc][TST-EVL-013]`, [test_lost.cpp](../../tests/unit/eval/test_lost.cpp) `[TV][EVL][lost][TST-EVL-013]`, [test_run_assembly.cpp](../../tests/unit/app/test_run_assembly.cpp) `[app][TST-EVL-013]` |
-| <a id="req-evl-014"></a>REQ-EVL-014 | Campaign results shall include the cell's failure fraction alongside accuracy, cost and GOSPA results, with a decision row for a decision cell and `n_surv` for paired accuracy. | The synthetic campaign has descriptive and decision rows for metric 1 and 25 retained pairs for metric 10. The mixed-selection case retains one pair. | [test_aggregate_tv.cpp](../../tests/unit/campaign/test_aggregate_tv.cpp) `[campaign]` checks these cases. |
+| <a id="req-evl-014"></a>REQ-EVL-014 | Campaign results shall include the cell's failure fraction alongside accuracy, cost and GOSPA results, with a decision row for a decision cell and `n_surv` for paired accuracy. | The synthetic campaign has descriptive and decision rows for metric 1 and 25 retained pairs for metric 10. The mixed-selection case retains one pair. | [test_aggregate_tv.cpp](../../tests/unit/campaign/test_aggregate_tv.cpp) `[campaign]` checks these cases. [test_campaign_run.cpp](../../tests/unit/campaign/test_campaign_run.cpp) `[TST-EVL-014]` checks the accompanying failure rows by cell and group and the survivor counts in `batch_pairs.csv`. |
 
 ## 11.7 Capacity and mission metrics (MDL-EVL-CAP-v1)
 
@@ -1026,7 +1035,7 @@ n^*_{cons}&=\max\{n_j:\ \forall l\le j,\quad
 \end{aligned}
 ```
 
-Each scan returns its last accepted load, or zero if no load qualified. For each result (`n_star_pt` or `n_star_cons`), the corresponding `below_grid_pt` or `below_grid_cons` flag is true when the result equals zero. The corresponding `above_grid_pt` or `above_grid_cons` flag is true when every point of a nonempty grid qualifies. A later pass cannot restart a stopped scan. An `INVALID` decision stops the conservative scan but leaves a defined point estimate usable.
+Each scan returns its last accepted load, or zero if no load qualified. For each result (`n_star_pt` or `n_star_cons`), the corresponding `below_grid_pt` or `below_grid_cons` flag is true when no load qualified, which distinguishes this zero from an accepted load of zero. The corresponding `above_grid_pt` or `above_grid_cons` flag is true when every point of a nonempty grid qualifies. A later pass cannot restart a stopped scan. An `INVALID` decision stops the conservative scan but leaves a defined point estimate usable.
 
 For example, a gap limits capacity even when the highest load passes. Take loads of 25, 50, 75 and 100 targets in order, with $`F_{max}=0.04`$. The pooled estimates are 0.01, 0.03, absent and 0.02, with decisions `PASS`, `UNDECIDED`, absent and `PASS`. The point scan stops at the gap and returns 50 targets. The conservative scan stops at the undecided load of 50 and returns 25 targets [D].
 
@@ -1042,7 +1051,9 @@ For example, a gap limits capacity even when the highest load passes. Take loads
 
 The last inequality requires valid upper bounds at each stage. With several targets per run the [bounds](#11105-decision-bounds-for-failure-proportion) are approximate.
 
-If `above_grid_cons` is set, all tested loads passed and capacity may exceed the largest load tested. The campaign does not test a difference between capacities. To compare policies at a load, use the [paired failure fraction](#11107-paired-comparisons) there.
+If `above_grid_cons` is set, all tested loads passed and capacity may exceed the largest load tested. The `search_share_low` flag in `batch_capacity.csv` identifies a load where search received less than 99% of its declared share. It leaves both capacities unchanged. Compare capacities only when neither arm has a flag at any load used to establish them. Use `RESERVED` search to protect the share under overload.
+
+The campaign does not test a difference between capacities. To compare policies at a load, use the [paired failure fraction](#11107-paired-comparisons) there.
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
@@ -1083,7 +1094,7 @@ For job $`J`$, let $`f_J`$ be its finish if completed and $`\varsigma_J`$ its re
 | `CANCELLED` (`PLUGIN` or `TRACK_END`) | $`\min(\varsigma_J,t_{cut})>d`$ | Whenever included | None |
 | `PENDING` or `RELEASED` at cutoff | $`t_{cut}>d`$ | Whenever included | None |
 
-A job that finishes exactly at its deadline is on time. The experimental overload rule [`SKIP`](08_resource_management.md#eq-08-016) discards a job still waiting at its deadline. Such a job enters neither 27 nor 87, so read [`N_JOBS_DISCARDED`](#count-rows) alongside these ratios. `INIT` and `CONFIRM` have no deadline ratio.
+A job that finishes exactly at its deadline is on time. L1 can set [`latest_start_us`](08_resource_management.md#j7) to one microsecond before the deadline to discard a job still waiting at the deadline. Such a job does not enter metric 27, so read [`N_JOBS_DISCARDED`](#count-rows) for `KIND_TRACK` alongside it. `INIT` and `CONFIRM` have no deadline ratio.
 
 <a id="eq-11-029"></a>
 **EQ-11-029 Deadline misses and lateness** [D]
@@ -1122,14 +1133,14 @@ q_x=\frac{\sum_{J\in\mathcal J^{trk}}[J\text{ meets condition }x]}
 \qquad x\in\{post,cxl,imp\}.
 ```
 
-For the implicit-deadline test, find the latest start $`s^{prev}_J`$ of any completed look on the same track **strictly before** the request time, including `INIT` and `CONFIRM`. Here $`r^{req}_J`$ is the last requested release before [clamping](08_resource_management.md#eq-08-002). A request follows the implicit rule when the deadline window equals the interval from that start to the requested release.
+For the implicit-deadline test, find the latest start $`s^{prev}_J`$ of any completed look on the same track **strictly before** the request time, including `INIT` and `CONFIRM`. Here $`r^{req}_J`$ is the last requested release before [clamping](08_resource_management.md#eq-08-002). A request follows the implicit rule when the deadline window equals the interval that ends at the requested release and begins either at that start or at the look's first dwell, one [beam switch](08_resource_management.md#837-parameters) $`t_{sw}`$ later. The first dwell counts only if the release lies after it. A policy knows both times and may measure its periods from either. They coincide with the default $`t_{sw}=0`$.
 
 | Metric and meaning | Population | Calculation | Unit |
 |---|---|---|---|
 | 83 · Requested-deadline miss ratio | `TRACK` jobs in $`\mathcal J^{DL,req}`$ | $`\rho^{req}_{dm}`$ | — |
 | 84 · Net postponement | All `TRACK` jobs | $`q_{post}`$, count $`d_J>d^{req}_J`$ once regardless of the number of edits | — |
 | 85 · Policy cancellation by deadline | All `TRACK` jobs | $`q_{cxl}`$, count `CANCELLED` with cause `PLUGIN` and $`\varsigma_J\le d_J`$ | — |
-| 86 · Departure from implicit deadlines | All `TRACK` jobs | $`q_{imp}`$, count `EXPLICIT` jobs with a previous start and $`d^{req}_J-r^{req}_J\ne r^{req}_J-s^{prev}_J`$ | — |
+| 86 · Departure from implicit deadlines | All `TRACK` jobs | $`q_{imp}`$, count `EXPLICIT` jobs with a previous start whose window $`d^{req}_J-r^{req}_J`$ equals neither $`r^{req}_J-s^{prev}_J`$ nor a positive $`r^{req}_J-s^{prev}_J-t_{sw}`$ | — |
 | 44 · Release clamps per tracking job | All `TRACK` jobs | Number of `CLAMP_MIN_REVISIT` records matched by ID to those jobs, divided by the number of jobs | — |
 
 A `PERIODIC` job or a job without a previous start contributes only to the denominator of 86. A single job can generate repeated clamps on revision, so 44 can exceed 1.
@@ -1209,7 +1220,7 @@ Decide each crossing in exact integer arithmetic, $`2\prod_{j\le m}(n_j-d_j)\le\
 
 For a defined run value of 45, `n` counts evaluated targets and `b` counts confirmations. Their difference gives the number omitted. If none were confirmed, `n` is zero and `N_EVALUATED` gives the omitted count.
 
-**Antenna time.** Occupancy measures elapsed beam time over $`[0,t_{cut})`$. Charge the full interval $`[s_J,s_J+C_J)`$ of a completed look to its kind, using [EQ-08-001](08_resource_management.md#eq-08-001) for $`C_J`$. A beam switch counts with its look here, while the [antenna ledger](08_resource_management.md#eq-08-038) lists it separately. Add reserved blocks and decision holds as separate kinds.
+**Antenna time.** Occupancy measures elapsed beam time over $`[0,t_{cut})`$. Charge the full interval $`[s_J,s_J+C_J)`$ of a completed look to its kind, using [EQ-08-001](08_resource_management.md#eq-08-001) with that job's duration per dwell (the shortest for scheduled search). A beam switch counts with its look here, while the [antenna ledger](08_resource_management.md#eq-08-038) lists it separately. Add reserved blocks and decision holds as separate kinds.
 
 <a id="eq-11-031"></a>
 **EQ-11-031 Beam occupancy** [D]
@@ -1231,7 +1242,8 @@ For each kind $`o`$, the bars measure duration in µs. Sum the clipped lengths $
 | 40 · Overhead | All hold segments | $`B_{OVERHEAD}/t_{cut}`$ | — | 0 |
 | 41 · Idle | All busy intervals | $`\rho_{idle}`$ | — | 1 |
 
-**Nominal utilization.** This estimates demand even when the antenna cannot serve every request. Reconstruct $`U_{nom}`$ by the [step procedure in 8.15.2](08_resource_management.md#8152-nominal-utilization) with the same admission filter as 76–79.
+**Nominal utilization.** This estimates demand even when the antenna cannot serve every request. Each track contributes the look cost divided by the larger of that cost and the time from requested release to effective deadline. This represents requested beam time only when each deadline falls one revisit interval after release. Otherwise use `OCC_TRACK_FRAC` (36) to compare tracking time used. Reconstruct $`U_{nom}`$ by the [step procedure in 8.15.2](08_resource_management.md#8152-nominal-utilization) with the same admission filter as 76–79.
+Use the final count and duration per dwell for each selected job, even if it never started. Apply these values from the original request time. A revision contributes no step of its own. The live query uses current values instead.
 
 <a id="eq-11-032"></a>
 **EQ-11-032 Nominal utilization** [D]
@@ -1252,10 +1264,11 @@ Use the retained change times $`t_h`$ starting at zero and append the cutoff as 
 **Comparing two policies.** A difference in a deadline metric is meaningful only if both policies were judged under the same deadline rule. [11.10.12](#evl-comparable) gives the conditions and the flag that reports them.
 
 **Recomputing from files.** Given the run settings, [`rt_metrics`](../../src/eval/rt_metrics.hpp) computes 27–31, 36–44, 69, 70, 76–79 and 83–87 from job and event records. To recompute them, join `looks.csv` and `events.csv` by job ID at `logging.level` = `L3`. At `logging.level` = `L2`, `JOB_REQUEST` and `TRACK_UPDATE` are absent, and these files suffice for the listed metrics except 79, 83, 84 and 86.
+For [v1.0.1 logs](12_logs_manifest.md#1225-schema-files-and-versions), use `radar.dwell_time_us` from that run in place of `dwell_us`.
 
 | Input | Fields and order |
 |---|---|
-| Jobs, ascending `job_id` | From `looks.csv` take `task_kind`, `track_id` (blank means 0), `t_req_us`, `release_req_us`, `release_us`, `deadline_us`, `start_us`, `end_us` (blank times mean −1), `k`, `job_state`, `end_cause` and, as reporting time, `t_term_us`. |
+| Jobs, ascending `job_id` | From `looks.csv` take `task_kind`, `track_id` (blank means 0), `t_req_us`, `release_req_us`, `release_us`, `deadline_us`, `start_us`, `end_us` (blank times mean −1), `k`, `dwell_us`, `job_state`, `end_cause` and, as reporting time, `t_term_us`. |
 | Request | Join the job's `JOB_REQUEST` in `events.csv`. Use `i2` for $`d^{req}_J`$ and `reason` for release mode. |
 | Holds and blocks | Use `STOP_START` (`reason`, `t_us`, `i1` for kind, start, end) and `BLOCK_START` (`i1`, `t_us`, `i2` for number, start, end). Order each sequence by increasing start time, retaining record order on ties. |
 | Clamps | The `job_id` of each `CLAMP_MIN_REVISIT`. |
@@ -1292,10 +1305,11 @@ For target $`i`$, collect in $`\mathcal J_i`$ every completed `INIT`, `CONFIRM` 
 H_i=\frac{t^G_{out,i}-t_{in,i}}{10^6},\qquad
 \bar E_i=\frac{\sum_{J\in\mathcal J_i}k_J(P_t\,\tau_e(w))}{H_i},
 \qquad
-\bar T_i=\frac{(\sum_{J\in\mathcal J_i}k_Jt_d)/10^6}{H_i}.
+\bar T_i=\frac{(\sum_{J\in\mathcal J_i}k_Jt_{d,J})/10^6}{H_i}.
 ```
 
-Here $`H_i`$ is the exposure in seconds. One dwell costs $`P_t\,\tau_e(w)`$ joules ([EQ-06-076](06_radar_sensor_model.md#eq-06-076)). Add the energies in increasing start order and the dwell durations in integer µs.
+Here $`H_i`$ is the exposure in seconds. One dwell costs $`P_t\,\tau_e(w)`$ joules ([EQ-06-076](06_radar_sensor_model.md#eq-06-076)). Add the energies in increasing start order and the dwell lengths in integer µs.
+For example, two 1,500 µs dwells and a 200 µs switch occupy 3,200 µs. A qualifying look contributes 3,000 µs of radar time and 187.2 J at the reference power and pulse duration [D].
 
 <a id="eq-11-035"></a>
 **EQ-11-035 Costs**, source eqs. (6.1)–(6.2), p. 6-1 [P]
@@ -1305,7 +1319,7 @@ C_{1,i}=\bar E_i+10^3\bar T_i,\qquad
 C_{2,i}=\bar E_i+10^5\bar T_i.
 ```
 
-The two fixed weights are in W because $`\bar T_i`$ is a fraction of time. At fixed power, pulse duration and dwell duration, both costs scale with $`\bar T_i`$. For example, with 1 MW, waveform 8 at 93.6 µs and 1,000 µs per dwell, each dwell costs 93.6 J. The factors multiplying $`\bar T_i`$ for $`\bar E_i`$, $`C_{1,i}`$ and $`C_{2,i}`$ are then 93,600, 94,600 and 193,600 J/s respectively [D].
+The two fixed weights are in W because $`\bar T_i`$ is a fraction of time. When dwell lengths vary, equal dwell counts can cost the same energy but different amounts of radar time. With one fixed length, power and waveform, both costs scale with $`\bar T_i`$. For example, with 1 MW, waveform 8 at 93.6 µs and 1,000 µs per dwell, each dwell costs 93.6 J. The factors multiplying $`\bar T_i`$ for $`\bar E_i`$, $`C_{1,i}`$ and $`C_{2,i}`$ are then 93,600, 94,600 and 193,600 J/s respectively [D].
 
 **Which targets count.** The default `evaluation.cost.sample_set` is `MAINTAINED`, the evaluated targets that finished `CENSORED` (source p. 1-2 [P] for maintained tracks). Experimental `ALL` includes failed targets as well. Use $`\mathcal N_C`$ for the selected targets with positive exposure.
 
@@ -1338,8 +1352,8 @@ A target with no look and positive exposure has zero energy, time and costs. Its
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
-| `evaluation.cost.c1_time_weight_w` | — | Time weight in $`C_1`$ | W | `float64` | 1000.0 | 1000.0 | Source eq. (6.1) | [P] | `REFERENCE` |
-| `evaluation.cost.c2_time_weight_w` | — | Time weight in $`C_2`$ | W | `float64` | 100000.0 | 100000.0 | Source eq. (6.2) | [P] | `REFERENCE` |
+| `evaluation.cost.c1_time_weight_w` | — | Time weight in $`C_1`$ | W | `float64` | 1000.0 | 1000.0 (fixed) | Source eq. (6.1) | [P] | `REFERENCE` |
+| `evaluation.cost.c2_time_weight_w` | — | Time weight in $`C_2`$ | W | `float64` | 100000.0 | 100000.0 (fixed) | Source eq. (6.2) | [P] | `REFERENCE` |
 | `evaluation.cost.sample_set` | — | Cost selection | — | `enum{MAINTAINED, ALL}` | MAINTAINED | — | Source p. 1-2 | [P] | `REFERENCE` |
 
 **Record of MDL-EVL-COST-v1** ([registry](../../registry/evl.toml))
@@ -1353,7 +1367,7 @@ A target with no look and positive exposure has zero energy, time and costs. Its
 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
-| <a id="req-evl-023"></a>REQ-EVL-023 | PHAROS shall calculate costs and sampling periods by [EQ-11-034](#eq-11-034) through [EQ-11-037](#eq-11-037), including initiation dwells and excluding search. | For 223 dwells in 163 looks over 165 s, costs 127.8533333333 and 261.6533333333 J/s and period 1.0122699387 s. The six-value example gives 106.4285714286 J/s with the first value doubled in weight. Relative tolerance $`10^{-10}`$ for these arithmetic checks. | [test_accuracy.cpp](../../tests/unit/eval/test_accuracy.cpp) `[TV][EVL][cost][TST-EVL-023]` |
+| <a id="req-evl-023"></a>REQ-EVL-023 | PHAROS shall calculate costs and sampling periods by [EQ-11-034](#eq-11-034) through [EQ-11-037](#eq-11-037), including initiation dwells and excluding search. | For 223 dwells in 163 looks over 165 s, costs 127.8533333333 and 261.6533333333 J/s and period 1.0122699387 s. The six costs average 107.5 J/s even when target 1 has twice the weight of each other target. Relative tolerance $`10^{-10}`$ for these arithmetic checks. | [test_accuracy.cpp](../../tests/unit/eval/test_accuracy.cpp) `[TV][EVL][cost][TST-EVL-023]` |
 
 ## 11.9 GOSPA (MDL-EVL-GOSPA-v1)
 
@@ -1449,19 +1463,23 @@ PHAROS treats runs with distinct indices within a cell as independent repetition
 
 The campaign file sets the kind of its cells with `campaign.cell_kind`. A `LOOK` cell only estimates the metrics. Its name does not refer to a look of the antenna. A `DECISION` cell also tests whether overall failure (metric 1) and position-error loss (metric 3) stay within the failure limit $`F_{max}`$ of [11.7](#mdl-evl-cap-v1). Both kinds support paired comparisons. The metric number $`e`$, or *ordinal*, identifies the quantity and the [form](#111010-metric-ordinals-and-aggregation-forms) in which its runs are combined.
 
-For descriptive estimates (`DESC`) and paired tests, a **single-target cell** has at least one `OK` run and at most one evaluated target in each `OK` run across all completed stages. Apply this test to the whole cell even for a class description. A [decision](#eq-11-045) uses a separate test for each group.
+For descriptive estimates (`DESC`) and paired tests, a **single-target cell** has at least one `OK` run and at most one evaluated target in each `OK` run. For descriptive estimates take the runs of all completed stages, for paired tests those of stage one, which supplies all pairs. Apply this test to the whole cell even for a class description. A [decision](#eq-11-045) uses a separate test for each group.
 
 <a id="evl-methods"></a>
 
 | Result | Estimator | Interval or test |
 |---|---|---|
 | `DESC` for 1–7 and 63 in a single-target cell | Pooled proportion | `CP`, [Clopper–Pearson](#eq-11-042) |
+| `DESC` for 1–7 and 63 in any other cell | Pooled proportion | `BOOT_PCT`, or `DEC_MAX` with [few runs or events](#eq-11-058) |
 | `DESC` for 31, 33 and 77, and for `COUNT` rows | Maximum for the three ordinals, mean of run counts for `COUNT` | `NONE` |
 | Other `DESC` rows | [Pooled ratio, root mean square (RMS), mean or quantile](#eq-11-040), or [survival statistic](#11109-intervals-for-survival-estimates) | `BOOT_PCT`, [percentile bootstrap](#eq-11-043) |
 | `DECISION` for 1 and 3 | Pooled proportion for `ALL` or one class, maximum of class proportions for `PER_CLASS_MAX` | [One-sided limits](#eq-11-044) (`CP` or `DEC_MAX`), `NONE` for the class maximum |
 | Paired 1 with two single-target cells | Difference of pooled proportions | `MCNEMAR`, [exact test](#eq-11-048) |
 | Paired `MEAN` | Mean of run differences | `T`, [paired Student t](#eq-11-047) |
-| Other paired `RATIO`, `RMS` and `QUANT`, including maxima | Difference of two cell estimators on matched runs | `BOOT_PCT`, [resampling pairs](#11107-paired-comparisons) |
+| Paired 31, 33 and 77 | Difference of two maxima on matched runs | `NONE` |
+| Other paired `RATIO`, `RMS` and `QUANT` | Difference of two cell estimators on matched runs | `BOOT_PCT`, [resampling pairs](#11107-paired-comparisons) |
+
+A quantile of [too few values](#eq-11-058) has no interval, alone or in a pair.
 
 For a descriptive interval, require a defined estimate and at least two retained runs. For paired inference, require at least two pairs under the method's [selection rule](#11107-paired-comparisons). Otherwise keep any defined point estimate and use `NONE`. Decisions retain their limits even with one run.
 
@@ -1562,9 +1580,26 @@ L_a^{boot}&=\hat\theta^*_{(r_{lo})},\qquad U_a^{boot}=\hat\theta^*_{(r_{hi})}.
 3. With $`N'_{boot}`$ values left, reject the interval if $`(N_{boot}-N'_{boot})/N_{boot}`$ exceeds the [omission limit](#evl-constants).
 4. Set $`g=(N'_{boot}+1)a`$. For the lower rank $`r_{lo}`$ take `round(g)` if $`\lvert g-\mathrm{round}(g)\rvert\le10^{-9}`$, otherwise `floor(g)`. The upper rank is $`r_{hi}=N'_{boot}+1-r_{lo}`$. Reject the interval if either one-based rank lies outside $`1,\ldots,N'_{boot}`$. Otherwise sort defined replicates by increasing value, then increasing replicate number, and take the two ranked values.
 
-A rejected interval leaves `DESC` and paired bounds blank with method `NONE`. A decision drops only the unavailable bootstrap term. Report `W-BOOTUNDEF` for each affected cell row with its ordinal and omitted count. A decision cell whose runs were all rejected reports a count of zero. Paired rows produce no such campaign warning.
+A rejected interval leaves `DESC` and paired bounds blank with method `NONE`. A decision drops only the unavailable bootstrap term. Report `W-BOOTUNDEF` with the ordinal and the omitted count for each affected cell row and each affected paired comparison. A `DESC` row without an estimate or a pair without a difference has no interval to reject and gives no warning. A decision cell whose runs were all rejected has nothing to resample, and its warning says so instead of giving a count.
 
 The positions depend only on $`M`$, $`e`$, $`b`$ and $`R`$, so cells, classes and comparisons with the same metric and run count share them.
+
+**When percentile limits are used.** A resample repeats only what the runs contain. Suppose 30 runs with 100 evaluated targets each and no failure. Every resample gives a failure fraction of 0, so both limits would be 0, although 3,000 targets without a failure leave room for a fraction up to 0.0012 [D]. In the same way, no resample exceeds the largest observed value. Descriptive limits therefore depend on the following conditions, with $`X`$, $`N`$, $`R'`$ and $`\mathrm{DEFF}`$ from [11.10.5](#11105-decision-bounds-for-failure-proportion).
+
+<a id="eq-11-058"></a>
+**EQ-11-058 Conditions for percentile limits** [A] to avoid intervals that rare events or a maximum make too narrow
+
+```math
+\begin{aligned}
+R'\ge30\ \text{ and }\ \frac{\min(X,N-X)}{\mathrm{DEFF}}&\ge30&&\text{for a target fraction (1–7 and 63)},\\
+\max(p,1-p)^{n}&\le a&&\text{for a quantile with probability }p\text{ of }n\text{ values}.
+\end{aligned}
+```
+
+- *Target fractions.* The first condition asks for 30 runs with an evaluated target, 30 effective events and 30 effective targets without one. If it fails, a cell with several targets per run takes the [decision limits](#eq-11-044) `DEC_MAX` at the tail probability of the descriptive interval on both sides. For no failure among 3,000 targets they are 0 and 0.0012. A rejected bootstrap still leaves the row without an interval.
+- *Quantiles.* Independent values of a continuous distribution all lie below the quantile with probability $`p^n`$ and all above it with probability $`(1-p)^n`$. Values equal to the quantile only lower these probabilities. Compute the larger probability by repeated multiplication in binary64 and compare it with $`a=(1-\texttt{ci\_level})/2`$ in binary64. If it exceeds $`a`$, the row or pair keeps its estimate without an interval. A maximum ($`p=1`$) never has one. Metrics 69–72 take one value from each run that has a maximum, so the default interval needs 6 such runs for a median and 72 for a 0.95 quantile [D].
+
+**What the limits do not promise.** The conditions remove limits that are clearly too narrow. The remaining ones are still approximate. Suppose each run contributes one independent value from the same continuous distribution. The default interval of a median then contains the true one in 88 % of all cases with 6 runs and in 93 % with 30. For a 0.95 quantile it is 87 % with 72 runs and 93 % with 200 [D]. If runs contribute several values, these shares do not follow from the number of values. The design effect measures how strongly failures cluster within runs only from failures that occurred. With rare failures that tend to strike several targets of one run together, even `DEC_MAX` can therefore be too narrow. Other metrics and paired differences have no such model. If all runs agree, for example without a missed deadline, their two limits coincide. This says that the runs did not differ, not that the event cannot occur. Use at least 30 runs for an interval that you report and more if a conclusion depends on its width.
 
 ### 11.10.5 Decision bounds for failure proportion
 
@@ -1671,7 +1706,7 @@ A paired comparison measures the change from **baseline A** to **candidate B** o
 
 **When does a difference count?** Read a row of `batch_pairs.csv` in this order.
 
-1. `comparable` is true. Otherwise a search or deadline condition failed ([conditions](#evl-comparable)). For a deadline metric also check that `N_JOBS_DISCARDED` is zero for that kind of job in the `summary.csv` of every run of both cells, because a job discarded at its deadline [drops out of the ratio](#mdl-evl-rt-v1). The [user guide](../user_guide.md#fair-comparison) lists what else the two policies must share.
+1. `comparable` is true. Otherwise a [comparison condition](#evl-comparable) failed. The campaign's `README.txt` lists the reasons by pair and metric. The [user guide](../user_guide.md#fair-comparison) lists what else the two policies must share.
 2. `diff` is present. With a [stopped pair](#paired-runs) only overall failure (metric 1) can pass this step.
 3. The interval from `ci_lo` to `ci_hi` (95% by default) excludes zero. With both limits below zero the candidate has the smaller value. With both above zero it has the larger one. An interval that contains zero leaves the direction open and does not show that the policies are equal. For `MCNEMAR` there is no interval. Compare the two-sided probability `p` with a level chosen in advance. With method `NONE` the row gives no statistical test.
 4. If several rows support one conclusion, adjust the available probabilities before testing (Holm, [11.10.8](#11108-multiple-comparisons)). Bootstrap rows have no probability.
@@ -1688,13 +1723,14 @@ If `n_abort` is positive, include stopped pairs for metric 1, replacing each sto
 
 **Which targets enter?** For accuracy (10–26, 64–67 and 82), match target IDs within each common run and keep the pairs of [EQ-11-023](#eq-11-023), which applies each arm's own `evaluation.acc.sample_set`. Other paired metrics use each arm's own `ALL` run summary.
 
-**Which method applies?** Follow the [method table](#evl-methods). Metric 1 gets McNemar's test (`MCNEMAR`) if both cells are single-target cells over all their stages, although the pairs come from stage one alone. $`R`$ below counts the pairs that the method retains.
+**Which method applies?** Follow the [method table](#evl-methods). Metric 1 gets McNemar's test (`MCNEMAR`) if both cells are [single-target cells](#11101-principles) in stage one. $`R`$ below counts the pairs that the method retains.
 
 | Method | Pairs retained | Difference |
 |---|---|---|
 | `MCNEMAR` | Require a nonzero denominator on both sides. | Subtract the two pooled failure fractions. |
-| `T` | Require a defined run value on both sides. | Average the differences. |
-| `BOOT_PCT` | Keep the full matched set for the metric, including empty contributions. | Compute each arm's [estimate](#eq-11-040) separately, then subtract. For `QUANT` use each arm's own probability, including 1 for a maximum. Repeat on each shared resample. |
+| `T` | Require a defined run value on both sides. | Average the differences. With no usable pair, leave the difference and interval blank. |
+| `BOOT_PCT` | Keep the full matched set for the metric, including empty contributions. | Compute each arm's [estimate](#eq-11-040) separately, then subtract. For `QUANT` use each arm's own probability. Repeat on each shared resample. |
+| `NONE` | Use the rule of the method that the metric would otherwise get. For maxima and quantiles of [too few values](#eq-11-058) this is `BOOT_PCT`. | Keep the difference, if defined, without an interval or test. |
 
 For example, a stopped pair contributes to the failure difference even though `n_common` excludes it. Take four matched stage-one indices 0–3, ten evaluated targets per completed run and ten resolved targets on the stopped side. Let A have failure counts 0, 1, 0, 1 and B have 1, 0, a stop, 2. The three common runs and one stopped pair give a failure difference of $`13/40-2/40=0.275`$. The accuracy difference is blank [D].
 
@@ -1795,7 +1831,7 @@ Each class with an evaluated target in an `OK` run has rows for 1–26, 45–50,
 <a id="crowded-looks"></a>
 **Completed tracking looks.** Metrics 88 and 89 both divide by the number of completed `TRACK` jobs. For 89 the numerator is the integer sum of their dwell counts $`k_J`$.
 
-**Metric 88 (`CROWDED_LOOK_FRAC`).** This fraction measures how often another target lies in the same beam and range gate [A] to quantify encounters with nearby targets (ADR-1510). At dispatch compare the command of the first dwell with truth at its start $`t_s`$ for every target except the one bound to the track. For an unbound track this is every target. Count the look once if any of these targets has a position in [coverage](04_coordinates_earth.md#eq-04-038) and satisfies all three conditions below.
+**Metric 88 (`CROWDED_LOOK_FRAC`).** This fraction measures how often another target lies in the same beam and range gate [A] to quantify encounters with nearby targets (ADR-1510). This geometric test still counts encounters under [`OWN-ECHO`](06_radar_sensor_model.md#mdl-rad-multitgt-v1). At dispatch compare the command of the first dwell with truth at its start $`t_s`$ for every target except the one bound to the track. For an unbound track this is every target. Count the look once if any of these targets has a position in [coverage](04_coordinates_earth.md#eq-04-038) for that look's actual dwell length and satisfies all three conditions below.
 
 ```math
 \lvert r_i-\hat r\rvert\le h_V,\qquad
@@ -1820,7 +1856,7 @@ A campaign folder holds the files below. Its `README.txt` explains the columns (
 | `batch_runs.csv` | Run and metric or count | Numerator `a`, denominator `b` or value `y` of the run, with its status and stage. A rejected or stopped run has blank values. |
 | `batch_cells.csv`, `DESC` rows | Cell, metric and group | Estimate from `OK` runs and a two-sided interval when available. Includes [count groups](#count-rows) and [class rows](#evl-target-terms). |
 | `batch_cells.csv`, `DECISION` rows | Decision cell, metric 1 or 3, and group | [Decision](#11106-two-stage-sampling) with one-sided limits for `ALL` and classes, plus `PER_CLASS_MAX` without limits. Counts include stop imputations. |
-| `batch_pairs.csv` | Comparison, matched cells and metric | [Difference](#11107-paired-comparisons), interval or probability, `comparable`, pairs with two `OK` runs (`n_common`), pairs with a stop (`n_abort`) and, for accuracy, the retained targets (`n_surv`). |
+| `batch_pairs.csv` | Comparison, matched cells and metric | [Difference](#11107-paired-comparisons), interval or probability, `comparable`, pairs with two `OK` runs (`n_common`), pairs with a stop (`n_abort`) and, for accuracy, the retained target pairs (`n_surv`). |
 | `batch_capacity.csv` | Curve and present load | Estimate and decision at the load, and the two [capacities](#eq-11-027) of the curve with their grid flags. |
 | `batch_timeseries.csv` | Cell and time since coverage entry | [Grid errors over time](#time-series) for qualifying cells. |
 | `campaign_manifest.json` | Campaign | Runs by status, runs that were not `OK`, warnings, stages per cell and final decisions. |
@@ -1828,24 +1864,36 @@ A campaign folder holds the files below. Its `README.txt` explains the columns (
 A cell or pair is marked `exploratory` if any of its runs is.
 
 <a id="evl-comparable"></a>
-**Comparability.** `comparable` in `batch_pairs.csv` is true if both conditions below hold. The flag leaves the calculated results unchanged. Use the `DESC` estimates of group `ALL` over all stages.
+**Comparability.** `comparable` in `batch_pairs.csv` is true if both conditions below hold. The flag leaves the calculated results unchanged. Use the `DESC` estimates over all stages, with group `ALL` except where specified.
 
 1. *Search service.* A cell has `search_share_low` set on all its rows of `batch_cells.csv` if its [nominal search share](08_resource_management.md#eq-08-025) $`\rho_s`$ is positive, metrics 38 and 39 are defined and their sum is strictly below $`0.99\rho_s`$ [A] to allow a 1% shortfall (ADR-1111). The flag in either cell makes every metric of the pair incomparable.
-2. *Deadline rules.* The table gives what each metric requires of **both** cells. [Layer L1](08_resource_management.md#861-layers) requests tracking looks.
+2. *Metric requirements.* The table gives what each metric requires of **both** cells. [Layer L1](08_resource_management.md#861-layers) requests tracking looks.
 
-| Metrics | Same L1 rule and parameters | Must be defined and exactly zero |
+| Metrics | Same L1 rule, parameters and class dwell counts | Must be defined and exactly zero |
 |---|---|---|
-| 7, 27–31, 69, 70 (effective deadline) | Yes | 84, 85 and 86 |
-| 83 (requested deadline) | Yes | 86 |
+| 7 (target success with deadline compliance) | Yes | 84, 85, 86 and discarded tracking looks |
+| 27–31, 69, 70 (effective misses and lateness) | Yes | 6, 84, 85, 86 and discarded tracking looks |
+| 83 (requested misses) | Yes | 6, 85, 86 and discarded tracking looks |
+| 42, 43 (requested utilization) | No | 84 and 86 |
 | All others, including 87 | No | None |
 
-L1 matches only if every `OK` run in both cells records the same nonempty identity. Compare the [owner's](08_resource_management.md#813-components-within-radar-control-software) `alg_id`, `variant`, sorted `layers`, `interface` and sorted `events` when recorded, and its resolved `alg.<s>` parameters (an empty object if absent), with [`<s>`](00_document_guide.md#07-parameter-tables) formed from `alg_id`, as canonical JSON with array order preserved.
+Discarded tracking looks are the mean count per run in `N_JOBS_DISCARDED`, group `KIND_TRACK`. Even one expiry can remove a potential miss from the deadline test. Rejecting or dropping a track (F3, metric 6) removes future jobs and can reduce observed lateness. Metric 6 counts only the first failure of a target, so the flag misses a track that the policy drops after its target has failed for another reason. At recording level `L1` or higher, `events.csv` records every drop as `TRACK_SHED`, so repeat an `L0` run at a higher level to see these events. Metric 7 already counts an F3 target as failed. Compare all-cause failure (1) when these actions prevent ranking by misses.
 
-**A postponement can affect one comparison and leave another intact.** Suppose two arms have the same recorded L1 identity, zero nominal search share and 100 tracking jobs each. With metrics 84–86 all zero in both cells, 27 and 83 are comparable. If one job in one arm now has an effective deadline later than its requested deadline and the other conditions stay fixed, 84 rises to 0.01 there. Now 27 is incomparable, while 83 and the failure fraction remain comparable [D].
+For 42 and 43, metrics 84 and 86 check for postponed deadlines and departures from a one-interval window. Metric 86 cannot test a request without a previous start. Check the policy's first request separately.
+
+L1 matches only if every `OK` run in both cells records the same nonempty identity. The identity includes the [owner's](08_resource_management.md#813-components-within-radar-control-software) `alg_id`, `variant`, sorted `layers` and, when recorded, `interface` and sorted `events`. It includes the owner's resolved `alg.<s>` parameters (an empty object if absent), with [`<s>`](00_document_guide.md#07-parameter-tables) formed from `alg_id`. PHAROS compares the identities as canonical JSON, preserving array order within parameters.
+
+When L1 requests `k = 0`, the look uses the dwell count in `track_class.<class>.dwells`. The L1 identity therefore includes these counts by class name. As a precaution, a different count in any resolved class blocks the comparison even for a rule such as Static, whose range bands determine the count. If the record contains no class dwell counts, the identity omits this member.
+
+For two individual runs, the **Compare** page also checks the `sha256` of the [policy folder](12_logs_manifest.md#1271-fields) whose `alg_ids` include the L1 owner. If the checksums differ or only one run records such a folder, each check for metrics 7, 27–31, 69, 70 and 83 gives **Unknown** unless it already gives **Not comparable**.
+
+**Metric 85 protects metric 83 only approximately.** A policy could lower either deadline-miss ratio by canceling jobs that would be late, because a job canceled in time never enters it. Metric 85 finds these cancellations by the *effective* deadline, whereas 83 tests the *requested* one. If a deadline was postponed, a job canceled between the requested and the effective deadline counts as a deadline miss in 83 and still blocks the comparison. If a deadline was moved earlier, a job canceled between the effective and the requested deadline drops out of 83, but 85 does not count it.
+
+**A postponement can affect one comparison and leave another intact.** Suppose two arms have the same recorded L1 identity, zero nominal search share and 100 tracking jobs each. With no discarded tracking looks and metrics 6 and 84–86 all zero in both cells, 27 and 83 are comparable. If one job in one arm now has an effective deadline later than its requested deadline and the other conditions stay fixed, 84 rises to 0.01 there. This blocks 27, 42 and 43, while 83 and the failure fraction remain comparable [D].
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
-| `evaluation.stat.alpha` | $`\alpha`$ | Nominal error limit to budget each decision across stages | — | `float64` | 0.05 | (0, 0.2] | Budget the error across stages (ADR-1104) | [A] | `REFERENCE` |
+| `evaluation.stat.alpha` | $`\alpha`$ | Nominal error limit to budget each decision across stages | — | `float64` | 0.05 | [0.001, 0.2] | Budget the error across stages (ADR-1104) | [A] | `REFERENCE` |
 | `evaluation.stat.ci_level` | — | Common two-sided level to compare descriptive and paired intervals | — | `float64` | 0.95 | [0.8, 0.999] | Use the same level for both interval types (ADR-1104) | [A] | `REFERENCE` |
 | `evaluation.stat.two_stage` | — | Enable extension of decision cells. `OFF` is experimental. | — | `enum{ON, OFF}` | ON | — | [EQ-11-046](#eq-11-046) | [D] | `REFERENCE` |
 | `evaluation.stat.runs_stage1` | $`R_1`$ | First-stage runs per decision cell | — | `int64` | 200 | [10, 100000] | [TV-EVL-008](#tv-evl-008) | [D] | `EXPERIMENT` |
@@ -1861,6 +1909,7 @@ These constants have no configuration keys.
 | Binomial bisection steps | 64 | [A] to fix the bisection depth for binomial limits |
 | Student t bisection steps | 200 | [A] to fix the bisection depth over the wider t range |
 | Maximum omitted fraction | 0.01 | [A] to limit the fraction of omitted replicates |
+| Least number of runs, of effective events and of effective targets without one for percentile limits | 30 each | [A] to use them for a target fraction only when both outcomes are common enough ([EQ-11-058](#eq-11-058)) |
 
 **Record of MDL-EVL-STAT-v1** ([registry](../../registry/evl.toml))
 
@@ -1878,7 +1927,7 @@ These constants have no configuration keys.
 |---|---|---|---|
 | <a id="req-evl-017"></a>REQ-EVL-017 | PHAROS shall invert the binomial tails by [EQ-11-042](#eq-11-042). | For 15 cases both limits agree within absolute `1e-10`. The upper is at most `1e-14` below its beta reference and the lower at most `1e-14` above. | [test_cp_decision.cpp](../../tests/unit/eval_stats/test_cp_decision.cpp) `[eval_stats][TV-EVL-007][TST-EVL-017]` |
 | <a id="req-evl-018"></a>REQ-EVL-018 | Decision cells shall apply [EQ-11-044](#eq-11-044) and [EQ-11-045](#eq-11-045). | Both [stage cutoffs](#111011-sample-size-rules) and decisions match exactly. Stop and empty-cell limits agree within absolute `1e-10`. Rejection gives `INVALID` without extension. | [test_cp_decision.cpp](../../tests/unit/eval_stats/test_cp_decision.cpp) `[eval_stats][TV-EVL-008]`, `[eval_stats][TV-EVL-025]`, `[eval_stats][decision]` |
-| <a id="req-evl-019"></a>REQ-EVL-019 | The bootstrap shall follow the key, draw order and ranks in [EQ-11-043](#eq-11-043). | The first three sequences of eight indices each, their ratios and the limits at both tested levels match exactly. | [test_bootstrap.cpp](../../tests/unit/eval_stats/test_bootstrap.cpp) `[eval_stats][TV-EVL-012]` |
+| <a id="req-evl-019"></a>REQ-EVL-019 | The bootstrap shall follow the key, draw order and ranks in [EQ-11-043](#eq-11-043), and descriptive rows and pairs the conditions in [EQ-11-058](#eq-11-058). | The first three sequences of eight indices each, their ratios and the limits at both tested levels match exactly. Failure fractions below and at 30 runs and 30 effective events take the limits of the independent calculation within absolute `1e-12`. A maximum and a quantile of too few values have no interval. | [test_bootstrap.cpp](../../tests/unit/eval_stats/test_bootstrap.cpp) `[eval_stats][TV-EVL-012]`, `[eval_stats][bootstrap]`, [test_rows.cpp](../../tests/unit/eval_stats/test_rows.cpp) `[eval_stats][rows]`, [test_paired.cpp](../../tests/unit/eval_stats/test_paired.cpp) `[eval_stats][paired]` |
 | <a id="req-evl-020"></a>REQ-EVL-020 | PHAROS shall [pair stage-one runs](#11107-paired-comparisons) and apply [Holm](#eq-11-050) separately to a supplied family. | Three common runs and one stopped pair give the exact failure difference and limits and no metric 64 difference. The t quantiles agree within relative `1e-9`, McNemar probabilities within absolute `1e-10` and adjusted probabilities within absolute `1e-15`. Holm rejections match exactly. | [test_paired.cpp](../../tests/unit/eval_stats/test_paired.cpp) `[eval_stats][TV-EVL-010][TST-EVL-020]`, `[eval_stats][TV-EVL-027][TST-EVL-020]` |
 | <a id="req-evl-025"></a>REQ-EVL-025 | The campaign shall report stops by cell and pair, omit them from descriptions and use the prescribed imputations for decisions and paired failure. | With one stop the fixture gives 2 runs and 20 targets for the description, 3 runs and 30 targets for the decision and one stopped pair in the affected comparisons. The separate file check recovers 2 targets and rejects a changed scenario. | [test_aggregate_tv.cpp](../../tests/unit/campaign/test_aggregate_tv.cpp) `[campaign]`, `[campaign][read]` |
 | <a id="req-evl-026"></a>REQ-EVL-026 | Aggregation shall use cell then run order and [EQ-11-041](#eq-11-041) regardless of completion order. | Across 20 shuffles the checked estimates, limits and correlation agree bit for bit after ordering. Four lateness quantiles match exactly. | [test_rows.cpp](../../tests/unit/eval_stats/test_rows.cpp) `[eval_stats][rows]`, [test_estimators.cpp](../../tests/unit/eval_stats/test_estimators.cpp) `[eval_stats][TV-EVL-015]` |
@@ -1899,13 +1948,13 @@ The run records explain individual judgments and supply the [metric inputs](#111
 | `METRIC` in [`summary.csv`](../../schemas/summary.schema.toml) | Fixed metric or count | Run estimate and its aggregation inputs | Header only on rejection. Available from `L0`. |
 | [`quant.csv`](../../schemas/quant.schema.toml) | Distinct sample value within a quantile metric | Multiplicity for reconstructing the sample pool | Empty or unconfigured sample set. Available from `L0`. |
 
-**Reading an event.** `track_id` is blank without a track. For `F3` before primary selection the event can identify the rejected track. Only `EVAL_SWAP` gives the new target in `swap_to`. The coverage subtype appears only for `COVERAGE` and the violated axes only for `F1`. Only `F1`, `F2A` and `F2B` rows give errors, beamwidths and normalized distance, and an `F2B` decided without an estimate leaves them blank. For a [near-site estimate](#eq-11-013) both angle errors and both beamwidths are blank.
+**Reading an event.** `track_id` is blank without a track. For `F3` before primary selection the event can identify the rejected track. Only `EVAL_SWAP` gives the new target in `swap_to`. The coverage subtype appears only for `COVERAGE` and the violated axes only for `F1`. Only `F1`, `F2A` and `F2B` rows give errors, beamwidths and normalized distance. For a [near-site estimate](#eq-11-013) both angle errors and both beamwidths are blank.
 
 **Reading a target.** `class` is the target class and `class_id` the tracking class used for grouping. `end_reason` says how the lifetime ended, `DECLARED_END` before run end and `SCENARIO_END` otherwise. `out_reason` says how the exposure ended, with the coverage reason of a grid exit, `TRUTH_END` at an earlier end of the lifetime or `SCENARIO_END` at run end. A time, delay or track ID that does not exist is blank (−1 for times and delays and 0 for IDs in the hashed record).
 
-**Reading a summary.** A row gives the numerator `a` and denominator `b` of the run (`RATIO`, `RMS`) or its single value `y` (`MEAN`), then the result `value` and the sample count `n`. For `RATIO`, `n` is the number of terms, zeros included. It equals `b` except that 22–26 and 67 count the targets of the accuracy set, 45, 55, 57, 73 and 81 the evaluated targets and 58 the evaluated targets with F1. For the other forms `n` is the denominator for `RMS`, one for `MEAN`, the pool size for `QUANT` and, like `value`, the count itself for `COUNT`. An undefined metric has `n` = 0 and a blank `value`, but a `RATIO` or `RMS` row keeps `a` and `b`. If the run stopped before its summary was built, `a`, `b`, `y` and `value` are blank even on count rows, and every `n` is zero.
+**Reading a summary.** [CH12 12.6.4](12_logs_manifest.md#1264-summarycsv) explains how to read the value, aggregation inputs and sample count for each metric or count in `summary.csv`.
 
-**Order in the [evaluation hash stream](03_execution_semantics.md#382-canonical-encoding).** Each `EVENT` enters the hash as it occurs. At run end `TARGET` records follow in target ID order. After writing the retained grid errors and closing track rows in track ID order, hash the `METRIC` records in summary order (84 metrics, 27 counts and 14 warning counts). Finally hash ten `QUANT` records in metric order, each containing the distinct values in increasing order and their multiplicities, even when the list is empty.
+**Evaluation hash stream.** [CH12 12.8.4](12_logs_manifest.md#1284-record-emission-and-ordering) gives the order of the evaluation records during the run and at run end.
 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
@@ -1932,7 +1981,7 @@ The linked tests contain the inputs and expected values. See the [shared geometr
 | <a id="tv-evl-011"></a>TV-EVL-011 | Risk sets, survival and cumulative incidence at and between event times, including tied censoring | Exact counts and times, abs `1e-10` for probabilities and `1e-12` for their sum | [test_survival.cpp](../../tests/unit/eval_stats/test_survival.cpp) `[eval_stats][TV-EVL-011][TST-EVL-021]` |
 | <a id="tv-evl-012"></a>TV-EVL-012 | Stream key, first resamples, percentile and paired limits, correlation and design-effect adjustment | Exact draws, bootstrap limits and effective counts. rel `1e-10` for correlation, abs `1e-12` for its square, abs `1e-10` for variances, design effect and binomial limits | [test_bootstrap.cpp](../../tests/unit/eval_stats/test_bootstrap.cpp) `[eval_stats][TV-EVL-012]`, `[eval_stats][TV-EVL-012][TST-EVL-020]`, [test_cp_decision.cpp](../../tests/unit/eval_stats/test_cp_decision.cpp) `[eval_stats][TV-EVL-012]` |
 | <a id="tv-evl-013"></a>TV-EVL-013 | Four static GOSPA cases, component identity and exclusion of the terminal tick from the mean | rel `1e-12`, abs `1e-12` at zero and `1e-6` m² for the squared identity. Exact counts | [test_assignment.cpp](../../tests/unit/eval/test_assignment.cpp) `[TV][EVL][gospa]`, [test_evaluator.cpp](../../tests/unit/eval/test_evaluator.cpp) `[TV][EVL][gospa]` |
-| <a id="tv-evl-014"></a>TV-EVL-014 | Mean energy rate, time fraction, cost scores, sampling period and weighted means | rel `1e-10` | [test_accuracy.cpp](../../tests/unit/eval/test_accuracy.cpp) `[TV][EVL][cost][TST-EVL-023]` |
+| <a id="tv-evl-014"></a>TV-EVL-014 | Mean energy rate, time fraction, cost scores, sampling period and target means | rel `1e-10` | [test_accuracy.cpp](../../tests/unit/eval/test_accuracy.cpp) `[TV][EVL][cost][TST-EVL-023]` |
 | <a id="tv-evl-015"></a>TV-EVL-015 | Deadline counts, run and pooled lateness quantiles, utilization, occupancy and revisit terms | rel `1e-12` for nonzero occupancy and utilization, exact counts, times and squared jitter sum | [test_rt_metrics.cpp](../../tests/unit/eval/test_rt_metrics.cpp) `[TV][EVL][rt]`, [test_estimators.cpp](../../tests/unit/eval_stats/test_estimators.cpp) `[eval_stats][TV-EVL-015]` |
 | <a id="tv-evl-016"></a>TV-EVL-016 | Primary completeness and the union of confirmed intervals, with separate and overlapping intervals | rel `1e-12` for the interval calculation, bitwise for the evaluator fixture | [test_accuracy.cpp](../../tests/unit/eval/test_accuracy.cpp) `[TV][EVL][cap][TST-EVL-016]`, [test_evaluator_paths.cpp](../../tests/unit/eval/test_evaluator_paths.cpp) `[EVL][evaluator]` |
 | <a id="tv-evl-017"></a>TV-EVL-017 | S1–S4, independent counters, assignment before and after a swap and exit of the assigned target | Exact | [test_assignment.cpp](../../tests/unit/eval/test_assignment.cpp) `[TV][EVL][assign]` |
@@ -1944,17 +1993,15 @@ The linked tests contain the inputs and expected values. See the [shared geometr
 | <a id="tv-evl-023"></a>TV-EVL-023 | Delay median including absent medians and products exactly equal to one half | abs `1e-15` for checked survival probabilities, exact risk sets and median times | [test_survival.cpp](../../tests/unit/eval_stats/test_survival.cpp) `[eval_stats][TV-EVL-023]` |
 | <a id="tv-evl-024"></a>TV-EVL-024 | Requested and effective deadline populations and deadline misses, postponements and cancellations | Exact counts | [test_rt_metrics.cpp](../../tests/unit/eval/test_rt_metrics.cpp) `[TV][EVL][rt]` |
 | <a id="tv-evl-025"></a>TV-EVL-025 | Decision limits with stops, completed runs alone and zero evaluated targets | abs `1e-10` for limits, exact counts, empty bounds and decisions | [test_cp_decision.cpp](../../tests/unit/eval_stats/test_cp_decision.cpp) `[eval_stats][TV-EVL-025]` |
-| <a id="tv-evl-026"></a>TV-EVL-026 | Two deadline rules on the same revisit sequence, including departures from implicit deadlines | Exact counts and mean interval | [test_rt_metrics.cpp](../../tests/unit/eval/test_rt_metrics.cpp) `[TV][EVL][rt]` |
+| <a id="tv-evl-026"></a>TV-EVL-026 | Two deadline rules on the same revisit sequence, including departures from implicit deadlines, with and without a beam switch time | Exact counts and mean interval | [test_rt_metrics.cpp](../../tests/unit/eval/test_rt_metrics.cpp) `[TV][EVL][rt]` |
 | <a id="tv-evl-027"></a>TV-EVL-027 | Matched and stopped pairs, imputed failure difference, paired resamples, missing metric 64 result and binary test | Exact counts, differences and bootstrap limits. rel `1e-10` for correlation, abs `1e-12` for its square and `1e-15` for McNemar | [test_paired.cpp](../../tests/unit/eval_stats/test_paired.cpp) `[eval_stats][TV-EVL-027][TST-EVL-020]` |
 | <a id="tv-evl-028"></a>TV-EVL-028 | Range and cross-range pointing errors, beamwidths, normalized errors and numerators of 20–22 | abs `1e-8` m for range, rel `1e-10` for cross-range, abs `5e-11` for widths in rad and normalized errors. Numerators in order, abs `1e-6` m², `5e-7` m² and `5e-11` | [test_lost.cpp](../../tests/unit/eval/test_lost.cpp) `[TV][EVL][lost][TST-EVL-013]` |
 
 ### 11.13.2 Test index
 
-[TST-EVL-001](#tst-evl-001) and [TST-EVL-014](#tst-evl-014) have no corresponding public test.
-
 | ID | What it checks | Tolerance | File and tag |
 |---|---|---|---|
-| <a id="tst-evl-001"></a>TST-EVL-001 | Invariance of truth, timeline, measurement and track hashes under changes to evaluation settings | — | Not tested in v1.0.1. |
+| <a id="tst-evl-001"></a>TST-EVL-001 | Invariance of truth, timeline, measurement and track hashes under changes to evaluation settings | Exact | [test_integration.cpp](../../tests/unit/app/test_integration.cpp) `[TST-EVL-001]` |
 | <a id="tst-evl-002"></a>TST-EVL-002 | Guards, direct includes in selected headers and availability of oracle acceleration | Exact | [test_headers.cpp](../../tests/unit/services/test_headers.cpp) `[services][headers]`, [test_manager.cpp](../../tests/unit/rrm/test_manager.cpp) `[rrm]` |
 | <a id="tst-evl-003"></a>TST-EVL-003 | Short exposure, confirmation timeout and absent cue in C02b, C03, C04 and C14 | Exact states and times | [test_judge.cpp](../../tests/unit/eval/test_judge.cpp) `[TV][EVL][judge][TST-EVL-010]` |
 | <a id="tst-evl-004"></a>TST-EVL-004 | [TV-EVL-003](#tv-evl-003) under both pointing choices and the two alternate checks, delayed pre-update decision and first-dwell check order | Exact times, causes and retained counts | [test_evaluator.cpp](../../tests/unit/eval/test_evaluator.cpp) `[TV][EVL][evaluator][TST-EVL-004]`, [test_evaluator_paths.cpp](../../tests/unit/eval/test_evaluator_paths.cpp) `[EVL][evaluator]` |
@@ -1967,12 +2014,12 @@ The linked tests contain the inputs and expected values. See the [shared geometr
 | <a id="tst-evl-011"></a>TST-EVL-011 | Misassociation sequences, attribution to `F1` and delayed event recording | Exact identifiers, counts and times | [test_judge.cpp](../../tests/unit/eval/test_judge.cpp) `[TV][EVL][judge][TST-EVL-010]`, `[TV][EVL][judge]`, [test_evaluator.cpp](../../tests/unit/eval/test_evaluator.cpp) `[EVL][evaluator]` |
 | <a id="tst-evl-012"></a>TST-EVL-012 | Assignment, swaps and divergence in [TV-EVL-017](#tv-evl-017) | Exact | [test_assignment.cpp](../../tests/unit/eval/test_assignment.cpp) `[TV][EVL][assign]` |
 | <a id="tst-evl-013"></a>TST-EVL-013 | [TV-EVL-005](#tv-evl-005), [020](#tv-evl-020), [028](#tv-evl-028) and the sum of sensor pointing losses with different antenna parameters | Vector tolerances, bitwise loss sum and exact sample count | [test_accuracy.cpp](../../tests/unit/eval/test_accuracy.cpp) `[TV][EVL][acc][TST-EVL-013]`, [test_lost.cpp](../../tests/unit/eval/test_lost.cpp) `[TV][EVL][lost][TST-EVL-013]`, [test_run_assembly.cpp](../../tests/unit/app/test_run_assembly.cpp) `[app][TST-EVL-013]` |
-| <a id="tst-evl-014"></a>TST-EVL-014 | General check for companion failure results in every accuracy, cost or GOSPA report | — | Not tested in v1.0.1. |
+| <a id="tst-evl-014"></a>TST-EVL-014 | Failure fractions and decisions for accuracy, cost and GOSPA rows in a two-arm campaign, plus `n_surv` for paired accuracy | Exact row presence and nonempty counts | [test_campaign_run.cpp](../../tests/unit/campaign/test_campaign_run.cpp) `[TST-EVL-014]` |
 | <a id="tst-evl-015"></a>TST-EVL-015 | [TV-EVL-009](#tv-evl-009) including shuffled points, subgrids, gaps and class decisions | Exact capacities, flags and decisions | [test_capacity.cpp](../../tests/unit/eval_stats/test_capacity.cpp) `[eval_stats][TV-EVL-009][TST-EVL-015]` |
 | <a id="tst-evl-016"></a>TST-EVL-016 | [TV-EVL-016](#tv-evl-016) and [019](#tv-evl-019) from individual intervals through pooled estimates | Vector tolerances | [test_accuracy.cpp](../../tests/unit/eval/test_accuracy.cpp) `[TV][EVL][cap][TST-EVL-016]`, [test_rows.cpp](../../tests/unit/eval_stats/test_rows.cpp) `[eval_stats][TV-EVL-019][TST-EVL-016]` |
 | <a id="tst-evl-017"></a>TST-EVL-017 | [TV-EVL-007](#tv-evl-007), numerical endpoints, thresholds and invalid arguments | Vector tolerances, exact boundary values and status | [test_cp_decision.cpp](../../tests/unit/eval_stats/test_cp_decision.cpp) `[eval_stats][TV-EVL-007][TST-EVL-017]`, [test_stat_bounds.cpp](../../tests/unit/num/test_stat_bounds.cpp) `[num][N13][TV-EVL-007][TST-EVL-017]`, `[num][N13][TST-EVL-017]` |
 | <a id="tst-evl-018"></a>TST-EVL-018 | [TV-EVL-008](#tv-evl-008), [025](#tv-evl-025), rejection without extension, one injected stop, and `DEC_MAX` limits set by the bootstrap or design-effect term or without the bootstrap term | Vector tolerances, exact decisions and injected-stop limits, abs `1e-14` for binomial terms | [test_cp_decision.cpp](../../tests/unit/eval_stats/test_cp_decision.cpp) `[eval_stats][TV-EVL-008]`, `[eval_stats][TV-EVL-025]`, `[eval_stats][decision]` |
-| <a id="tst-evl-019"></a>TST-EVL-019 | [TV-EVL-012](#tv-evl-012) resampling, omitted replicates, ranks at other levels, selection of the interval method and the five campaign tables with one and four workers and after resume | Exact draws and bootstrap results, abs `1e-10` for binomial limits, bytewise tables | [test_bootstrap.cpp](../../tests/unit/eval_stats/test_bootstrap.cpp) `[eval_stats][TV-EVL-012]`, `[eval_stats][bootstrap]`, `[eval_stats][rows]`, [test_campaign_run.cpp](../../tests/unit/campaign/test_campaign_run.cpp) `[campaign][run]` |
+| <a id="tst-evl-019"></a>TST-EVL-019 | [TV-EVL-012](#tv-evl-012) resampling, omitted replicates, ranks at other levels, selection of the interval method, the smallest number of values for a quantile and the five campaign tables with one and four workers and after resume | Exact draws and bootstrap results, abs `1e-10` for binomial limits, bytewise tables | [test_bootstrap.cpp](../../tests/unit/eval_stats/test_bootstrap.cpp) `[eval_stats][TV-EVL-012]`, `[eval_stats][bootstrap]`, `[eval_stats][rows]`, [test_campaign_run.cpp](../../tests/unit/campaign/test_campaign_run.cpp) `[campaign][run]` |
 | <a id="tst-evl-020"></a>TST-EVL-020 | [TV-EVL-010](#tv-evl-010), [012](#tv-evl-012) and [027](#tv-evl-027), rejection on either side, unmatched indices, different quantile levels and accuracy sets, constant differences, and `RMS`, `QUANT` and `MEAN` pairs against an independent [Python calculation](../../tools/python/ch11/ref_stat_rows.py) | Vector tolerances, exact membership, retained count, quantile limits and mixed-set difference. For the independent reference, rel `1e-9` for t limits and probability, abs `1e-12` for correlation | [test_paired.cpp](../../tests/unit/eval_stats/test_paired.cpp) `[eval_stats][TV-EVL-010][TST-EVL-020]`, `[eval_stats][TV-EVL-027][TST-EVL-020]`, `[eval_stats][paired]`, [test_bootstrap.cpp](../../tests/unit/eval_stats/test_bootstrap.cpp) `[eval_stats][TV-EVL-012][TST-EVL-020]`, [test_aggregate_tv.cpp](../../tests/unit/campaign/test_aggregate_tv.cpp) `[campaign]`, [test_stat_bounds.cpp](../../tests/unit/num/test_stat_bounds.cpp) `[num][N14][TV-EVL-010][TST-EVL-020]` |
 | <a id="tst-evl-021"></a>TST-EVL-021 | [TV-EVL-011](#tv-evl-011) and an independent run bootstrap for survival and incidence | Vector tolerances, abs `1e-15` for the bootstrap fixture's estimates and limits | [test_survival.cpp](../../tests/unit/eval_stats/test_survival.cpp) `[eval_stats][TV-EVL-011][TST-EVL-021]`, `[eval_stats][rows]` |
 | <a id="tst-evl-022"></a>TST-EVL-022 | [TV-EVL-013](#tv-evl-013) and 1,000 comparisons of decomposed GOSPA with full assignment | Vector tolerances, squared cost within $`10^{-9}(1+C_{full})`$ of full squared cost $`C_{full}`$ | [test_assignment.cpp](../../tests/unit/eval/test_assignment.cpp) `[TV][EVL][gospa]`, `[EVL][gospa]`, [test_evaluator.cpp](../../tests/unit/eval/test_evaluator.cpp) `[TV][EVL][gospa]` |
@@ -1990,4 +2037,4 @@ This section on external checks of assignment ([TV-EVL-017](#tv-evl-017), [TST-E
 
 ## 11.14 Unresolved items
 
-The list of open review questions has no public text. Its item 15, cited in the [resampling code](../../src/eval/stats/bootstrap.hpp), asked whether cells may share their resampling positions. [EQ-11-043](#eq-11-043) answers it.
+The list of open review questions has no public text.

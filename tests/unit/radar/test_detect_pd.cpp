@@ -4,6 +4,7 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <stdexcept>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -78,6 +79,26 @@ TEST_CASE("TV-RAD-016 single-dwell closed forms", "[radar][pdcalc][TV-RAD-016]")
   // Both equal the EQ-06-064 series with k = 1.
   CHECK(std::fabs(radar_oracle::pd_nci_series(s, 1, eta, 2.0) - 0.95449856) <= 1e-8);
   CHECK(std::fabs(radar_oracle::pd_nci_series(s, 1, eta, 1.0) - 0.85554497) <= 1e-8);
+}
+
+TEST_CASE("BLAIR-OR at low mean SNR agrees with the one-dwell probabilities of EQ-06-066", "[radar][pdcalc]") {
+  constexpr double pfa = 1e-6;
+  const double eta = -std::log(pfa);
+  for (const auto c : {Case::SW1, Case::SW3}) {
+    const auto one_dwell = [&](double s) {
+      if (c == Case::SW1) return std::exp(-eta / (1.0 + s));
+      const double h = 0.5 * s;
+      return std::exp(-eta / (1.0 + h)) * (1.0 + eta * h / ((1.0 + h) * (1.0 + h)));
+    };
+    for (double s : {1e-301, 1e-300, 1e-7, 1e-4, 1e-3}) {
+      INFO("SW" << static_cast<int>(c) << ", mean SNR " << s);
+      CHECK(std::fabs(radar_oracle::pd_look(s, 1, pfa, c, Comb::BLAIR_OR) - one_dwell(s)) <= 1e-10);
+    }
+    // The lower endpoint (-30 dB) must bracket the requested probability.
+    CHECK_THROWS_AS(radar_oracle::req_snr_db(pfa, 1, pfa, c, Comb::BLAIR_OR), std::runtime_error);
+    const double db_req = radar_oracle::req_snr_db(one_dwell(0.01), 1, pfa, c, Comb::BLAIR_OR);
+    CHECK(std::fabs(db_req + 20.0) < 1e-6);
+  }
 }
 
 TEST_CASE("TV-RAD-017 100 km look Pd (wf 8, 1 m^2, Pfa 1e-6)", "[radar][pdcalc][TV-RAD-017][REQ-RAD-025]") {
@@ -199,9 +220,8 @@ TEST_CASE("TV-RAD-020 range of look Pd 0.9 / 0.5 (SW3)", "[radar][pdcalc][TV-RAD
 }
 
 TEST_CASE("TV-RAD-031 EXACT oracle against INF-NUM-v1 N5 on the grid", "[radar][pdcalc][TV-RAD-031]") {
-  // The MATLAB ncx2cdf / marcumq / integral grid (tests/vectors/rad_pd_grid.json) is not in the public material. The
-  // 6.10 rule that ties the oracle to the result path is checked instead (ADR-9006, CH03 REQ-EXE-033): |dPd| <= 1e-12
-  // (NCI) and 1e-10 (BLAIR-OR) between EQ-06-064 - EQ-06-068 and N5 on the same grid.
+  // test_matlab_oracle.cpp compares the oracle with the MATLAB values in tv_rad_matlab_data.hpp.
+  // Here N5 and the oracle must agree within 1e-12 for NCI and 1e-10 for BLAIR-OR on the same grid.
   const double pfas[3] = {1e-3, 1e-6, 1e-12};
   const int ks[4] = {1, 2, 3, 5};
   const double sdb[11] = {-10, 0, 5, 10, 13, 16, 20, 25, 30, 40, 50};

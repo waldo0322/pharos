@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # What PHAROS models: from a scheduling decision to a tracking result
 
-Describes PHAROS v1.0.1.
+Describes PHAROS v1.1.0.
 
 How can an observation finish on time yet leave a track without a measurement? Follow one job from the scheduling request to the tracking result.
 
@@ -55,17 +55,25 @@ The policy sees radar settings, jobs and estimates. The interface omits target I
 | Real-time term | Rule in PHAROS | Effect on observations |
 |---|---|---|
 | Task | Each confirmed track in service generates a stream of `TRACK` jobs. The host supplies `INIT` jobs to establish tentative tracks and `CONFIRM` jobs if confirmation requires extra looks. | As tracks start and end, the set of tasks changes. |
-| Search task | With scheduled search, the host creates `search.dwells_per_frame` recurring `SEARCH` tasks. First releases are evenly spaced over a frame (`search.frame_us`). | Each job requests one dwell with a relative deadline of one frame. Reserved search takes fixed blocks of time. |
+| Search task | With scheduled search, the host creates `search.dwells_per_frame` recurring `SEARCH` tasks. First releases are evenly spaced over a frame (`search.frame_us`). | Each job requests one shortest dwell with a relative deadline of one frame. Reserved search takes fixed blocks of time. |
 | Job | A job waits for release (`PENDING`), competes (`RELEASED`) and runs (`RUNNING`) to completion (`DONE`). | An unstarted job can expire (`DISCARDED`) or be canceled (`CANCELLED`) at the policy's request or when its track ends. |
-| Execution time $C$ | `exec_us = beam_switch_us + k * dwell_us`. The dwell count $k$ ranges from 1 to 5 by default. | The job holds the antenna through the switch and all dwells. |
+| Execution time $C$ | One switch plus $k$ times the length of a dwell **in this look**. Read `JobView::exec_us`. The dwell count $k$ ranges from 1 to 5 by default. | The job holds the antenna through the switch and all dwells. |
 | Release $r$ | For a tracking job the effective release `release_us` is the later of the requested release $r_{\rm req}$ (`release_req_us`) and the preceding look start plus the minimum revisit interval $T_{\min}$. | The default $T_{\min}$ is 100,000 µs (100 ms). |
 | Deadline $d$ | For a periodic request the host sets $d=r_{\rm req}+T$, where $T$ is the requested period. Delaying the release to enforce $T_{\min}$ leaves this deadline in place. | Earliest deadline first (EDF) orders eligible jobs by $d$ (`deadline_us`). A late look can still yield a measurement. |
 | Start $s$ and finish $f$ | The job waits $s-r$ and finishes at $f=s+C$. The first dwell starts after the switch. | The realized revisit interval is the time between successive look starts. The tracker predicts to the first dwell start. |
 | Dispatch | Without an L2 owner the host uses EDF, breaking ties by effective release and then job ID. An L2 owner can supply priority keys or select an eligible job. | Dispatch also determines how long initiation and scheduled search jobs wait. |
-| Overload | Under the default `DEFER-MINREV` rule, the next periodic request after a completed job uses $r_{\rm req}=\max(d,f,s+T_{\min})$ with the preceding job's times. | A late finish can delay the next release and deadline, increasing the spacing even with a fixed period. |
-| Requested utilization | `nominal_utilization()` adds the fraction of time requested for search and $C/\max(d-r_{\rm req},C)$ for each track visible to L1, using its latest uncanceled tracking job if any. | Demand can exceed 1. Occupancy measures the fraction of time actually spent. |
+| Overload | Under `DEFER-MINREV`, the next periodic request after a completed job uses $r_{\rm req}=\max(d,f,s+T_{\min})$ with the preceding job's times. | A late finish can delay the next release and deadline, increasing the spacing even with a fixed period. |
+| Requested utilization | `nominal_utilization()` adds the fraction of time requested for search and $C/\max(d-r_{\rm req},C)$ for each track visible to L1, using its current cost for the latest uncanceled tracking job if any. | Demand can exceed 1. Occupancy measures the fraction of time actually spent. |
 
-The default dwell time of 1 ms (1,000 µs) comes from Blair and Watson (1996). PHAROS assumes zero beam switching time by default, so a five-dwell look can block another job for at most 5 ms.
+### Why dwell length depends on range
+
+In each dwell the radar sends one 93.6 µs pulse. It must then listen until the entire echo has returned. The farther away the target, the longer the round trip takes. Listening longer adds no energy to the pulse, so the echo gets no stronger.
+
+For example, at 150 km the leading edge of the echo returns about 1 ms after transmission starts. The trailing edge follows 93.6 µs later. The 1 ms dwell from Blair and Watson (1996) would end too early. PHAROS selects 1.5 ms, so a two-dwell look with no switching delay takes 3 ms. At 60 km two dwells take 2 ms of antenna time.
+
+**The radar alone sets the length.** The default [range rule](spec/06_radar_sensor_model.md#eq-06-092) chooses 1, 1.5 or 2 ms from the predicted distance. Every dwell in a look has that length. With the default zero switching time, one five-dwell look can therefore block another job for up to 10 ms. Scheduled search always uses the shortest dwell. Reserved search uses blocks whose length and period are multiples of it. Both consume antenna time without producing measurements.
+
+For a fair comparison, keep the waveform, dwell rule, search, sensor and tracker the same for every policy. Through the plug-in interface, a policy chooses the release, deadline and dwell count of a tracking look. It can also decide which eligible job runs next and whether to retry or stop. Earlier choices can change what the tracker predicts for a later request.
 
 In the default **Static+EDF** policy, `ALG-EDF-v1` reads the scenario's [static revisit table](user_guide.md#where-the-static-observation-periods-come-from) for L1 and the host supplies EDF dispatch (Jeffay, Stanat and Martel, 1991).
 
@@ -75,15 +83,17 @@ Consider a confirmed track at a predicted *slant range* of 60 km, the straight-l
 
 ### 3.1 The request
 
-The L1 owner calls [`request_look`](policy_guide.md#l1-requesting-tracking-jobs) with a period (`PERIODIC`) or a requested release and deadline (`EXPLICIT`). Setting `k = 0` uses the class's declared dwell count. A different count requires permission `K` in `radar_control.policy_may_change`, which defaults to `[]`.
+The L1 owner calls [`request_look`](policy_guide.md#l1-requesting-tracking-jobs) with a period (`PERIODIC`) or a requested release and deadline (`EXPLICIT`). With `k = 0`, the host uses `track_class.<class>.dwells`, two in this example. By default, the policy can request any count from one through `radar.max_dwells_per_look`. If the scenario omits `K` from an explicit `radar_control.policy_may_change` list, the policy must use the class count.
 
 The host rejects periods below the minimum revisit interval, which applies even after an initiation look. If this track already has an unstarted tracking job, a second request returns `ERR_PENDING_EXISTS`.
+
+The host predicts the distance at the effective release or the current time, whichever is later. It sets the dwell length when it creates the job. Only an accepted edit that moves the effective release causes a new selection. A count change alone reuses the length. A policy can [preview the execution time](policy_guide.md#checking-a-look-before-requesting-it).
 
 ### 3.2 Waiting and dispatch
 
 From its effective release, an unexpired job is eligible if it can finish by run end and no later than the start of any upcoming reserved block.
 
-By default a job can start after its deadline. If L1 sets a latest start (`latest_start_us`), an unstarted job expires one microsecond after that limit. Under the experimental overload rule `SKIP`, a periodic job also expires at its deadline.
+A job can start after its deadline. In either request mode, L1 can set an inclusive latest start (`latest_start_us`). A job still waiting one microsecond after that limit expires.
 
 In our example the host dispatches as soon as the antenna is free and a job is eligible. The two-dwell look starts at $s$ and holds the antenna for 2,000 µs.
 
@@ -93,21 +103,32 @@ Under `LOOK-START` both dwells use the position predicted for the first dwell st
 
 The **range gate** is the interval of distances the look examines. Its half-length, `radar.range.track_gate_half_m`, is 775 m. A prediction of 60,000 m therefore admits ranges from 59,225 to 60,775 m.
 
+A late start can move the gate beyond the distance used to choose the dwell length. PHAROS allows 5 km of extra range when choosing that length. After allowing 775 m for the far half of the gate, about 4.2 km remains for outward motion and prediction error. Waiting, switching and the time between dwells all matter. The 2 ms limit reduces this allowance beyond about 280.8 km. The margin does not widen the gate.
+
 The sensor divides range into **range bins** with centers 90 m apart for the default pulse configuration (waveform 8). Since $775/90$ rounds to 9, the gate covers 19 bins including the center.
 
 Even at the right range, an angular error can weaken the echo. This reduction relative to the beam center is **pointing loss**. The **beamwidth** is the full angle between the two directions where power falls to half its peak. One-way beamwidth describes transmission or reception alone, while two-way beamwidth includes both. On either axis the two-way width grows from 1.59° at *broadside*, perpendicular to the radar face, to 3.19° at 60° off broadside.
 
 ### 3.4 Which targets return an echo
 
-At each dwell start the sensor considers every live target, including neighbors. To contribute an echo, a target must be inside the range gate and pass all three tests for radar coverage.
+By default the sensor considers every live target at each dwell start, including neighbors. To contribute an echo, a target must be inside the range gate and pass all three tests for radar coverage.
 
 | Test | Default requirement |
 |---|---|
 | Field of view | Bearing must be within ±60° of the face direction and elevation within ±60° of the 15° face tilt. |
-| Receive window | Each dwell sends one pulse. Its echo must arrive after transmission and fit entirely in the dwell. A 93.6 µs pulse in a 1 ms dwell gives a range of about 14.03 to 135.87 km. |
+| Receive window | The whole echo must return after transmission and by the end of **this dwell**. The nearest range is 14.03 km. At 1, 1.5 and 2 ms the far limits are about 135.87, 210.81 and 285.76 km, respectively. |
 | Line of sight | The straight path from the radar to the target must clear the spherical Earth. |
 
+A real radar can receive a late echo in a later dwell and assign it the wrong range. PHAROS discards it. The 0.5 ms step, 2 ms maximum and 5 km allowance are engineering choices. Even when an echo fits, detection near 280 km depends on how strongly the target reflects the pulse and how many dwells the look combines.
+
 Weaker peaks in the antenna response, called **side lobes**, let targets well away from the beam center contribute echoes. Within a bin, `SUPERPOSE-ALL` adds echoes as complex amplitudes, so they reinforce or weaken each other depending on their relative phases. Two targets can therefore produce a single detection.
+
+<a id="own-echo"></a>
+**Isolating the effect of scheduling.** To check a schedulability analysis that assumes each track depends only on its own looks, set `MDL-RAD-MULTITGT-v1 = "OWN-ECHO"` under `[models]`. In an editable scenario, open **Radar model** in **Setup**, enable **Edit reference values** and set **Target echoes** to **Own echo only**.
+
+Only the target whose cue (the scenario's first measurement of it) opened the scheduled track can contribute an echo, and only that track can use a detection. Other tracks still compete for antenna time. The coverage and range tests, receiver noise and any enabled false alarms still apply.
+
+This [validation setting](spec/06_radar_sensor_model.md#mdl-rad-multitgt-v1) removes real interference between targets and can change the ranking of policies. **Use the default `SUPERPOSE-ALL` as the reference for policy comparisons.** Outside scenarios with `purpose = "VALIDATION"` or `"TEST"`, the manifest [marks the run exploratory](user_guide.md#what-a-change-does-to-the-standing-of-a-run) with `VALIDATION_VARIANT`.
 
 ### 3.5 Detection
 
@@ -125,13 +146,13 @@ A **false alarm** is a detection from noise alone. To keep the design false-alar
 
 Even if the look is on time and the target is inside the gate, $Z$ can fall short of the threshold. The tracker [estimates the probability of detection](#detection-probability-estimate).
 
-The single-target benchmark preset [blair96_radar](../presets/blair96_radar.toml) selects `BLAIR-OR`, which tests each dwell separately so that any dwell can yield a detection.
+The single-target benchmark preset [blair96_radar](../presets/blair96_radar.toml) selects `BLAIR-OR`, which tests each dwell separately so that any dwell can yield a detection. It also selects `BLAIR`, one dwell length for every range.
 
 ### 3.6 The measurement
 
 A detection reports range in meters (`range_m`) and bearing and elevation in radians (`b_rad`, `e_rad`). The standard deviations `sigma_r_m`, `sigma_b_rad` and `sigma_e_rad` express uncertainty in each coordinate.
 
-Under `GATE-RELATIVE` the reported range is the absolute range of the bin center. A target at 60,030 m falls in our center bin, so the sensor reports 60,000 m. For any dwell count the range standard deviation is $90/\sqrt{12}$ m, about 26 m.
+Under `GATE-RELATIVE` the reported range is the absolute range of the bin center. A target at 60,030 m falls in our center bin, so the sensor reports 60,000 m. For any dwell count the range standard deviation is $90/\sqrt{12}$ m, about 26 m. Because the bins move with the prediction, the errors of successive looks are not independent. The filter treats them as independent and can [understate its range error](spec/07_tracker_track_management.md#mdl-trk-meas-v1).
 
 **Monopulse** estimates angular offset by comparing the same echo in two beams tilted slightly to either side of the pointing direction. For each axis it takes the ratio of the difference between the signals to their sum. `BLAIR-CAL` converts that ratio to an angle by inverting the antenna pattern's ratio curve.
 
@@ -148,11 +169,13 @@ s + 2,000 µs   look ends and detections reach the tracker
 
 ### 3.7 Association and update
 
-Which track gets a detection? For each live track, tentative or confirmed, the tracker predicts the measurement at the detection's time tag. The **innovation** is the measured range and angles minus that prediction. Its **covariance** combines prediction uncertainty and measurement noise to describe how the three differences vary together.
+Which track gets a detection? By default every live track, tentative or confirmed, is a candidate. With [`OWN-ECHO`](#own-echo) the scheduled track is the only candidate. For each candidate the tracker predicts the measurement at the detection's time tag. The **innovation** is the measured range and angles minus that prediction. Its **covariance** combines prediction uncertainty and measurement noise to describe how the three differences vary together.
 
 To test whether a detection is consistent with a prediction, the **association gate** uses the **normalized innovation squared**, a distance measure that scales the innovation by its covariance. The `MODE-UNION` gate accepts a pair if this value is at most 16 for at least one of the tracker's [motion models](#imm-mode-probabilities).
 
 Among the pairs that pass, *global nearest neighbor* (`GNN`) finds a minimum-cost one-to-one assignment, allowing tracks and detections to remain unmatched (Munkres, 1957). It runs once per NCI look or, under `BLAIR-OR`, once per dwell with detections.
+
+As the [example in section 7.6.4](spec/07_tracker_track_management.md#764-association-for-one-dwell) shows, the default cost (`MAHAL`) can favor the less certain prediction. With `SUPERPOSE-ALL` a track that has lost its target can therefore take detections from a new target a few hundred meters away. The new track can then fail to start (`INIT_FAIL`). Because the scenario supplies the first measurement of each target only once, no second track starts, and the evaluator records [failure `F0`](user_guide.md#target-loss-and-accuracy) when it stops scoring the target. The experimental cost `tracker.assoc.cost = "MAHAL-LOGDET"` penalizes uncertain predictions and can prevent this failure.
 
 A track's **own look** is one scheduled for it. If our confirmed track receives an assigned detection on its own look, it records a **hit** and updates its estimate. Otherwise it records a **missed detection**, leaving its motion estimate and time tag unchanged. The tracker must then predict farther ahead, so uncertainty can grow.
 
@@ -162,7 +185,7 @@ Suppose our look yields one detection and the tracker assigns it to a confirmed 
 
 After a confirmed track's own look, the track manager updates the **existence probability**, its estimate of whether the track still follows a target. It then checks for deletion in this order.
 
-1. Does the predicted position lie outside radar coverage?
+1. Does the predicted position lie outside potential coverage, tested with the longest dwell?
 2. Is existence probability below the deletion threshold of 0.1?
 3. Does predicted position uncertainty exceed the *covariance guard*?
 
@@ -179,21 +202,23 @@ By default the evaluator compares the primary track with truth on a 50 ms grid (
 The evaluator uses the errors between estimate and truth in two tests.
 
 - **F1 · Position-error loss.** Under `AXIS`, an absolute bearing or elevation error above one two-way beamwidth at the estimated direction, or a range error above $1.5 \times 1{,}575 = 2{,}362.5$ m, causes loss. The 1,575 m benchmark length (`evaluation.lost.gate_len_m`) is independent of the 1,550 m range gate (Blair and Watson, 1996). F1 can occur while the track is still alive.
-- **F2A and F2B · Visibility at deletion.** For deletion by the existence check or covariance guard, F2A requires range error within `evaluation.fail.vis_range_m` (775 m) and both angular errors within half their two-way beamwidths. Otherwise the result is F2B. The F2A label “in coverage” refers to these limits around the estimate. The target is in radar coverage in either case.
+- **F2A and F2B · Visibility at deletion.** For deletion by the existence check or covariance guard, F2A requires range error within `evaluation.fail.vis_range_m` (775 m) and both angular errors within half their two-way beamwidths. Otherwise the result is F2B. The target is in radar coverage in either case.
 
 While the target is in coverage, F1 takes precedence over the cause of termination. Rejection or withdrawal of service (*shedding*) can lead to F3. For all causes and censoring rules, see [Target loss and accuracy](user_guide.md#target-loss-and-accuracy).
 
 ## How a track starts and ends
 
 Where did the track in the example come from? A scenario cue stands in for a search detection, even when search is disabled. Under `SEARCH-FIRST` the target gets its cue at the first 50 ms grid instant when it is alive, in coverage and within cue range.
+Cue eligibility, target generation, the coverage flag in `truth.csv`, the coverage check for scoring a target and predicted track exit all use the longest dwell. A particular look can have a shorter receive window.
 
-By default, `PD-LEVEL` sets cue range to the distance at which the single-dwell detection probability, ignoring antenna pattern loss, equals `cue_pd`, 0.9 in the load scenario. The six single-target benchmark scenarios specify 200 km, beyond the receive window, so the first in-coverage grid instant qualifies.
+By default, `PD-LEVEL` computes the distance at which the single-dwell detection probability, ignoring antenna pattern loss, equals `cue_pd`, 0.9 in the load scenario. The automatic cue distance is limited to a minimum of 1 km and a maximum of 500 km under `BY-RANGE` or 200 km under `BLAIR`. The six single-target benchmark scenarios declare 200 km, which includes all six starting positions.
 
-The cue gives a rough position. PHAROS rounds range to the nearest bin on a grid measured from the radar and draws each angular error uniformly over a one-way beamwidth centered on zero.
+The cue gives a rough position. PHAROS rounds range to the nearest bin on a grid measured from the radar and draws each angular error uniformly over a one-way beamwidth centered on zero. If the cued direction falls outside the scan limits or has no line of sight, PHAROS redraws both errors. If all 64 draws fail, it uses the true angles.
 
 Under `CUE-LS` this position starts a tentative track and seeds a least-squares fit of position and velocity. The host requests a one-dwell `INIT` look at cue time, then releases each subsequent look one minimum revisit interval after the preceding start. Each deadline falls 100 ms after the requested release.
 
 Each initiation look with usable angles can add one position measurement to the fit. Initiation requires eight such measurements in at most twelve looks, excluding the cue. With `IMMEDIATE`, the eighth confirms the track.
+The evaluator uses the shortest dwell for its [minimum time from cue to confirmation](spec/11_evaluation_metrics.md#eq-11-002). A distant target can need more time even with a free antenna.
 
 At confirmation, L3 can admit the track, reject it or [defer the decision](policy_guide.md#one-object-for-several-roles). Without an L3 owner the host admits it. Admission lets L1 request tracking looks.
 
@@ -203,10 +228,10 @@ At confirmation, L3 can admit the track, reject it or [defer the decision](polic
 | `COVERAGE_EXIT` | The predicted position leaves radar coverage. The evaluator checks the target's actual position separately. |
 | `EXISTENCE` or `COVARIANCE` | The track fails the [existence or uncertainty check](#38-track-management-after-the-look). |
 | `COUNT_K`, `SCORE` or `NO_UPDATE` | The track fails the experimental deletion rule selected in place of the existence check. |
-| `REJECT` or `SHED` | L3 refuses admission or ends service for an admitted track. These actions require `REJECT` or `SHED` permission, respectively. |
+| `REJECT` or `SHED` | L3 refuses admission or ends service for an admitted track. Both actions are allowed by default. A scenario can withhold `REJECT` or `SHED` independently. |
 | `SCENARIO_END` | The run ends with the track still present. |
 
-When a track ends, the host cancels its unstarted jobs. Demand can therefore fall as failures accumulate.
+When a track ends during the run, the host cancels its unstarted jobs. Demand can therefore fall as failures accumulate. At the end of the run, unstarted jobs stay in their current states and are recorded as unserved.
 
 ## What a policy can read
 
@@ -234,9 +259,9 @@ An update adjusts the predicted weights according to how well each mode explains
 
 ### Existence probability
 
-`p_exist` gives the current existence probability $p$ and `p_exist_after` its value after an own look. Both are `NaN` when the tracker keeps no such estimate. PHAROS bases its update on integrated probabilistic data association (Mušicki, Evans and Stanković, 1994). With false alarms off, a hit or opportunistic update restores $p$ to the numerical upper limit $1-10^{-12}$. Even then a neighbor may have supplied the detection.
+`p_exist` gives the current existence probability $p$ and `p_exist_after` its value after an own look. Both are `NaN` when the tracker keeps no such estimate. PHAROS bases its update on integrated probabilistic data association (Mušicki, Evans and Stanković, 1994). With false alarms off, a hit or opportunistic update restores $p$ to the numerical upper limit $1-10^{-12}$. With `SUPERPOSE-ALL` a neighbor may have supplied that detection.
 
-The tracker dates evidence at the first dwell start for an own look and at the measurement time tag for an opportunistic update. If $\Delta t$ seconds have elapsed since the preceding evidence, it first applies $p \leftarrow (1-\lambda)^{\Delta t}p$, with $\lambda=0.0005$ per second. On a missed detection it then applies
+The tracker dates evidence at the first dwell start for an own look and at the measurement time tag for an opportunistic update. If $\Delta t$ seconds have elapsed since the preceding evidence, it first applies $p \leftarrow (1-\lambda)^{\Delta t}p$, with $\lambda=0.0005$, the probability of disappearance in one second. On a missed detection it then applies
 
 $$
 q=\hat P_D P_G,\qquad p \leftarrow \frac{p(1-q)}{1-qp}.
@@ -244,11 +269,14 @@ $$
 
 Here $\hat P_D$ is the estimated detection probability for this look and $P_G=0.99$ is the assumed probability of assigning a target detection to the track. The more likely a detection seemed, the more a missed detection reduces $p$.
 
-Starting just after a hit, suppose looks are 1 s apart, $\hat P_D$ stays fixed and no other updates or deletion rules intervene. How many missed detections bring $p$ below 0.1?
+After a hit with false alarms off, suppose the first miss comes 1 s later. How many consecutive misses bring $p$ below 0.1 if $\hat P_D$ stays fixed and no other updates or deletion rules intervene?
 
 | Assumed $\hat P_D$ | 0.99 | 0.90 | 0.70 | 0.50 |
 |---|---:|---:|---:|---:|
-| Missed detections to deletion | 3 | 5 | 8 | 14 |
+| Misses to deletion, repeats every 1 s | 3 | 5 | 8 | 14 |
+| Misses to deletion, repeats every 0.1 s | 3 | 5 | 9 | 15 |
+
+Shortening the repeat interval tenfold barely changes the count because each miss reduces $p$ even when little time has passed. At $\hat P_D=0.99$, misses at 1.0, 1.1 and 1.2 s after the hit end the track just 0.2 s after the first miss. If the first miss comes 0.1 s after the hit and all looks stay 0.1 s apart, the fourth miss ends the track 0.3 s after the first.
 
 ### Detection probability estimate
 
@@ -271,7 +299,7 @@ Without a fit, the probabilities are `NaN` and `expected_snr_db` returns `NO_EST
 
 `nis_last` is the last filter update's normalized innovation squared, $\nu^\top S^{-1}\nu$, for innovation $\nu$ and covariance $S$ of the combined prediction and measurement noise. It can exceed 16 because a single mode can pass the association gate even when the combined prediction is far from the detection. One large value alone cannot identify a maneuver.
 
-Before the first IMM update, `nis_last` is `NaN` and `nis_dim` is zero. After an update, the dimension is three even if only range entered the update, because the gate used all three coordinates. On a missed detection `nis_last` stays unchanged while the look outcome's `nis` is `NaN`.
+Before the first IMM update, `nis_last` is `NaN` and `nis_dim` is zero. After an update, the gate statistic covers all three coordinates even when the filter uses only range or only the angles. On a missed detection `nis_last` stays unchanged while the look outcome's `nis` is `NaN`. The evaluator computes [`NIS_MEAN`](spec/11_evaluation_metrics.md#eq-11-021) over the components used in each update.
 
 ### SNR history
 
@@ -291,12 +319,12 @@ A *hook* is a function the host calls to notify a policy. The host can pass a tr
 | `aim_range_m`, `aim_b_rad`, `aim_e_rad` | Commanded range, bearing and elevation at the first dwell. |
 | `detected`, `y_dwell`, `nis` | An own hit, its assigned statistics and the normalized innovation squared for the first assignment under `GNN`. Under NCI only the first slot can hold a value, $Z$. |
 | `pd_hat_used`, `p_exist_after`, `consecutive_misses_after` | The detection probability used, the resulting existence probability and the number of consecutive missed detections. |
-| `n_opp_updates` | Number of other tracks opportunistically updated by this look. The count can be positive even when the track identified by `track_id` records a missed detection. |
+| `n_opp_updates` | Number of other tracks opportunistically updated by this look. It can be positive even on a missed detection. It is always zero with [`OWN-ECHO`](#own-echo). |
 | `deleted`, `delete_reason`, `view_after` | Whether the look ended the track, why it ended and the track view after the look. |
 
 ### Counters, class data and declared settings
 
-In `TrackView`, `id` and `status` identify the track and its stage, while `t_created_us` and `t_confirmed_us` date initiation and confirmation. `n_looks` and `n_hits` count own looks and hits, including initiation. `n_opp` counts opportunistic updates, which reset `consecutive_misses` just as hits do.
+In `TrackView`, `id` and `status` identify the track and its stage, while `t_created_us` and `t_confirmed_us` date initiation and confirmation. `n_looks` and `n_hits` count own looks and hits, including initiation. `n_opp` counts looks for other tracks that updated this track. Such a look resets `consecutive_misses` just as a hit does.
 
 `t_last_look_us` gives the first dwell start of the last own look, or −1 before any. This differs from the job start when switching takes time. `meas_last` holds the time, range and standard deviations of the last three-coordinate measurement used in an own look. For an unstarted tracking job, `pending` gives its release, deadline and dwell count.
 
@@ -308,11 +336,12 @@ To judge a proposed look, take the square roots of the diagonal entries of `s_rb
 
 | Service | Quantity |
 |---|---|
+| `dwell_us()`, `dwell_max_us()`, `dwell_us_at(range_m)` | Shortest dwell, longest dwell and dwell length for a supplied slant range in meters, all in µs. |
 | `beamwidth_rad` | Full one-way or two-way width in radians at the supplied angle off broadside on the chosen axis. |
 | `track_gate_half_m()` | Distance from the commanded range to either gate edge. |
 | `threshold_lin` | Linear threshold for this dwell count and look rule. |
 | `scan_gain_db`, `scan_loss_amp_lin`, `stc_gain_lin` | Two-way scan gain in dB, the additional scan amplitude factor and the range-dependent STC gain. |
-| `sim::geo::coverage` with the radar's `geo()` | Coverage at a supplied position for a pulse duration and range margin. [Geometry interface](../include/pharos/geo.hpp) |
+| `sim::geo::coverage` with the radar's `geo()` | Potential coverage with the longest dwell at a supplied position for a pulse duration and range margin. [Geometry interface](../include/pharos/geo.hpp) |
 
 ## From decisions to outcomes
 
@@ -322,9 +351,9 @@ The table relates each change to the policy's choices and the [run records](user
 
 | What changed | What the policy can consider | What to check in the run |
 |---|---|---|
-| Revisit timing | L1 sets the window and L2 orders jobs. Compare [predicted uncertainty](#state-estimate-and-covariance) at possible starts. | In `looks.csv`, compare release, start and pointing error. In `dwells.csv`, check whether the target was inside the gate. |
+| Revisit timing | L1 sets the window and L2 orders jobs. Compare [predicted uncertainty](#state-estimate-and-covariance) at possible starts. | In `looks.csv`, compare `dwell_us`, release, start and pointing error. In `dwells.csv`, check whether the target was inside the gate. |
 | Dwells per look | Compare `plan_pd` for two counts. Another dwell can improve detection and angular precision but occupies the antenna longer. | Check [measurement](#36-the-measurement) uncertainty and other tracks' revisit intervals. Extra dwells cannot recover an echo from a target outside the gate throughout the look. |
-| Consecutive missed detections | The default `NOMINAL` relook rule inserts no automatic retry. L1 can shorten the next interval down to $T_{\min}$ as [existence probability](#existence-probability) falls. | Follow `detected`, `pd_hat_used` and `p_exist` in `looks.csv`. Compare the deletion time with the target's first failure. |
+| Consecutive missed detections | L1 decides whether to retry when the completion hook reports a miss. L1 can shorten the next interval down to $T_{\min}$ as [existence probability](#existence-probability) falls. | Follow `detected`, `pd_hat_used` and `p_exist` in `looks.csv`. Compare the deletion time with the target's first failure. |
 | Maneuver | Compare the [mode probabilities](#imm-mode-probabilities), estimated acceleration and [innovation](#normalized-innovation) with the track's recent history. | Around an update that raises the CT weight, compare the preceding and following revisit intervals. Check the turn against truth. |
 | Coverage and competing work | [Coverage](#radar-constants-and-planning-services) limits when a target can be observed. Serving search sooner cannot advance its cue. L2 can change the wait after the cue and L3 can change the number of tracks in service. | Compare cue and confirmation times in `targets.csv` and search occupancy in [Deadlines, revisit timing and beam demand](user_guide.md#deadlines-revisit-timing-and-beam-demand). |
 
@@ -358,7 +387,7 @@ The [registry](../registry/) describes the variants and their assumptions. [`--l
 | [Geometry](../registry/geo.toml) | A site on the WGS-84 reference ellipsoid, local coordinates, Earth curvature, field of view, receive window and line of sight. The benchmark preset [blair96_geometry](../presets/blair96_geometry.toml) selects flat Earth and disables Earth blockage. |
 | [Radar](../registry/rad.toml) | The radar equation gives mean echo strength. The sensor models RCS fluctuations (Swerling, 1960), antenna response, overlapping echoes, noise, detection and range and angle measurements. |
 | [Tracking](../registry/trk.toml) | Cue-based initiation, confirmation, assignment, IMM estimation and deletion. Each mode uses an extended Kalman filter, which approximates the relation between position and measured coordinates locally by a linear function. |
-| [Antenna time](../registry/rrm.toml) | Non-preemptive jobs, minimum revisit interval, overload handling, admission and scheduled, reserved or disabled search. |
+| [Antenna time](../registry/rrm.toml) | Non-preemptive jobs, minimum revisit interval, periodic releases, admission and scheduled, reserved or disabled search. |
 | [Evaluation](../registry/evl.toml) | Timing, accuracy and first failure by cause. The evaluator can identify which target supplied a cue independently of the tracker's later assignments. |
 
 ### Four simplifications a radar reader asks about first
@@ -369,7 +398,7 @@ The [registry](../registry/) describes the variants and their assumptions. [`--l
 
 **A target supplies at most one cue.** Neither failed initiation nor deletion leads to reacquisition.
 
-**A merged return can update only one track.** The sensor has no way to separate two echoes in the same bin. With closely spaced parallel targets, the upper confidence bounds on added failures and track swaps (a track changing from one target to another) exceeded their [limits](../registry/trk.toml) in some paired tests of the default association gate.
+**A merged return can update only one track.** The default sensor cannot separate echoes in the same bin. With closely spaced parallel targets, the upper confidence bounds on added failures and track swaps (a track changing from one target to another) exceeded their [limits](../registry/trk.toml) in some paired tests of the default association gate. [`OWN-ECHO`](#own-echo) removes this source of interference. The [swap counter](spec/11_evaluation_metrics.md#eq-11-005) can still change when estimated positions cross.
 
 The effect of these simplifications and those below on policy comparisons is **not measured** in the published experiments. [What is not validated](validation.md#what-is-not-validated)
 
@@ -379,16 +408,17 @@ The effect of these simplifications and those below on policy comparisons is **n
 |---|---|
 | Target motion | Point targets follow prescribed or sampled motion without attitude, thrust or drag dynamics. The benchmark paths come from figures and a table. Their differences from the original trajectory files are unknown. |
 | Scenario generation | Acceptance checks can change the distribution of generated groups. The separation check examines grid instants only, so a brief conflict can fall between checks. |
-| Propagation | The default uses a straight line of sight without refraction or atmospheric gas absorption. The sphere fitted at the site differs in height from the ellipsoid by at most 4.83 m within 135 km. |
-| Antenna | The default treats bearing and elevation minus tilt as separate axes. Steering loses about 0.77 dB in two-way gain at 60° on one axis. By default the model omits the loss from the smaller projected antenna area (about 6 dB more at that angle), element coupling and changes in active reflection. |
-| Waveform and power | All dwells use waveform 8 and the configured transmit power. A policy cannot vary them between jobs. |
+| Propagation | The default uses a straight line of sight without refraction or atmospheric gas absorption. The sphere fitted at the site differs in height from the ellipsoid by at most 4.83 m at 135 km from the site and 21.62 m at 286 km in the checked samples (three site latitudes). |
+| Antenna | The default treats bearing and elevation minus tilt as separate axes. Steering loses about 0.77 dB in two-way gain at 60° on one axis. By default the model omits the loss from the smaller projected antenna area (about 6 dB more at that angle), element coupling and changes in active reflection. The experimental option `models.MDL-RAD-SCANLOSS-v1 = "PROJECTED"` adds the projected-area loss. |
+| Waveform and power | All dwells use waveform 8 at the configured power. The [dwell rule](#why-dwell-length-depends-on-range) controls listening time. |
 | Motion within a look | Pointing stays fixed while the sensor samples truth at each dwell start. It ignores motion during the pulse and echo travel and discards partial echoes. |
 | Echo strength | By default successive illuminations fluctuate independently, however close in time. The model omits changes in fluctuation correlation with viewing angle. |
-| Range | Each target contributes to one bin per dwell without leakage or loss between bin centers. Motion across bins can split energy during a look. The filter treats range quantization error as independent noise. |
+| Range | Each contributing target occupies one bin per dwell without leakage or loss between bin centers. Motion across bins can split energy during a look. The filter treats range quantization error as independent noise. |
 | Angles | The calibrated conversion extends the ratio curve linearly past its edges. Bias at finite SNR remains. The Gaussian uncertainty approximation can understate angular uncertainty away from the beam center. |
 | Initiation and turns | The initial fit assumes constant velocity and uses a linear approximation to convert measurement uncertainty into position uncertainty. The CT model turns in the site's horizontal plane, ignoring the difference between that plane and the target's local horizontal. |
 | Filter uncertainty | Combining modes into a mean and covariance can hide separate peaks. Linearization can bias predicted range by about 39 m at 100 km for an angular standard deviation of one broadside two-way beamwidth on one axis. |
-| Association and existence | The turn model's wider gate can admit detections far outside the gate for the combined prediction. The existence calculation assumes a fixed association probability and independent look outcomes. Persistent pointing errors can affect successive looks. |
+| Process noise and update interval | The [default process noise](spec/07_tracker_track_management.md#eq-07-007) (`DWNA`) adds velocity variance in proportion to the square of the interval between updates. At intervals of about 0.25 s or less, the filter can trust its prediction too much. When a target reverses a hard turn, the gate can then reject detections and the track can be lost despite more frequent looks. Above 2 s, the standard deviation of the added turn-rate noise exceeds the maximum turn rate assumed for the default aircraft class. The filter does not cap the estimated turn rate. |
+| Association and existence | The turn model's wider gate can admit detections far outside the gate for the combined prediction. With the [default cost](#37-association-and-update), a track that has lost its target can take a new target's detections and prevent the new track from starting. The existence calculation assumes a fixed association probability and independent look outcomes. Persistent pointing errors can affect successive looks. |
 | Detection probability | The SNR fit ignores pointing loss, which can depress the fitted mean. With `BLAIR-OR` it uses only the first dwell. A detection assigned only on a later dwell counts as a hit but enters the fit as below threshold. |
 | Timing | By default policy computation takes zero simulated time. Declared overhead uses fixed costs. There is no further processing or command delay between result delivery and the next dispatch. |
 | Deletion and scoring | The coverage check uses only the predicted mean. The evaluator checks for [position-error loss](#39-what-the-evaluator-records) only at set times, so a brief threshold crossing between checks can go unrecorded. |

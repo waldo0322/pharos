@@ -40,6 +40,7 @@ struct ScenarioTarget {
   target::AircraftMotion motion;  // segments.* in rad (EQ-04-012, once) and the channels as written
   double rcs_mean_m2 = 0.0;
   double cue_range_m = 0.0;
+  double covered_range_max_m = 0.0;  // largest slant range inside the coverage on the check grid (10.2.3), 0 if none
   std::size_t element = 0;        // index of the target's element in S [[target]]
 };
 

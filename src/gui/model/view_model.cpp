@@ -66,13 +66,15 @@ void LiveViewBuilder::build_wedges(const Snapshot& snap, const RecordStores& sto
     w.b_hat_rad = cell_as_float(r[kDwellColBHat]);
     w.e_hat_rad = cell_as_float(r[kDwellColEHat]);
     w.r_hat_m = cell_as_float(r[kDwellColRHat]);
+    if (const Cell end = r[kDwellColEnd]; !cell_empty(end)) w.dwell_us = cell_as_int(end) - w.t_us;
     last_start = std::max(last_start, w.t_us);
     wedges_.push_back(w);
   }
   if (snap.beam.has_running) {  // started dwells whose rows have not arrived yet (13.2.5)
+    const Time dwell_us = job_dwell_us(snap.beam.running.job, snap.head.run_static->t_sw_us);
     for (const DwellAim& d : snap.beam.running.dwells) {
       if (d.start_us <= last_start) continue;
-      wedges_.push_back(Wedge{d.start_us, d.r_hat_m, d.b_hat_rad, d.e_hat_rad, true});
+      wedges_.push_back(Wedge{d.start_us, d.r_hat_m, d.b_hat_rad, d.e_hat_rad, true, {}, dwell_us});
     }
   }
   std::stable_sort(wedges_.begin(), wedges_.end(), [](const Wedge& a, const Wedge& b) { return a.t_us < b.t_us; });
@@ -92,7 +94,10 @@ void LiveViewBuilder::build(ViewModel& vm, const Snapshot* snap, const RecordSto
   vm.rs = snap->head.run_static;
   vm.head = &snap->head;
   vm.seq = snap->head.seq;
-  vm.t_disp_us = display_time(snap->head, w, vm.rs->t_end_us);
+  // A run that failed can lack the END snapshot. Its view stays at the time of the last one.
+  const bool over = state == GuiState::FINISHED || state == GuiState::ABORTED;
+  vm.t_disp_us = over && snap->head.boundary != Boundary::END ? snap->head.t_us
+                                                              : display_time(snap->head, w, vm.rs->t_end_us);
   vm.tracks = snap->tracks;
   vm.ended = snap->ended;
   vm.eval_tracks = snap->eval_tracks;

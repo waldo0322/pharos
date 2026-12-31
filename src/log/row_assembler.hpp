@@ -4,7 +4,7 @@
 //
 // Multi-producer files and their keys (CH12 12.4.1, 12.4.2, 12.5.2, 12.5.4, 12.6.1; CH02 2.4.4; the key makers of
 // core/records/row_builder.hpp):
-//   looks.csv        (JobId, TrackId)                  producer columns 2 - 125
+//   looks.csv        (JobId, TrackId)                  producer columns 2 - 126
 //   tracks.csv       (TrackId)                         producer columns 2 - 32
 //   detections.csv   (seq = DetectionId)               producer columns 2 - 29
 //   updates.csv      (TrackId, seq = first DetectionId) producer columns 2 - 61

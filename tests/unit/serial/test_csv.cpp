@@ -79,7 +79,7 @@ TEST_CASE("TV-LOG-004: the 13 sample CSV files are byte-identical to CH12 12.12.
       {"events.csv", "2b5f8929990c9929313b0fc1e5ad099828cd8ba892c2718eb42b44e42955df2f"},
       {"dwells.csv", "15c1b6471b4dd70e8a2e495bf2368849f4974eea2544d6a30707089c45d51570"},
       {"detections.csv", "01042dfb154021177581a2fbaecabe0f8ba502135499f1f89a52eed04ee0e35d"},
-      {"looks.csv", "aa7979af36c11a03f72b011a1ae4186690cb723649fed9ef0d934a7d1a58d40e"},
+      {"looks.csv", "789b32735031249091e185b6c6639f08bb2ada0b14649e49c17a03f0b4003ef4"},
       {"updates.csv", "6d3c6f34ac24bfa124040a37e8ac2529d9f24b0a4527e5e5025e7aaa0c0db0ef"},
       {"tracks.csv", "b50fc77ce6d41ffc17099b626ba3a7f1b88f8617865a6c9b442cb0e427ce4b6c"},
       {"targets.csv", "3f222d71e642323c01030135274cceba848bcc018bd323a50b52b10e24c3e386"},

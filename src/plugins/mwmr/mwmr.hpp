@@ -51,11 +51,6 @@ class MwmrPlugin final : public plugin::IPlugin, public plugin::IRevisitPolicy, 
   [[nodiscard]] double priority(const plugin::JobView& j, Time now) const;
 
  private:
-  struct TrackState {
-    JobId job = 0;                                     // job of the last successful request
-    TrackType job_type = TrackType::NON_MANEUVERING;   // its type (job_type of 9.9.2)
-    TrackType last_type = TrackType::NON_MANEUVERING;  // type of the last decision (last_type of 9.9.2)
-  };
   void decide_and_request(plugin::L1Context& ctx, const TrackView& v, Time s_ref, bool confirmation);
   [[nodiscard]] TrackType type_of_track_job(const plugin::JobView& j) const;
 
@@ -70,7 +65,7 @@ class MwmrPlugin final : public plugin::IPlugin, public plugin::IRevisitPolicy, 
   double p_step_ = 0.0;        // alg.mwmr.prio_search_step
   Time age_step_us_ = 1;       // alg.mwmr.age_step_us
   bool track_first_ = true;    // alg.mwmr.search_select = TRACK-FIRST
-  std::map<TrackId, TrackState> tracks_;   // ordered map: deterministic iteration (REQ-ALG-002)
+  std::map<TrackId, TrackType> tracks_;   // ordered map: deterministic iteration (REQ-ALG-002)
   std::string variant_;
   std::array<plugin::DecisionKindDecl, 1> decisions_;
   plugin::PluginMeta meta_;

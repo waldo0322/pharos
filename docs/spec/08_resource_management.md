@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # 08 Resource management and the beam timeline
 
-Describes PHAROS v1.0.1.
+Describes PHAROS v1.1.0.
 
 The antenna can serve only one job at a time. Each job requests one *look*, a set of one or more transmit-and-receive intervals called *dwells*. Once a look starts, it occupies the antenna through the last dwell, so scheduling is non-preemptive.
 
@@ -17,7 +17,7 @@ A job's **release** is the earliest time it can compete for beam time, and its *
 | Which job starts and when to release its successor | [8.4 MDL-RRM-DISPATCH-v1](#mdl-rrm-dispatch-v1) and [8.5 MDL-RRM-OVERLOAD-v1](#mdl-rrm-overload-v1) |
 | Policy interfaces, callbacks, admission, errors and access to simulated target states | [8.6 INF-PLUGINAPI-v1](#inf-pluginapi-v1) through [8.7](#87-truth-barrier-and-the-oracle-exception) |
 | Search demand and the detection threshold | [8.8 MDL-RRM-SEARCH-v1](#mdl-rrm-search-v1) and [8.10 MDL-RRM-PFA-v1](#mdl-rrm-pfa-v1) |
-| Relooks and jobs for tentative tracks | [8.11 MDL-RRM-RELOOK-v1](#mdl-rrm-relook-v1) and [8.12 MDL-RRM-HOSTJOB-v1](#mdl-rrm-hostjob-v1) |
+| Missed detections and jobs for tentative tracks | [8.11 MDL-RRM-RELOOK-v1](#mdl-rrm-relook-v1) and [8.12 MDL-RRM-HOSTJOB-v1](#mdl-rrm-hostjob-v1) |
 | Time charged for decisions and antenna use | [8.13 MDL-RRM-DECOVH-v1](#mdl-rrm-decovh-v1) and [8.15 EQ-08-038](#eq-08-038), [EQ-08-039](#eq-08-039) |
 | Tests | [8.16](#816-tests), starting with the job checks in [TV-RRM-001](#tv-rrm-001) |
 
@@ -37,7 +37,8 @@ Use [CH03 time arithmetic](03_execution_semantics.md#inf-time-v1) for costs and 
 |---|---|---|
 | $`\tau_i,\ J_{i,q}`$ | Task $`i`$ and its job with index $`q`$. Write $`J`$ for one job and omit $`i`$ when the task is clear. | — |
 | $`t,\ T_{end}`$ | Current processing time and run end | µs |
-| $`t_d,\ k_J,\ k_{max}`$ | Duration of a dwell, dwell count of the job (also $`k`$) and maximum count per look | µs, —, — |
+| $`t_{d,J},\ k_J,\ k_{max}`$ | Duration of each dwell in job $`J`$, dwell count of the job (also $`k`$) and maximum count per look | µs, —, — |
+| $`t_{\min},t_{\max}`$ | Shortest and longest dwell under the selected radar rule | µs |
 | $`k^{decl}`$ | Declared dwell count of a track | — |
 | $`t_{sw},\ C_J`$ | Beam-switch time and job execution time | µs |
 | $`T,\ T_q,\ T_{min}`$ | Period supplied with a periodic request, relative deadline $`T_q=d_q-r_q`$ and minimum revisit interval for one track | µs |
@@ -50,9 +51,9 @@ Use [CH03 time arithmetic](03_execution_semantics.md#inf-time-v1) for costs and 
 | $`\rho_s,\ U_{nom},\ U,\ \hat U`$ | Nominal search share, live nominal utilization, utilization of a fixed task set and utilization estimated from declared costs and periods | — |
 | $`\hat r,\ \hat B,\ \hat E,\ \hat{\dot r}`$ | Commanded gate-center range, bearing, elevation and range rate | m, rad, rad, m/s |
 | $`e_b`$ | Elevation of the antenna face normal | rad |
-| $`W,\ \eta_J,\ \Delta_{rl}(i)`$ | Pending hold time, detection threshold for the job and relook interval (here $`i`$ counts consecutive missed detections) | µs, —, µs |
+| $`W,\ \eta_J`$ | Pending hold time and detection threshold for the job | µs, — |
 
-The [dwell settings](06_radar_sensor_model.md#mdl-rad-dwell-v1) `radar.dwell_time_us`, `radar.max_dwells_per_look` and `radar.min_set_interval_us` default to 1,000 µs, 5 and 100,000 µs, respectively. PHAROS assumes zero beam switching time by default.
+By default, the [radar](06_radar_sensor_model.md#mdl-rad-dwell-v1) uses 1,000, 1,500 or 2,000 µs per dwell, depending on the predicted slant range of the track (`BY-RANGE`). The defaults also allow up to five dwells per look and require at least 100,000 µs between job starts on one track. PHAROS assumes zero beam switching time by default.
 
 ## 8.1 Concepts and terminology
 
@@ -64,8 +65,8 @@ A *task* groups jobs that serve the same purpose for one track or search cell. P
 |---|---|---|
 | `INIT` | Track ID | The first position report, or [cue](05_target_models.md#mdl-tgt-cue-v1), starts acquisition. Further initiation looks follow as needed. |
 | `CONFIRM` | Track ID | If the confirmation rule needs more looks after acquisition, they follow until it confirms or ends the track. The default rule needs none. [Host timing](#eq-08-030) applies to `INIT` and `CONFIRM`. |
-| `TRACK` | Track ID | Once the track enters service, the policy requests looks. After a missed detection, the optional [`FAST` relook rule](#eq-08-029) can advance or create the next job. |
-| `SEARCH` | Cell index from 0 through $`n_s-1`$ | For [scheduled search](#eq-08-024), PHAROS creates one job per cell at the first frame boundary and a successor on completion or expiry. |
+| `TRACK` | Track ID | Once the track enters service, the policy requests looks and decides [how to respond to a missed detection](#mdl-rrm-relook-v1). |
+| `SEARCH` | Cell index from 0 through $`n_s-1`$ | For [scheduled search](#eq-08-024), PHAROS creates one job per cell at the first frame boundary and a successor on completion. |
 
 A scheduled search job consumes beam time without making a measurement. [Reserved search](#eq-08-005) and [decision holds](#eq-08-031) occupy intervals directly and never enter the job queue.
 
@@ -73,10 +74,14 @@ A scheduled search job consumes beam time without making a measurement. [Reserve
 **EQ-08-001 Job execution time** [D]
 
 ```math
-C_J=k_J t_d+t_{sw}.
+C_J=k_J t_{d,J}+t_{sw}.
 ```
 
-Multiply the resolved dwell count by the configured dwell duration, then add one switch time. PHAROS uses this cost for all four kinds, including the one-dwell search job.
+Use the resolved count, the [duration per dwell](06_radar_sensor_model.md#eq-06-092) selected for this job and one switch. A `SEARCH` job uses one shortest dwell. The host sets the count for `INIT` and `CONFIRM`. The policy requests a count for `TRACK` within its permissions. No plug-in sets the duration.
+
+**When the cost is fixed.** At job creation, resolve the effective release $`r_J`$ first. Under `BY-RANGE` with distinct limits, predict the track at $`\max(r_J,t)`$, where $`t`$ is the current time. Use its slant range to select a duration for the entire look. This calculation is separate from [pointing](#eq-08-008). It issues no warnings and increments no counters.
+
+Repeat the selection only when an accepted `update_pending` changes the **effective** release. Changing only the count scales the dwell part of $`C_J`$. An update that changes only a deadline or latest start keeps the duration. So does an empty update or a release that clamps to the same value. Waiting, receiving another estimate and dispatching the job also leave it unchanged. Moving the release away and back, or canceling and requesting a new job, starts a new selection. A policy can [preview the cost](#look-preview) before acting.
 
 ### 8.1.2 Mapping to real-time scheduling
 
@@ -122,14 +127,14 @@ A successful request creates **one job**, even when it specifies a period. The h
 | `mode` | `ReleaseMode` | `EXPLICIT` (0) specifies release and deadline. `PERIODIC` (1) asks the host to calculate them. Host-created jobs use `EXPLICIT`, including recurring search. |
 | `request_us` | `Time` | Time of creation, unchanged by a revision. |
 | `release_req_us`, `release_us` | `Time` | Current $`r^{req}_J`$ and $`r_J`$. An edit to the requested time replaces the former value. |
-| `deadline_us` | `Time` | Current $`d_J`$, including any edit or relook adjustment. |
+| `deadline_us` | `Time` | Current $`d_J`$, including any edit. |
 | `clamped` | `bool` | True exactly when $`r_J>r^{req}_J`$. |
 | `expiry_us`, `latest_start_us` | `Time` | $`x_J`$ and $`\ell_J`$. Each absent field is `kNoTime`. |
 | `period_us` | `Time` | Original period of a `PERIODIC` request, otherwise `kNoTime`. A revision preserves this field even if it changes the deadline. |
-| `fixed_start_us` | `Time` | Always `kNoTime` on the [selectable timeline](#835-planned-explicit-plans-api-11). |
+| `fixed_start_us` | `Time` | Always `kNoTime` on the [selectable timeline](#835-planned-explicit-plans-not-offered-in-this-version). |
 | `start_us`, `end_us` | `Time` | Both `kNoTime` until dispatch sets both $`s_J`$ and $`f_J`$. |
 | `k`, `waveform` | `int8_t` | Resolved dwell count and the [configured waveform ID](06_radar_sensor_model.md#mdl-rad-waveform-v1), 8. |
-| `exec_us` | `Time` | $`C_J`$ from [EQ-08-001](#eq-08-001), recomputed on a dwell-count update. |
+| `exec_us` | `Time` | $`C_J`$ from [EQ-08-001](#eq-08-001), using the current count and selected duration. |
 | `weight` | `double` | `track_class.<class>.weight` for a job on a track, `search.weight` for a search job. Both range over $`(0,100]`$ and default to 1.0. |
 | `search_cell` | `int32_t` | Zero-based cell index for `SEARCH`, −1 otherwise. |
 | `version` | `uint32_t` | Zero at creation. Each revision increments it by one, with unsigned 32-bit wraparound. |
@@ -146,19 +151,19 @@ Use [`LookRequest`](../../include/pharos/plugin_api.hpp) for an L1 request. Its 
 | 2 | For a nonzero `track`, reject a confirmed track still waiting for [admission](#admission-transitions), whether its decision is deferred or it is the current offer and not yet admitted. | `ERR_NOT_ADMITTED` |
 | 3 | Require a live track visible to L1. This excludes ID zero. | `ERR_NO_TRACK` |
 | 4 · <a id="j2"></a>J2 | Require that the task has no unstarted job. Both `PENDING` and `RELEASED` count. | `ERR_PENDING_EXISTS` |
-| 5 | For `PERIODIC`, require `release_us` and `deadline_us` equal to `kNoTime`. Otherwise require `period_us` equal to `kNoTime`. | `ERR_OUT_OF_RANGE` |
+| 5 | Require the mode `EXPLICIT` or `PERIODIC`. For `PERIODIC`, require `release_us` and `deadline_us` equal to `kNoTime`. For `EXPLICIT`, require `period_us` equal to `kNoTime`. | `ERR_OUT_OF_RANGE` |
 | 6 · <a id="j1"></a>J1 | Require $`0\le k\le k_{max}`$ on input. Zero selects the track's declared count $`k^{decl}`$. The configured declaration ensures $`1\le k_J\le k_{max}`$ after resolution. | `ERR_OUT_OF_RANGE` |
-| 7 | If the input is nonzero and differs from $`k^{decl}`$, require `K` in `radar_control.policy_may_change`. | `ERR_NOT_PERMITTED` |
+| 7 | If `radar_control.policy_may_change` omits `K`, require zero or $`k^{decl}`$ on input. | `ERR_NOT_PERMITTED` |
 | 8 · <a id="j4"></a>J4 | For an explicit request, require $`0\le r^{req}_J\le d_J\lt 2^{62}`$. | `ERR_OUT_OF_RANGE` |
 | 8 · <a id="j5"></a>J5 | For a periodic request, require $`T_{min}\le T\le 3{,}600{,}000{,}000`$ µs. | `ERR_OUT_OF_RANGE` |
 | 9 · <a id="j6"></a>J6 | For a periodic request, reject a [predecessor](#851-release-rules) that is still `RUNNING`. An explicit request can create a separate successor while a look runs. | `ERR_ALREADY_STARTED` |
 | 10 · <a id="j7"></a>J7 | For a latest start other than `kNoTime`, require $`0\le\ell_J\le 2^{62}-2`$ so the next microsecond exists. | `ERR_OUT_OF_RANGE` |
-| 11 · <a id="j3"></a>J3 | Preview the request. For `PERIODIC`, resolve the requested release and deadline by [Algorithm 8.2](#alg-8-2). For either mode, take the earliest applicable expiry below, then [clamp the release](#eq-08-002) to enforce spacing between starts. | Checked [time arithmetic](#801-common-rules) |
+| 11 · <a id="j3"></a>J3 | Preview the request. For `PERIODIC`, resolve the requested release and deadline by [Algorithm 8.2](#alg-8-2). For either mode, compute expiry from the latest start if supplied, then [clamp the release](#eq-08-002) to enforce spacing between starts. | Checked [time arithmetic](#801-common-rules) |
 | 12 | For a supplied latest start require $`\ell_J\ge\max(r_J,t)`$. Then require $`x_J>\max(r_J,t)`$ if there is an expiry. | `ERR_OUT_OF_RANGE` |
 
-**Expiry** is the first instant when the job can no longer start. Begin with the deadline for a periodic tracking request under the overload rule [`SKIP`](#eq-08-016) and no expiry otherwise. If a latest start is present, use $`\ell_J+1`$ unless the deadline expiry is earlier. For a host job, use the expiry supplied by its own rule. Only [scheduled search under `SKIP`](#eq-08-024) supplies a deadline expiry among host-created jobs.
+**Expiry** is the first instant when a waiting job can no longer start. In either request mode, a policy that supplies `latest_start_us` sets $`x_J=\ell_J+1`$ µs. Without this limit the job has no expiry. Host-created jobs never expire.
 
-**Configured counts.** The class count and each EDF range band's count must also fit $`k_{max}`$. Either violation gives `E-CFG` (`CFG_CROSS_KEY`). [Host jobs](#mdl-rrm-hostjob-v1) use their own count, checked at the [threshold lookup](#mdl-rrm-pfa-v1).
+**Configured counts.** S2 checks the dwell count of each used class, the count in every active EDF band and `track_mgmt.init_dwells` for [host jobs](#mdl-rrm-hostjob-v1) against $`k_{max}`$. Exceeding the limit gives `E-CFG` (`CFG_CROSS_KEY`). The [threshold lookup](#mdl-rrm-pfa-v1) checks the count again at dispatch.
 
 ### 8.2.3 Minimum-revisit clamp
 
@@ -199,7 +204,7 @@ A job is *unstarted* while `PENDING` or `RELEASED`. The *ready set* consists of 
 | Either unstarted state | Cancellation | Policy cancellation or track termination before scenario close | `CANCELLED` | Set cause `PLUGIN` (2) or `TRACK_END` (3). No discard hook follows. |
 | Either unstarted state | `SCENARIO_END` | Still unstarted | Unchanged | Record `JOB_UNSERVED` in increasing job ID order with the current state and record cause `SCENARIO_END` (4). |
 
-A *revision* is an accepted `update_pending` or a host relook advancement. All three revision rows use the [same version and expiry procedure](#alg-8-14).
+A *revision* is an accepted `update_pending`. All three revision rows use the [same version and expiry procedure](#alg-8-14).
 
 While a look runs on a visible track, `drop` returns `ERR_ALREADY_STARTED` and the track manager skips that track on a tick (`TM_TICK`).
 
@@ -207,12 +212,12 @@ While a look runs on a visible track, `drop` returns `ERR_ALREADY_STARTED` and t
 
 ### 8.2.5 Parameters
 
-The [radar settings](#802-main-symbols) supply the timing and dwell limit. The class supplies the count for a zero input, and permissions determine which choices the policy may change.
+The [radar settings](#802-main-symbols) supply the timing and dwell limit. Each class has a default count. The policy can override it per tracking look unless the scenario withholds `K`.
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
-| `track_class.<class>.dwells` | $`k^{decl}`$ | Dwell count selected by input zero | — | `int64` | 1 | [1, 5] | Use one dwell as the minimum observation (ADR-0081) | [A] | `EXPERIMENT` |
-| `radar_control.policy_may_change` | — | Permissions granted to the policy | — | `array<enum{K, SHED, REJECT}>` | `[]` | — | Require explicit permission to change resources or service (ADR-0088) | [A] | `EXPERIMENT` |
+| `track_class.<class>.dwells` | $`k^{decl}`$ | Dwells per tracking look when the policy requests `k = 0` | — | `int64` | 1 | [1, 5] | Use one dwell as the minimum observation (ADR-0081) | [A] | `EXPERIMENT` |
+| `radar_control.policy_may_change` | — | Actions the scenario allows for the policy | — | `array<enum{K, SHED, REJECT}>` | [K, SHED, REJECT] | — | Allow a scenario to restrict policy actions (ADR-0088) | [A] | `EXPERIMENT` |
 
 [Section 8.6.3](#863-prohibited-actions-and-policy_may_change) defines the permissions.
 
@@ -252,7 +257,7 @@ The antenna starts `FREE` at time zero. A busy interval includes its start and e
 ```math
 [s_J,f_J),\qquad f_J=s_J+C_J,\qquad
 t_s=s_J+t_{sw},\qquad
-t^{dw}_{J,h}=t_s+h\,t_d,\quad h=0,\ldots,k_J-1.
+t^{dw}_{J,h}=t_s+h\,t_{d,J},\quad h=0,\ldots,k_J-1.
 ```
 
 Here $`h`$ indexes consecutive dwells in the look. The sensor uses $`t_s`$ in [EQ-06-012](06_radar_sensor_model.md#eq-06-012) and the individual dwell starts in [EQ-06-013](06_radar_sensor_model.md#eq-06-013). Dispatch reserves the entire cost from [EQ-08-001](#eq-08-001).
@@ -278,7 +283,7 @@ b_m=\phi_s+mP_s,\qquad [b_m,b_m+B_s),\qquad
 m=0,1,\ldots,\quad b_m\lt T_{end}.
 ```
 
-The phase is nonnegative and $`0\lt B_s\lt P_s`$. Both lengths are multiples of $`t_d`$ ([8.16.3](#8163-e-cfg-combinations)).
+The phase is nonnegative and $`0\lt B_s\lt P_s`$. Both lengths are multiples of the shortest dwell $`t_{\min}`$ ([8.16.3](#8163-e-cfg-combinations)).
 
 <a id="eq-08-006"></a>
 **EQ-08-006 Next block start for dispatch** [D]
@@ -308,9 +313,11 @@ J\in\mathcal E(t)\ \iff & (1)\ J.\mathrm{state}=\mathrm{RELEASED}\\
 \end{aligned}
 ```
 
-Stop at the first failed test. Skip the expiry comparison if `expiry_us` is `kNoTime`. After (3) passes, compute the checked sum $`t+C_J`$, once for (4) and (5). Evaluate [EQ-08-006](#eq-08-006) only after (4) succeeds. Finishing exactly at either boundary is allowed. The deadline affects eligibility only when it sets an expiry.
+Stop at the first failed test. Skip the expiry comparison if `expiry_us` is `kNoTime`. After (3) passes, compute the checked sum $`t+C_J`$, once for (4) and (5). Evaluate [EQ-08-006](#eq-08-006) only after (4) succeeds. Finishing exactly at either boundary is allowed. Passing the deadline alone does not affect eligibility.
 
-For example, suppose the antenna is free at 8,000 µs, the next block starts at 10,000 µs and the run ends at 20,000 µs. Two jobs released at 8,000 µs have no expiry. With the default dwell and switch settings a two-dwell job fits exactly, while a three-dwell job stays ready for a later dispatch [D].
+For example, suppose the antenna is free at 8,000 µs, the next block starts at 10,000 µs and the run ends at 20,000 µs. Two jobs released at 8,000 µs have no expiry. With 1 ms dwells and zero switching time, a two-dwell job fits exactly, while a three-dwell job stays ready for a later dispatch [D].
+
+A valid search grid does not guarantee service. For example, 2 ms blocks every 3 ms leave 1 ms gaps. Even a single 1.5 ms dwell cannot fit in any gap. If the blocks start at zero and continue throughout the run, such a job can remain unserved.
 
 ### 8.3.4 Invariants
 
@@ -320,19 +327,20 @@ These conditions apply to normal execution. A *control instant* is one at which 
 |---|---|---|
 | <a id="i1"></a>I1 | Look, hold and reserved intervals are disjoint. | Ignore empty intervals. Appending a positive interval that starts before the last interval ends stops the run with `E-RES` (`INTERNAL`) at the offending start. |
 | <a id="i2"></a>I2 | Consecutive starts on a track are at least $`T_{min}`$ apart. | [EQ-08-002](#eq-08-002) |
-| <a id="i3"></a>I3 | Each executed look has $`1\le k_J\le k_{max}`$. | [J1](#j1), [configuration and threshold checks](#822-creation-constraints) |
+| <a id="i3"></a>I3 | Each executed look has $`1\le k_J\le k_{max}`$. | [J1](#j1), [configured counts](#822-creation-constraints) and [threshold lookup at dispatch](#mdl-rrm-pfa-v1) |
 | <a id="i4"></a>I4 | Only unstarted jobs can be revised or canceled. | [State table](#824-state-machine) |
 | <a id="i5"></a>I5 | At most one job per task is unstarted. | [J2](#j2) |
 | <a id="i6"></a>I6 | Each look ends by $`T_{end}`$. | [EQ-08-004](#eq-08-004) (4) |
 | <a id="i7"></a>I7 | At a control instant with a free antenna and eligible work, a hold or one look starts. | [Algorithm 8.4](#alg-8-4) |
 | <a id="i8"></a>I8 | Within a look with commands, only `key.idx` and `key.start_us` vary. | [Dwell-command fields](#83a3-remaining-dwell-command-fields) |
 | <a id="i9"></a>I9 | Busy time by activity plus idle time equals elapsed time. | [EQ-08-038](#eq-08-038) |
-| <a id="i10"></a>I10 | $`r_J\ge r^{req}_J`$. | [EQ-08-002](#eq-08-002), [EQ-08-029](#eq-08-029) |
+| <a id="i10"></a>I10 | $`r_J\ge r^{req}_J`$. | [EQ-08-002](#eq-08-002) |
 
-### 8.3.5 `PLANNED` explicit plans (API 1.1)
+<a id="835-planned-explicit-plans-api-11"></a>
+### 8.3.5 `PLANNED` explicit plans (not offered in this version)
 
 <a id="eq-08-007"></a><a id="req-rrm-008"></a>
-Configured runs of v1.0.1 exclude explicit plans (`MDL-RRM-TIMELINE-v1:PLANNED`, EQ-08-007 and REQ-RRM-008). Configuration rejects the variant with `E-CFG` (`CFG_MODEL_ID`) and `submit_plan` returns `ERR_FORBIDDEN_FOR_LAYER`. The unit tests [TV-RRM-010](#tv-rrm-010) and [TST-RRM-006](#tst-rrm-006) exercise the plan code separately.
+Configured runs with API 1.1 exclude explicit plans (`MDL-RRM-TIMELINE-v1:PLANNED`, EQ-08-007 and REQ-RRM-008). Configuration rejects the variant with `E-CFG` (`CFG_MODEL_ID`) and `submit_plan` returns `ERR_FORBIDDEN_FOR_LAYER`. The unit tests [TV-RRM-010](#tv-rrm-010) and [TST-RRM-006](#tst-rrm-006) exercise the plan code separately.
 
 ### 8.3.6 Timeline engine procedures
 
@@ -341,9 +349,9 @@ Each procedure runs to completion before the [event queue](03_execution_semantic
 <a id="alg-8-1"></a>
 **Algorithm 8.1 REQUEST**
 
-1. For L1, apply [8.2.2](#822-creation-constraints). Resolve the dwell count, then the class weight. A host request enters with the values supplied by the [host look](#eq-08-030), [search](#eq-08-024) or [relook](#eq-08-029) rule.
+1. For L1, apply [8.2.2](#822-creation-constraints). Resolve the dwell count, then the class weight. A host request enters with the values supplied by the [host look](#eq-08-030) or [search](#eq-08-024) rule.
 2. Assign the next ID. Set kind, track, task number, `PENDING`, mode, request time $`t`$ and requested release. Compute the release by [EQ-08-002](#eq-08-002). An expiry at or before $`\max(t,r_J)`$ here is `E-RES` (`INTERNAL`).
-3. Set the original and current deadlines to $`d_J`$. Copy expiry, latest start, period, count and configured waveform. Compute [EQ-08-001](#eq-08-001), then set weight, cell, clamp flag and version zero.
+3. Set the original and current deadlines to $`d_J`$. Copy expiry, latest start, period, count and configured waveform. Select and store the job's dwell length and compute [EQ-08-001](#eq-08-001). Then set weight, cell, clamp flag and version zero.
 4. Check the next sequential ID, `PENDING` state and absence of an unstarted job for this task, in that order. Failure gives `E-RES` (`INTERNAL`). Insert the record, update the [job sets](#824-state-machine) and count the request toward any applicable [`next_*` fields](#852-late-jobs-and-records).
 5. For a job on a track under `REQUEST-TIME`, compute and store the [aim](#eq-08-010). If the release was clamped, emit `CLAMP_MIN_REVISIT` and immediately notify the evaluator.
 6. Queue `JOB_RELEASE` at $`\max(t,r_J)`$, then `JOB_EXPIRE` at $`x_J`$ if set. On both items use the job ID as entity and `a`, and the job version as `version`. Emit `JOB_REQUEST`. Return the job ID, with `OK` for L1.
@@ -358,7 +366,7 @@ For `JOB_RELEASE`, find the job by `a`. Return on the [stale conditions](#824-st
 
 1. For `JOB_EXPIRE`, find the job by `a` and return if the item is [stale](#824-state-machine).
 2. Set `DISCARDED`, then cause `EXPIRY`. Emit `JOB_DISCARD` and the [terminal job record](#852-late-jobs-and-records).
-3. For `SEARCH`, create the cell's successor by [Algorithm 8.7](#alg-8-7). For `TRACK`, queue `HOOK_JOB_DISCARDED` at $`t`$ for [delivery](#alg-8-12) with the track ID as entity.
+3. Queue `HOOK_JOB_DISCARDED` at $`t`$ for [delivery](#alg-8-12) with the track ID as entity.
 
 <a id="alg-8-14"></a>
 **Algorithm 8.14 REVISE**
@@ -370,8 +378,8 @@ Increment `version` even if the values are unchanged. Apply the appropriate [rev
 
 1. For both update and cancellation, require L1 ownership in `PolicyContext`, then L1 visibility. Fail with `ERR_FORBIDDEN_FOR_LAYER` or `ERR_NO_TRACK`, respectively. Find the unstarted `TRACK` job. If none exists, return `ERR_ALREADY_STARTED` if a look on this track is running, else `ERR_NO_PENDING`. If a waiting successor exists, act on that successor.
 2. On update check a supplied `k` as in steps 6 and 7 of [8.2.2](#822-creation-constraints). Use the current values for omitted fields. If either release or deadline is supplied, apply [J4](#j4) to the resulting requested release and deadline in **either** mode.
-3. Apply [J7](#j7)'s input range to a supplied latest start. Omitting it retains the current bound. Supplying −1 fails, so an update cannot clear it. Preview the resolved count, deadline, requested release and latest start. Clamp the release, then recompute expiry from the retained mode and revised times. Apply [step 12](#822-creation-constraints), checking the latest start itself only if supplied. Timing violations return `ERR_OUT_OF_RANGE`.
-4. On success, apply a supplied count and recompute the cost. Apply any deadline, requested release and latest start in that order. Recalculate release and the clamp flag. If clamped, emit the clamp record and notify the evaluator even when the release did not change.
+3. Apply [J7](#j7)'s input range to a supplied latest start. Omitting it retains the current bound. Supplying −1 fails, so an update cannot clear it. Preview the resolved count, deadline, requested release and latest start. Clamp the release, then recompute expiry from the resulting latest start. Apply [step 12](#822-creation-constraints), checking the latest start itself only if supplied. Timing violations return `ERR_OUT_OF_RANGE`.
+4. On success, apply a supplied count. Apply any deadline, requested release and latest start in that order. Recalculate release and the clamp flag. If the effective release changes, select the dwell length again. Compute [EQ-08-001](#eq-08-001) with the resulting count and duration. If clamped, emit the clamp record and notify the evaluator even when the release did not change.
 5. Recompute expiry. Refresh the stored aim under `REQUEST-TIME`, run [Algorithm 8.14](#alg-8-14), emit `JOB_UPDATE` and return `OK`. The request time, original deadline, mode and period stay fixed.
 
 <a id="alg-8-18"></a>
@@ -401,11 +409,11 @@ The **idle flag** allows one notification per uninterrupted idle interval. It st
 **Algorithm 8.5 START_LOOK**
 
 1. Mark the chosen job `RUNNING`, set $`s_J=t`$ and compute $`f_J`$ by [EQ-08-003](#eq-08-003). Store the running ID. For a track, save its previous start, replace it with $`t`$ in the track history and increment the look count. For `INIT` and `CONFIRM` also set the last host start to $`t`$.
-2. Compute $`t_s`$. Record the job ID, kind, track, start $`s_J`$, first dwell start $`t_s`$, dwell count and waveform ID for each dwell. Initialize the threshold to a quiet NaN and store the combining rule.
-3. For a job on a track, obtain the [threshold](#eq-08-028), populate each [dwell command](#83a3-remaining-dwell-command-fields) and fill the pointing fields. Save the first command's aim. Notify the evaluator with track ID, **dispatch time**, the [prediction for the first dwell](#eq-08-008) and the command's range and two angles. Search skips this step.
+2. Compute $`t_s`$. Record the job ID, kind, track, start $`s_J`$, first dwell start $`t_s`$, dwell count, duration per dwell and waveform ID for each dwell. Initialize the threshold to a quiet NaN and store the combining rule.
+3. For a job on a track, obtain the [threshold](#eq-08-028), populate each [dwell command](#83a3-remaining-dwell-command-fields) and fill the pointing fields. Save the first command's aim. Notify the evaluator with track ID, **dispatch time**, duration per dwell, the [prediction for the first dwell](#eq-08-008) and the command's range and two angles. Search skips this step.
 4. Emit `LOOK_START`. If there are commands, retain them in dwell order and queue `DWELL_START` for each $`h`$ at $`t^{dw}_{J,h}`$ with entity and `a` both equal to $`h`$.
 5. Queue `LOOK_END` at $`f_J`$ with the track ID as entity, or the job ID for search. Put the job ID in `a` and $`t_s`$ in `b`. Account for $`[t,t_s)`$ under switching and $`[t_s,f_J)`$ under the job kind. Set `LOOK`, busy until $`f_J`$, and clear the idle flag.
-6. Before processing the next event, call `begin_look(t_s,k)` only for a look with commands. At each `DWELL_START`, require a started look and an index within its retained commands, else stop with `E-RES` (`INTERNAL`). Record the dwell before passing that command to the [sensor](06_radar_sensor_model.md#6131-boundary-types).
+6. For a look with commands, the run context calls [`begin_look`](06_radar_sensor_model.md#6132-interface) before the next event. It supplies the first dwell start, count, selected duration and target of the track's cue. The dispatcher supplies no target identity. At each `DWELL_START`, require a started look and an index within its retained commands, else stop with `E-RES` (`INTERNAL`). Record the dwell before passing that command to the [sensor](06_radar_sensor_model.md#6131-boundary-types).
 
 <a id="alg-8-6"></a>
 **Algorithm 8.6 ON_LOOK_END**
@@ -414,7 +422,7 @@ The **idle flag** allows one notification per uninterrupted idle interval. It st
 2. Set `FREE`, set the busy end to $`t`$, clear the running ID and set `DONE`. Emit `LOOK_END`, write the [job record](#852-late-jobs-and-records), then emit `DEADLINE_MISS` only for positive lateness.
 3. For `SEARCH`, create the cell's successor by [Algorithm 8.7](#alg-8-7).
 
-[CH03 3.4](03_execution_semantics.md#34-one-closed-loop-cycle) gives the order of the sensor return, tracking and [completion hooks](#86a2-hooks-and-timing). Only a tracking outcome can trigger the [relook rule](#mdl-rrm-relook-v1) after those hooks.
+[CH03 3.4](03_execution_semantics.md#34-one-closed-loop-cycle) gives the order of the sensor return, tracking and [completion hooks](#86a2-hooks-and-timing). The policy decides [whether to request another look after a miss](#mdl-rrm-relook-v1).
 
 <a id="alg-8-8"></a>
 **Algorithm 8.8 START_STOP**
@@ -448,7 +456,7 @@ Set `FREE`, set the busy end to $`t`$ and emit `BLOCK_END` for the block in `a`.
 
 | Field | Specification |
 |---|---|
-| Variants | `WORK-CONSERVING` (default) gives the next free interval to a pending hold or eligible job [A] to avoid deliberate idle time (ADR-0082). [8.3.5](#835-planned-explicit-plans-api-11) covers explicit plans. |
+| Variants | `WORK-CONSERVING` (default) gives the next free interval to a pending hold or eligible job [A] to avoid deliberate idle time (ADR-0082). [8.3.5](#835-planned-explicit-plans-not-offered-in-this-version) covers explicit plans. |
 | Domain and errors | [I1](#i1), [block start](#alg-8-10) and [completion](#alg-8-6) give the runtime consistency checks (`E-RES`, `INTERNAL`). |
 | Deviations | PRM-606 places dwells consecutively. PRM-802 identifies the switch-time setting. |
 | Code | [timeline.cpp](../../src/control/rrm/timeline.cpp), [dispatcher.cpp](../../src/control/rrm/dispatcher.cpp) |
@@ -493,7 +501,7 @@ For either variant, $`\mathbf p^-`$ and $`\mathbf v^-`$ are predicted east, nort
 t_p^{\mathrm{REQUEST\text{-}TIME}}=\max(r_J,t_q).
 ```
 
-`LOOK-START` uses the estimate available at dispatch. `REQUEST-TIME` computes and stores the command when the host accepts the job. Here $`t_q`$ is the time of acceptance or the latest revision. Recompute the stored command on a successful pending update or [relook advance](#eq-08-029). A delay at dispatch leaves it unchanged.
+`LOOK-START` uses the estimate available at dispatch. `REQUEST-TIME` computes and stores the command when the host accepts the job. Here $`t_q`$ is the time of acceptance or the latest revision. Recompute the stored command on a successful pending update. A delay at dispatch leaves it unchanged.
 
 **Checks before conversion.** When computing an aim, check the prediction status first. If it differs from `OK`, stop with `E-RES` (`INTERNAL`) at the calculation time. Otherwise for position $`(x,y,z)`$ evaluate `sqrt((x*x + y*y) + z*z)`. A NaN range fails the less-than comparison below and reaches the transform, which raises `E-NUM` (`GEO_R_MIN`).
 
@@ -533,7 +541,8 @@ Clipping changes only the command. The sensor checks [coverage](04_coordinates_e
 
 | Field | Value |
 |---|---|
-| `key`, `look_start_us` | Pair $`(t_s+h t_d,h)`$ with unsigned 8-bit index and common first dwell start $`t_s`$ |
+| `key`, `look_start_us` | Pair $`(t_s+h t_{d,J},h)`$ with unsigned 8-bit index and common first dwell start $`t_s`$ |
+| `dwell_us` | Dwell length $`t_{d,J}`$ in µs, common to every command in this look |
 | `kind`, `job_id`, `track_id`, `look_k`, `waveform` | Job kind, job and track IDs, resolved count and waveform |
 | `b_hat_rad`, `e_hat_rad`, `r_hat_m`, `rdot_hat_mps` | Final $`\hat B,\hat E,\hat r,\hat{\dot r}`$ |
 | `gate_half_m` | [`radar.range.track_gate_half_m`](06_radar_sensor_model.md#mdl-rad-range-v1), default 775 m |
@@ -586,7 +595,7 @@ In `KEY` mode call `key` once per eligible job on each such dispatch. The two co
 
 In `SELECT` mode call `select_next` once with the whole list and the current time. Use its returned ID directly, subject to [REQ-RRM-021](#req-rrm-021). The default implementations in both [interfaces](../../include/pharos/plugin_api.hpp) return a zero pair for `key` and the winner of [EQ-08-012](#eq-08-012) for a nonempty `select_next` list.
 
-For example, under host EDF take the four jobs below on separate tracks with an initially free antenna, no blocks or holds and $`T_{end}=20{,}000`$ µs. Request each job at its release with no previous look or expiry. Use $`t_d=1{,}000`$ µs and $`t_{sw}=0`$. Times are in µs [D].
+For example, under host EDF take the four jobs below on separate tracks with an initially free antenna, no blocks or holds and $`T_{end}=20{,}000`$ µs. Request each job at its release with no previous look or expiry. Use a fixed $`t_d=1{,}000`$ µs and $`t_{sw}=0`$. Times are in µs [D].
 
 | ID | $`r_J`$ | $`d_J`$ | $`k_J`$ | $`s_J`$ | $`f_J`$ |
 |---|---|---|---|---|---|
@@ -611,14 +620,14 @@ Job 1 wins the tie at zero. Job 3 arrives just 1 µs later but has to wait 4,999
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
 | <a id="req-rrm-011"></a>REQ-RRM-011 | Default dispatch shall start the eligible job with the smallest tuple in [EQ-08-012](#eq-08-012). | Exact start and end times above. Across 500 sets of 1–30 tracks over 2,000,000 µs, match the track, release, deadline and start of every started reference job by ID, with 0 µs time error. | [test_timeline.cpp](../../tests/unit/rrm/test_timeline.cpp) `[rrm][tv]` and `[rrm]` |
-| <a id="req-rrm-012"></a>REQ-RRM-012 | L2 dispatch shall apply to host jobs on the same terms as tracking jobs. | The key callback sees `INIT`, `TRACK` and `SEARCH`. With search ranked last, no search starts ahead of a released non-search job that starts in this run. | [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[rrm]` |
+| <a id="req-rrm-012"></a>REQ-RRM-012 | L2 dispatch shall apply to host jobs on the same terms as tracking jobs. | The key callback sees `INIT`, `CONFIRM`, `TRACK` and `SEARCH`. With search ranked last, no search starts ahead of a released non-search job that starts in this run. | [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[rrm]` |
 
-## 8.5 Release and overload semantics (MDL-RRM-OVERLOAD-v1)
+## 8.5 Periodic releases and late jobs (MDL-RRM-OVERLOAD-v1)
 
 <a id="mdl-rrm-overload-v1"></a>
-### MDL-RRM-OVERLOAD-v1 Release and overload semantics for static periodic requests
+### MDL-RRM-OVERLOAD-v1 Periodic tracking requests and scheduled search
 
-For a `PERIODIC` tracking request the host computes the next requested release and deadline from the task's history. The overload rule (`DEFER-MINREV` by default, `SKIP` or `CATCHUP`) determines whether a delay moves the following deadlines and whether an unstarted job expires at its deadline. L1 still decides whether and when to request the next job. [Scheduled search](#eq-08-024) uses the same overload setting with a separate recurrence for each cell.
+L1 chooses when to request a look. With `PERIODIC` it supplies a period, and the host computes the requested release and deadline from the task's history. With `EXPLICIT` the policy sets both times itself. To keep deadlines on a fixed grid after a late look, for example, it uses the completed job's deadline as the next release and adds one period for the next deadline. In either mode L1 chooses the dwell count and can limit how late the job may start. [Scheduled search](#eq-08-024) has a separate recurrence for each cell.
 
 ### 8.5.1 Release rules
 
@@ -630,7 +639,7 @@ The *basis job* $`J_q`$ is the job with the largest ID among `RUNNING`, `DONE` a
 At [step 11](#j3) of the request checks, use request time $`t`$ and the period $`T`$ in the **new** request. The period can change between jobs. After the [running-job check](#j6), use the first applicable case below, then resolve expiry and clamp the release.
 
 <a id="eq-08-014"></a>
-**EQ-08-014 No basis job, all variants** [A] to preserve a full period from release to deadline after a tentative look (ADR-0011)
+**EQ-08-014 No basis job** [A] to preserve a full period from release to deadline after a tentative look (ADR-0011)
 
 ```math
 r^{req}_1=
@@ -643,9 +652,9 @@ t & \text{no previous look on this track},\\
 
 Here the subscript 1 denotes the first job in the recurrence, even if an earlier request was canceled. Since $`T\ge T_{min}`$, the clamp leaves this release unchanged. For example, with $`s^{prev}_i=1{,}000{,}000`$, $`t=1{,}002{,}000`$, $`T=250{,}000`$ and $`T_{min}=100{,}000`$ µs, release is 1,250,000 µs and the deadline is 1,500,000 µs [D].
 
-**Discarded basis.** A discarded job has neither start nor completion. Use $`r^{req}_{q+1}=d_q`$ and $`d_{q+1}=d_q+T`$ in all three variants [A] to advance one period from the discarded deadline (ADR-0083). This applies also to a discard caused by a latest start.
+**Discarded basis.** A job that expired before it could start has neither start nor completion. Use its deadline as the requested release of the successor, $`r^{req}_{q+1}=d_q`$, and set $`d_{q+1}=d_q+T`$ [A] (ADR-0083).
 
-**Completed basis.** Use the job's current deadline $`d_q=r_q+T_q`$, including any revision. Only the default rule, `DEFER-MINREV`, uses the previous start and completion before clamping.
+**Completed basis.** Use the job's current deadline $`d_q`$, including any revision, its completion time and the earliest start allowed by the minimum revisit interval.
 
 <a id="eq-08-015"></a>
 **EQ-08-015 DEFER-MINREV** [A] to give the successor a full period even after a late look (ADR-0011)
@@ -657,51 +666,31 @@ d_{q+1}=r^{req}_{q+1}+T.
 
 <a id="eq-08-016"></a>
 <a id="eq-08-017"></a>
-**EQ-08-016 SKIP and EQ-08-017 CATCHUP** [A] to retain the sequence of deadlines with or without discarding late work (ADR-0011)
-
-```math
-\begin{aligned}
-r^{req}_{q+1}&=d_q,\qquad d_{q+1}=d_q+T,\\
-x^{\mathrm{rule}}_{q+1}
-&=\begin{cases}
-d_{q+1}&\mathrm{SKIP},\\
-+\infty&\mathrm{CATCHUP}.
-\end{cases}
-\end{aligned}
-```
-
 <a id="eq-08-018"></a>
-**EQ-08-018** covered release at completion and has no public text.
+EQ-08-016 through EQ-08-018 are unused.
 
-**Finish the request.** In all three cases, the automatic expiry $`x^{\mathrm{rule}}`$ is the new deadline for `SKIP` and $`+\infty`$ otherwise. Complete the [request checks](#822-creation-constraints) using this expiry.
-
-Under `SKIP`, a job that starts before expiry runs to completion even if it finishes late. Expiry only discards waiting jobs. Under `CATCHUP`, release can fall **after** the deadline. The following request still takes its requested release from that deadline. Replacing $`d_q`$ with $`r_q+T`$ after a clamp would move the entire sequence.
+**Finish the request.** Apply the [minimum revisit clamp](#eq-08-002) and complete the [request checks](#822-creation-constraints). A job with no latest start may start after its deadline. To expire a waiting job at its deadline $`d_J`$, set `latest_start_us` to $`d_J-1`$ µs. A job that has started runs to completion.
 
 **First explicit request.** The built-in L1 policies compute their first window by [EQ-09-001](09_scheduling_algorithms.md#eq-09-001) and submit it as `EXPLICIT`, so it need not coincide with [EQ-08-014](#eq-08-014).
 
-**One late job under all three rules.** At time zero L1 requests a periodic job for an admitted track with no previous look. Set $`T=250{,}000`$ µs. Request another on each completion or discard, always with one dwell and no latest start. Use $`t_d=1{,}000`$, $`t_{sw}=0`$, $`T_{min}=100{,}000`$ and $`T_{end}=1{,}500{,}000`$ µs. There are no other jobs or holds. A reserved block starts at zero, lasts 600,000 µs and repeats every 10,000,000 µs. The antenna first becomes free 350,000 µs after job 1's deadline. Assume default dispatch. The table follows the first three requests in µs [D].
+**A late first look.** At time zero L1 requests a periodic job for an admitted track with no previous look. Set $`T=250{,}000`$ µs. Request another on each completion, always with one dwell and no latest start. Use a fixed $`t_d=1{,}000`$, $`t_{sw}=0`$, $`T_{min}=100{,}000`$ and $`T_{end}=1{,}500{,}000`$ µs. There are no other jobs or holds. A reserved block starts at zero, lasts 600,000 µs and repeats every 10,000,000 µs. The antenna first becomes free 350,000 µs after job 1's deadline. Assume default dispatch. The table follows the first three requests in µs [D].
 
-| Rule | Job | Request | $`r^{req}_J`$ | $`r_J`$ | $`d_J`$ | $`s_J`$ | $`f_J`$ or discard |
+| Rule | Job | Request | $`r^{req}_J`$ | $`r_J`$ | $`d_J`$ | $`s_J`$ | $`f_J`$ |
 |---|---|---|---|---|---|---|---|
 | `DEFER-MINREV` | 1 | 0 | 0 | 0 | 250,000 | 600,000 | 601,000 |
 | `DEFER-MINREV` | 2 | 601,000 | 700,000 | 700,000 | 950,000 | 700,000 | 701,000 |
 | `DEFER-MINREV` | 3 | 701,000 | 950,000 | 950,000 | 1,200,000 | 950,000 | 951,000 |
-| `SKIP` | 1 | 0 | 0 | 0 | 250,000 | — | Discard at 250,000 |
-| `SKIP` | 2 | 250,000 | 250,000 | 250,000 | 500,000 | — | Discard at 500,000 |
-| `SKIP` | 3 | 500,000 | 500,000 | 500,000 | 750,000 | 600,000 | 601,000 |
-| `CATCHUP` | 1 | 0 | 0 | 0 | 250,000 | 600,000 | 601,000 |
-| `CATCHUP` | 2 | 601,000 | 250,000 | 700,000 | 500,000 | 700,000 | 701,000 |
-| `CATCHUP` | 3 | 701,000 | 500,000 | 800,000 | 750,000 | 800,000 | 801,000 |
 
-For job 2, `DEFER-MINREV` takes the largest of 250,000, 601,000 and 700,000. `CATCHUP` reaches the same start by clamping, but job 2 is already late when requested. Under `SKIP` the first two requests have expired by the time the antenna is free.
+For job 2, the previous start plus the minimum spacing (700,000 µs) is later than both the previous deadline (250,000 µs) and completion (601,000 µs). Job 2 therefore gets a full period from 700,000 to 950,000 µs. For job 3 the previous deadline is the latest of the three times.
 
-**Refusal at completion.** Keep the same timing and block, but make job 1 explicit with requested release 0, deadline 250,000 µs and no latest start. Even under `SKIP` it completes at 601,000 µs. An immediate periodic successor with $`T=450{,}000`$ µs has expiry 700,000 µs and clamped release 700,000 µs. Equality fails the expiry check, so the host refuses the request before creating job 2 [D].
+**Refusal at completion.** Suppose L1 requests job 2 at 601,000 µs with `latest_start_us = 699999`. The earliest possible release is 700,000 µs. The [latest start check in step 12](#822-creation-constraints) fails, so the host returns `ERR_OUT_OF_RANGE` without creating the job [D].
 
 ### 8.5.2 Late jobs and records
 
 A completed job has signed lateness $`L_J=f_J-d_J`$. The host emits `DEADLINE_MISS` exactly when $`L_J>0`$. A job that never starts has no completion or lateness. [CH11 MDL-EVL-RT-v1](11_evaluation_metrics.md#mdl-evl-rt-v1) can still count such a job in a deadline statistic if the earlier of its reporting time and the evaluation cutoff is later than the deadline.
 
 **Event rows.** In [`events.csv`](../../schemas/events.schema.toml), the time is the processing instant. Each row in the first table carries the job ID and, for a job associated with a track, the track ID. A dash denotes an empty field. Integer times are in µs.
+`JOB_REQUEST`, `JOB_UPDATE` and `LOOK_START` also carry the duration per dwell in µs in `f1`. For requests and updates, `f2` holds the predicted range in meters when the host uses one to choose the duration. Otherwise it is empty. The [event table](12_logs_manifest.md#1232-event-table) gives the recording levels.
 
 | Event | When written | `i1` | `i2` | `reason` or `tag` |
 |---|---|---|---|---|
@@ -715,8 +704,6 @@ A completed job has signed lateness $`L_J=f_J-d_J`$. The host emits `DEADLINE_MI
 | `JOB_DISCARD` | Expiry of a waiting job | $`d_J`$ | — | `reason` = `EXPIRY` |
 | `JOB_CANCEL` | Cancellation | — | — | `reason` = `PLUGIN` or `TRACK_END` |
 | `JOB_UNSERVED` | $`T_{end}`$, in increasing job ID order | — | — | `reason` = `PENDING` or `RELEASED` |
-| `RELOOK_ADVANCE` | After revising the waiting job for a relook | Old release | New release | — |
-| `RELOOK_CREATE` | After the new relook's `JOB_REQUEST` | — | — | — |
 
 The following events have no job ID.
 
@@ -730,13 +717,13 @@ The following events have no job ID.
 
 **One row per job.** A job gets one row in [`looks.csv`](../../schemas/looks.schema.toml) when it completes, is discarded, is canceled or remains unserved at run end. Three rules explain how to read the timing and successor columns.
 
-- Only a `DONE` job has a start, an end, a lateness $`L_J`$ and a start delay $`s_J-r_J`$. Every job has a relative deadline $`d_J-r_J`$, which clamping can make negative.
+- Only a `DONE` job has a start, an end, a lateness $`L_J`$ and a start delay $`s_J-r_J`$. Every job records its final `dwell_us` and has a relative deadline $`d_J-r_J`$, which clamping can make negative.
 - For a completed look on a track, `interval_us` measures the time between this job's start and the preceding start on the same track. It is empty for the first look and for search. On a track, `aim_t_us` is $`t_s`$ even for a stored command.
 - `n_decisions` counts all decisions reported while the host processes the job's end, including its completion hooks. If the host creates jobs on the same track during that interval, `next_*` describes the first of them as it stands when the interval ends. These cells stay empty for search. A [discard hook](#alg-8-13) runs later, so a replacement it requests does not appear.
 
 ### 8.5.3 Properties
 
-**Spacing under `DEFER-MINREV`.** Consider one track whose first periodic job uses [EQ-08-014](#eq-08-014) and whose successors use [EQ-08-015](#eq-08-015) after each completion. Suppose there is no intervening look on the track, no revision, cancellation or expiry and no relook. Let $`T_{i,q}`$ be the period used for job $`q`$ and let $`T_i>0`$ be a lower bound on these periods. Each period is at least $`T_{min}`$.
+**Spacing under `DEFER-MINREV`.** Consider one track whose first periodic job uses [EQ-08-014](#eq-08-014) and whose successors use [EQ-08-015](#eq-08-015) after each completion. Suppose there is no intervening look on the track, no revision, cancellation or expiry. Let $`T_{i,q}`$ be the period used for job $`q`$ and let $`T_i>0`$ be a lower bound on these periods. Each period is at least $`T_{min}`$.
 
 <a id="eq-08-019"></a>
 **EQ-08-019 Minimum spacing of releases** [D]
@@ -748,7 +735,7 @@ r_{q+1}\ge d_q=r_q+T_{i,q}\ge r_q+T_i.
 
 Both release rules already respect the revisit floor, so the clamp changes neither release. The successor's release is at least the preceding deadline. This proves the bound even when the period changes. For an explicit first job use its effective relative deadline as $`T_{i,1}`$, provided it meets the same lower bounds and the remaining assumptions hold.
 
-**When releases stay one period apart.** Now set every period to $`T`$. For $`C_q\le T_{min}`$, completion $`f_q=s_q+C_q`$ cannot exceed $`s_q+T_{min}`$. Hence the release reduces to $`\max(d_q,s_q+T_{min})`$. With the default dwell duration and minimum revisit interval, $`k_q\le5`$ and $`t_{sw}\le10{,}000`$ µs give $`C_q\le15{,}000`$ µs, below 100,000 µs [D]. For other settings check the cost before dropping the completion term.
+**When releases stay one period apart.** Now set every period to $`T`$. For $`C_q\le T_{min}`$, completion $`f_q=s_q+C_q`$ cannot exceed $`s_q+T_{min}`$. Hence the release reduces to $`\max(d_q,s_q+T_{min})`$. With the default maximum dwell length of 2,000 µs and minimum revisit interval, $`k_q\le5`$ and $`t_{sw}\le10{,}000`$ µs give $`C_q\le20{,}000`$ µs, below 100,000 µs [D]. For other settings check the cost before dropping the completion term.
 
 <a id="eq-08-020"></a>
 **EQ-08-020 Start delay that preserves the release period** [D]
@@ -760,11 +747,11 @@ s_q-r_q\le T-T_{min}
 \qquad(C_q\le T_{min}).
 ```
 
-The right side says that $`s_q+T_{min}`$ is no later than $`d_q`$. Without the cost bound also require $`s_q-r_q\le T-C_q`$. Thus a late completion always postpones release, but an on-time completion can do so too. Shorten the block in the [three-rule example](#851-release-rules) to 200,000 µs. The first look finishes at 201,000 µs, within its deadline. Its start delay exceeds 150,000 µs, so the next release moves to 300,000 µs [D].
+The right side says that $`s_q+T_{min}`$ is no later than $`d_q`$. Without the cost bound also require $`s_q-r_q\le T-C_q`$. Thus a late completion always postpones release, but an on-time completion can do so too. Shorten the block in the [late first look example](#851-release-rules) to 200,000 µs. The first look finishes at 201,000 µs, within its deadline. Its start delay exceeds 150,000 µs, so the next release moves to 300,000 µs [D].
 
-**Delay under `CATCHUP`.** With a fixed $`T`$, completed predecessors and no edits, let $`g_q`$ be the requested release on the periodic grid, $`d_q=g_q+T`$. With $`s_q`$ the last start, the next release is $`\max(g_q+T,s_q+T_{min})`$. Subtracting $`g_{q+1}=g_q+T`$ gives a release delay of $`\max(0,s_q-g_q-(T-T_{min}))`$ [D]. Actual start can be later. In particular, at $`T=T_{min}`$ start delay relative to that grid cannot decrease.
+**A sufficient deadline bound.** The following bounds concern a fixed, nonempty set of tasks under `WORK-CONSERVING` and [EQ-08-012](#eq-08-012). They give a sufficient condition for every job due by $`T_{end}`$ to complete by its deadline [D]. They use the upper bounds on execution time and the assumptions below.
 
-**A sufficient deadline bound.** The following bounds concern a fixed, nonempty set of tasks under `WORK-CONSERVING` and [EQ-08-012](#eq-08-012). They give a sufficient condition for every job due by $`T_{end}`$ to complete by its deadline [D]. Use these assumptions.
+For jobs whose future range is unknown, bound execution with the longest dwell. Any one look can block the antenna for at most $`t_{sw}+\max(k_{max},k_{init})\,t_{\max}`$, or 10 ms with default settings. For scheduled search alone use $`t_{sw}+t_{\min}`$. Account separately for repeated arrivals, reserved blocks and decision holds.
 
 - Time is discrete in µs. Assume no work carries in from before zero. Each task has a positive integer upper bound $`C_i`$ on execution time and a positive integer lower bound $`T_i`$ on **both** release spacing and relative deadline. Every job is available at its release.
 - Include all job demand throughout the run. Use the union of tasks, including those that never coexist. [EQ-08-019](#eq-08-019) supplies the tracking bounds above. Under `DEFER-MINREV` each scheduled search cell uses $`T_i=T_f`$ because its next release is at least its deadline and its relative deadline is a frame.
@@ -795,7 +782,7 @@ Here $`\underline{T}=\min_i T_i`$ is the smallest task period bound. The minimum
 
 At most one later-deadline job can already be running at $`t_0`$. It has at most $`C_{\max}-1`$ µs left. After that, EDF serves due work while any fits. If it serves due work to $`d`$, an unfinished job implies demand greater than $`\Delta-(C_{\max}-1)`$. The same strict inequality holds if at some free instant $`u`$ no waiting due job fits before run end. One such job alone requires more than $`T_{end}-u\ge d-u`$ µs, enough to account for the entire remaining interval. This contradicts [EQ-08-023](#eq-08-023) because [EQ-08-021](#eq-08-021) gives $`U\Delta\le \Delta-C_{\max}`$.
 
-**Count the host's jobs in the demand bound.** For example, release 498 tracking jobs at zero, one per task with $`C_i=2{,}000`$ µs and deadline and period 1,000,000 µs. Give each task only that job and set $`T_{end}=1{,}100{,}000`$ µs. Without blocks the left side is $`0.996+0.002=0.998`$. Add five initiation jobs at zero, each costing 1,000 µs and due at 100,000 µs. With no further arrivals or holds, EDF runs all five first. The last tracking job now finishes at $`5{,}000+498\cdot2{,}000=1{,}001{,}000`$ µs [D]. Omitting the initiation jobs would predict that all deadlines are met.
+**Count the host's jobs in the demand bound.** For example, use 1,000 µs dwells and zero switching time. Release 498 two-dwell tracking jobs at zero, one per task with $`C_i=2{,}000`$ µs and deadline and period 1,000,000 µs. Give each task only that job and set $`T_{end}=1{,}100{,}000`$ µs. Without blocks the left side is $`0.996+0.002=0.998`$. Add five one-dwell initiation jobs at zero, each costing 1,000 µs and due at 100,000 µs. With no further arrivals or holds, EDF runs all five first. The last tracking job now finishes at $`5{,}000+498\cdot2{,}000=1{,}001{,}000`$ µs [D]. Omitting the initiation jobs would predict that all deadlines are met.
 
 **With reserved blocks.** A block has a fixed start. Even if it occupies little beam time, [the fit check](#eq-08-004) can leave a gap before every block. Keep the bounds over jobs alone and charge blocks separately, with $`0\lt B_s\lt P_s`$.
 
@@ -824,7 +811,7 @@ Dividing by $`\Delta`$ and using $`\Delta\ge \underline{T}`$ contradicts [EQ-08-
 
 | Field | Specification |
 |---|---|
-| Variants | `DEFER-MINREV` (default) shifts the schedule when necessary. `SKIP` (experimental) expires waiting jobs on the grid. `CATCHUP` (experimental) keeps the grid without that expiry. |
+| Variants | `DEFER-MINREV` gives each periodic successor a full period from its requested release to its deadline. |
 | Domain and errors | [Steps 8–12](#822-creation-constraints) give the period, running-job and expiry checks. |
 | Numerical method | For the two sufficient bounds, sum binary64 cost-to-period ratios in input order. Compute the block numerators as signed 64-bit integers before division. Add the block-period term to $`U`$, then the minimum-period term. `edf_sufficient_lhs` and `edf_sufficient_lhs_blocks` return 0 for an empty set. The inequalities use exact arithmetic. |
 | Code | [release_rule.cpp](../../src/control/rrm/release_rule.cpp), [accounting.cpp](../../src/control/rrm/accounting.cpp) |
@@ -833,15 +820,16 @@ Dividing by $`\Delta`$ and using $`\Delta\ge \underline{T}`$ contradicts [EQ-08-
 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
-| <a id="req-rrm-013"></a>REQ-RRM-013 | The host shall apply [Algorithm 8.2](#alg-8-2) and [EQ-08-002](#eq-08-002) to periodic tracking requests. | Exact requested release, release, deadline, start, completion and state in six [TV-RRM-002](#tv-rrm-002) cases and for the first three jobs of [TV-RRM-018](#tv-rrm-018). Zero clamps in the latter. | [test_timeline.cpp](../../tests/unit/rrm/test_timeline.cpp) `[rrm][tv][TST-RRM-009]` |
-| <a id="req-rrm-014"></a>REQ-RRM-014 | Under `DEFER-MINREV` and `CATCHUP`, passing the deadline alone shall leave a waiting job eligible if it meets [EQ-08-004](#eq-08-004). | In case B of [TV-RRM-002](#tv-rrm-002) the first default job starts at 600,000 µs with lateness 351,000 µs. `CATCHUP` jobs 2 and 3 finish 201,000 and 51,000 µs late. | [test_timeline.cpp](../../tests/unit/rrm/test_timeline.cpp) `[rrm][tv][TST-RRM-009]` |
-| <a id="req-rrm-015"></a>REQ-RRM-015 | Under `SKIP`, a periodic job still waiting at its deadline expiry shall become `DISCARDED` then. | In case B of [TV-RRM-002](#tv-rrm-002), two discards at 250,000 and 500,000 µs, two L1 discard callbacks and job 3 requested at 500,000 µs, due at 750,000 µs. | [test_timeline.cpp](../../tests/unit/rrm/test_timeline.cpp) `[rrm][tv][TST-RRM-009]` |
-| <a id="req-rrm-016"></a>REQ-RRM-016 | The host shall emit the [job and timeline records](#852-late-jobs-and-records) at the stated instants with the specified fields. | Case A of [TV-RRM-002](#tv-rrm-002) has seven requests, six completions and one unserved job in each variant. The separate row test checks a completion at 201,500 µs with 700 µs lateness in both event and job rows. | [test_timeline.cpp](../../tests/unit/rrm/test_timeline.cpp) `[rrm][tv][TST-RRM-009]` and [test_rows.cpp](../../tests/unit/rrm/test_rows.cpp) `[rrm][rows]` |
+| <a id="req-rrm-013"></a>REQ-RRM-013 | The host shall apply [Algorithm 8.2](#alg-8-2) and [EQ-08-002](#eq-08-002) to periodic tracking requests. | Exact requested release, release, deadline, start, completion and state for both block lengths in [TV-RRM-002](#tv-rrm-002) and for the first three jobs of [TV-RRM-018](#tv-rrm-018). Zero clamps in the latter. | [test_timeline.cpp](../../tests/unit/rrm/test_timeline.cpp) `[rrm][tv][TST-RRM-009]` |
+| <a id="req-rrm-014"></a>REQ-RRM-014 | Passing the deadline alone shall leave a waiting job eligible if it meets [EQ-08-004](#eq-08-004). | In case B of [TV-RRM-002](#tv-rrm-002) the first periodic job starts at 600,000 µs with lateness 351,000 µs. With explicit releases on a 250,000 µs grid and no latest start, jobs 2 and 3 finish 201,000 and 51,000 µs late. | [test_timeline.cpp](../../tests/unit/rrm/test_timeline.cpp) `[rrm][tv][TST-RRM-009]` |
+| <a id="req-rrm-015"></a>REQ-RRM-015 | In either mode, a waiting job shall become `DISCARDED` one microsecond after its latest start. | In case B of [TV-RRM-002](#tv-rrm-002), latest starts of 249,999 and 499,999 µs give discards at 250,000 and 500,000 µs, two L1 discard callbacks and job 3 requested at 500,000 µs, due at 750,000 µs. | [test_timeline.cpp](../../tests/unit/rrm/test_timeline.cpp) `[rrm][tv][TST-RRM-009]` |
+| <a id="req-rrm-016"></a>REQ-RRM-016 | The host shall emit the [job and timeline records](#852-late-jobs-and-records) at the stated instants with the specified fields. | Case A of [TV-RRM-002](#tv-rrm-002) has seven requests, six completions and one unserved job for each request sequence. The separate row test checks a completion at 201,500 µs with 700 µs lateness in both event and job rows. | [test_timeline.cpp](../../tests/unit/rrm/test_timeline.cpp) `[rrm][tv][TST-RRM-009]` and [test_rows.cpp](../../tests/unit/rrm/test_rows.cpp) `[rrm][rows]` |
 
 ## 8.6 Plugin API (INF-PLUGINAPI-v1)
 
 <a id="inf-pluginapi-v1"></a>
-### INF-PLUGINAPI-v1 Scheduler plugin API 1.0
+<a id="inf-pluginapi-v1-scheduler-plugin-api-10"></a>
+### INF-PLUGINAPI-v1 Scheduler plugin API 1.1
 
 A plug-in sees the simulation through the interface in this section. Each hook receives a *context* that defines what it can read and which actions it can take.
 
@@ -885,7 +873,9 @@ A context limits which actions a plug-in can call. A `PolicyContext` also checks
 
 Configuration has three stages of validation. S1 checks the type and range of each value as written, S2 checks the complete configuration after defaults are filled in and S3 checks the scenario.
 
-The [permissions](#825-parameters) in `radar_control.policy_may_change` apply to the whole policy. S1 rejects a repeated token with `E-CFG` (`CFG_RANGE`) at the repeated element. The host combines the granted bits by bitwise OR and exposes the resulting `MayChangeMask` through `radar().may_change()`.
+The [permissions](#825-parameters) in `radar_control.policy_may_change` apply to the whole policy. By default, the host allows all three actions below. An explicit list in a preset, scenario, campaign cell or command-line override replaces the entire list from lower layers. Omitting a token forbids that action. An empty list (`[]`) forbids all three.
+
+S1 rejects a repeated token with `E-CFG` (`CFG_RANGE`) at the repeated element. The host combines the granted bits by bitwise OR and exposes the resulting `MayChangeMask` through `radar().may_change()`.
 
 | Permission | Bit | When the host requires it |
 |---|---|---|
@@ -893,11 +883,11 @@ The [permissions](#825-parameters) in `radar_control.policy_may_change` apply to
 | `SHED` | 16 | `drop` ends an admitted track. |
 | `REJECT` | 32 | `reject` refuses a track that is being [offered to L3 or that L3 has deferred](#track-visibility). Neither `admit` nor `defer_admission` needs this permission. |
 
-Each plug-in declares the permissions its settings require through the static function `requires_may_change_of`. Missing grants fail [configuration](#865-determinism-registration-and-versions) with `E-CFG` (`CFG_COMBINATION`). At run time, an action that reaches a permission check without the required grant returns `ERR_NOT_PERMITTED`.
+Each plug-in declares the permissions its settings require through the static function `requires_may_change_of`. If the scenario withholds any of them, [S2](#865-determinism-registration-and-versions) reports `E-CFG` (`CFG_COMBINATION`). At run time, a call that reaches the check for a withheld permission returns `ERR_NOT_PERMITTED`.
 
-Only the host can originate `INIT`, `CONFIRM` and `SEARCH` jobs. A plug-in cannot change a started look, bypass the [minimum revisit interval](#eq-08-002), change search or relook settings, or interrupt antenna use.
+Only the host can originate `INIT`, `CONFIRM` and `SEARCH` jobs. A plug-in cannot change a started look, bypass the [minimum revisit interval](#eq-08-002), change search settings, or interrupt antenna use.
 
-Radar, tracker and evaluation settings remain outside the action set. In particular the policy cannot set the waveform, false-alarm probability or detection threshold for a job. [Section 8.7](#87-truth-barrier-and-the-oracle-exception) covers restrictions on reads.
+Radar, tracker and evaluation settings remain outside the action set. In particular the policy cannot set the waveform, dwell length, false-alarm probability or detection threshold for a job. [Section 8.7](#87-truth-barrier-and-the-oracle-exception) covers restrictions on reads.
 
 ### 8.6.4 Types and C++ declarations
 
@@ -955,7 +945,17 @@ The [call guard](#86b-errors) stops the run with `E-NUM` on failure of a [CH04 g
 | `expected_snr_db` | Require the selected waveform and $`1\le k\le k_{max}`$, where $`k_{max}`$ is `max_dwells_per_look()`. Failure gives `BAD_ARGUMENT`. An invalid estimate or empty estimation window then gives `NO_ESTIMATE`. Both errors give two NaNs. Success gives `OK` and the expected single-dwell and $`k`$-dwell signal-to-noise ratios in dB. |
 | `plan_pd` | Apply the same waveform and count bounds and require basis 0 (maximum likelihood) or 1 (lower bound). Return NaN on an invalid argument. Otherwise use predicted geometry, the run's combination rule and the threshold for $`k`$. Return the planned detection probability on success and NaN if the probability calculation fails. |
 
-**Radar and search.** `radar()` supplies the resolved timing, field of view, geometry, gate, radar constants and variant codes. `waveforms()` lists IDs 1 through 8 with dwell energies at the run's transmit power. `waveform_id()` selects the one used. `host_look_us()` uses `track_mgmt.init_dwells` in [EQ-08-001](#eq-08-001). [Section 8.10](#mdl-rrm-pfa-v1) gives the threshold queries.
+<a id="look-preview"></a>
+**Previewing a look.** `L1Context` and `PolicyContext` offer two read-only queries. In `PolicyContext` a caller without the L1 role gets `ERR_FORBIDDEN_FOR_LAYER`.
+
+- `preview(const LookRequest&)` applies the [creation checks](#822-creation-constraints) to the full request. A periodic request uses its period and predecessor. An explicit request uses the supplied times. Both include minimum-revisit clamping.
+- `preview_update(JobId, const PendingUpdate&)` evaluates a proposed revision of the identified waiting job by [Algorithm 8.17](#alg-8-17). If the effective release stays the same, use the stored duration. Check the job first, in this order. An unknown job gives `ERR_NO_PENDING`, a job of another kind or on a hidden track `ERR_NO_TRACK`, a running job `ERR_ALREADY_STARTED` and one that has ended `ERR_NO_PENDING`.
+
+Each returns a `LookPreview`. Its `status` is the one the action would receive now. With `OK` it also gives the effective release (`release_us`), resolved count (`k`), duration per dwell (`dwell_us`) and total execution time including one switch (`exec_us`). The host uses the same calculation for the action, so applying it with unchanged inputs and state gives the same values. A preview creates no job, changes no state, draws no random numbers and emits no warnings. It reserves no time. A status other than `OK` does not enter the [action error handler](#86b-errors).
+
+**Radar and search.** `radar()` supplies the resolved timing, field of view, geometry, gate, radar constants and variant codes. `dwell_us()` and `dwell_max_us()` return the shortest and longest durations. `dwell_us_at(range_m)` applies the [radar rule](06_radar_sensor_model.md#eq-06-092) to a supplied slant range in meters, for example when building a table. `host_look_us()` returns $`k_{init}t_{\max}+t_{sw}`$, an upper bound for one `INIT` or `CONFIRM` look. All four times are in µs. For a job already in the timeline use `JobView::exec_us`.
+
+`waveforms()` lists IDs 1 through 8 with dwell energies at the run's transmit power. `waveform_id()` selects the one used. [Section 8.10](#mdl-rrm-pfa-v1) gives the threshold queries.
 
 `beamwidth_rad` reads the one-way or two-way [beamwidth table](06_radar_sensor_model.md#eq-06-027) selected by `two_way`. Axes 0 (bearing) and 1 (elevation) share the same tables. `scan_gain_db`, `scan_loss_amp_lin` and `stc_gain_lin` use [EQ-06-023](06_radar_sensor_model.md#eq-06-023), [EQ-06-028](06_radar_sensor_model.md#eq-06-028) and [EQ-06-002](06_radar_sensor_model.md#eq-06-002), respectively.
 
@@ -965,9 +965,9 @@ The following fixed byte codes identify the active rules. `search()` also return
 |---|---|
 | `look_combine()` | 0 `BLAIR-OR`, 1 `NCI`. |
 | `timeline_variant()` | 0 `WORK-CONSERVING`. Code 1 is reserved for `PLANNED`. |
-| `overload_variant()` | 0 `DEFER-MINREV`, 1 `SKIP`, 2 `CATCHUP`. |
+| `overload_variant()` | 0 (`DEFER-MINREV`). |
 | `decision_overhead_variant()` | 0 `ZERO`, 1 `HOLD-DECLARED`, 2 `RESERVE-ONLY`. |
-| `relook_variant()` | 0 `NOMINAL`, 1 `FAST`. |
+| `relook_variant()` | 0 (`NOMINAL`). |
 | `search().variant` | 0 `NONE`. For 1 `SCHEDULED`, set frame duration, dwells per frame, period (integer frame duration divided by dwells per frame) and phase. For 2 `RESERVED`, set block duration, block period and phase. |
 
 **Parameter declarations.** Use printable ASCII (`0x20` through `0x7E`) for the declaration strings. Each `PluginMeta::params` entry describes one registry parameter. Build the canonical `ParamDecl` sequence for the startup comparison as follows.
@@ -990,35 +990,45 @@ The following fixed byte codes identify the active rules. `search()` also return
 
 The same inputs and calls must give the same decisions. [CH03 3.7.3](03_execution_semantics.md#373-plugin-determinism-contract-and-violation-detection) gives the rules for a plug-in.
 
-**Registration.** API version `SIM_PLUGIN_API_MAJOR`.`SIM_PLUGIN_API_MINOR` is **1.0**. `SIM_PLUGIN_HAS_POLICY_INTERFACE` is 1. The API includes the [geometry functions](04_coordinates_earth.md#446-function-declarations-c20).
+**Registration.** API version `SIM_PLUGIN_API_MAJOR`.`SIM_PLUGIN_API_MINOR` is **1.1**. A policy requiring 1.0 still registers. The preview and range queries have default implementations for source compatibility. `SIM_PLUGIN_HAS_POLICY_INTERFACE` is 1. The API includes the [geometry functions](04_coordinates_earth.md#446-function-declarations-c20).
 
-`SIM_REGISTER_PLUGIN` takes a literal ALG ID and a zero-argument factory returning `std::unique_ptr<P>`, where `P` derives from `IPlugin` and supplies `static constexpr ApiVersion kApiRequired`. The macro checks the prefix `ALG-`, one or more nonempty uppercase ASCII letter or digit groups separated by hyphens, then `-v` and decimal digits with no leading zero except a single 0. If `sim_add_plugin` defines `SIM_PLUGIN_ALG_ID`, the macro checks that the literal matches it. Registry membership is checked separately.
+`SIM_REGISTER_PLUGIN` takes a literal ALG ID and a zero-argument factory returning `std::unique_ptr<P>`, where `P` derives from `IPlugin` and supplies `static constexpr ApiVersion kApiRequired`. The macro checks the prefix `ALG-`, one or more nonempty uppercase ASCII letter or digit groups separated by hyphens, then `-v` and 1 to 18 decimal digits with a nonzero first digit. If `sim_add_plugin` defines `SIM_PLUGIN_ALG_ID`, the macro checks that the literal matches it. Registry membership is checked separately.
+
+The build compiles every policy into the executable. For each [policy folder](../policy_guide.md#keep-a-policy-in-a-folder-of-its-own) passed with `-Policies`, it reads `policies.cmake` and resolves relative `SOURCES` under `<folder>/<name>/`. Each `sim_add_plugin` must match one ALG entry in that folder's `registry.toml` and vice versa. Names and ALG IDs must be unique across the build. The build appends those entries to a private copy of the algorithm registry and generates the configuration schema there. The [manifest](12_logs_manifest.md#1271-fields) identifies each folder.
 
 The constant registration holds the ID, `P::kApiRequired`, the factory adapted to `IPlugin` ownership, `P::requires_may_change_of` and a validator. Compilation requires the declared major to equal the host major and the permission function to accept a constant `ParamSet` reference and return `MayChangeMask`. If `&P::validate_of` is a valid expression, it must supply the function returning `PluginCheck` from constant references to `ParamSet` and `ResolvedConfigView`. A missing, inaccessible or ambiguous member makes this expression invalid. In that case registration supplies `validate_none`, which returns two empty lists. The `--list plugins` field `validate_of` reports `no` for this fallback and `yes` for a distinct validator.
 
-**Startup.** For each registered plug-in, check the ALG ID and required API version against the registration. The [algorithm registry](../../registry/alg.toml) must list the variant and agree with the [parameter declarations](#864-types-and-c-declarations) and nonempty layer mask. With the registry defaults and no classes, `requires_may_change_of` must read only valid parameters and return the mask declared in `meta()`. Check `admission_release_rule` against the [string limits](#plugin-text). A failure ends startup with `E-RES` (`SELF_CHECK`).
+**Startup.** For each registered plug-in, the host creates a temporary object without calling `init`. It checks the ALG ID and required API version against the registration. The [algorithm registry](../../registry/alg.toml) must list the variant and agree with the [parameter declarations](#864-types-and-c-declarations) and nonempty layer mask. With the registry defaults and no classes, `requires_may_change_of` must read only valid parameters and return the mask declared in `meta()`. The host also checks `admission_release_rule` against the [string limits](#plugin-text).
+
+After checking each plug-in, the host destroys any temporary object and restores the [floating-point control register](03_execution_semantics.md#eq-03-022). Any failure ends startup with `E-RES SELF_CHECK` before a run begins. If a plug-in function throws, the rest of the line reads `plug-in <ALG ID>: <function> threw: <text>`. The function is `factory`, `meta`, `policy` or `requires_may_change_of`. The text follows the [S2 message rules](10_scenarios.md#plugin-messages). If the exception supplies no text, the message ends at `threw`.
 
 **Configuration stage S2.** The [configuration checks](../../src/core/config/plugin_views.cpp) collect diagnostics in the input order of `policy.plugins` before sorting the selection.
 
-1. For each ID, report an absent registration or, if registered, a required minor above the host minor. For L1, L2 and L3 in turn, scan the IDs by registry layer and report each additional owner against the first. Then report a missing L1. If `policy.order` is supplied, require equal sorted ID lists with no repetition. All these failures are `E-CFG` (`CFG_PLUGIN`).
+1. For each ID, report an absent registration or, if registered, a required minor above the host minor. For L1, L2 and L3 in turn, scan the IDs by registry layer and report each additional owner against the first. Then report a missing L1 if every ID is registered. If `policy.order` is supplied, require equal sorted ID lists with no repetition. All these failures are `E-CFG` (`CFG_PLUGIN`).
 2. Visit each registered selection, even after list errors. Call `requires_may_change_of` on its resolved parameters. A failed call skips validation of this selection. On success, remove granted bits from the result. Report any remainder under `CFG_COMBINATION` in the order `K`, `SHED`, `REJECT`, followed by `mask` and the decimal value of any unnamed bits. Continue to validation even when bits were missing.
 3. Call `validate_of` with the same parameters and the resolved view. On success, process its [validation result](#864-types-and-c-declarations). After the loop, stable-sort `policy.plugins` by lowest owned layer.
 
-For **each** static call in S2, save MXCSR, the floating-point control and status register. An exception fails the call immediately. On normal return compare the [control bits](03_execution_semantics.md#eq-03-022) (mask `0xFFC0`) with the saved bits. On a difference restore the saved register and fail. Finally fail on a forbidden read of parameters or configuration. Each failure produces `E-CFG` (`CFG_PLUGIN`).
+For **each** static call in S2, save MXCSR, the floating-point control and status register. After an exception restore the saved register and fail. On normal return compare the [control bits](03_execution_semantics.md#eq-03-022) (mask `0xFFC0`) with the saved bits. On a difference restore the saved register and fail. Finally fail on a forbidden read of parameters or configuration. Each failure produces `E-CFG` (`CFG_PLUGIN`) with a [message](10_scenarios.md#plugin-messages) that gives the reason.
 
-**Run construction.** After S3 the host creates one object per selected plug-in, orders them by [plug-in index](#862-policy-combinations-and-names) and selects the [interfaces](#861-layers). A mismatch in ALG ID or API version, an empty layer mask, a missing layer interface, an invalid event mask or a nonempty `policy.order` that fails to list each selected ID exactly once stops the run with `E-RES` (`PLUGIN_META`). Each declared counter starts at zero.
+**Run construction.** After S3 the host creates a fresh object for each selected plug-in. If a factory throws or returns no object, the run stops with `E-RES` (`PLUGIN_META`). This applies to every exception that escapes the factory, including a geometry domain error. The same rule covers an ALG ID or API version that differs from the registration and an empty layer mask.
 
-**Initialization.** At time 0, call `init` in plug-in index order with the initialization context and resolved parameters. Copy the variant string during the call if needed later. Keep metadata strings and spans valid until the host copies them. After the [call guard](#86b-errors) succeeds, a forbidden parameter read stops the run with `E-PLG` (`PARAM_ACCESS`). Otherwise compare `meta()` with its value at construction. Any violation below stops the run with `E-PLG` (`PLUGIN_META`).
+The host orders the objects by [plug-in index](#862-policy-combinations-and-names) and selects the [interfaces](#861-layers). A missing layer interface, an invalid event mask or a nonempty `policy.order` that fails to list each selected ID exactly once also stops the run with `E-RES` (`PLUGIN_META`). Each declared counter starts at zero.
+
+**Initialization.** At time 0 the host calls `init` in plug-in index order with the initialization context and resolved parameters. After the [call guard](#86b-errors) succeeds, a forbidden parameter read stops the run with `E-PLG` (`PARAM_ACCESS`) and a message that names the first such key.
+
+Otherwise the host checks `meta()` against the selected variant, the permissions computed for the run, the allowed WCET range and the fields fixed at construction. The first failed check stops the run with `E-PLG` (`PLUGIN_META`) and a message that names the broken rule.
 
 | Fields | Required after `init` |
 |---|---|
 | `variant`, `requires_may_change` | May change. Match `InitContext::alg_variant()` and the mask computed for this run, respectively. |
 | `decision_kinds` | Keep the number, names and order. Each declared worst-case execution time (`wcet_us`) may change and must lie in [0, 10,000,000] µs, including when decision overhead is zero. |
 | `alg_id`, `short_name`, `layers`, `api_required`, `l2_mode`, `events` | Equal to the construction copy, including the mode for objects without L2. |
-| `uses_rng`, `reads_class_meta`, `admission_release_rule`, `citations` | Unchanged, including citation order. Declare use of random streams and class metadata. For `citations`, take the part before the first comma of each registry citation and keep each bibliography key once, in registry order. |
+| `uses_rng`, `reads_class_meta`, `admission_release_rule`, `citations` | Unchanged, including citation order. |
 | `counters`, `params` | Unchanged lengths and order. Compare every counter name and integer flag, and all six fields of every parameter. |
 
-After these checks the host counts the object as initialized and uses its updated metadata for the rest of the run. The manifest records the host version in `plugin_api`. Its `plugins` array contains only initialized objects, in index order. Each entry gives the index, ALG ID, short name, variant, layers, required API, L2 mode where applicable and required permissions. It includes decision declarations with cost sources and bases, counters, usage flags and the admission release rule (null when empty). For `IPolicy` it adds `interface` equal to `POLICY` and event names in increasing bit order. An explicit order adds the zero-based position `order`.
+**Author responsibilities.** The comparison checks that the usage flags and citation list stay unchanged. It cannot establish that the original declarations are correct. Declare use of random streams and class metadata. For `citations`, take the part before the first comma of each registry citation and keep each bibliography key once, in registry order. Copy the variant string during `init` if needed later. Keep metadata strings and spans valid until the host copies them.
+
+**Initialized objects.** Once the checks pass, the host counts the object as initialized and uses its updated metadata for the rest of the run. The manifest records the host version in `plugin_api`. Its `plugins` array contains only initialized objects, in index order. Each entry gives the index, ALG ID, short name, variant, layers, required API, L2 mode where applicable and required permissions. It includes decision declarations with cost sources and bases, counters, usage flags and the admission release rule (null when empty). For `IPolicy` it adds `interface` equal to `POLICY` and event names in increasing bit order. An explicit order adds the zero-based position `order`.
 
 **End of a run.** On normal completion, after ending the tracks at $`T_{end}`$, call `finalize` in initialization order. The default hook does nothing. Only after all calls succeed, emit `PLUGIN_COUNT` for every counter, including zeros, in plug-in index then declaration order. The event carries the index in `i1`, name in `tag` and sum in `f1`. The host hashes the same three values in a timeline `COUNT` record. An abort skips any remaining finalization calls.
 
@@ -1044,12 +1054,12 @@ Omitted optional keys stay absent from the resolved configuration. If `policy.or
 | Domain and errors | [Registration, configuration and metadata checks](#865-determinism-registration-and-versions), [action statuses](#86a1-actions) and [call failures](#86b-errors). |
 | Random draws | `rng(index)` selects the [CH03](03_execution_semantics.md#inf-rng-v1) 3.6.1 stream for purpose 6 and the lowest owned layer. The plug-in chooses the unsigned 64-bit index and draw count. |
 | Code | [Public API](../../include/pharos/plugin_api.hpp), [host](../../src/control/plugin_host/host.cpp), [contexts](../../src/control/plugin_host/contexts.cpp), [radar](../../src/control/plugin_host/radar_view.cpp), [timeline](../../src/control/plugin_host/timeline_view.cpp), [actions](../../src/control/plugin_host/actions.cpp), [accounting](../../src/control/plugin_host/accounting.cpp), [errors](../../src/control/plugin_host/errors.cpp). |
-| Tests | [TV-RRM-014](#tv-rrm-014), [TV-RRM-025](#tv-rrm-025), [TV-RRM-026](#tv-rrm-026), [TV-RRM-027](#tv-rrm-027), [TV-RRM-028](#tv-rrm-028), [TV-RRM-029](#tv-rrm-029), [TV-RRM-030](#tv-rrm-030), [TV-RRM-031](#tv-rrm-031), [TST-RRM-025](#tst-rrm-025), [TST-RRM-026](#tst-rrm-026). |
+| Tests | [TV-RRM-014](#tv-rrm-014), [TV-RRM-025](#tv-rrm-025), [TV-RRM-026](#tv-rrm-026), [TV-RRM-027](#tv-rrm-027), [TV-RRM-028](#tv-rrm-028), [TV-RRM-030](#tv-rrm-030), [TV-RRM-031](#tv-rrm-031), [TST-RRM-025](#tst-rrm-025), [TST-RRM-026](#tst-rrm-026). |
 | Sources | [Blair and Watson (1996)](C_references.md#blair1996tr), p. 5-1 [P] for the tracking algorithm's choice of up to five dwells per revisit. |
 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
-| <a id="req-rrm-024"></a>REQ-RRM-024 | Registration shall reject a different API major at compile time and S2 shall reject a selected plug-in requiring a higher minor. | With host 1.0, a 2.0 declaration fails the major assertion and selecting a 1.1 registration produces `CFG_PLUGIN` with both versions. | [bad_api_major.cpp](../../tests/unit/plugin_route/bad_api_major.cpp) CTest `pu_plugin_table_bad_api_major` and [test_plugins.cpp](../../tests/unit/config/test_plugins.cpp) `[config][plugins]` |
+| <a id="req-rrm-024"></a>REQ-RRM-024 | Registration shall reject a different API major at compile time and S2 shall reject a selected plug-in requiring a higher minor. | With host 1.1, a 2.0 declaration fails the major assertion and selecting a 1.2 registration produces `CFG_PLUGIN` with both versions. | [bad_api_major.cpp](../../tests/unit/plugin_route/bad_api_major.cpp) CTest `pu_plugin_table_bad_api_major` and [test_plugins.cpp](../../tests/unit/config/test_plugins.cpp) `[config][plugins]` |
 | <a id="req-rrm-025"></a>REQ-RRM-025 | The default L2 key and selection functions shall give the host NP-EDF order. | For six tracks over 1,000,000 µs, both defaults give exactly the host's sequence of (job ID, start time in µs) pairs in ID order. | [test_edf.cpp](../../tests/unit/rrm/test_edf.cpp) `[edf]` |
 
 ## 8.6a Layer hooks and actions
@@ -1067,7 +1077,7 @@ Here $`t`$ is `now()` and `id` is a track ID. A running look for a track is any 
 | `request_look(request)` · L1 | Apply steps 2–12 of [8.2.2](#822-creation-constraints) after the ownership check. | Create a pending `TRACK` job and return its ID ([Algorithm 8.1](#alg-8-1)). |
 | `update_pending(id, update)` · L1 | Apply steps 1–3 of [Algorithm 8.17](#alg-8-17). | Revise the same job without changing its mode or period. |
 | `cancel_pending(id)` · L1 | Apply step 1 of [Algorithm 8.17](#alg-8-17). | Cancel the job with cause `PLUGIN` ([Algorithm 8.18](#alg-8-18)). The track remains admitted. |
-| `submit_plan(entries)` · L2 | Timeline is not `PLANNED` → `ERR_FORBIDDEN_FOR_LAYER`. | [Unavailable in configured runs](#835-planned-explicit-plans-api-11). |
+| `submit_plan(entries)` · L2 | Timeline is not `PLANNED` → `ERR_FORBIDDEN_FOR_LAYER`. | [Unavailable in configured runs](#835-planned-explicit-plans-not-offered-in-this-version). |
 | `defer_admission(id)` · policy L3 | 1. Outside this ID's offer → `ERR_ADMISSION_STATE` if deferred or live and admitted, otherwise `ERR_NO_TRACK`.<br>2. Admitted or marked for rejection → `ERR_ADMISSION_STATE`.<br>3. Already deferred → `OK` with no change. | Start one deferral and set its time limit. |
 | `admit(id)` · policy L3 | 1. Neither the current offer nor deferred → `ERR_ADMISSION_STATE` if live and admitted, otherwise `ERR_NO_TRACK`.<br>2. Marked for rejection → `ERR_ADMISSION_STATE`.<br>3. No tracker view → `ERR_NO_TRACK`. | Remove any deferral and admit immediately. Outside this ID's offer, append the ID to the list awaiting confirmation callbacks. |
 | `reject(id)` · layer L3 | 1. Outside this ID's offer → `ERR_FORBIDDEN_FOR_LAYER`.<br>2. Missing `REJECT` → `ERR_NOT_PERMITTED`. | Mark the offer for rejection. |
@@ -1143,7 +1153,7 @@ The following [`events.csv`](../../schemas/events.schema.toml) rows have no job 
 |---|---|---|---|---|
 | `TRACK_ADMISSION` | A track is deferred, once per track | L3 owner index | Absolute limit or `kNoTime` | `reason` = `DEFER` |
 | `TRACK_ADMISSION` | Decision on a deferred offer | L3 owner index | — | `reason` = `ADMIT`, `AUTO_ADMIT` or `REJECT` |
-| `WARNING` (`W-PLG`) | After `AUTO_ADMIT` in either error mode | L3 owner index | 9 (`ERR_NOT_ADMITTED`) | `tag` = `admission_timeout:` followed by the decimal track ID |
+| `WARNING` (`W-PLG`) | After `AUTO_ADMIT` in either error mode | L3 owner index | 9 (`ERR_NOT_ADMITTED`) | `reason` = `ERR_NOT_ADMITTED`, `tag` = `admission_timeout:` followed by the decimal track ID |
 | `TRACK_DELETE` | Termination by rejection or shedding | Consecutive missed detections | — | `reason` = `REJECT` or `SHED`, `tag` = L3 ALG ID if available |
 | `TRACK_REJECT` | After `TRACK_DELETE` and the track end record on rejection | L3 index if configured | — | — |
 | `TRACK_SHED` | After `TRACK_DELETE` and the track end record on a drop | L3 index if configured | — | — |
@@ -1245,11 +1255,9 @@ COMPLETE(id, s, policy_only)
             CALL it with job and (null if policy_only else pointer to outcome)
         else if not policy_only
             CALL the layer with outcome and job
-    if not policy_only and live(id) and outcome.kind = TRACK and not outcome.detected
-        apply the relook rule to id, consecutive_misses_after, job ID and now
 ```
 
-The completion test distinguishes two endings. If the tracker deleted the track at look end, every applicable recipient still receives the outcome before the deletion item. If a recipient sheds the track of a live outcome, the host skips its remaining completion calls. In both cases the [relook rule](#mdl-rrm-relook-v1) is skipped.
+The completion test distinguishes two endings. If the tracker deleted the track at look end, every applicable recipient still receives the outcome before the deletion item. If a recipient sheds the track of a live outcome, the host skips its remaining completion calls.
 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
@@ -1264,7 +1272,7 @@ A failed [action](#86a1-actions) that returns a status leaves the requested chan
 
 | `plugins.error_mode` | At the failed action | On normal return from the function |
 |---|---|---|
-| `STRICT` | On the first failure in this call, write `PLUGIN_ERROR`. Mark the call failed. Return each status and process later actions as usual. | Abort at the call time with `E-PLG` (`PLUGIN_ERROR`) unless the fatal timer check takes precedence. |
+| `STRICT` | On the first failure in this call, write `PLUGIN_ERROR`. Mark the call failed. Return each status and process later actions as usual. | Abort at the call time with `E-PLG` (`PLUGIN_ERROR`) unless the fatal timer check takes precedence. The message names the first failed action and its status. |
 | `LENIENT` | Write a `W-PLG` warning for each failed action. | Continue through the remaining checks. |
 
 Selecting `LENIENT` sets `flags.plugin_lenient` and `flags.exploratory` in the manifest. The reasons include `PLUGIN_LENIENT` and `EXPERIMENTAL_VARIANT` even if no action fails.
@@ -1280,16 +1288,18 @@ Selecting `LENIENT` sets `flags.plugin_lenient` and `flags.exploratory` in the m
 | 5. After return | Require the same MXCSR bits as at entry. A mismatch now aborts from `PLUGIN` with `E-PLG` (`MXCSR_PLUGIN`). |
 | 6. Admissions | On outermost return with pending admissions, run `DRAIN` in [Algorithm 8.12](#alg-8-12). |
 
-**Exception path.** Propagate `RunAbort` unchanged. Convert `geo::DomainError`, `rng::DomainError` and `records::EncodeError` to `E-NUM` with the exception's rule, the call time and source `PLUGIN`. Keep the encoding location and index when supplied. For an empty message use the ALG ID and hook name. All other exceptions escaping the guarded function, including `std::bad_alloc`, write `PLUGIN_ERROR` and abort with `E-PLG` (`PLUGIN_EXCEPTION`). A preceding failed action can therefore leave an action diagnostic even when a different rule stops the run.
+**Exception path.** Propagate `RunAbort` unchanged. Convert `geo::DomainError`, `rng::DomainError` and `records::EncodeError` to `E-NUM` with the exception's rule, the call time and source `PLUGIN`. All other exceptions escaping the guarded function, including `std::bad_alloc`, write `PLUGIN_ERROR` and abort with `E-PLG` (`PLUGIN_EXCEPTION`). A preceding failed action can therefore leave an action diagnostic even when a different rule stops the run.
+
+For a converted error, `<ID> <hook>: ` precedes the required condition or, if a record could not be encoded, its location and index. For `PLUGIN_EXCEPTION` the message is `<ID> threw in <hook>: <text>`, with the text cut as in the [S2 messages](10_scenarios.md#plugin-messages). If the exception supplies no text, the message ends at the hook name. Each message has at most 200 bytes. An ID of more than 80 bytes and a text without enough room are cut and end with `...`, so that the rest of the message stays whole. The [manifest](12_logs_manifest.md) puts the rule in front of either message.
 
 **Checks outside the guard.** After `init`, apply the [parameter and metadata checks](#865-determinism-registration-and-versions). After `key` or `select_next`, apply the [dispatch checks](#mdl-rrm-dispatch-v1) in either error mode.
 
-**Event log.** In `events.csv`, the following diagnostics have source `PLUGIN` and `i1` equal to the plug-in index. The action tag joins hook and action names with a colon, for example `on_timer:request_look`. The warning writer leaves `reason` empty.
+**Event log.** In `events.csv`, the following diagnostics have source `PLUGIN` and `i1` equal to the plug-in index. The action tag joins hook and action names with a colon, for example `on_timer:request_look`.
 
 | Cause | Event and code | Other fields |
 |---|---|---|
 | First strict action error | `PLUGIN_ERROR`, `E-PLG` | `reason` is the [status token](#864-types-and-c-declarations), `tag` the action tag. |
-| Lenient action error | `WARNING`, `W-PLG` | `i2` is the numeric status, `tag` the action tag. |
+| Lenient action error | `WARNING`, `W-PLG` | `reason` is the status token, `i2` its number and `tag` the action tag. |
 | Zero-delay limit | `PLUGIN_ERROR`, `E-PLG` | Set the fatal flag before writing. Write once per call for this cause with `reason` equal to `ZERO_TIMER_LIMIT` and the action tag for `set_timer`. |
 | Other exception converted to `PLUGIN_EXCEPTION` | `PLUGIN_ERROR`, `E-PLG` | `reason` is `EXCEPTION` and `tag` is the hook name alone. |
 
@@ -1302,7 +1312,7 @@ For a run abort with an error code, the log writes `ERROR` with that code and th
 | <a id="req-rrm-019"></a>REQ-RRM-019 | The host shall enforce the role and call restrictions in [8.6a.1](#86a1-actions). | Under `LENIENT`, layer rejection at look completion and plan submission both return `ERR_FORBIDDEN_FOR_LAYER`. An L1-only policy gets that status and five warnings for five calls requiring other roles. Rejecting an already admitted track outside its offer gives `ERR_ADMISSION_STATE`. | [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[rrm][TST-RRM-002]` and [test_policy_api.cpp](../../tests/unit/rrm/test_policy_api.cpp) `[rrm][policy]` |
 | <a id="req-rrm-020"></a>REQ-RRM-020 | The host shall apply the ordered guard above to returned action errors and exceptions. | A duplicate request at 1,500,000 µs gives one strict error and `E-PLG` at that time or one lenient warning and completion of job 1. A runtime exception at 1,000 µs gives `PLUGIN_EXCEPTION` in both modes. A geometry domain error gives `E-NUM` (`GEO_R_MIN`) with no `PLUGIN_ERROR` row. In both modes the timer chain stops at 5,000 µs after 64 timer calls, even if the hook catches the abort. | [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[rrm][TST-RRM-002]`, [test_manager.cpp](../../tests/unit/rrm/test_manager.cpp) `[rrm]` and [test_policy_api.cpp](../../tests/unit/rrm/test_policy_api.cpp) `[rrm][policy]` |
 | <a id="req-rrm-021"></a>REQ-RRM-021 | The host shall stop the run when `select_next` returns an ID outside the eligible set, on every timeline, or chooses no job from a nonempty set under `WORK-CONSERVING`. | Under `WORK-CONSERVING`, an empty result and unlisted job 999 each produce `E-PLG` at 0 µs. | [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[rrm][TST-RRM-002]` |
-| <a id="req-rrm-036"></a>REQ-RRM-036 | At each [permission check](#863-prohibited-actions-and-policy_may_change) the host shall return `ERR_NOT_PERMITTED` for a missing grant. S2 shall reject missing declared grants. | Without grants, two requests to change the dwell count, a drop and a rejection give four denials and four warnings. Policy calls also check rejection while deferred. Missing declared `K` produces one `CFG_COMBINATION` diagnostic. | [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[rrm][TST-RRM-002]`, [test_policy_api.cpp](../../tests/unit/rrm/test_policy_api.cpp) `[rrm][policy]` and [test_plugins.cpp](../../tests/unit/config/test_plugins.cpp) `[config][plugins]` |
+| <a id="req-rrm-036"></a>REQ-RRM-036 | The host shall allow all three actions by default and return `ERR_NOT_PERMITTED` at the [permission check](#863-prohibited-actions-and-policy_may_change) for a withheld action. S2 shall reject a configuration that withholds a required permission. | With the defaults, a change of dwell count, a drop and a rejection return `OK`. With `[]`, two requests to change the dwell count, a drop and a rejection give four denials and four warnings. Policy calls also check rejection while deferred. Withholding `K` when Static requires it produces one `CFG_COMBINATION` diagnostic. | [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[rrm][TST-RRM-002]`, [test_policy_api.cpp](../../tests/unit/rrm/test_policy_api.cpp) `[rrm][policy]` and [test_plugins.cpp](../../tests/unit/config/test_plugins.cpp) `[config][plugins]` |
 
 ## 8.7 Truth barrier and the oracle exception
 
@@ -1375,13 +1385,13 @@ Each job then has a full frame to finish, even when the next cell releases much 
 
 ```math
 \begin{aligned}
-T_s&=T_f/n_s,\qquad C_s=t_d+t_{sw},\qquad D_s=T_f,\\
+T_s&=T_f/n_s,\qquad C_s=t_{\min}+t_{sw},\qquad D_s=T_f,\\
 r_{c,0}&=\phi_s+cT_s,\quad 0\le c\lt n_s,\qquad
 d_{c,q}=r_{c,q}+D_s .
 \end{aligned}
 ```
 
-Here $`T_s`$ is the interval between adjacent first releases (`SearchInfo::period_us`), $`C_s`$ the cost of one search job and $`D_s`$ its relative deadline. The job index $`q`$ starts at zero within each cell.
+Here $`T_s`$ is the interval between adjacent first releases (`SearchInfo::period_us`), $`C_s`$ the cost of one shortest dwell plus a switch and $`D_s`$ its relative deadline. The job index $`q`$ starts at zero within each cell.
 
 $`T_s`$ must be a whole number of µs strictly greater than $`C_s`$ ([8.16.3](#8163-e-cfg-combinations)).
 
@@ -1395,17 +1405,16 @@ $`T_s`$ must be a whole number of µs strictly greater than $`C_s`$ ([8.16.3](#8
 <a id="alg-8-7"></a>
 **Algorithm 8.7 SEARCH_NEXT**
 
-Create one successor when a cell's job [completes](#alg-8-6) or [expires](#alg-8-13). Frame boundaries do not wait for jobs.
+Create one successor when a cell's job [completes](#alg-8-6). Frame boundaries do not wait for jobs.
 
 | Predecessor in cell $`c`$ | Release $`r_{c,q}`$ |
 |---|---|
 | None | $`r_{c,0}`$ from [EQ-08-024](#eq-08-024) |
-| `DONE` under `DEFER-MINREV` | $`\max(d_{c,q-1}, f_{c,q-1})`$ |
-| `DONE` under `SKIP` or `CATCHUP`, or `DISCARDED` | $`d_{c,q-1}`$ |
+| `DONE` | $`\max(d_{c,q-1}, f_{c,q-1})`$ |
 
-Set $`r^{req}_J=r_J=r_{c,q}`$ and compute $`d_J`$ by [EQ-08-024](#eq-08-024). Only `SKIP` sets an expiry, $`x_J=d_J`$.
+Set $`r^{req}_J=r_J=r_{c,q}`$ and compute $`d_J`$ by [EQ-08-024](#eq-08-024). Search jobs have no expiry.
 
-Use `EXPLICIT` mode with `period_us` and `latest_start_us` set to `kNoTime`, track ID 0, task ID and `search_cell` both equal to $`c`$, one dwell, `radar.waveform.id` and `search.weight`. [Algorithm 8.1](#alg-8-1) queues the release at $`\max(t,r_J)`$. A late completion can leave a release in the past under either `SKIP` or `CATCHUP`.
+Use `EXPLICIT` mode with `period_us` and `latest_start_us` set to `kNoTime`, track ID 0, task ID and `search_cell` both equal to $`c`$, one dwell, `radar.waveform.id` and `search.weight`. [Algorithm 8.1](#alg-8-1) queues the release at $`\max(t,r_J)`$.
 
 A dispatched search job produces `LOOK_START` and `LOOK_END` but no pointing calculation, dwell command, sensor call or tracker update. At completion, first request the successor, then queue the [completion notification](#86a2-hooks-and-timing) if a policy subscribes.
 
@@ -1437,13 +1446,14 @@ B_s/P_s & \text{RESERVED},\\
 
 Form the numerator and denominator in integer µs, then convert each to binary64 and divide once. The [grid checks](#8163-e-cfg-combinations) ensure $`\rho_s\lt1`$.
 
-For fixed tracking tasks with cost $`C_i`$ and period $`T_i`$, the declared load is $`\hat U=\rho_s+\sum_i C_i/T_i`$. The sum excludes acquisition and confirmation. A value below 1 alone does not guarantee deadlines. For fixed reservations, use the [reserved-block bound](#eq-08-022). [Section 8.15.2](#8152-nominal-utilization) defines the demand from actual requests.
+For tracking tasks with a fixed cost $`C_i`$ and period $`T_i`$, the declared load is $`\hat U=\rho_s+\sum_i C_i/T_i`$. The sum excludes acquisition and confirmation. A value below 1 alone does not guarantee deadlines. For fixed reservations, use the [reserved-block bound](#eq-08-022). [Section 8.15.2](#8152-nominal-utilization) defines the demand from actual requests.
+If the cost varies by range, use an upper bound for the deadline test. The [scenario load estimate](10_scenarios.md#eq-10-019) instead selects a duration from each target's true range at each grid time.
 
 **Realized search occupancy** is the sum of `OCC_SEARCH_FRAC` and `OCC_RESERVED_FRAC` ([CH11 EQ-11-031](11_evaluation_metrics.md#eq-11-031)). It includes the full cost of each completed search look, including its switch, and the elapsed portions of reserved blocks. [Section 8.15.1](#8151-beam-time-accounting) explains how the timeline separates these times.
 
 Even when every look meets its deadline, the phase and the final partial frame or block can make this fraction differ from $`\rho_s`$. Waiting under load can reduce service of scheduled search further.
 
-For example, take a 12,000 µs run with no other work, $`t_d=1{,}000`$ µs, $`t_{sw}=0`$ and $`\phi_s=6{,}000`$ µs. Both choices below request 40% of the antenna time [D].
+For example, take a 12,000 µs run with no other work, $`t_{\min}=1{,}000`$ µs, $`t_{sw}=0`$ and $`\phi_s=6{,}000`$ µs. Both choices below request 40% of the antenna time [D].
 
 | Choice | Service in the interval (µs) | Realized share |
 |---|---|---|
@@ -1456,10 +1466,10 @@ The first two keys describe `SCHEDULED` and the next two `RESERVED`. Both use th
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
-| `search.frame_us` | $`T_f`$ | Search frame length | µs | `int64` | None, required for `SCHEDULED` | [1000, 600000000] | Set the cell revisit period (ADR-0012) | [A] | `EXPERIMENT` |
-| `search.dwells_per_frame` | $`n_s`$ | Search cells per frame | — | `int64` | None, required for `SCHEDULED` | [1, 1000000] | Vary demand at a given frame length (ADR-0012) | [A] | `EXPERIMENT` |
-| `search.block_us` | $`B_s`$ | Length of each block | µs | `int64` | None, required for `RESERVED` | (0, inf) | Set the uninterrupted reservation (ADR-0012) | [A] | `EXPERIMENT` |
-| `search.block_period_us` | $`P_s`$ | Interval between block starts | µs | `int64` | None, required for `RESERVED` | [2000, 600000000] | Set how often capacity is reserved (ADR-0012) | [A] | `EXPERIMENT` |
+| `search.frame_us` | $`T_f`$ | Search frame length | µs | `int64` | None; required if `MDL-RRM-SEARCH-v1 = SCHEDULED` | [1000, 600000000] | Set the cell revisit period (ADR-0012) | [A] | `EXPERIMENT` |
+| `search.dwells_per_frame` | $`n_s`$ | Search cells per frame | — | `int64` | None; required if `MDL-RRM-SEARCH-v1 = SCHEDULED` | [1, 1000000] | Vary demand at a given frame length (ADR-0012) | [A] | `EXPERIMENT` |
+| `search.block_us` | $`B_s`$ | Length of each block | µs | `int64` | None; required if `MDL-RRM-SEARCH-v1 = RESERVED` | (0, inf) | Set the uninterrupted reservation (ADR-0012) | [A] | `EXPERIMENT` |
+| `search.block_period_us` | $`P_s`$ | Interval between block starts | µs | `int64` | None; required if `MDL-RRM-SEARCH-v1 = RESERVED` | [2000, 600000000] | Set how often capacity is reserved (ADR-0012) | [A] | `EXPERIMENT` |
 | `search.phase_us` | $`\phi_s`$ | First frame or block start | µs | `int64` | 0 | [0, 600000000] | Start at the run origin by default (ADR-0012) | [A] | `EXPERIMENT` |
 | `search.weight` | — | Search-job weight | — | `float64` | 1.0 | (0, 100] | Give a search job unit weight by default (ADR-0089) | [A] | `EXPERIMENT` |
 
@@ -1477,7 +1487,7 @@ The first two keys describe `SCHEDULED` and the next two `RESERVED`. Both use th
 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
-| <a id="req-rrm-026"></a>REQ-RRM-026 | `SCHEDULED` search shall set releases and deadlines by [EQ-08-024](#eq-08-024) and [Algorithm 8.7](#alg-8-7). | Exact cell IDs and zero error in release, deadline, start and end times (µs) for 11 selected jobs in [TV-RRM-006](#tv-rrm-006). Five starts and zero dwell commands in the search-only case. All cases use `DEFER-MINREV` and every executed search look finishes on time. | [test_timeline.cpp](../../tests/unit/rrm/test_timeline.cpp) `[rrm][tv]` |
+| <a id="req-rrm-026"></a>REQ-RRM-026 | `SCHEDULED` search shall set releases and deadlines by [EQ-08-024](#eq-08-024) and [Algorithm 8.7](#alg-8-7). | Exact cell IDs and zero error in release, deadline, start and end times (µs) for 11 selected jobs in [TV-RRM-006](#tv-rrm-006). Five starts and zero dwell commands in the search-only case. A separate case holds the antenna for 5 ms. For both a late start and a late finish, the next job is released at completion, 6 ms, with no discard. | [test_timeline.cpp](../../tests/unit/rrm/test_timeline.cpp) `[rrm][tv]` |
 | <a id="req-rrm-027"></a>REQ-RRM-027 | Each [reserved block](#eq-08-005) shall keep the antenna in `RESERVED` and exclude looks and decision holds throughout its interval in the run. | Zero overlap at the tested boundaries. The final partial block contributes 500 µs. | [test_timeline.cpp](../../tests/unit/rrm/test_timeline.cpp) `[TST-RRM-005]` checks look timing, [test_overhead.cpp](../../tests/unit/rrm/test_overhead.cpp) `[rrm][tv]` checks split holds and [test_manager.cpp](../../tests/unit/rrm/test_manager.cpp) `[rrm]` checks truncation. |
 
 ## 8.10 Threshold management (MDL-RRM-PFA-v1)
@@ -1485,7 +1495,7 @@ The first two keys describe `SCHEDULED` and the next two `RESERVED`. Both use th
 <a id="mdl-rrm-pfa-v1"></a>
 ### MDL-RRM-PFA-v1 $`P_{fa}`$: a control-software constant shared by all policies
 
-To compare policies at the same detector setting [A], PHAROS fixes the design false-alarm probability $`P_{fa}`$ per range bin per decision for the run (ADR-0042). A policy can change the number of dwells with permission, but the host selects the threshold for that count.
+To compare policies at the same detector setting [A], PHAROS fixes the design false-alarm probability $`P_{fa}`$ per range bin per decision for the run (ADR-0042). The policy chooses the number of dwells within the scenario's limits. The host selects the threshold for that count.
 
 The [look rule](06_radar_sensor_model.md#eq-06-061) defines the decision interval. `BLAIR-OR` tests each dwell separately, while noncoherent integration (`NCI`) tests the sum once per look.
 
@@ -1515,14 +1525,14 @@ For example, these are the entries at $`P_{fa}=10^{-6}`$ and $`k_{max}=5`$ (both
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
-| `radar_control.pfa_lin` | $`P_{fa}`$ | Design false-alarm probability per bin decision | — | `float64` | 1e-06 | [1.0e-12, 1.0e-2] | [MathWorks (2026)](C_references.md#mw-mpar-sat-example), search and track example, and [MathWorks (2026)](C_references.md#mw-multibeam-example), multibeam example | [P] | `REFERENCE` |
+| `radar_control.pfa_lin` | $`P_{fa}`$ | Design false-alarm probability per bin decision | — | `float64` | 1.0e-6 | [1.0e-12, 1.0e-2] | [MathWorks (2026)](C_references.md#mw-mpar-sat-example), search and track example, and [MathWorks (2026)](C_references.md#mw-multibeam-example), multibeam example | [P] | `REFERENCE` |
 
 **Record of MDL-RRM-PFA-v1** ([registry](../../registry/rrm.toml))
 
 | Field | Specification |
 |---|---|
 | Variants | `DECLARED` (default, only variant) uses the experiment's probability. |
-| Domain and errors | An out-of-range setting gives `E-CFG` (`CFG_RANGE`). A count outside $`[1,k_{max}]`$ at dispatch gives `E-RES` (`INTERNAL`). |
+| Domain and errors | An out-of-range setting gives `E-CFG` (`CFG_RANGE`). S2 rejects the dwell count of a used class, an active EDF band or an initialization look above $`k_{max}`$ with `E-CFG` (`CFG_CROSS_KEY`). A count outside $`[1,k_{max}]`$ at dispatch gives `E-RES` (`INTERNAL`). |
 | Numerical method | `NCI` uses [N4](03_execution_semantics.md#eq-03-034) with `q_inverse`. [Inversion errors](06_radar_sensor_model.md#mdl-rad-detect-v1) stop table construction with `E-NUM`. |
 | Deviations | PRM-619 removes the choice of threshold for each dwell set available in [Blair and Watson (1996)](C_references.md#blair1996tr), pp. 2-7 and 5-1 [P]. |
 | Code | [threshold.cpp](../../src/control/rrm/threshold.cpp), [dispatcher.cpp](../../src/control/rrm/dispatcher.cpp) |
@@ -1532,57 +1542,28 @@ For example, these are the entries at $`P_{fa}=10^{-6}`$ and $`k_{max}=5`$ (both
 |---|---|---|---|
 | <a id="req-rrm-029"></a>REQ-RRM-029 | The host shall set every dwell-command threshold by [EQ-08-028](#eq-08-028), independently of policy. | For five probabilities and counts 1 through 5, `NCI` agrees with the full-precision CH03 TV-EXE-008 values to relative `1e-12` and `BLAIR-OR` equals `-std::log(pfa)` exactly. | [test_job_rules.cpp](../../tests/unit/rrm/test_job_rules.cpp) `[rrm]` checks the table. [test_rows.cpp](../../tests/unit/rrm/test_rows.cpp) `[rrm][rows]` checks selected recorded thresholds. |
 
-## 8.11 Relooks after missed detections (MDL-RRM-RELOOK-v1)
+## 8.11 Missed detections (MDL-RRM-RELOOK-v1)
 
 <a id="mdl-rrm-relook-v1"></a>
-### MDL-RRM-RELOOK-v1 Common relook rule after a missed detection
+### MDL-RRM-RELOOK-v1 Policy response to a missed detection
 
-A **missed detection** on a `TRACK` look can bring the next look on that track forward. The tracker sets `LookOutcome.detected` to false when it assigns no detection to the observed track, even if another track receives one.
+The tracker reports `LookOutcome.detected = false` to the [completion hook](#86a2-hooks-and-timing) when it assigns no detection to the observed track. For a track still in service, L1 decides whether to look again. The host creates, moves or removes no job in response to the miss.
 
-Under `NOMINAL`, the default, the host leaves the queue unchanged. Under `FAST`, the relook interval $`\Delta_{rl}(i)`$ equals $`T_{min}`$ for every count $`i\ge1`$ of consecutive missed detections, including this one (`consecutive_misses_after`). The interval runs from the completed job's start $`s_q`$ to the proposed release. The [dispatch conditions](#eq-08-004) determine when the look can start.
-
-The host applies the rule after all [completion hooks](#86a2-hooks-and-timing), even if no policy subscribes, and only if the track is still admitted and live. It therefore sees the requests, edits and cancellations made in those hooks before any timer they set can run.
-
-<a id="eq-08-029"></a>
-**EQ-08-029 `FAST` relook** [A] to use the earliest revisit allowed by the spacing rule without delaying an earlier request (ADR-0084)
-
-```math
-\begin{aligned}
-t_{rl}&=s_q+\Delta_{rl}(i),\\
-(r',d')&=
-\begin{cases}
-(t_{rl},\,t_{rl}+\Delta_{rl}(i)) & \text{no unstarted job},\\
-(t_{rl},\,t_{rl}+(d_J-r_J)) & r_J>t_{rl},\\
-(r_J,\,d_J) & r_J\le t_{rl}.
-\end{cases}
-\end{aligned}
-```
-
-Here $`J`$ is the track's unstarted `TRACK` job, if any. The pair $`(r',d')`$ gives the resulting release and deadline. Apply the first matching branch.
-
-1. **Create.** Request an `EXPLICIT` tracking job with $`r^{req}=r'`$, deadline $`d'`$, the track's declared dwell count and class weight, and no expiry. The host records `JOB_REQUEST` before `RELOOK_CREATE`.
-2. **Advance.** Subtract the old **effective** release from the deadline as a signed 64-bit offset, which can be negative after clamping. Add it to $`t_{rl}`$ before checking the result against the time domain. Set both releases to $`r'`$, set the deadline to $`d'`$ and clear `clamped`. Keep the job ID, mode, original period, deadline at creation, dwell count and weight.
-3. **Keep.** If the release is already at or before $`t_{rl}`$, leave it unchanged, including the version.
-
-For an advance, recompute [expiry](#822-creation-constraints) with the new deadline and the unchanged latest start.
-
-With `REQUEST-TIME` pointing, recompute the [aim](#eq-08-010) for the later of $`r'`$ and the current time. Then run [Algorithm 8.14](#alg-8-14) and record `RELOOK_ADVANCE` with the old and new releases.
-
-For example, let $`s_q=2{,}000{,}000`$ µs and $`T_{min}=100{,}000`$ µs. Assume the track stays admitted and live. After a first missed detection the completion hook leaves a job with $`r_J=2{,}250{,}000`$ µs and $`d_J=2{,}500{,}000`$ µs. `FAST` advances the release to 2,100,000 µs and preserves the 250,000 µs offset, giving a deadline of 2,350,000 µs. With no such job it would create one for the same release with deadline 2,200,000 µs [D].
+For example, suppose a look starts at $`s_q=2{,}000{,}000`$ µs and finishes at 2,001,000 µs with no detection. With $`T_{min}=100{,}000`$ µs and no pending job, L1 can request one dwell in `EXPLICIT` mode with release $`s_q+T_{min}=2{,}100{,}000`$ µs and a deadline of its choice, say 2,200,000 µs. This is the earliest release allowed by the [spacing rule](#eq-08-002). [Dispatch](#eq-08-004) determines the actual start.
 
 **Record of MDL-RRM-RELOOK-v1** ([registry](../../registry/rrm.toml))
 
 | Field | Specification |
 |---|---|
-| Variants | `NOMINAL` (default) leaves the response to L1 [A] to isolate the policy's own timing. `FAST` (`VALIDATION`) advances a later request or supplies a missing one. |
-| Domain and errors | Check the completed job and its start before the count. A missing job, an unset start or $`i\lt1`$ gives `E-RES` (`INTERNAL`). A release or deadline outside $`[0,2^{62})`$ µs gives `E-RES` (`TIME_OVERFLOW`). |
-| Code | [relook.cpp](../../src/control/rrm/relook.cpp), [timeline.cpp](../../src/control/rrm/timeline.cpp), [host.cpp](../../src/control/plugin_host/host.cpp) |
-| Tests | [TV-RRM-007](#tv-rrm-007), [TV-RRM-029](#tv-rrm-029), [TST-RRM-017](#tst-rrm-017) |
+| Variants | `NOMINAL` leaves the next request to the policy [A]. |
+| Domain and errors | A missed `TRACK` look. Any new request is subject to the [usual checks](#822-creation-constraints). |
+| Code | [host.cpp](../../src/control/plugin_host/host.cpp) |
+| Tests | [TST-RRM-025](#tst-rrm-025) |
 | Sources | [Kirubarajan et al. (1998)](C_references.md#kirubarajan1998immpdaf), sec. II-E, p. 1122, give a 0.1 s revisit after a scan without a measurement [P]. This matches the default $`T_{min}`$. |
 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
-| <a id="req-rrm-030"></a>REQ-RRM-030 | After a qualifying missed detection, the host shall leave the request to the policy under `NOMINAL` and apply [EQ-08-029](#eq-08-029) under `FAST`. | Three decision cases agree exactly. For the advanced job, both releases and the deadline agree to 0 µs and the clamp flag is false. Creation and periodic `SKIP` expiry agree to 0 µs. | [test_job_rules.cpp](../../tests/unit/rrm/test_job_rules.cpp) and [test_manager.cpp](../../tests/unit/rrm/test_manager.cpp) `[TST-RRM-017]` |
+| <a id="req-rrm-030"></a>REQ-RRM-030 | After a missed tracking look, the queue shall contain exactly the jobs left by the policy. | With no request the queue is empty. With one pending request its ID, release, deadline, dwell count and optional expiry agree with the policy actions. | [test_manager.cpp](../../tests/unit/rrm/test_manager.cpp) and [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[TST-RRM-025]` |
 
 ## 8.12 Host jobs and track management (MDL-RRM-HOSTJOB-v1)
 
@@ -1603,7 +1584,7 @@ d_n=r^{req}_n+D_{acq},\qquad k_n=k_{init}.
 
 Here $`t_c`$ is the processing time of `TRACK_INIT` and $`n`$ counts host jobs for this track across both kinds. The next request uses the preceding job's start $`s_n`$. The relative deadline $`D_{acq}`$ and dwell count $`k_{init}`$ are fixed for the run.
 
-Use `EXPLICIT` with the [minimum revisit clamp](#eq-08-002) and no expiry. A host job can start after its deadline under any overload rule if it still passes the [fit test](#eq-08-004). Set both track and task ID to the track ID, inherit its class weight and use `radar.waveform.id`.
+Use `EXPLICIT` with the [minimum revisit clamp](#eq-08-002) and no expiry. A host job can start after its deadline if it still passes the [fit test](#eq-08-004). Set both track and task ID to the track ID, inherit its class weight and use `radar.waveform.id`.
 
 Host jobs compete under the [same dispatch rule](#mdl-rrm-dispatch-v1) as policy jobs, with the [track ID masked](#track-visibility).
 
@@ -1627,14 +1608,14 @@ For example, let the cue arrive at 1,000,000 µs with $`D_{acq}=200{,}000`$ µs,
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
 | `track_mgmt.acq_deadline_us` | $`D_{acq}`$ | Relative deadline for both kinds | µs | `int64` | 100000 | [1000, 10000000] | Allow one default minimum revisit interval for service (ADR-0802) | [A] | `REFERENCE` |
-| `track_mgmt.init_dwells` | $`k_{init}`$ | Dwells per host look | — | `int64` | 1 | [1, 5] | Use the shortest look for the default acquisition sequence ([CH07 7.7.4](07_tracker_track_management.md#774-acquisition-look-outcome)) | [A] | `REFERENCE` |
+| `track_mgmt.init_dwells` | $`k_{init}`$ | Dwells per host look | — | `int64` | 1 | [1, 5] | Use one pulse per look for the default acquisition sequence ([CH07 7.7.4](07_tracker_track_management.md#774-acquisition-look-outcome)) | [A] | `REFERENCE` |
 
 **Record of MDL-RRM-HOSTJOB-v1** ([registry](../../registry/rrm.toml))
 
 | Field | Specification |
 |---|---|
 | Variants | `STANDARD` (default, only variant) applies [EQ-08-030](#eq-08-030). |
-| Domain and errors | A parameter outside its range gives `E-CFG` (`CFG_RANGE`). See [8.10](#mdl-rrm-pfa-v1) for the count check at dispatch. |
+| Domain and errors | A parameter outside its range gives `E-CFG` (`CFG_RANGE`). For every confirmation variant, `track_mgmt.init_dwells` above `radar.max_dwells_per_look` gives `E-CFG` (`CFG_CROSS_KEY`, X27). See [8.10](#mdl-rrm-pfa-v1) for the count check at dispatch. |
 | Deviations | PRM-517 supplies the initial observation by cue. |
 | Code | [host_jobs.cpp](../../src/control/rrm/host_jobs.cpp), [release_rule.cpp](../../src/control/rrm/release_rule.cpp), [track_manager.cpp](../../src/control/trackmgmt/track_manager.cpp), [confirmation.cpp](../../src/control/trackmgmt/confirmation.cpp) |
 | Tests | [TST-RRM-018](#tst-rrm-018) |
@@ -1698,7 +1679,7 @@ For example, under `HOLD-DECLARED`, take a run ending at 14,000 µs with an init
 
 The source and basis arrays follow `decision_kinds` order. They document how each cost was chosen without changing its value.
 
-For each used algorithm, S2 checks each nonempty basis against the source at the same index, including under `ZERO`. Match the whole string against the indicated regular expression. The space before the final field is literal.
+For each used algorithm, S2 checks each nonempty basis against the source at the same index, including under `ZERO`. By convention, a source that is missing or empty after the defaults are filled counts as `DESIGN`. Match the whole string against the indicated regular expression. The space before the final field is literal.
 
 | Source | Basis | Pattern |
 |---|---|---|
@@ -1707,7 +1688,7 @@ For each used algorithm, S2 checks each nonempty basis against the source at the
 | `DESIGN` | Chapter and location, for example `CH09 9.1.6` | `CH[0-9]{2} \S.*` |
 | `DESIGN` | Extension ID and location in its definition | `ALG-EXT(-[A-Z0-9]+)+-v(0\|[1-9][0-9]*) \S.*` |
 
-The manifest records `name`, `wcet_us`, `source` and `basis` for each decision kind in order. Missing source entries default to `MEASURED` and missing basis entries to the empty string. An empty basis supplies no evidence.
+The manifest records `name`, `wcet_us`, `source` and `basis` for each decision kind in order, with the same convention for the source. Missing basis entries default to the empty string. An empty basis supplies no evidence.
 
 **Record of MDL-RRM-DECOVH-v1** ([registry](../../registry/rrm.toml))
 
@@ -1723,7 +1704,7 @@ The manifest records `name`, `wcet_us`, `source` and `basis` for each decision k
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
 | <a id="req-rrm-032"></a>REQ-RRM-032 | For every policy the host shall charge reported decisions by [EQ-08-031](#eq-08-031) and [EQ-08-032](#eq-08-032). | Four job starts and declared time agree to 0 µs in all three variants. The split and combined holds match the expected intervals exactly. | [test_overhead.cpp](../../tests/unit/rrm/test_overhead.cpp) `[rrm][tv]` |
-| <a id="req-rrm-033"></a>REQ-RRM-033 | The host shall exclude wall-clock measurements of decisions from simulation time and result hashes. | Zero µs change and identical result hashes when only the wall time of the same decisions changes. | Not tested in v1.0.1. |
+| <a id="req-rrm-033"></a>REQ-RRM-033 | The host shall exclude wall-clock measurements of decisions from simulation time and result hashes. | Zero µs change and identical result hashes when only the wall time of the same decisions changes. | [test_rows.cpp](../../tests/unit/rrm/test_rows.cpp) `[TST-RRM-019]` compares timeline bytes with delays inside the L2 key. [test_integration.cpp](../../tests/unit/app/test_integration.cpp) `[TST-RRM-019]` compares all five digests and the result hash with delays after dispatch. |
 
 ## 8.15 Resource accounting and TimelineView
 
@@ -1772,15 +1753,15 @@ Use the following order for `TimelineView::nominal_utilization()`.
 1. Start with the [nominal search share](#eq-08-025), even before the first frame or block.
 2. Visit $`\mathcal V(t)`$, the live tracks admitted to L1, in increasing `TrackId` order. This set is the same for every caller. It excludes offers and deferred tracks visible only to L3.
 3. For track $`i`$, choose the `TRACK` job $`J_i`$ with greatest `JobId` among all states except `CANCELLED`. A pending, completed or discarded job can therefore supply the term. Skip the track if none qualifies.
-4. Use the current fields, including changes from `update_pending` or a [relook](#eq-08-029). Subtract the **requested** release from the current deadline, since clamping can leave a nonpositive effective window. Take the maximum in integer µs, convert numerator and denominator separately to binary64, divide and add to the running sum.
+4. Use the current fields, including the current dwell count and duration after `update_pending`. Subtract the **requested** release from the current deadline, since clamping can leave a nonpositive effective window. Take the maximum in integer µs, convert numerator and denominator separately to binary64, divide and add to the running sum.
 
 **Reconstruction by the evaluator.** [CH11 EQ-11-032](11_evaluation_metrics.md#eq-11-032) uses the same fraction but reconstructs a step function from job records. A job's record carries its final fields and its original request time. An update does not introduce a step of its own.
 
 1. Start with confirmed tracks. Exclude tracks rejected at confirmation, tracks that ended while deferred and tracks still deferred at the cutoff. Form the sorted, unique set of times in $`[0,t_{cut})`$ consisting of zero, their confirmation and end times, and their `TRACK` request and cancellation times. Here $`t_{cut}`$ is the evaluation cutoff.
-2. Rebuild the sum at each time in the order of [EQ-08-039](#eq-08-039). Include a track from confirmation up to its end, exclusive. Choose the highest-ID `TRACK` job requested at or before that time and not canceled at or before it. Skip a track with no such job. Use the recorded dwell count to compute $`C_J`$. Admission itself adds no step.
+2. Rebuild the sum at each time in the order of [EQ-08-039](#eq-08-039). Include a track from confirmation up to its end, exclusive. Choose the highest-ID `TRACK` job requested at or before that time and not canceled at or before it. Skip a track with no such job. Use the final recorded count and duration per dwell to compute $`C_J`$. Admission itself adds no step.
 3. Merge neighboring intervals with exactly equal sums. Multiply each retained value by its duration in µs, ending the last interval at $`t_{cut}`$. Add the binary64 products in time order and divide once by $`t_{cut}`$ for `U_NOM_MEAN_FRAC`. The last retained value gives `U_NOM_END_FRAC`.
 
-For example, let search be `NONE`, $`t_d=1{,}000`$ µs and $`t_{sw}=0`$. A single track is confirmed and admitted at 100,000 µs. Its only request, made then in `EXPLICIT` mode, specifies one dwell, release at 300,000 µs and deadline at 400,000 µs. At 200,000 µs an `update_pending` call with `K` permission changes only the count to two. The track remains live to the cutoff at 500,000 µs.
+For example, use `NONE` for search, a fixed dwell length $`t_d=1{,}000`$ µs and $`t_{sw}=0`$. A single track is confirmed and admitted at 100,000 µs. Its only request, made then in `EXPLICIT` mode, specifies one dwell, release at 300,000 µs and deadline at 400,000 µs. At 200,000 µs an `update_pending` call with `K` permission changes only the count to two. The track remains live to the cutoff at 500,000 µs.
 
 The live contribution changes from 0.01 to 0.02 on update. Reconstruction uses 0.02 from the original request, so the reported mean is $`0.02\times400{,}000/500{,}000=0.016`$ and the end value is 0.02 [D].
 
@@ -1795,7 +1776,7 @@ The [plug-in header](../../include/pharos/plugin_api.hpp) defines `TimelineView`
 | `running()` | Optional `JobView` of the running look, empty even during a block or hold |
 | `unstarted_jobs()` | Snapshot of all `PENDING` and `RELEASED` jobs in increasing `JobId` order. Repeated reads in a plug-in call preserve earlier spans from this function. Both job accessors apply the [host track mask](#track-visibility). |
 | `last_deadline_us(track)` | Deadline of the highest-ID `TRACK` job **including** canceled jobs. Return `kNoTime` if no such job exists or the track is outside the [live admitted set](#eq-08-039). |
-| `deleted_tracks()` | Previously admitted tracks in termination order, each with ID, time and `EndReason` (1–7 or 10). In `finalize` this includes `SCENARIO_END` despite the absence of a deletion hook. A track ending during deferral is absent. |
+| `deleted_tracks()` | Snapshot of the previously admitted tracks in termination order, each with ID, time and `EndReason` (1–7 or 10). Repeated reads in a plug-in call preserve earlier spans from this function. In `finalize` this includes `SCENARIO_END` despite the absence of a deletion hook. A track ending during deferral is absent. |
 | `occupancy()` | Eight cumulative durations from [EQ-08-038](#eq-08-038) |
 | `stops()` | History of `DECISION` segments in start order, with full start and end times, including a segment in progress. Empty outside `HOLD-DECLARED`. |
 | `nominal_utilization()` | Live [EQ-08-039](#eq-08-039) |
@@ -1821,16 +1802,15 @@ The linked tests give inputs and expected values. Unless the tolerance column sa
 | ID | What it checks | Tolerance | File and tag |
 |---|---|---|---|
 | <a id="tv-rrm-001"></a>TV-RRM-001 | Explicit releases at the minimum revisit boundary and on either side, clamp flags and event timing | Exact | [test_job_rules.cpp](../../tests/unit/rrm/test_job_rules.cpp) `[rrm][tv]` |
-| <a id="tv-rrm-002"></a>TV-RRM-002 | Two initial block lengths under all overload rules. Selected job times and states, case A token counts and occupancy sums, case B lateness, discards and clamps | Exact | [test_timeline.cpp](../../tests/unit/rrm/test_timeline.cpp) `[rrm][tv]` |
+| <a id="tv-rrm-002"></a>TV-RRM-002 | Two initial block lengths with periodic requests and policy-set releases and latest starts. Selected job times and states, case A token counts and occupancy sums, case B lateness, discards and clamps | Exact | [test_timeline.cpp](../../tests/unit/rrm/test_timeline.cpp) `[rrm][tv]` |
 | <a id="tv-rrm-003"></a>TV-RRM-003 | NP-EDF ties and nonpreemption through job order, dwell counts, request and service times and deadline miss count | Exact | [test_timeline.cpp](../../tests/unit/rrm/test_timeline.cpp) `[rrm][tv]` |
 | <a id="tv-rrm-004"></a>TV-RRM-004 | Reserved-block fit, start patterns, look and deadline miss counts, maximum lateness, total occupancy and sufficient conditions | Relative `1e-12` for utilization, `1e-9` for the bounds | [test_timeline.cpp](../../tests/unit/rrm/test_timeline.cpp) `[rrm][tv]` |
 | <a id="tv-rrm-005"></a>TV-RRM-005 | Start times, report count, declared cost, hold intervals and occupancy sum under all decision variants | Exact | [test_overhead.cpp](../../tests/unit/rrm/test_overhead.cpp) `[rrm][tv]` |
 | <a id="tv-rrm-006"></a>TV-RRM-006 | Cell releases and service with tracking, unstarted jobs, nominal share and time by kind. Search alone issues no dwell commands. The layer fixture checks first-frame request order and L2 and L3 frame calls. | Relative `1e-15` for $`\rho_s`$ | [test_timeline.cpp](../../tests/unit/rrm/test_timeline.cpp) `[rrm][tv]`, [test_manager.cpp](../../tests/unit/rrm/test_manager.cpp) `[rrm]` |
-| <a id="tv-rrm-007"></a>TV-RRM-007 | Relook decisions, release advance, deadline, clamp flag, start and event counts. The manager also checks creation and periodic expiry. | Relative `1e-15` for utilization | [test_job_rules.cpp](../../tests/unit/rrm/test_job_rules.cpp) `[rrm][tv]`, [test_manager.cpp](../../tests/unit/rrm/test_manager.cpp) `[rrm][TST-RRM-017]` |
 | <a id="tv-rrm-010"></a>TV-RRM-010 | Plan checker verdict and, on failure, job ID and condition. This unit test uses a timeline mode unavailable in public runs. | Exact | [test_job_rules.cpp](../../tests/unit/rrm/test_job_rules.cpp) `[rrm][tv]` |
 | <a id="tv-rrm-011"></a>TV-RRM-011 | Field-of-view clipping, near-site aim, warning counts and angles in the dwell commands | Absolute `1e-12` rad for clipped angles and near-site elevation, exact near-site azimuth | [test_job_rules.cpp](../../tests/unit/rrm/test_job_rules.cpp) `[rrm][tv]`, [test_manager.cpp](../../tests/unit/rrm/test_manager.cpp) `[rrm][tv]` |
 | <a id="tv-rrm-012"></a>TV-RRM-012 | NP-EDF sufficient-condition expression for four task sets and live utilization for the first | Relative `1e-12` | [test_job_rules.cpp](../../tests/unit/rrm/test_job_rules.cpp) `[rrm][tv]` |
-| <a id="tv-rrm-014"></a>TV-RRM-014 | Order of confirmation, possible rejection, termination, deletion, timer and the final L2 key call. On deletion at completion, completion hooks precede deletion hooks and L2 idle, with no relook. | Exact | [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[rrm][tv]` |
+| <a id="tv-rrm-014"></a>TV-RRM-014 | Order of confirmation, possible rejection, termination, deletion, timer and the final L2 key call. On deletion at completion, completion hooks precede deletion hooks and L2 idle, with no pending job. | Exact | [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[rrm][tv]` |
 | <a id="tv-rrm-015"></a>TV-RRM-015 | Per-track start intervals, looks, deadline misses, discards and maximum lateness under common overload | Exact | [test_timeline.cpp](../../tests/unit/rrm/test_timeline.cpp) `[rrm][tv]` |
 | <a id="tv-rrm-016"></a>TV-RRM-016 | Hold intervals split around reserved search, block starts, selected job starts and total occupancy | Exact | [test_overhead.cpp](../../tests/unit/rrm/test_overhead.cpp) `[rrm][tv]` |
 | <a id="tv-rrm-017"></a>TV-RRM-017 | A deadline miss despite the bound obtained by treating a block as a task. Checks starts, lateness, block timing and idle and reserved time. | Relative `1e-12` for utilization and bounds | [test_timeline.cpp](../../tests/unit/rrm/test_timeline.cpp) `[rrm][tv]` |
@@ -1838,25 +1818,24 @@ The linked tests give inputs and expected values. Unless the tolerance column sa
 | <a id="tv-rrm-019"></a>TV-RRM-019 | Execution cost by count and switch duration, then `TRACK` dwell timing, indices, waveform and completion | Exact | [test_job_rules.cpp](../../tests/unit/rrm/test_job_rules.cpp) `[rrm][tv]` |
 | <a id="tv-rrm-025"></a>TV-RRM-025 | One L1 hook updates two tracks and requests another look. Checks update order, old and new deadlines, releases and starts. | Exact | [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[rrm][tv]` |
 | <a id="tv-rrm-026"></a>TV-RRM-026 | Two reported kinds per call under `HOLD-DECLARED` and `RESERVE-ONLY`, merged stops, report counts, total cost and job starts | Exact | [test_overhead.cpp](../../tests/unit/rrm/test_overhead.cpp) `[rrm][tv]` |
-| <a id="tv-rrm-027"></a>TV-RRM-027 | Layer L3 drop and reject effects, repeated rejection, termination order, cancellation and suppression of a relook | Exact | [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[rrm][tv]` |
+| <a id="tv-rrm-027"></a>TV-RRM-027 | Layer L3 drop and reject effects, repeated rejection, termination order, and cancellation of the pending job | Exact | [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[rrm][tv]` |
 | <a id="tv-rrm-028"></a>TV-RRM-028 | Completion times, normal finalization, counter order, totals, records and warnings for a fractional integer count and an unknown counter | Exact | [test_overhead.cpp](../../tests/unit/rrm/test_overhead.cpp) `[rrm][tv]` |
-| <a id="tv-rrm-029"></a>TV-RRM-029 | Pending views after updates and relook, permitted and refused dwell changes, warning and selected `RadarView` values | Exact | [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[rrm][tv]` |
 | <a id="tv-rrm-030"></a>TV-RRM-030 | S2 messages for success, warning, error, exception, excessive length, invalid access and absent registration | Exact | [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[rrm][tv]` |
 | <a id="tv-rrm-031"></a>TV-RRM-031 | EDF parameter order, exact `k` and `period_us` declaration fields and correspondence of EDF metadata with the registry conversion | Exact | [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[rrm][tv]`, [test_meta.cpp](../../tests/unit/plugins_l2/test_meta.cpp) `[policies_l2][meta]` |
 
 ### 8.16.3 E-CFG combinations
 
-In configuration stage S2 ([8.6.3](#863-prohibited-actions-and-policy_may_change)), a missing required [search input](#884-parameters) or [revisit cost](#8132-wcet-provenance-keys) for an active variant gives `CFG_REQUIRED`. Check the search grid in integer µs only when both radar timing fields are integers and $`t_d>0`$.
+In configuration stage S2 ([8.6.3](#863-prohibited-actions-and-policy_may_change)), a missing required [search input](#884-parameters) or [revisit cost](#8132-wcet-provenance-keys) for an active variant gives `CFG_REQUIRED`. Check the search grid in integer µs only when both radar timing fields are integers and $`t_{\min}>0`$.
 
 | Context | Invalid combination or declaration | Error token |
 |---|---|---|
 | `SCHEDULED` | With integer $`n_s>0`$ and integer $`T_f`$, check that $`n_s`$ divides $`T_f`$, then that $`T_s>C_s`$. Report the first failure on `search.frame_us`. Together these conditions imply $`\rho_s\lt1`$. | `CFG_SEARCH_GRID` |
-| `RESERVED` | Check that integer $`B_s`$ is a multiple of $`t_d`$. If it passes and $`P_s`$ is an integer, require $`B_s\lt P_s`$. Independently check that integer $`P_s`$ is a multiple of $`t_d`$. | `CFG_SEARCH_GRID` |
+| `RESERVED` | Check that integer $`B_s`$ is a multiple of $`t_{\min}`$. If it passes and $`P_s`$ is an integer, require $`B_s\lt P_s`$. Independently check that integer $`P_s`$ is a multiple of $`t_{\min}`$. | `CFG_SEARCH_GRID` |
 | Timeline | `PLANNED` is unavailable. Selecting it fails before any combination check on that mode. | `CFG_MODEL_ID` |
 | `policy.plugins` | An unregistered ID or required API minor above the host's, multiple owners of a layer, or no L1 owner | `CFG_PLUGIN` |
 | `policy.order` | If supplied, the list omits, adds or repeats a plug-in. | `CFG_PLUGIN` |
 | Static plug-in calls | Exception, changed MXCSR control bits, forbidden parameter or configuration access, or a message outside the [string limits](#plugin-text) | `CFG_PLUGIN` |
-| Permissions | `requires_may_change_of` requests bits outside `radar_control.policy_may_change` | `CFG_COMBINATION` |
+| Permissions | `requires_may_change_of` declares a permission withheld by `radar_control.policy_may_change` | `CFG_COMBINATION` |
 | Validation result | Each error returned by `validate_of` with a valid message list | `CFG_PLUGIN_RULE` |
 | [WCET provenance](#8132-wcet-provenance-keys) in S1 | Wrong type | `CFG_TYPE` |
 | WCET provenance in S1 | Source outside the three allowed values | `CFG_ENUM` |
@@ -1870,21 +1849,20 @@ In configuration stage S2 ([8.6.3](#863-prohibited-actions-and-policy_may_change
 | <a id="req-rrm-037"></a>REQ-RRM-037 | Configuration resolution shall reject the invalid combinations above with `E-CFG`. | One `CFG_SEARCH_GRID` per invalid grid case. Tested ownership, registration, permission and basis errors have the listed tokens. | [test_model_rules.cpp](../../tests/unit/config/test_model_rules.cpp) `[config][rules]`, [test_plugins.cpp](../../tests/unit/config/test_plugins.cpp) `[config][plugins]`, [test_rule_inputs.cpp](../../tests/unit/config/test_rule_inputs.cpp) `[config][rules][cross]` |
 | <a id="req-rrm-040"></a>REQ-RRM-040 | The host shall apply successful job actions and drops in call order before dispatch. It shall terminate a rejected offer once after the admission callback returns, and a deferred track rejected in a later call immediately ([8.6a.2](#admission-transitions)). | Two ordered updates and four starts match to 0 µs. Repeated rejection of one offer gives one termination. Later rejection removes the deferred track within the call. | [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[TST-RRM-025]`, [test_policy_api.cpp](../../tests/unit/rrm/test_policy_api.cpp) `[rrm][policy]` |
 | <a id="req-rrm-041"></a>REQ-RRM-041 | S2 shall call `validate_of` for each registered entry whose permission call succeeds and reject the configuration on a call failure, invalid message or returned error. | Exact diagnostics in [TV-RRM-030](#tv-rrm-030), including `CFG_PLUGIN` for a 201-byte warning. Valid warnings precede the returned error. | [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[TST-RRM-026]`, [test_plugins.cpp](../../tests/unit/config/test_plugins.cpp) `[config][plugins]` |
+| <a id="req-rrm-042"></a>REQ-RRM-042 | The host shall select the dwell length of a tracking job from the predicted range when it creates the job, and select it again only when an accepted update changes the effective release ([8.1.1](#eq-08-001)). | Durations and costs equal to the rule for the predicted range at $`\max(r_J,t)`$ on both sides of a transition. No change after a new count, deadline or latest start, a clamped release, a wait or a new estimate. | [test_dwell_length.cpp](../../tests/unit/rrm/test_dwell_length.cpp) `[dwell_length]` |
 
 ### 8.16.4 Required tests (defined in CH14)
-
-No public test covers randomized job actions for [TST-RRM-003](#tst-rrm-003) or the effect of injected wall-clock delays for [TST-RRM-019](#tst-rrm-019) ([REQ-RRM-033](#req-rrm-033)).
 
 | ID | What it checks | Tolerance | File and tag |
 |---|---|---|---|
 | <a id="tst-rrm-001"></a>TST-RRM-001 | Adjacent same-track start gaps and minimum gap in `SCN-BLAIR-T1` and `SCN-ARC-SINGLE`, plus the separate [clamp cases](#tv-rrm-001) | Exact | [test_l2_checks.cpp](../../tests/unit/app/test_l2_checks.cpp) `[app][l2]`, [test_job_rules.cpp](../../tests/unit/rrm/test_job_rules.cpp) `[rrm][tv]` |
 | <a id="tst-rrm-002"></a>TST-RRM-002 | Duplicate requests, cancellation, invalid dwell counts and first error returned for simultaneous violations | Exact | [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[TST-RRM-002]`, [test_manager.cpp](../../tests/unit/rrm/test_manager.cpp) `[TST-RRM-002]` |
-| <a id="tst-rrm-003"></a>TST-RRM-003 | Return to `PENDING`, version changes, stale release suppression, actions during a look and requests at and just before the `SKIP` boundary | Exact | [test_manager.cpp](../../tests/unit/rrm/test_manager.cpp) `[rrm]` |
+| <a id="tst-rrm-003"></a>TST-RRM-003 | Return to `PENDING`, version changes, stale release suppression, actions during a look, randomized updates and cancellations, and requests at and just before expiry by latest start | Exact | [test_manager.cpp](../../tests/unit/rrm/test_manager.cpp) `[rrm]` |
 | <a id="tst-rrm-004"></a>TST-RRM-004 | Selected nonpreemptive starts and look ends, plus [decision segments](#tv-rrm-016) around a reservation | Exact | [test_timeline.cpp](../../tests/unit/rrm/test_timeline.cpp) `[rrm][tv]`, [test_overhead.cpp](../../tests/unit/rrm/test_overhead.cpp) `[rrm][tv]` |
 | <a id="tst-rrm-005"></a>TST-RRM-005 | [Fit cases](#tv-rrm-004) and [block counterexample](#tv-rrm-017) | See [TV-RRM-004](#tv-rrm-004) and [TV-RRM-017](#tv-rrm-017) | [test_timeline.cpp](../../tests/unit/rrm/test_timeline.cpp) `[TST-RRM-005]` |
 | <a id="tst-rrm-006"></a>TST-RRM-006 | Unit checks for [plan validation](#tv-rrm-010), conflicts, replacement and fixed starts outside the public run modes | Exact | [test_job_rules.cpp](../../tests/unit/rrm/test_job_rules.cpp) `[rrm][tv]`, [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[rrm]`, [test_manager.cpp](../../tests/unit/rrm/test_manager.cpp) `[rrm]` |
 | <a id="tst-rrm-007"></a>TST-RRM-007 | Both pointing times, [clipping and near-site aim](#tv-rrm-011), and recomputed pointing in the two application scenarios of TST-RRM-001 | Bit equality in the application checks, [TV-RRM-011](#tv-rrm-011) for angles | [test_manager.cpp](../../tests/unit/rrm/test_manager.cpp) `[TST-RRM-007]`, [test_job_rules.cpp](../../tests/unit/rrm/test_job_rules.cpp) `[TST-RRM-007]`, [test_l2_checks.cpp](../../tests/unit/app/test_l2_checks.cpp) `[TST-RRM-007]` |
-| <a id="tst-rrm-008"></a>TST-RRM-008 | Track, release, deadline and start for jobs started by an independent NP-EDF simulation over 500 task sets. L2 key calls for `SEARCH`, `INIT` and `TRACK`. | Exact | [test_timeline.cpp](../../tests/unit/rrm/test_timeline.cpp) `[rrm]`, [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[rrm]` |
+| <a id="tst-rrm-008"></a>TST-RRM-008 | Track, release, deadline and start for jobs started by an independent NP-EDF simulation over 500 task sets. L2 key calls for `SEARCH`, `INIT`, `CONFIRM` and `TRACK`. | Exact | [test_timeline.cpp](../../tests/unit/rrm/test_timeline.cpp) `[rrm]`, [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[rrm]` |
 | <a id="tst-rrm-009"></a>TST-RRM-009 | [Initial blocks](#tv-rrm-002), [sustained overload](#tv-rrm-015) and [first periodic release](#tv-rrm-018) | Exact | [test_timeline.cpp](../../tests/unit/rrm/test_timeline.cpp) `[TST-RRM-009]` |
 | <a id="tst-rrm-010"></a>TST-RRM-010 | Selected look, deadline miss, discard, stop, frame and block records and fields of unserved jobs | Exact | [test_rows.cpp](../../tests/unit/rrm/test_rows.cpp) `[rrm][rows]` |
 | <a id="tst-rrm-011"></a>TST-RRM-011 | [Layer order](#tv-rrm-014), look-end delivery by kind, explicit recipient order, timed and batched admissions, deferred deletion and zero-delay timers before dispatch | Exact | [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[rrm][tv]`, [test_policy_api.cpp](../../tests/unit/rrm/test_policy_api.cpp) `[rrm][policy]` and `[rrm][policy][admission]` |
@@ -1892,11 +1870,10 @@ No public test covers randomized job actions for [TST-RRM-003](#tst-rrm-003) or 
 | <a id="tst-rrm-013"></a>TST-RRM-013 | Compile diagnostics for including host services or guarded oracle access. Stub oracle disabled, enabled, future time and invisible track. | Diagnostic pattern and exact status or checked component | [rrm.cmake](../../cmake/units/rrm.cmake) `pu_plugin_include_host`, [rrm.cmake](../../cmake/units/rrm.cmake) `pu_plugin_include_oracle`, [test_manager.cpp](../../tests/unit/rrm/test_manager.cpp) `[rrm]` |
 | <a id="tst-rrm-014"></a>TST-RRM-014 | Incompatible API major at compilation, newer minor in S2 and job ID and start traces with default L2 key or selector versus host NP-EDF | Diagnostic pattern and exact messages and traces | [rrm.cmake](../../cmake/units/rrm.cmake) `pu_plugin_table_bad_api_major`, [test_plugins.cpp](../../tests/unit/config/test_plugins.cpp) `[config][plugins]`, [test_edf.cpp](../../tests/unit/rrm/test_edf.cpp) `[edf]` |
 | <a id="tst-rrm-015"></a>TST-RRM-015 | [Scheduled search](#tv-rrm-006), [reserved blocks](#tv-rrm-004) and a partial block at run end | As in the linked vectors, partial time exact | [test_timeline.cpp](../../tests/unit/rrm/test_timeline.cpp) `[rrm][tv]`, [test_manager.cpp](../../tests/unit/rrm/test_manager.cpp) `[rrm]` |
-| <a id="tst-rrm-016"></a>TST-RRM-016 | [Execution and waveform](#tv-rrm-019), [threshold table](#req-rrm-029) and recorded `BLAIR-OR` decisions | Relative `1e-12` for `NCI` thresholds, otherwise exact | [test_job_rules.cpp](../../tests/unit/rrm/test_job_rules.cpp) `[rrm]`, [test_l2_checks.cpp](../../tests/unit/app/test_l2_checks.cpp) `[app][l2]` |
-| <a id="tst-rrm-017"></a>TST-RRM-017 | [Relook cases](#tv-rrm-007) including creation and expiry with a latest start | See vector | [test_job_rules.cpp](../../tests/unit/rrm/test_job_rules.cpp) `[TST-RRM-017]`, [test_manager.cpp](../../tests/unit/rrm/test_manager.cpp) `[TST-RRM-017]` |
+| <a id="tst-rrm-016"></a>TST-RRM-016 | [Execution and waveform](#tv-rrm-019), [duration and cost of each job](#eq-08-001), [previews](#look-preview), [choice of the duration](#req-rrm-042), [threshold table](#req-rrm-029) and recorded `BLAIR-OR` decisions | Relative `1e-12` for `NCI` thresholds, otherwise exact | [test_job_rules.cpp](../../tests/unit/rrm/test_job_rules.cpp) `[rrm]`, [test_dwell_length.cpp](../../tests/unit/rrm/test_dwell_length.cpp) `[dwell_length]`, [test_l2_checks.cpp](../../tests/unit/app/test_l2_checks.cpp) `[app][l2]` |
 | <a id="tst-rrm-018"></a>TST-RRM-018 | [Host timing](#req-rrm-031) with an immediate or delayed first start | Exact | [test_manager.cpp](../../tests/unit/rrm/test_manager.cpp) `[TST-RRM-018]` |
-| <a id="tst-rrm-019"></a>TST-RRM-019 | [Variant costs](#tv-rrm-005), [split holds](#tv-rrm-016) and [merged reports](#tv-rrm-026) | Exact | [test_overhead.cpp](../../tests/unit/rrm/test_overhead.cpp) `[rrm][tv]` |
+| <a id="tst-rrm-019"></a>TST-RRM-019 | [Variant costs](#tv-rrm-005), [split holds](#tv-rrm-016), [merged reports](#tv-rrm-026) and invariance under wall-clock delays | Exact | [test_overhead.cpp](../../tests/unit/rrm/test_overhead.cpp) `[rrm][tv]`, [test_rows.cpp](../../tests/unit/rrm/test_rows.cpp) `[TST-RRM-019]`, [test_integration.cpp](../../tests/unit/app/test_integration.cpp) `[TST-RRM-019]` |
 | <a id="tst-rrm-021"></a>TST-RRM-021 | Elapsed sums at selected horizons, partial holds and blocks, pending time, cancellation in live utilization and deletion history | Exact | [test_manager.cpp](../../tests/unit/rrm/test_manager.cpp) `[rrm]`, [test_timeline.cpp](../../tests/unit/rrm/test_timeline.cpp) `[rrm][tv]`, [test_overhead.cpp](../../tests/unit/rrm/test_overhead.cpp) `[rrm][tv]` |
 | <a id="tst-rrm-022"></a>TST-RRM-022 | Resource-manager preconditions, resolver grid, layer and permission diagnostics and a separate host check of invalid `policy.order` | Exact | [test_job_rules.cpp](../../tests/unit/rrm/test_job_rules.cpp) `[rrm]`, [test_model_rules.cpp](../../tests/unit/config/test_model_rules.cpp) `[config][rules]`, [test_plugins.cpp](../../tests/unit/config/test_plugins.cpp) `[config][plugins]`, [test_policy_api.cpp](../../tests/unit/rrm/test_policy_api.cpp) `[rrm][policy]` |
-| <a id="tst-rrm-025"></a>TST-RRM-025 | Scripted layer actions, reports, counters and views in [TV-RRM-025](#tv-rrm-025) through [TV-RRM-029](#tv-rrm-029) | Exact | [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[TST-RRM-025]`, [test_overhead.cpp](../../tests/unit/rrm/test_overhead.cpp) `[TST-RRM-025]` |
+| <a id="tst-rrm-025"></a>TST-RRM-025 | Scripted layer actions, reports, counters and views in [TV-RRM-025](#tv-rrm-025) through [TV-RRM-028](#tv-rrm-028), pending views, dwell changes, `RadarView` values and the queue after a miss | Exact | [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[TST-RRM-025]`, [test_manager.cpp](../../tests/unit/rrm/test_manager.cpp) `[TST-RRM-025]` and [test_overhead.cpp](../../tests/unit/rrm/test_overhead.cpp) `[TST-RRM-025]` |
 | <a id="tst-rrm-026"></a>TST-RRM-026 | [Static validation](#tv-rrm-030) and independent checks of access, floating-point controls and message order | Exact | [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[TST-RRM-026]`, [test_plugins.cpp](../../tests/unit/config/test_plugins.cpp) `[config][plugins]` |

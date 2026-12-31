@@ -46,8 +46,7 @@ struct CueParams {
   double spacing_rad = 0.0;          // cue.beam_spacing_rad (DECLARED)
   // BEAMWIDTH: one-way 3 dB beamwidth tables theta^a_1w of the bearing and elevation axes (CH06 6.4.5, 601 nodes),
   // read with num::bw_table_read.
-  // SPEC-GAP: the tables are built by the radar model (CH06 EQ-06-027), which is not in this unit; the caller
-  // passes them. 5.9.2 names one function theta^a_1w; the axis of each table (a = bearing, elevation) is assumed.
+  // The caller supplies the radar model's one-way tables for each axis (CH05 5.9.2, CH06 6.4.5).
   const std::array<double, 601>* bw_one_way_b = nullptr;
   const std::array<double, 601>* bw_one_way_e = nullptr;
 };

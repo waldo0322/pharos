@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "gui/panels/editor/settings_panel.hpp"
+#include "gui/panels/editor/setup_inspector.hpp"
 #include "unit/gui_editor_panels/panels_fixture.hpp"
 
 using namespace eptest;
@@ -143,6 +144,178 @@ TEST_CASE("SETTINGS in RUNNING: a click sweep over the open form changes nothing
                      [](GuiEvent e) { return e == GuiEvent::EDIT_VALUE || e == GuiEvent::SAVE || e == GuiEvent::NEW; }));
   CHECK(s.editor.doc()->revision() == rev);
   CHECK_FALSE(s.editor.has_unsaved_edits());
+}
+
+TEST_CASE("The radar page shows the dwell length rule and only the values that it uses",
+          "[gui_editor_panels][settings_panel]") {
+  Screen s;
+  const auto root = own_root("dwell_rule_page");
+  const auto open = [&](const char* rule) {
+    std::string text = read_text(scenario_file("scn_arc_single"));
+    replace(text, "id = \"SCN-ARC-SINGLE\"", "id = \"SCN-DWELL-RULE\"");  // a scenario of the user, which can be edited
+    replace(text, "[models]\n", std::string("[models]\nMDL-RAD-DWELL-v1 = \"") + rule + "\"\n");
+    const auto file = root / "scenarios" / (std::string(rule) + ".toml");
+    write_text(file, text);
+    std::int64_t w = 0;
+    open_settled(s.editor, file, w);
+    s.editor.rendered_page = ed::SetupPage::Radar;
+  };
+  const auto visible = [&] {
+    std::string text;
+    for (int i = 0; i < 3; ++i) s.draw();
+    s.ui.frame([&] {
+      PanelContext ctx{s.vm,s.str,s.act,ScreenId::SETTINGS,1.f,false};
+      ImGui::LogToBuffer(0);
+      s.panel->draw(ctx);
+      text = GImGui->LogBuffer.c_str();
+      ImGui::LogFinish();
+    });
+    return text;
+  };
+  const auto has = [](const std::string& text, std::string_view part) { return text.find(part) != text.npos; };
+  constexpr std::string_view kSentence =
+      "The dwell length rule belongs to the radar and is the same for every scheduling policy.";
+
+  open("BY-RANGE");
+  std::string text = visible();
+  CHECK(has(text, kSentence));
+  CHECK(has(text, "Dwell length by range"));
+  for (const char* label :
+       {"Dwell length rule", "Shortest dwell", "Dwell length step", "Longest dwell", "Range margin of a dwell"}) {
+    CAPTURE(label);
+    CHECK(has(text, label));
+  }
+  // The check box "Edit reference values" makes the four values editable. An editable time shows its seconds after "= ".
+  CHECK_FALSE(has(text, "= 0.002 s"));
+  for (float y = 5.0f; y < 200.0f && !has(text, "= 0.002 s"); y += 5.0f) {
+    s.ui.click(16.0f, y, [&] {
+      PanelContext ctx{s.vm,s.str,s.act,ScreenId::SETTINGS,1.f,false};
+      s.panel->draw(ctx);
+    });
+    text = visible();
+  }
+  CHECK(has(text, "= 0.002 s"));
+
+  // With one length, the three values of the rule by range are not listed.
+  open("BLAIR");
+  text = visible();
+  CHECK(has(text, kSentence));
+  CHECK(has(text, "One length for all dwells"));
+  CHECK(has(text, "Shortest dwell"));
+  CHECK(has(text, "= 0.001 s"));
+  for (const char* label : {"Dwell length step", "Longest dwell", "Range margin of a dwell"}) {
+    CAPTURE(label);
+    CHECK_FALSE(has(text, label));
+  }
+  // A link to one of them shows it, but it cannot be edited.
+  s.act.reveal({ScreenId::SETTINGS, sim::gui::DestinationKind::FIELD, "radar.dwell_max_us"});
+  text = visible();
+  CHECK(has(text, "Longest dwell"));
+  CHECK_FALSE(has(text, "= 0.002 s"));
+}
+
+TEST_CASE("The scenario can drop a setting that the selected method does not use",
+          "[gui_editor_panels][settings_panel]") {
+  // One length for all dwells uses no step and no longest dwell; a run without search uses no block and no frame. Two of
+  // the values are also outside their range, so that the scenario cannot run while it holds them.
+  struct Unused {
+    ed::SetupPage page;
+    const char *section, *path, *name;
+    bool valid;
+  };
+  Screen s;
+  const auto root = own_root("unused_setting");
+  int n = 0;
+  for (const Unused& u :
+       {Unused{ed::SetupPage::Radar, "[radar]\ndwell_step_us = 0\n", "radar.dwell_step_us", "Dwell length step", false},
+        Unused{ed::SetupPage::Radar, "[radar]\ndwell_max_us = 3000\n", "radar.dwell_max_us", "Longest dwell", true},
+        Unused{ed::SetupPage::Search, "[search]\nblock_us = 0\n", "search.block_us", "Reservation duration", false},
+        Unused{ed::SetupPage::Search, "[search]\nframe_us = 5_000_000\n", "search.frame_us", "Frame duration", true}}) {
+    CAPTURE(u.path);
+    std::string text = read_text(scenario_file("scn_arc_single"));
+    replace(text, "id = \"SCN-ARC-SINGLE\"", "id = \"SCN-UNUSED-SETTING\"");
+    replace(text, "[models]\n", "[models]\nMDL-RAD-DWELL-v1 = \"BLAIR\"\n");
+    const auto file = root / "scenarios" / (std::to_string(n++) + ".toml");
+    write_text(file, text + "\n" + u.section);
+    std::int64_t wall = 0;
+    open_settled(s.editor, file, wall);
+    s.editor.rendered_page = u.page;
+    const auto findings = [&] {
+      std::vector<std::string> rules;
+      for (const auto& m : s.editor.last_validation()->messages) if (m.path == u.path) rules.push_back(m.rule);
+      return rules;
+    };
+    CHECK_FALSE(findings().empty());
+    CHECK(s.editor.last_validation()->valid == u.valid);
+
+    // The finding leads to the setting. Its row has one link, which removes it, and no field to change it.
+    s.act.reveal({ScreenId::SETTINGS, sim::gui::DestinationKind::FIELD, u.path});
+    for (int i = 0; i < 3; ++i) s.draw();
+    std::string page;
+    s.ui.frame([&] {
+      PanelContext ctx{s.vm, s.str, s.act, ScreenId::SETTINGS, 1.0f, false};
+      ImGui::LogToBuffer(0);
+      s.panel->draw(ctx);
+      page = GImGui->LogBuffer.c_str();
+      ImGui::LogFinish();
+    });
+    INFO(page);
+    CHECK(page.find("Remove input") != page.npos);
+    CHECK(page.find("Remove input") == page.rfind("Remove input"));
+    const auto name = page.find(u.name);
+    REQUIRE(name != page.npos);
+    const auto row = page.substr(name, page.find(" ] |", name) - name);
+    INFO(row);
+    CHECK(row.find("| Scenario") != row.npos);
+    CHECK(row.find("Use default") == row.npos);
+    CHECK(row.ends_with("[ Remove input"));
+
+    // Click down the last column from the top of the row, which has the focus, until the link is hit.
+    auto* window = GImGui->NavWindow;
+    REQUIRE(window != nullptr);
+    const ImRect focus = ImGui::WindowRectRelToAbs(window, window->NavRectRel[0]);
+    const ImGuiTable* table = nullptr;
+    for (int i = 0; i < GImGui->Tables.GetMapSize(); ++i) {
+      const auto* t = GImGui->Tables.TryGetMapData(i);
+      if (t && t->LastFrameActive == ImGui::GetFrameCount() && t->ColumnsCount == 3 && t->OuterRect.Contains(focus)) table = t;
+    }
+    REQUIRE(table != nullptr);
+    REQUIRE(s.editor.doc()->find(u.path) != nullptr);
+    const float x = table->Columns[2].WorkMinX + 12.0f;
+    for (float y = focus.Min.y; y < focus.Min.y + 60.0f && s.editor.doc()->find(u.path); y += 5.0f) s.ui.click(x, y, [&] {
+        PanelContext ctx{s.vm, s.str, s.act, ScreenId::SETTINGS, 1.0f, false};
+        s.panel->draw(ctx);
+      });
+    CHECK(s.editor.doc()->find(u.path) == nullptr);
+    apply_settled(s.editor, wall);
+    CHECK(findings().empty());
+    CHECK(s.editor.last_validation()->valid);
+  }
+}
+
+TEST_CASE("The details of a dwell value give its unit and its limits", "[gui_editor_panels][settings_panel]") {
+  Screen s;
+  const auto inspector = sim::gui::editor_panels::make_setup_inspector();
+  struct Expected { const char *path, *heading, *allowed; };
+  for (const Expected& want : {Expected{"radar.dwell_time_us", "Shortest dwell (µs)", "Allowed   188 – 1000000 µs"},
+                               Expected{"radar.dwell_step_us", "Dwell length step (µs)", "Allowed   1 – 1000000 µs"},
+                               Expected{"radar.dwell_max_us", "Longest dwell (µs)", "Allowed   1 – 1000000 µs"},
+                               Expected{"radar.dwell_margin_m", "Range margin of a dwell (m)", "Allowed   0 – 100000 m"}}) {
+    CAPTURE(want.path);
+    s.editor.inspected_path = want.path;
+    std::string text;
+    for (int i = 0; i < 2; ++i) {
+      s.ui.frame([&] {
+        PanelContext ctx{s.vm, s.str, s.act, ScreenId::SETTINGS, 1.0f, false};
+        ImGui::LogToBuffer(0);
+        inspector->draw(ctx);
+        text = GImGui->LogBuffer.c_str();
+        ImGui::LogFinish();
+      });
+    }
+    CHECK(text.find(want.heading) != text.npos);
+    CHECK(text.find(want.allowed) != text.npos);
+  }
 }
 
 TEST_CASE("Single-run recording offers a level and omits the campaign-cell setting",

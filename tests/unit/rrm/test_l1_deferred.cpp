@@ -32,7 +32,6 @@ rrm::JobRecord first_request(const pl::detail::Registration& reg, bool maneuveri
   }
   RunSpec s = default_spec(std::max<Time>(425000, at) + 5000);
   s.host.error_mode = ph::ErrorMode::STRICT;
-  s.rrm.overload = rrm::OverloadVariant::SKIP;
   s.tracks = {{.id = 1, .t_conf = confirmed, .s_prev = 0, .k_decl = 2}};
   s.delete_at_look_end[1] = sim::EndReason::COUNT_K;   // one completed look in every run
   const auto& meta = plugin->meta();

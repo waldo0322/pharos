@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// include/pharos/plugin_api.hpp -- scheduler plugin API 1.0 (normative declarations of CH08 8.6.4), with the parts
+// include/pharos/plugin_api.hpp -- scheduler plugin API 1.1 (normative declarations of CH08 8.6.4), with the parts
 // that CH02 places in the same header: ParamSet (CH02 2.7.2), ResolvedConfigView (CH02 2.7.2) and the static
 // registration (CH02 2.7a.1). The spec's #include "pharos/x.hpp" lines are written <pharos/x.hpp>, the include form
 // of this tree.
@@ -21,7 +21,7 @@
 #include <pharos/types.hpp>       // Time, TrackId, JobId, Vec<N>, Mat<N,M>      (CH02 2.4a)
 
 #define SIM_PLUGIN_API_MAJOR 1
-#define SIM_PLUGIN_API_MINOR 0
+#define SIM_PLUGIN_API_MINOR 1
 // Feature test for the policy interface (IPolicy, PolicyContext, PluginMeta::events).
 #define SIM_PLUGIN_HAS_POLICY_INTERFACE 1
 
@@ -40,7 +40,8 @@ enum class ApiStatus : std::uint8_t {
   ERR_NOT_SUBSCRIBED = 11 };  // the plug-in did not declare the event the action leads to (PluginMeta::events)
 
 // Record codes: an enumeration marked "= CH12 ... codes" has the CH12 12.8.2 record code as its value.
-// Every other enumeration of this header is written to records by token name, never by integer value.
+// Every other enumeration of this header is written to records by token name, never by integer value, except
+// ApiStatus: a W-PLG row holds its name in reason and its integer value in i2.
 enum class Layer : std::uint8_t { L1 = 1, L2 = 2, L3 = 4 };
 using LayerMask = std::uint8_t;                       // bitwise OR of Layer values
 enum class JobKind : std::uint8_t { TRACK = 1, INIT = 2, CONFIRM = 3, SEARCH = 4 };   // = CH12 task_kind codes
@@ -69,7 +70,7 @@ struct JobView {                                      // read-only copy of a Job
   Time expiry_us;                                     // kNoTime if none
   Time latest_start_us;                               // kNoTime if none (constraint J7)
   Time period_us;                                     // T of the PERIODIC request, else kNoTime; not changed by
-                                                      // update_pending or a relook advance (8.2.1)
+                                                      // update_pending (8.2.1)
   Time fixed_start_us;                                // kNoTime if not fixed; PLANNED only (8.3.5; not
                                                       // offered in this version): always kNoTime in v1
   Time start_us, end_us;                              // kNoTime until started
@@ -96,6 +97,13 @@ struct PendingUpdate {
   std::optional<std::int8_t> k;
 };
 struct RequestResult { ApiStatus status; JobId job; };
+struct LookPreview {                                  // what request_look or update_pending would give at this moment
+  ApiStatus status = ApiStatus::ERR_NOT_PERMITTED;    // status of the action; the other fields are set with OK only
+  Time release_us = kNoTime;                          // effective release r_J (EQ-08-002)
+  std::int8_t k = 0;                                  // number of dwells, the declared k resolved
+  Time dwell_us = 0;                                  // length of each dwell (EQ-06-092)
+  Time exec_us = 0;                                   // C_J = k * dwell_us + t_sw, the later JobView::exec_us
+};
 struct PlanEntry { JobId job; Time start_us; };
 struct DispatchKey { double k0 = 0.0; double k1 = 0.0; };   // ties: (d, r, JobId), EQ-08-013
 
@@ -113,7 +121,10 @@ struct SearchInfo {                                   // 8.8
 class RadarView {                                     // read-only radar and world-rule constants
  public:
   virtual ~RadarView() = default;
-  virtual Time dwell_us() const = 0;                  // t_d
+  virtual Time dwell_us() const = 0;                  // t_min, the shortest dwell; a search look has this length
+  virtual Time dwell_max_us() const { return dwell_us(); }   // t_max, the longest dwell; equal to t_min with BLAIR
+  virtual Time dwell_us_at(double /*range_m*/) const { return dwell_us(); }   // length of the dwells of a look with
+                                                      // this predicted slant range (EQ-06-092)
   virtual int max_dwells_per_look() const = 0;        // radar.max_dwells_per_look, from 1 to 5
   virtual Time min_revisit_us() const = 0;            // T_min
   virtual Time beam_switch_us() const = 0;            // t_sw
@@ -132,7 +143,8 @@ class RadarView {                                     // read-only radar and wor
   virtual double wavelength_m() const = 0;            // radar.wavelength_m (CH06 6.2)
   virtual double k0_jpk() const = 0;                  // Boltzmann constant as published (CH06 6.2)
   virtual double t0_k() const = 0;                    // reference noise temperature (CH06 6.2)
-  virtual Time host_look_us() const = 0;              // k_init * t_d + t_sw, track_mgmt.init_dwells
+  virtual Time host_look_us() const = 0;              // k_init * t_max + t_sw, track_mgmt.init_dwells: the longest
+                                                      // INIT or CONFIRM look
   virtual double face_tilt_rad() const = 0;           // e_b
   virtual double fov_b_max_rad() const = 0;           // B_max = geo().b_max_rad, geo.fov.b_max_deg (CH04), EQ-08-011
   virtual double fov_eb_max_rad() const = 0;          // E-bar_max = geo().eb_max_rad, geo.fov.eb_max_deg (CH04), EQ-08-011
@@ -141,10 +153,10 @@ class RadarView {                                     // read-only radar and wor
   virtual double track_gate_half_m() const = 0;
   virtual SearchInfo search() const = 0;
   virtual std::uint8_t timeline_variant() const = 0;  // 0 WORK-CONSERVING, 1 PLANNED (not offered in this version)
-  virtual std::uint8_t overload_variant() const = 0;  // 0 DEFER-MINREV, 1 SKIP, 2 CATCHUP (8.5)
+  virtual std::uint8_t overload_variant() const = 0;  // 0 (DEFER-MINREV, 8.5)
   virtual std::uint8_t decision_overhead_variant() const = 0;   // experimental (8.13): 0 ZERO, 1 HOLD-DECLARED,
                                                       // 2 RESERVE-ONLY
-  virtual std::uint8_t relook_variant() const = 0;    // 0 NOMINAL, 1 FAST
+  virtual std::uint8_t relook_variant() const = 0;    // 0 (NOMINAL, 8.11)
   virtual MayChangeMask may_change() const = 0;
 };
 
@@ -164,7 +176,8 @@ class TimelineView {                                  // 8.15
                                                       // (host jobs: track = 0)
   virtual Time last_deadline_us(TrackId) const = 0;   // deadline of the TRACK job with the largest JobId of the track
                                                       // (any state); kNoTime if none or the track is not visible
-  virtual std::span<const DeletedTrack> deleted_tracks() const = 0;
+  virtual std::span<const DeletedTrack> deleted_tracks() const = 0;   // admitted tracks in the order of their end;
+                                                      // a snapshot, valid until the hook returns
   virtual OccupancyUs occupancy() const = 0;          // cumulative since t = 0
   virtual std::span<const StopRecord> stops() const = 0;   // experimental (8.13): stop history, ascending start;
                                                            // empty unless HOLD-DECLARED
@@ -186,6 +199,10 @@ class ReadContext {                                   // read-only services avai
   virtual std::span<const TrackId> visible_tracks() const = 0;   // ascending TrackId
   virtual std::optional<JobView> pending_job(TrackId) const = 0;
   virtual std::optional<JobView> job(JobId) const = 0;   // also finished jobs (DONE, DISCARDED, CANCELLED) of this run
+  // predict_pos_cov, expected_snr_db and plan_pd stop the run (E-NUM) if the predicted position is less than 1 m from
+  // the radar, predict_pos_cov also if it is almost straight above or below (horizontal distance below 1e-6 of the
+  // range).
+  // predict_state has no such limit.
   virtual PredictResult predict_state(TrackId, Time) const = 0;     // CH07 7.13.3
   virtual PosCovResult predict_pos_cov(TrackId, Time) const = 0;
   virtual Vec<3> accel_estimate(TrackId, Time) const = 0;
@@ -203,6 +220,10 @@ class L1Context : public ReadContext {
  public:
   virtual RequestResult request_look(const LookRequest&) = 0;
   virtual ApiStatus update_pending(TrackId, const PendingUpdate&) = 0;
+  // The status, release, number of dwells and antenna time that request_look, or update_pending for this unstarted
+  // TRACK job, would give now. No job, record, warning or error results, whatever the status.
+  virtual LookPreview preview(const LookRequest&) const { return {}; }
+  virtual LookPreview preview_update(JobId, const PendingUpdate&) const { return {}; }
   virtual ApiStatus cancel_pending(TrackId) = 0;
   virtual ApiStatus set_timer(Time delay_us, std::uint64_t tag) = 0;
   virtual ApiStatus report_decision(DecisionKindId) = 0;
@@ -290,7 +311,7 @@ enum class PolicyEvent : std::uint8_t {               // bits of PluginMeta::eve
   TRACK_DELETED = 8,     // an admitted track, or a track whose admission was deferred, ended
   FRAME = 16,            // search frame boundary (SCHEDULED search)
   TIMER = 32,            // a timer of this plug-in fired
-  BEAM_IDLE = 64         // the beam is free and no job can start
+  BEAM_IDLE = 64         // the antenna is free and no job can start
 };
 using EventMask = std::uint8_t;                       // bitwise OR of PolicyEvent values
 constexpr EventMask operator|(PolicyEvent a, PolicyEvent b) noexcept {
@@ -330,6 +351,8 @@ class PolicyContext : public ReadContext {            // one context for every h
   virtual RequestResult request_look(const LookRequest&) = 0;            // L1; a track that is not admitted yet:
                                                                          // ERR_NOT_ADMITTED
   virtual ApiStatus update_pending(TrackId, const PendingUpdate&) = 0;   // L1
+  virtual LookPreview preview(const LookRequest&) const { return {}; }   // L1, as L1Context::preview
+  virtual LookPreview preview_update(JobId, const PendingUpdate&) const { return {}; }   // L1
   virtual ApiStatus cancel_pending(TrackId) = 0;                         // L1
   virtual ApiStatus submit_plan(std::span<const PlanEntry>) = 0;         // L2, PLANNED only
   // L3. Admission of a confirmed track: inside its TRACK_CONFIRMED hook the owner may admit it (so that a look can
@@ -359,14 +382,14 @@ class IPolicy {                                       // returned by IPlugin::po
   virtual ~IPolicy() = default;
   virtual void on_track_confirmed(PolicyContext&, const TrackView&) {}
   // outcome: the tracker's result of a TRACK look; nullptr for an INIT, CONFIRM or SEARCH look (their tracks are not
-  // visible to plug-ins) and for a TRACK look whose track ended while it ran. job is the plug-in view of the job.
+  // visible to plug-ins). job is the plug-in view of the job.
   virtual void on_look_end(PolicyContext&, const JobView& /*job*/, const LookOutcome* /*outcome*/) {}
   virtual void on_job_discarded(PolicyContext&, const JobView&) {}
   virtual void on_track_deleted(PolicyContext&, TrackId, EndReason) {}
   virtual void on_frame(PolicyContext&, std::uint64_t /*frame*/) {}
   virtual void on_timer(PolicyContext&, std::uint64_t /*tag*/) {}
   virtual void on_beam_idle(PolicyContext&, Time /*now*/) {}
-  // Dispatch decision of the L2 owner (PluginMeta::l2_mode), asked when the beam is free: the contract of
+  // Dispatch decision of the L2 owner (PluginMeta::l2_mode), asked when the antenna is free: the contract of
   // IDispatchPolicy::key and select_next.
   virtual DispatchKey key(const ReadContext&, const JobView&, Time /*now*/) const { return {}; }
   virtual std::optional<JobId> select_next(L2SelectContext&, std::span<const JobView> eligible, Time /*now*/) {
@@ -390,13 +413,16 @@ struct PluginMeta {                   // fields marked (init) are final after in
   LayerMask layers;
   ApiVersion api_required;            // major must equal SIM_PLUGIN_API_MAJOR
   L2Mode l2_mode;                     // used only if layers contains L2
+  // Before init this mask must match P::requires_may_change_of for the registry defaults. The host checks it at startup.
   MayChangeMask requires_may_change;  // (init) = P::requires_may_change_of(params) after init (8.6.3)
   std::span<const DecisionKindDecl> decision_kinds;   // names and order fixed; wcet_us (init)
   std::span<const CounterDecl> counters;
   std::span<const ParamDecl> params;
-  std::span<const std::string_view> citations;   // bib keys (C_references.bib) of the registry entry's citations:
-                                                 // the part before the first comma (no locator), registry order, each once
-  bool uses_rng;
+  std::span<const std::string_view> citations;   // bib keys (docs/spec/C_references.md) of the registry entry's
+                                                 // citations: the part before the first comma (no locator), registry
+                                                 // order, each once
+  bool uses_rng;                      // true if the policy calls ReadContext::rng(); the manifest also records true
+                                      // for a policy that calls it without this declaration
   bool reads_class_meta;              // true if the policy reads TrackView.cls (class id, weight, maneuver bound)
   std::string_view admission_release_rule;   // L3 admission test: when the utilization of a deleted task is
                                              // returned (8.15.4); "" without such a test; printable ASCII,
@@ -492,12 +518,12 @@ using MayChangeFn = MayChangeMask (*)(const ParamSet&);
 using ValidateFn = PluginCheck (*)(const ParamSet&, const ResolvedConfigView&);
 struct Registration { std::string_view alg_id; ApiVersion api; PluginFactory factory; MayChangeFn requires_may_change_of;
                       ValidateFn validate_of; };
-consteval bool valid_alg_id(std::string_view s) {             // ^ALG-[A-Z0-9]+(-[A-Z0-9]+)*-v(0|[1-9][0-9]*)$
+consteval bool valid_alg_id(std::string_view s) {             // ^ALG-[A-Z0-9]+(-[A-Z0-9]+)*-v[1-9][0-9]{0,17}$
   if (s.size() < 7 || s.substr(0, 4) != "ALG-") return false;
   const auto v = s.rfind("-v");                                 // the name part holds no lower-case letter
   if (v == std::string_view::npos || v < 5 || v + 2 >= s.size()) return false;
   const auto ver = s.substr(v + 2);
-  if (ver.size() > 1 && ver[0] == '0') return false;
+  if (ver[0] == '0' || ver.size() > 18) return false;
   for (char c : ver) if (c < '0' || c > '9') return false;
   bool prev_dash = true;                                        // no empty segment, no leading or trailing '-'
   for (char c : s.substr(4, v - 4)) {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// The public index and its built-in counts (registry_index.md section 13) exclude ALG-EXT- entries (CH02 2.7a.5).
+// Built-in entries only, without ALG-EXT- (CH00 0.6.3).
 // These tests count the same set of entries.
 #pragma once
 

@@ -24,7 +24,7 @@ int slot_of(std::uint8_t word) { return word & TripleIndex::kSlotMask; }
 int fresh_of(std::uint8_t word) { return (word & TripleIndex::kFresh) != 0 ? 1 : 0; }
 
 // Atomic-step model driver over the real TripleIndex: writer steps W.write and W.xchg, reader
-// steps R.load, R.xchg (no-op when the load saw no FRESH) and R.read, as in tv_gui_triplebuf.py.
+// steps R.load, R.xchg (no-op when the load saw no FRESH) and R.read.
 struct StepRun {
   TripleIndex idx;
   std::array<int, 3> slot{0, 0, 0};

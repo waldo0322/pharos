@@ -1,17 +1,21 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # Building and testing on Windows
 
+Clone the repository into a local folder that no synchronization client (such as OneDrive or Dropbox) manages. In a synchronized folder, newly built programs may start slowly or Windows may refuse to start them.
+
 Run the commands in PowerShell from the repository root. The [build script](build.ps1) opens the x64 Visual Studio developer shell and runs CMake from the system drive root. Each build unit has a definition in `cmake/units/`.
 
 ## Toolchain
 
 | Tool | Version | Build setting |
 |---|---|---|
-| Visual Studio 2022 | MSVC v143 14.44 for x64 (`cl` 19.44.35228) | Install the Desktop development with C++ workload. |
+| Visual Studio 2022 | MSVC v143 14.44 for x64 (`cl` 19.44.35228) | Install the Desktop development with C++ workload. The build prefers Visual Studio 2022, then the newest installation with x64 C++ tools. |
 | Ninja | 1.12.1 | Use the copy bundled with Visual Studio. |
-| CMake | 3.31.6-msvc6 | Use the Visual Studio copy. The presets declare 3.25, but copying runtime data requires 3.26 or later. |
+| CMake | 3.31.6-msvc6 | Use CMake 3.26 or later. Visual Studio includes a copy. |
 | Windows PowerShell | 5.1 | Runs the build scripts. |
 | Python | CPython 3.11 or later | The default registry checks use the standard library. |
+
+`build.ps1` prints the Visual Studio path and compiler version. It warns if the compiler differs from the reference compiler (`cl` 19.44.35228). A different compiler can produce different result hashes. In that case, the scenario tests that compare them with the reference hashes fail even if the build is sound. If the compiler path or version differs from the one cached in a build tree, choose a new `-Tag`.
 
 Use `win-release` for a Release build with the static runtime (`/MT`). Use `win-ci` to treat compiler warnings as errors. The `win-debug` preset uses the debug runtime (`/MTd`). Linking its tests requires a matching Debug build of Catch2.
 
@@ -53,9 +57,10 @@ The build directory is `out\build\_units\<Tag>\<Preset>`. Give concurrent builds
 | `-TestRegex <regex>` | Run tests whose CTest names match the expression. |
 | `-NoTest` | Skip the test run after building. |
 | `-Define "NAME=VALUE,NAME2=VALUE2"` | Set CMake cache entries for this build directory. |
-| `-Incremental` | Skip configuration when the build paths, unit list, and compiler include prefix match the cache and no new definitions are supplied. |
+| `-Policies "C:\one;D:\two"` | Compile [policy folders](../../docs/policy_guide.md#keep-a-policy-in-a-folder-of-its-own) outside the checkout. Requires Python 3.11 or later even with registry checks off. Omit the option to drop all folders. |
+| `-Incremental` | Skip configuration when the build paths, unit list, policy folders and compiler include prefix match the cache and no new definitions are supplied. |
 
-CMake enables the registry's Python checks by default (`PILOT_REGISTRY_PY=ON`). They check the configuration schema and registry ownership. Use `-Define "Python3_EXECUTABLE=<path>"` to select an interpreter or `-Define "PILOT_REGISTRY_PY=OFF"` to skip these checks. `PILOT_REGISTRY_DOCS` defaults to `OFF`. Enabling it requires the complete maintainer specification with the flat file `docs/B_glossary.md`.
+CMake enables the registry's Python checks by default (`PILOT_REGISTRY_PY=ON`). They compare the configuration schema and published specification tables with their sources, verify the registry and run the [registry self-test](../registry/README.md#self-test). Use `-Define "Python3_EXECUTABLE=<path>"` to select an interpreter or `-Define "PILOT_REGISTRY_PY=OFF"` to skip these checks.
 
 An engine build records the commit, exact tag if present, and dirty flag in `generated/build_info.hpp` under the build directory. An exported tree can supply the commit and tag on separate lines in `SOURCE_COMMIT`. Run `pharos.exe` with `--version` to see the recorded values.
 
@@ -79,7 +84,7 @@ ctest --test-dir out\build\_units\all\win-release --output-on-failure
 | `pu_tv_pipeline_th_tests` | The scenario generator's candidate groups against [TV-SCN-009.toml](../../tests/vectors/TV-SCN-009.toml). |
 | [`pu_exp_edfcal_tests`](../../tools/exp/test_edf_calibrate.py) | The shared calibration presets used by the standard scenarios. |
 
-CTest registers [`pu_tv_emitter_field_counts`](../../tools/vv/test_tvlib.py) when `PILOT_REGISTRY_DOCS=ON` and Python 3.11 or later can import NumPy, SciPy and mpmath. The test reads the maintainer chapter tables. The default configuration checks the committed vectors.
+CTest registers two more tests when Python 3.11 or later can import NumPy, SciPy and mpmath. [`pu_tv_emitter_field_counts`](../../tools/vv/test_tvlib.py) checks case counts and field names for selected vectors from each emitter and tests time rounding and `--only` selection. [`pu_tv_reference_rows`](../../tools/python/ch11/test_ref_stat_rows.py) checks boundary cases of the independent calculation of campaign tables. The C++ vector tests run independently of these Python packages.
 
 ## Executables
 

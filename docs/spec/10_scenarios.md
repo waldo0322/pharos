@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # 10 Scenario specification
 
-Describes PHAROS v1.0.1.
+Describes PHAROS v1.1.0.
 
 A scenario describes the targets a radar observes and the settings for observing them. A campaign repeats a scenario with different settings. For example, it can give two scheduling policies the same targets.
 
@@ -231,7 +231,7 @@ The [resolver](../../src/core/config/resolve.cpp) proceeds to the next stage onl
 6. **Check the combination.** Assign [explicit target IDs](#1036-assigning-targetids-eq-10-006), then check spawn times, fixed arrays, combinations, constraints between keys, the search grid and the bin count under the [validation rules](#1052-rule-list).
 7. **Apply the [test settings](#1021-section-table) and check the plug-ins.** Even after an earlier S2 error, apply the [plug-in checks](08_resource_management.md#865-determinism-registration-and-versions) and [combination rules](08_resource_management.md#8163-e-cfg-combinations), including the final ordering of `policy.plugins`. Any error now ends resolution without $`\mathcal C`$.
 8. **Finish S2.** Determine the [exploratory reasons](#1016-variant-selection-exploratory-flags-and-purpose), sort the explicit targets by ID, compute the [cell hash](#eq-10-003) and return the resolved configuration and sorted messages.
-9. **Resolve the scenario.** With neither targets nor groups report `E-CFG SCN_NO_TARGET`. Process the explicit targets, check separation among those accepted, then [generate the groups](#mdl-scn-mixgen-v1). A failed target need not prevent checks on others. Compute the [load estimate](#1054-load-estimate-eq-10-018-eq-10-019) where available, order the targets by ID and form the [resolved scenario](#1044-resolved-scenario-output) and its hash. Include any S3 exploratory reason.
+9. **Resolve the scenario.** Compute the [beamwidth table](06_radar_sensor_model.md#mdl-rad-pattern-v1). If one of its nodes has no half-power point, report `E-CFG CFG_COMBINATION` and stop. If the input lists neither targets nor groups, report `E-CFG SCN_NO_TARGET` unless it [already contains the result of target expansion](#1018-writing-resolved-files-in-canonical-form). Process the explicit targets, check separation among those accepted, then [generate the groups](#mdl-scn-mixgen-v1). A failed target need not prevent checks on others. Compute the [load estimate](#1054-load-estimate-eq-10-018-eq-10-019) where available, order the targets by ID and form the [resolved scenario](#1044-resolved-scenario-output) and its hash. Include any S3 exploratory reason.
 10. **Run assembly.** After S3 succeeds, each model checks its settings, including [limits outside the schema](#1017-schema-definition-and-file). Run assembly also checks that each target has a [correlation time](05_target_models.md#mdl-tgt-rcscorr-v1) if the radar cross section model needs one. A setting error counts as S2 and a target error as S3.
 
 [Validation with `--validate`](#reading-validate) includes run assembly without writing run files.
@@ -244,11 +244,13 @@ PHAROS writes `config.resolved.toml` before S3 and `scenario.resolved.toml` afte
 
 **Does a run count as standard?** A *standard* run has no exploratory reason. A run with at least one reason is *exploratory* and can still finish and be scored as usual. The settings below can add reasons.
 
-**Variant selection.** A variant is a named choice for a registry item. For example, `MDL-RRM-SEARCH-v1 = "NONE"` in `[models]` disables [search](08_resource_management.md#mdl-rrm-search-v1). Each `ACTIVE` item starts with its registry default. One choice applies to the whole run.
+**Variant selection.** A variant is a named choice for a registry item. For example, `MDL-RRM-SEARCH-v1 = "NONE"` in `[models]` disables [search](08_resource_management.md#mdl-rrm-search-v1). Unless the resolved-file rule below applies, each `ACTIVE` item starts with its registry default. One choice applies to the whole run.
 
-S2 checks each surviving entry in `[models]`, even for an unused item. The ID must name an `ACTIVE` item with at least two variants and the name must select an implemented variant. The first failure for an entry gives `E-CFG CFG_MODEL_ID`. PHAROS continues with the other entries.
+**Dwell selection.** After merging all declarations and before filling active keys, use the winning `MDL-RAD-DWELL-v1` choice if present. Otherwise use `BY-RANGE` for an ordinary scenario and `BLAIR` for a file with `meta.resolution` equal to `CONFIG` or `FULL`. This preserves the fixed duration of resolved files from v1.0.1 and earlier, even when `meta.resolved_from` is empty. Always write the selected variant to both resolved files.
 
-The resolved `[models]` lists exactly the used items with a choice of variants, including choices supplied by default. A valid explicit choice for an unused item follows the [inactive-key rule](#1016a-used-items-and-active-keys).
+S2 checks each surviving entry in `[models]`, even for an unused item. The ID must name an `ACTIVE` item and the name must select an implemented variant, even if it is the only one. The first failure for an entry gives `E-CFG CFG_MODEL_ID`. PHAROS continues with the other entries.
+
+The resolved `[models]` lists exactly the used items with a choice of variants, including choices supplied by default. Naming the sole variant of a used item changes neither the resolved configuration nor its hash and produces no warning. A valid explicit choice for an unused item follows the [inactive-key rule](#1016a-used-items-and-active-keys).
 
 **Exploratory reasons.** The resolution compares the variants in use and the values present in $`\mathcal C`$ with their registry and schema definitions. A key's `layer` gives its role, such as `REFERENCE` for a model setting with a comparison value. Its `class` can mark the key itself or individual values as experimental or for validation only.
 
@@ -262,9 +264,9 @@ The [user guide](../user_guide.md#what-a-change-does-to-the-standing-of-a-run) e
 
 `--allow-unknown-keys`, `oracle.enabled = true` and `plugins.error_mode = "LENIENT"` add reasons of their own. [CH12 12.7.4](12_logs_manifest.md#1274-exploratory-classification) gives the order in `flags.exploratory_reasons` and two checks of the registry entries.
 
-**Comparison values.** S2 compares each value with its applicable default by exact typed equality, matching array entries in order and table members by name. Without a default there is no reference change except for a track class without a predefined base.
+**Comparison values.** S2 compares each value with its applicable default by exact typed equality, matching array entries in order and table members by name. A key without a comparison value adds no reference change.
 
-- **Track class.** The resolution compares each setting with the registry value of the predefined class or its predefined parent. Without a predefined base, a setting present after inheritance counts as changed. A plug-in class key uses its own schema default.
+- **Track class.** Compare each resolved setting with its registry value for that class. If the class has no registry value, use the value for `aircraft`, the only predefined class. This comparison is independent of `inherit`. A plug-in class key uses its own schema default.
 - **Target or group.** Each element uses the defaults selected by its own declarations. For a target field passed on by a group, the comparison uses the default for `AIRCRAFT-RANDOM`.
 
 **Purpose.** The scenario's `meta.purpose` enters both the [cell and scenario hashes](#eq-10-003). It determines when validation choices contribute a reason and which settings a scenario admits.
@@ -294,7 +296,7 @@ A **conditional default** depends on another setting. For `a1`, `cue_range_rule`
 
 **From an item to a value.** PHAROS decides which settings are needed before generation so that a missing input can be diagnosed from the declarations alone [A] (ADR-1001). All conditions use the merged declarations after class inheritance, together with the selected variants and applicable defaults. The steps refer to [schema fields](#1017-schema-definition-and-file) such as `item`, `variants` and `default_if`.
 
-1. **Used items.** The set $`U`$ contains `ACTIVE` items whose [result impact](00_document_guide.md#063-model-items-versions-and-variants) is not `ORACLE` and whose registry condition `used_if` holds. A [`FULL` file](#1018-writing-resolved-files-in-canonical-form) also keeps eligible items named in its original `[models]`, even if expansion removed the declarations that selected them.
+1. **Used items.** The set $`U`$ contains `ACTIVE` items whose [result impact](00_document_guide.md#063-model-items-versions-and-variants) is not `ORACLE` and whose registry condition `used_if` holds. A [resolved input after target expansion](#1018-writing-resolved-files-in-canonical-form) also keeps an eligible item named in its original `[models]` if its condition would hold with other targets or groups, since expansion can remove the declarations that selected the item. The other parts of the condition, such as `plugin`, still apply.
 2. **Active keys.** A key's own `used_if` replaces the item test. Otherwise at least one item in its `item` list must belong to $`U`$. In either case `variants` must contain `*` or the selected variant of the **first** listed item. Conditions on use inspect the whole configuration.
 3. **Value.** For an active metadata, global, plug-in, target or group key, use the declaration if present. Otherwise take the first matching `default_if`, then `default` if none matches. With no value, report `E-CFG CFG_REQUIRED` if `required_if` holds, or if the key has no default, conditional default or requirement condition and is not optional. Otherwise omit it. S3 checks whether an active field applies to the particular [target kind](#1031-common-fields-and-time-origin) or [group](#1037-target-group-schema).
 4. **Inactive declarations.** S2 removes each declared inactive leaf with `W-CFGINACTIVE CFG_INACTIVE_KEY`, including unused class and plug-in settings. Defaults and copies introduced by inheritance give no warning. Removed values contribute no bytes to $`H_{cfg}`$.
@@ -377,18 +379,18 @@ A `table` is a TOML table. `any` permits any parsed value at the type check. `br
 **S1 checks on scenario settings.** S1 checks each recognized schema leaf in the following order. The [campaign reader](#1081-schema) checks campaign fields separately.
 
 1. Check permission in `files`, then `since`, then type, including enumeration membership and array element types. Stop at the first failure for that leaf. The respective errors are `E-CFG CFG_SECTION_NOT_ALLOWED`, `E-CFG CFG_UNKNOWN_KEY`, and `E-CFG CFG_TYPE` or `E-CFG CFG_ENUM`.
-2. Check the range of each number, including those in ordinary nested arrays, using the class range where applicable. Each failure gives `E-CFG CFG_RANGE`, except that a band period in `alg.edf.*.period_us` below 100,000 µs gives `E-CFG CFG_REVISIT_MIN` independently of `radar.min_set_interval_us`.
+2. Check the range of each number, including those in ordinary nested arrays, using the class range where applicable. Each failure gives `E-CFG CFG_RANGE`, except that a band period in `alg.edf.*.period_us` below 100,000 µs gives `E-CFG CFG_REVISIT_MIN` regardless of the configured spacing. S2 also checks every active band against `radar.min_set_interval_us` ([X28](#1052a-cross-key-rules-cfg_cross_key-s2)).
 3. Check `a-b` lengths, then patterns. For `hash = true` require all strings, including nested ones, to use only U+0020 through U+007E. Finally report each repeated entry in `meta.presets` and `radar_control.policy_may_change`. These checks can add further `E-CFG CFG_RANGE` errors on the same key. The `=<path>` length of `target_group.turn_g_set` is a [group check](#1037-target-group-schema) in S3 (`E-CFG SCN_GEN_PARAM`).
 
 **Unknown keys.** S1 normally reports `E-CFG CFG_UNKNOWN_KEY` as an error, descending an unknown table to its leaves and counting an empty table as one leaf. With `--allow-unknown-keys` it warns (`W-CFGUNKNOWN CFG_UNKNOWN_KEY`) and drops the unknown values. A selector still has to resolve. Unknown fields in [macros and turns](#1033-aircraft-segments-and-macros) remain errors. The [model](#1016-variant-selection-exploratory-flags-and-purpose) and [test](#1021-section-table) sections follow their own rules.
 
-**Limits outside the schema.** Even a key with an empty `range` is subject to [checks across settings](#1052-rule-list) and [run assembly](#alg-10-1). For example, the [waveform arrays](06_radar_sensor_model.md#mdl-rad-waveform-v1) must match their defaults and [`radar.stc.exponent`](06_radar_sensor_model.md#mdl-rad-stc-v1) must lie in [0, 8].
+**Limits outside the schema.** Even a key with an empty `range` is subject to [checks across settings](#1052-rule-list) and [run assembly](#alg-10-1). For example, the [waveform arrays](06_radar_sensor_model.md#mdl-rad-waveform-v1) must match their defaults.
 
 ### 10.1.8 Writing resolved files in canonical form
 
 Both resolved files use the same [TOML writer](../../src/core/config/writer.cpp). These rules determine their bytes.
 
-1. **Header.** Write UTF-8 without a byte-order mark, with LF after every line including the last. Begin with exactly the two comment lines below. The resolved-file version is `1.0.0` in both the comment and `meta.generator`. It is independent of the executable version.
+1. **Header.** Write UTF-8 without a byte-order mark, with LF after every line including the last. Begin with the single comment line below. The resolved-file version is `1.0.0` in both the comment and `meta.generator`. It is independent of the executable version.
 2. **Tables.** Visit present sections in [section table order](#1021-section-table). Write one blank line before each header and no other blank lines. Each table starts with `[path]` followed by its direct values as `key = value` in ascending key byte order. Omit the header if all entries are subtables. Visit the subtables depth first in name byte order, even if the input used inline tables. For each component of a dotted path use a bare key if it matches `[A-Za-z0-9_-]+` and a basic string otherwise.
 3. **Elements.** Write one `[[target_group]]` per group in file order and one `[[target]]` per target in ascending ID order. Within each element flatten subtables to relative dotted paths, retaining an empty table as a value. Sort by the bytes of the complete relative path.
 4. **Values.** Keep arrays and inline values on one line and use the spellings in the table. The same rules apply recursively.
@@ -396,8 +398,7 @@ Both resolved files use the same [TOML writer](../../src/core/config/writer.cpp)
 6. **Target values.** The run uses the values represented in the resolved scenario. For example, it converts the generated `segments.course_deg` to radians, so rereading the written course gives the same initial heading.
 
 ```text
-# SPDX-License-Identifier: MIT
-# generated by PHAROS 1.0.0; do not edit
+# resolved by PHAROS (resolved-file version 1.0.0); do not edit
 ```
 
 | Type | Canonical TOML |
@@ -409,12 +410,17 @@ Both resolved files use the same [TOML writer](../../src/core/config/writer.cpp)
 | Array | `[a, b]` with a comma and one space between entries, or `[]`. |
 | Inline table in a value | `{ a = x, b = y }` in key byte order, or `{}`. |
 
-**Metadata.** The writer sets `meta.generator` in both files. In `config.resolved.toml` it sets `meta.resolution = "CONFIG"`. In `scenario.resolved.toml` it sets `meta.resolution = "FULL"` and records $`H_{cfg}`$ in `meta.resolved_from` with one exception. For a `FULL` input with no `--set` argument it preserves `meta.resolved_from`, even with a seed override, an index override or a campaign cell.
+**Metadata.** The writer sets `meta.generator` in both files. In `config.resolved.toml` it sets `meta.resolution = "CONFIG"` and keeps the input's `meta.resolved_from`. In `scenario.resolved.toml` it sets `meta.resolution = "FULL"` and records the cell hash $`H_{cfg}`$ in `meta.resolved_from`. For a `FULL` input it preserves the input's source hash unless the campaign cell or `--set` supplies an assignment. A seed or run index override alone preserves that hash.
 
 **Running a resolved file.** Either file can serve as the scenario. S1 requires a nonempty `meta.generator` (`E-CFG CFG_RANGE`). PHAROS skips preset lookup because the file contains the preset values, but still applies campaign and command-line assignments. Only resolved inputs may supply `target.origin` and `target.derived` (`E-CFG CFG_SECTION_NOT_ALLOWED`).
+A campaign or command-line selection of the [dwell rule](#1016-variant-selection-exploratory-flags-and-purpose) therefore takes precedence over the fallback for an old file.
 
-- `config.resolved.toml` (`CONFIG`) generates the targets again.
+- `config.resolved.toml` (`CONFIG`) supplies the settings for generating targets. A nonempty `meta.resolved_from` indicates that the targets have already been expanded.
 - `scenario.resolved.toml` (`FULL`) supplies the targets and may not declare a group (`E-CFG CFG_SECTION_NOT_ALLOWED`). S3 checks each target by its written kind, including spawn and pair checks. It keeps the origin and arc diagnostics and recomputes the spawn diagnostics. A `GROUP` origin exempts the member from `E-CFG SCN_NEVER_COVERED`. A `BLAIR-PRESET` origin retains the [curved-Earth warning](#1032-blair-preset).
+
+**After target expansion.** A `FULL` file and a `CONFIG` file with nonempty `meta.resolved_from` both retain the listed models and track classes. Expansion can remove the only use of a model, such as a random turn generator, or of a class named only by an empty group. A policy and the models that only it uses stay only while `policy.plugins` lists that policy. If all groups were empty and there were no explicit targets, both files are valid without targets or groups.
+
+**Exploratory reasons.** A run from `config.resolved.toml` repeats the [exploratory reasons](#1016-variant-selection-exploratory-flags-and-purpose) of the first run, apart from `UNKNOWN_KEYS_ALLOWED`, which follows the option of the new command. `scenario.resolved.toml` holds the generated targets instead of the settings that generated them. A run from it therefore omits a reason that comes only from such a setting, for example from a changed speed of a target group. The manifest of the first run lists all reasons.
 
 **Example [D].** Repeat the [two-turn run](#1034-aircraft-arc-mdl-scn-arc-v1) from each file with the same program and platform ([EQ-03-001](03_execution_semantics.md#eq-03-001)) and no overrides. Both runs reproduce the result hash. For the `FULL` input the new `config.hash_cell` equals the original `config.hash_scenario` because the expanded targets now enter the configuration.
 
@@ -491,7 +497,7 @@ Compare all 565 bytes with the UTF-8 encoding of the decoded `case.expected.jcs`
 
 ### 10.1.10 Schema version, `meta.format_version`
 
-PHAROS v1.0.1 accepts only the string `"1.0"` and writes it to both resolved files. A file declares a positive decimal major number and a nonnegative minor number separated by one dot, with no leading zeros. S1 reports `E-CFG CFG_FORMAT_VERSION` for an absent or malformed version in `[meta]`, a different major or a newer minor. Check `since` against the file version for scenarios and presets and against the program format for cell and command-line assignments. For the versions reported by the executable see [CH00 0.6.5](00_document_guide.md#065-normative-sources).
+PHAROS accepts only the string `"1.0"` and writes it to both resolved files. A file declares a positive decimal major number and a nonnegative minor number separated by one dot, with no leading zeros. S1 reports `E-CFG CFG_FORMAT_VERSION` for an absent or malformed version in `[meta]`, a different major or a newer minor. Check `since` against the file version for scenarios and presets and against the program format for cell and command-line assignments. For the versions reported by the executable see [CH00 0.6.5](00_document_guide.md#065-normative-sources).
 
 **Record of INF-CONFIG-v1** ([registry](../../registry/scn.toml))
 
@@ -512,7 +518,7 @@ PHAROS v1.0.1 accepts only the string `"1.0"` and writes it to both resolved fil
 | <a id="req-scn-004"></a>REQ-SCN-004 | A configuration error found through run assembly shall prevent event processing. | Each of three altered waveform arrays gives `REJECTED` and `E-CFG CFG_RANGE` with neither resolved file. An undeclared target class gives `REJECTED` and `E-CFG SCN_TRACK_CLASS` with a cell hash and the scenario hash of `{}`. | [test_run_assembly.cpp](../../tests/unit/app/test_run_assembly.cpp) `[app]` checks rejection and outputs. |
 | <a id="req-scn-005"></a>REQ-SCN-005 | PHAROS shall compute the hashes by [EQ-10-002](#eq-10-002) through [EQ-10-004](#eq-10-004). | Exact JSON bytes for TV1 and all 64 digits for four cell hash cases and five full configuration hash cases. Ten `FULL` rereads preserve the scenario hash. | [test_hash.cpp](../../tests/unit/config/test_hash.cpp) `[TV-SCN-001][TST-SCN-005]` and `[TV-ARC-001]`, and [test_resolver.cpp](../../tests/unit/scenario/test_resolver.cpp) `[scenario]` |
 | <a id="req-scn-006"></a>REQ-SCN-006 | The resolved files shall use the [canonical TOML form](#1018-writing-resolved-files-in-canonical-form). | Sixteen real spellings match and reread bit for bit after zero normalization. The configuration writer preserves the specified order and spacing. | [test_hash.cpp](../../tests/unit/config/test_hash.cpp) `[TV-SCN-002]` and [test_files.cpp](../../tests/unit/config/test_files.cpp) `[writer][TST-SCN-006]` |
-| <a id="req-scn-007"></a>REQ-SCN-007 | Repeating a completed run from `config.resolved.toml` with unchanged inputs under [EQ-03-001](03_execution_semantics.md#eq-03-001) shall reproduce its result hash. | All 64 digits match for the completed run. | [test_files.cpp](../../tests/unit/config/test_files.cpp) `[config][files][TST-SCN-006]` checks configuration bytes, seed, full and cell hashes for three scenarios. Result hash replay from this file is untested in v1.0.1. |
+| <a id="req-scn-007"></a>REQ-SCN-007 | Repeating a completed run from `config.resolved.toml` with unchanged inputs under [EQ-03-001](03_execution_semantics.md#eq-03-001) shall reproduce its result hash. | All 64 digits match for the completed run. | [test_files.cpp](../../tests/unit/config/test_files.cpp) `[config][files][TST-SCN-007]` checks configuration bytes, seed, full and cell hashes for four scenarios. [test_dwell_runs.cpp](../../tests/unit/app/test_dwell_runs.cpp) `[app][dwell_runs]` repeats two arc runs from both resolved files without their dwell selection and compares the result hashes. |
 | <a id="req-scn-008"></a>REQ-SCN-008 | The reader shall reject unsupported [format versions](#10110-schema-version-metaformat_version) and apply `since` to schema keys. | Six invalid versions give `E-CFG CFG_FORMAT_VERSION`. A simulated `1.1` key gives `E-CFG CFG_UNKNOWN_KEY` in a `1.0` file and in `--set`. | [test_validate.cpp](../../tests/unit/config/test_validate.cpp) and [test_resolve_rules.cpp](../../tests/unit/config/test_resolve_rules.cpp) `[TST-SCN-008]` |
 
 ## 10.2 Top-level structure
@@ -549,13 +555,13 @@ The table lists the sections a scenario can contain in the order used by both [r
 | `[[target_group]]` | [One group of generated targets](#1037-target-group-schema) per entry | No | By name | All except `label` |
 | `[[target]]` | [One explicit target](#103-target-definition-schema) per entry | No | By name | All except `label`, `origin.*` and `derived.*` |
 
-**By name** means an assignment can set a field in one existing entry through a [selector](#1013-configuration-paths-and-selectors). A scenario needs at least one target or group (`E-CFG SCN_NO_TARGET`).
+**By name** means an assignment can set a field in one existing entry through a [selector](#1013-configuration-paths-and-selectors). A scenario needs at least one target or group (`E-CFG SCN_NO_TARGET`) unless it is a [resolved input after target expansion](#1018-writing-resolved-files-in-canonical-form).
 
-**Test settings** lie outside the [configuration schema](../../schemas/config.schema.toml). S1 passes them through to S2. With `meta.purpose = "TEST"`, S2 keeps the settings after recursively removing empty tables. For other purposes S2 reports `E-CFG CFG_COMBINATION` at each leaf, counting an empty table as a leaf. Arrays count as leaves in both cases.
+**Test settings** lie outside the [configuration schema](../../schemas/config.schema.toml). S1 requires `test` to be a table in both files and assignments (`E-CFG CFG_TYPE`). It passes the entries through to S2, including assignments to `test.<key>`. With `meta.purpose = "TEST"`, S2 keeps the settings after recursively removing empty tables. For other purposes S2 reports `E-CFG CFG_COMBINATION` at each leaf, counting an empty table as a leaf. Arrays count as leaves in both cases.
 
 ### 10.2.2 `[meta]`
 
-Scenarios, presets and campaigns share four fields that identify and describe the file. Only the scenario's metadata passes into the resolved configuration $`\mathcal C`$. For scenarios and presets, S1 counts Unicode scalar values for the [schema limits](../../schemas/structure.toml) below.
+Scenarios, presets and campaigns share four fields that identify and describe the file. Only the scenario's metadata passes into the resolved configuration $`\mathcal C`$. S1 counts Unicode scalar values for the [schema limits](../../schemas/structure.toml) below and for the campaign fields `axis.name` and `arm.label`.
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
@@ -572,13 +578,13 @@ The remaining fields belong to scenarios. The scenario ID appears in the [single
 | `meta.presets` | — | Distinct [preset names](#1012-metadata-table-meta-and-file-locations) in application order | — | `array<string>` | [] | Length 0 to 16; `^[a-z0-9_]+$` | Reuse settings in a specified order (ADR-0013) | [A] | `FILE-FORMAT` |
 | `meta.purpose` | — | Run purpose for [variant classification](#1016-variant-selection-exploratory-flags-and-purpose) and test settings | — | `enum{EXPERIMENT, DEMO, TEST, VALIDATION}` | EXPERIMENT | — | Distinguish validation and tests from experiments (ADR-1001) | [A] | `FILE-FORMAT` |
 | `meta.resolution` | — | `NONE` for ordinary input, `CONFIG` for resolved settings, `FULL` after target expansion | — | `enum{NONE, CONFIG, FULL}` | NONE | — | Identify which resolution steps apply (ADR-1001) | [A] | `FILE-FORMAT` |
-| `meta.resolved_from` | — | Source cell hash $`H_{cfg}`$ in a `FULL` file | — | `string` | "" | `^([0-9a-f]{64})?$` | Trace an expanded scenario to its settings (ADR-1001) | [A] | `FILE-FORMAT` |
-| `meta.generator` | — | Writer version | — | `string` | "" | — | Identify the writer of a resolved file (ADR-1001) | [A] | `FILE-FORMAT` |
+| `meta.resolved_from` | — | Source cell hash $`H_{cfg}`$ in a `FULL` file, retained in the `CONFIG` file of a run on that input | — | `string` | "" | `^([0-9a-f]{64})?$` | Trace an expanded scenario to its settings (ADR-1001) | [A] | `FILE-FORMAT` |
+| `meta.generator` | — | Resolved-file version | — | `string` | "" | — | Identify the canonical file format (ADR-1001) | [A] | `FILE-FORMAT` |
 | `meta.campaign.id` | — | Optional campaign ID | — | `string` | None | — | Retain a supplied campaign label (ADR-1005) | [A] | `FILE-FORMAT` |
 | `meta.campaign.cell` | — | Optional cell index | — | `int64` | None | — | Identify a cell in that campaign (ADR-1005) | [A] | `FILE-FORMAT` |
 | `meta.campaign.run` | — | Optional run index | — | `int64` | None | — | Identify a repetition in that cell (ADR-1005) | [A] | `FILE-FORMAT` |
 
-The writer preserves any supplied `meta.campaign.*` values. The manifest records the campaign that launched the run in [`run.campaign`](12_logs_manifest.md#1271-fields), with the ID from [`campaign.id`](#1081-schema).
+S2 keeps supplied `meta.campaign.*` values and drops an empty `[meta.campaign]` table. The manifest records the campaign that launched the run in [`run.campaign`](12_logs_manifest.md#1271-fields), with the ID from [`campaign.id`](#1081-schema).
 
 ### 10.2.3 `[run]` and `[scenario]`
 
@@ -605,7 +611,7 @@ The following constants have no configuration key.
 
 **Check times.** During scenario generation and validation (S3), the grid $`\mathcal G_i`$ of target $`i`$ consists of every multiple of $`\Delta_g`$ from run time zero that falls at or after spawn and strictly before the [target's stop time](05_target_models.md#eq-05-059). Coverage over the target's lifetime, [cue time](05_target_models.md#eq-05-060), separation and the [load estimate](#eq-10-019) use this grid. The spawn check itself uses the position at spawn, even between grid points.
 
-At spawn and on the grid, the [coverage test](04_coordinates_earth.md#eq-04-038) uses zero margin and the pulse duration of the waveform selected by [`radar.waveform.id`](06_radar_sensor_model.md#mdl-rad-waveform-v1).
+At spawn and on the grid, the [coverage test](04_coordinates_earth.md#eq-04-038) uses the [longest dwell](06_radar_sensor_model.md#mdl-rad-dwell-v1), zero coverage margin and the pulse duration of the waveform selected by [`radar.waveform.id`](06_radar_sensor_model.md#mdl-rad-waveform-v1).
 
 ### 10.2.4 `[models]`, `[policy]`, and `[alg.<s>]`
 
@@ -636,7 +642,7 @@ For each class parameter of an algorithm in use, S2 takes the value declared for
 
 A track class groups tracks that share motion and scheduling settings. Each target or group names one class with `track_class`, default `aircraft`. The [cue](07_tracker_track_management.md#772-cue-handling-cue-ls) carries that class to the tracker.
 
-Class names must match `^[a-z][a-z0-9_]{0,31}$` (`E-CFG CFG_RANGE` for an invalid class segment in a file). The standard class `aircraft` exists without a declaration. Every other class needs a `[track_class.<class>]` table. It combines [tracker motion settings](07_tracker_track_management.md#737-parameters), the [declared dwell count](08_resource_management.md#825-parameters) $`k_\kappa`$ for class $`\kappa`$ and these two keys.
+Class names must match `^[a-z][a-z0-9_]{0,31}$` (`E-CFG CFG_RANGE` for an invalid class segment in a file). The standard class `aircraft` exists without a declaration. Every other class needs a `[track_class.<class>]` table. It combines [tracker motion settings](07_tracker_track_management.md#737-parameters), the [dwell count](08_resource_management.md#825-parameters) $`k_\kappa`$ used when a policy requests `k = 0` for class $`\kappa`$ and these two keys.
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
@@ -647,9 +653,9 @@ Class names must match `^[a-z][a-z0-9_]{0,31}$` (`E-CFG CFG_RANGE` for an invali
 
 1. Expand `inherit` on every declared class, even an unused one. The parent must differ from the child, be `aircraft` or a declared class, and have no `inherit` of its own. A violation gives `E-CFG CFG_RANGE`.
 2. For each setting keep the child's declaration if present. Otherwise copy the parent's declaration. If the parent is `aircraft` and omits the setting, copy its class default. A child's own declaration must also fit the `aircraft` range when it inherits from `aircraft` (`E-CFG CFG_RANGE`). Remove `inherit` after expansion.
-3. Take the distinct class names referenced by targets and groups in byte order, including groups with a count of zero. Keep only predefined or declared classes for S2. An undeclared custom class gets no values or missing-key errors here. S3 reports `E-CFG SCN_TRACK_CLASS` on the target or group.
-4. Fill remaining active settings of each retained class from its own defaults, including one dwell if still unspecified. A custom class without inheritance needs the seven [motion settings without defaults](07_tracker_track_management.md#737-parameters). The eighth setting, `ct_sigma_basis`, defaults to `TOTAL`. Each missing active value without a default gives `E-CFG CFG_REQUIRED`.
-5. Omit unused classes from $`\mathcal C`$ as [inactive declarations](#1016a-used-items-and-active-keys), including a parent with no targets of its own. A consumed `inherit` gives no warning.
+3. Take the distinct class names referenced by targets and groups in byte order, including groups with a count of zero. For a [resolved input after target expansion](#1018-writing-resolved-files-in-canonical-form), include every class declared in the file. Keep only predefined or declared classes for S2. An undeclared custom class gets no values or missing-key errors here. S3 reports `E-CFG SCN_TRACK_CLASS` on the target or group.
+4. Fill remaining active settings of each retained class from its own defaults, including one dwell if still unspecified. Each retained class also needs the [class settings of the policy](#1024-models-policy-and-algs) in effect after all campaign and `--set` overrides. A custom class without inheritance needs the seven [motion settings without defaults](07_tracker_track_management.md#737-parameters). The eighth setting, `ct_sigma_basis`, defaults to `TOTAL`. Each missing active value without a default gives `E-CFG CFG_REQUIRED`.
+5. Omit unused classes from $`\mathcal C`$ as [inactive declarations](#1016a-used-items-and-active-keys), including a parent that no target or group references in an ordinary scenario. A consumed `inherit` gives no warning.
 
 **The static revisit table is separate.** Class inheritance covers only `track_class.<class>` settings. With `ALG-EDF-v1`, each used class needs its own [range bands, periods and dwell counts](09_scheduling_algorithms.md#923-parameters) in `[alg.edf.<class>]`.
 
@@ -672,7 +678,7 @@ For a key in [`schemas/structure.toml`](../../schemas/structure.toml), use the t
 
 ### 10.2.7 Key index
 
-The index lists 206 built-in registry parameters that a scenario can set. [CH00 0.7](00_document_guide.md#07-parameter-tables) explains the columns, placeholders and defaults. For `track_mgmt.p0` the index shows `None` because [resolution computes the default](#1016a-used-items-and-active-keys). [CH09 9.6.5](09_scheduling_algorithms.md#965-procedure-and-parameters) identifies the `alg.vkb.analytic` keys by name and symbol.
+The index lists 209 built-in registry parameters that a scenario can set. [CH00 0.7](00_document_guide.md#07-parameter-tables) explains the columns, placeholders and defaults. For `track_mgmt.p0` the index shows `None` because [resolution computes the default](#1016a-used-items-and-active-keys). [CH09 9.6.5](09_scheduling_algorithms.md#965-procedure-and-parameters) identifies the `alg.vkb.analytic` keys by name and symbol.
 
 Paths in the index start at the root, so `target.segments.speed_mps` becomes `segments.speed_mps` inside `[[target]]`. A [group](#1037-target-group-schema) can supply some of these fields to its members. [Cross-key checks](#1052a-cross-key-rules-cfg_cross_key-s2) further restrict combinations.
 
@@ -713,34 +719,37 @@ Keys of `[target_model]`:
 | `target_model.aircraft.lat_limit_mps2` | `float64` | m/s² | 68.64655 | 68.64655 (fixed) | [CH05 5.2.9](05_target_models.md#529-parameters) | `REFERENCE` |
 | `target_model.aircraft.lon_limit_mps2` | `float64` | m/s² | 19.6133 | 19.6133 (fixed) | [CH05 5.2.9](05_target_models.md#529-parameters) | `REFERENCE` |
 
-Keys of `[radar]`:
+**Keys of `[radar]`.** The [dwell rule](06_radar_sensor_model.md#mdl-rad-dwell-v1) uses `dwell_time_us` as the shortest duration under `BY-RANGE` and the sole duration under `BLAIR`. Only `BY-RANGE` uses `dwell_step_us`, `dwell_max_us` and `dwell_margin_m`. With `BLAIR`, explicit values for those three follow the [inactive-key rule](#1016a-used-items-and-active-keys). Both variants are `STANDARD`. Changing an active reference value from its default makes the run [exploratory](#1016-variant-selection-exploratory-flags-and-purpose).
 
 | Key | Type | Unit | Default | Allowed range | Explained in | Layer |
 |---|---|---|---|---|---|---|
-| `radar.dwell_time_us` | `int64` | µs | 1000 | — | [CH06 6.3](06_radar_sensor_model.md#mdl-rad-dwell-v1) | `REFERENCE` |
+| `radar.dwell_time_us` | `int64` | µs | 1000 | [1, 1000000] | [CH06 6.3](06_radar_sensor_model.md#mdl-rad-dwell-v1) | `REFERENCE` |
+| `radar.dwell_step_us` | `int64` | µs | 500 | [1, 1000000] | [CH06 6.3](06_radar_sensor_model.md#mdl-rad-dwell-v1) | `REFERENCE` |
+| `radar.dwell_max_us` | `int64` | µs | 2000 | [1, 1000000] | [CH06 6.3](06_radar_sensor_model.md#mdl-rad-dwell-v1) | `REFERENCE` |
+| `radar.dwell_margin_m` | `float64` | m | 5000.0 | [0, 100000] | [CH06 6.3](06_radar_sensor_model.md#mdl-rad-dwell-v1) | `REFERENCE` |
 | `radar.max_dwells_per_look` | `int64` | — | 5 | [1, 5] | [CH06 6.3](06_radar_sensor_model.md#mdl-rad-dwell-v1) | `REFERENCE` |
-| `radar.min_set_interval_us` | `int64` | µs | 100000 | — | [CH06 6.3](06_radar_sensor_model.md#mdl-rad-dwell-v1) | `REFERENCE` |
-| `radar.pt_w` | `float64` | W | 1000000.0 | — | [CH06 6.2](06_radar_sensor_model.md#mdl-rad-link-v1) | `REFERENCE` |
-| `radar.gain_lin` | `float64` | — | 4752.0 | — | [CH06 6.2](06_radar_sensor_model.md#mdl-rad-link-v1) | `REFERENCE` |
-| `radar.n_elem` | `int64` | — | 55 | — | [CH06 6.2](06_radar_sensor_model.md#mdl-rad-link-v1) | `REFERENCE` |
-| `radar.wavelength_m` | `float64` | m | 0.075 | — | [CH06 6.2](06_radar_sensor_model.md#mdl-rad-link-v1) | `REFERENCE` |
-| `radar.prop_factor_lin` | `float64` | — | 1.0 | — | [CH06 6.2](06_radar_sensor_model.md#mdl-rad-link-v1) | `REFERENCE` |
-| `radar.loss_tot_lin` | `float64` | — | 144.5 | — | [CH06 6.2](06_radar_sensor_model.md#mdl-rad-link-v1) | `REFERENCE` |
-| `radar.t0_k` | `float64` | K | 290.0 | — | [CH06 6.2](06_radar_sensor_model.md#mdl-rad-link-v1) | `REFERENCE` |
-| `radar.noise_figure_lin` | `float64` | — | 2.0 | — | [CH06 6.2](06_radar_sensor_model.md#mdl-rad-link-v1) | `REFERENCE` |
+| `radar.min_set_interval_us` | `int64` | µs | 100000 | [0, 2147483647] | [CH06 6.3](06_radar_sensor_model.md#mdl-rad-dwell-v1) | `REFERENCE` |
+| `radar.pt_w` | `float64` | W | 1000000.0 | (0, inf) | [CH06 6.2](06_radar_sensor_model.md#mdl-rad-link-v1) | `REFERENCE` |
+| `radar.gain_lin` | `float64` | — | 4752.0 | (0, inf) | [CH06 6.2](06_radar_sensor_model.md#mdl-rad-link-v1) | `REFERENCE` |
+| `radar.n_elem` | `int64` | — | 55 | [1, inf) | [CH06 6.2](06_radar_sensor_model.md#mdl-rad-link-v1) | `REFERENCE` |
+| `radar.wavelength_m` | `float64` | m | 0.075 | (0, inf) | [CH06 6.2](06_radar_sensor_model.md#mdl-rad-link-v1) | `REFERENCE` |
+| `radar.prop_factor_lin` | `float64` | — | 1.0 | (0, inf) | [CH06 6.2](06_radar_sensor_model.md#mdl-rad-link-v1) | `REFERENCE` |
+| `radar.loss_tot_lin` | `float64` | — | 144.5 | (0, inf) | [CH06 6.2](06_radar_sensor_model.md#mdl-rad-link-v1) | `REFERENCE` |
+| `radar.t0_k` | `float64` | K | 290.0 | (0, inf) | [CH06 6.2](06_radar_sensor_model.md#mdl-rad-link-v1) | `REFERENCE` |
+| `radar.noise_figure_lin` | `float64` | — | 2.0 | (0, inf) | [CH06 6.2](06_radar_sensor_model.md#mdl-rad-link-v1) | `REFERENCE` |
 | `radar.omega0_db` | `float64` | dB | 257.6 | 257.6 (fixed) | [CH06 6.2](06_radar_sensor_model.md#mdl-rad-link-v1) | `REFERENCE` |
-| `radar.monopulse.km0_prad` | `float64` | rad⁻¹ | 48.0 | — | [CH06 6.8.4](06_radar_sensor_model.md#684-variants) | `REFERENCE` |
-| `radar.monopulse.r_max_lin` | `float64` | — | 2.0 | — | [CH06 6.8.4](06_radar_sensor_model.md#684-variants) | `REFERENCE` |
+| `radar.monopulse.km0_prad` | `float64` | rad⁻¹ | 48.0 | (0, inf) | [CH06 6.8.4](06_radar_sensor_model.md#684-variants) | `REFERENCE` |
+| `radar.monopulse.r_max_lin` | `float64` | — | 2.0 | (0, inf) | [CH06 6.8.4](06_radar_sensor_model.md#684-variants) | `REFERENCE` |
 | `radar.monopulse.sigma_model` | `enum{BLAIR-249, OFFAXIS}` | — | BLAIR-249 | — | [CH06 6.8.4](06_radar_sensor_model.md#684-variants) | `REFERENCE` |
-| `radar.pattern.norm_const_lin` | `float64` | — | 1.43 | — | [CH06 6.4.7](06_radar_sensor_model.md#647-axis-arguments-for-uv-exact) | `REFERENCE` |
-| `radar.pattern.squint0_deg` | `float64` | deg | 0.9 | — | [CH06 6.4.7](06_radar_sensor_model.md#647-axis-arguments-for-uv-exact) | `REFERENCE` |
+| `radar.pattern.norm_const_lin` | `float64` | — | 1.43 | (0, inf) | [CH06 6.4.7](06_radar_sensor_model.md#647-axis-arguments-for-uv-exact) | `REFERENCE` |
+| `radar.pattern.squint0_deg` | `float64` | deg | 0.9 | (0, inf) | [CH06 6.4.7](06_radar_sensor_model.md#647-axis-arguments-for-uv-exact) | `REFERENCE` |
 | `radar.pattern.angle_arg` | `enum{BE-SEPARABLE, UV-EXACT}` | — | BE-SEPARABLE | — | [CH06 6.4.7](06_radar_sensor_model.md#647-axis-arguments-for-uv-exact) | `REFERENCE` |
 | `radar.pattern.norm` | `enum{PUBLISHED, UNIT-BORESIGHT}` | — | PUBLISHED | — | [CH06 6.4.7](06_radar_sensor_model.md#647-axis-arguments-for-uv-exact) | `REFERENCE` |
-| `radar.range.track_gate_half_m` | `float64` | m | 775.0 | — | [CH06 6.6.2](06_radar_sensor_model.md#662-parameters-variants-and-evidence) | `REFERENCE` |
+| `radar.range.track_gate_half_m` | `float64` | m | 775.0 | (0, inf) | [CH06 6.6.2](06_radar_sensor_model.md#662-parameters-variants-and-evidence) | `REFERENCE` |
 | `radar.range.snr_k_lin` | `float64` | — | 1.0 | (0, 1] | [CH06 6.6.2](06_radar_sensor_model.md#662-parameters-variants-and-evidence) | `REFERENCE` |
 | `radar.range.snr_fixed_frac_lin` | `float64` | — | 0.0 | [0, 0.1] | [CH06 6.6.2](06_radar_sensor_model.md#662-parameters-variants-and-evidence) | `REFERENCE` |
-| `radar.stc.range_m` | `float64` | m | 30000.0 | — | [CH06 6.2](06_radar_sensor_model.md#mdl-rad-stc-v1) | `REFERENCE` |
-| `radar.stc.exponent` | `int64` | — | 3 | — | [CH06 6.2](06_radar_sensor_model.md#mdl-rad-stc-v1) | `REFERENCE` |
+| `radar.stc.range_m` | `float64` | m | 30000.0 | [0, inf) | [CH06 6.2](06_radar_sensor_model.md#mdl-rad-stc-v1) | `REFERENCE` |
+| `radar.stc.exponent` | `int64` | — | 3 | [0, 8] | [CH06 6.2](06_radar_sensor_model.md#mdl-rad-stc-v1) | `REFERENCE` |
 | `radar.waveform.tau_e_s` | `array<float64>` | s | [1.35e-6, 2.25e-6, 4.05e-6, 5.85e-6, 1.17e-5, 2.34e-5, 4.68e-5, 9.36e-5] | Length 8 | [CH06 6.3](06_radar_sensor_model.md#mdl-rad-waveform-v1) | `REFERENCE` |
 | `radar.waveform.n_sub` | `array<int64>` | — | [9, 15, 27, 39, 78, 156, 78, 156] | Length 8 | [CH06 6.3](06_radar_sensor_model.md#mdl-rad-waveform-v1) | `REFERENCE` |
 | `radar.waveform.dr_m` | `array<float64>` | m | [22.5, 22.5, 22.5, 22.5, 22.5, 22.5, 90.0, 90.0] | Length 8 | [CH06 6.3](06_radar_sensor_model.md#mdl-rad-waveform-v1) | `REFERENCE` |
@@ -751,7 +760,7 @@ Keys of `[radar_control]`:
 
 | Key | Type | Unit | Default | Allowed range | Explained in | Layer |
 |---|---|---|---|---|---|---|
-| `radar_control.policy_may_change` | `array<enum{K, SHED, REJECT}>` | — | [] | — | [CH08 8.2.5](08_resource_management.md#825-parameters) | `EXPERIMENT` |
+| `radar_control.policy_may_change` | `array<enum{K, SHED, REJECT}>` | — | [K, SHED, REJECT] | — | [CH08 8.2.5](08_resource_management.md#825-parameters) | `EXPERIMENT` |
 | `radar_control.pfa_lin` | `float64` | — | 1.0e-6 | [1.0e-12, 1.0e-2] | [CH08 8.10](08_resource_management.md#mdl-rrm-pfa-v1) | `REFERENCE` |
 
 Keys of `[search]`:
@@ -803,7 +812,7 @@ Keys of `[track_mgmt]`:
 | `track_mgmt.delete.no_update_s` | `float64` | s | 100.0 | (0, 3600] | [CH07 7.10.4](07_tracker_track_management.md#7104-parameters) | `REFERENCE · experimental` |
 | `track_mgmt.covguard` | `enum{ON, OFF}` | — | ON | — | [CH07 7.10.4](07_tracker_track_management.md#7104-parameters) | `REFERENCE` |
 | `track_mgmt.covguard_factor` | `float64` | — | 1.0 | [0.1, 10] | [CH07 7.10.4](07_tracker_track_management.md#7104-parameters) | `REFERENCE` |
-| `track_mgmt.exist.lambda_per_s` | `float64` | s⁻¹ | 0.0005 | [1e-6, 1e-1] | [CH07 7.8.4](07_tracker_track_management.md#784-parameters) | `REFERENCE` |
+| `track_mgmt.exist.lambda_per_s` | `float64` | — | 0.0005 | [1e-6, 1e-1] | [CH07 7.8.4](07_tracker_track_management.md#784-parameters) | `REFERENCE` |
 | `track_mgmt.exist.tau_del` | `float64` | — | 0.1 | (0, 0.5] | [CH07 7.8.4](07_tracker_track_management.md#784-parameters) | `REFERENCE` |
 | `track_mgmt.exist.pg` | `float64` | — | 0.99 | [0.9, 1.0] | [CH07 7.8.4](07_tracker_track_management.md#784-parameters) | `REFERENCE` |
 | `track_mgmt.init_dwells` | `int64` | — | 1 | [1, 5] | [CH08 8.12](08_resource_management.md#mdl-rrm-hostjob-v1) | `REFERENCE` |
@@ -930,7 +939,7 @@ Keys of `[evaluation]`:
 | `evaluation.lost.range_gates` | `float64` | — | 1.5 | 1.5 (fixed) | [CH11 11.4](11_evaluation_metrics.md#mdl-evl-lost-v1) | `REFERENCE` |
 | `evaluation.lost.gate_len_m` | `float64` | m | 1575.0 | 1575.0 (fixed) | [CH11 11.4](11_evaluation_metrics.md#mdl-evl-lost-v1) | `REFERENCE` |
 | `evaluation.rt.quantiles` | `array<float64>` | — | [0.5, 0.95, 0.99] | (0, 1] | [CH11 11.8](11_evaluation_metrics.md#mdl-evl-rt-v1) | `REFERENCE` |
-| `evaluation.stat.alpha` | `float64` | — | 0.05 | (0, 0.2] | [CH11 11.10.12](11_evaluation_metrics.md#111012-reporting-format) | `REFERENCE` |
+| `evaluation.stat.alpha` | `float64` | — | 0.05 | [0.001, 0.2] | [CH11 11.10.12](11_evaluation_metrics.md#111012-reporting-format) | `REFERENCE` |
 | `evaluation.stat.ci_level` | `float64` | — | 0.95 | [0.8, 0.999] | [CH11 11.10.12](11_evaluation_metrics.md#111012-reporting-format) | `REFERENCE` |
 | `evaluation.stat.two_stage` | `enum{ON, OFF}` | — | ON | — | [CH11 11.10.12](11_evaluation_metrics.md#111012-reporting-format) | `REFERENCE` |
 | `evaluation.stat.runs_stage1` | `int64` | — | 200 | [10, 100000] | [CH11 11.10.12](11_evaluation_metrics.md#111012-reporting-format) | `EXPERIMENT` |
@@ -960,8 +969,8 @@ Keys of `[[target]]`:
 | `target.aircraft.weave.phase_rad` | `float64` | rad | 0.0 if `kind = AIRCRAFT-RANDOM` and `MDL-TGT-AIRRAND-v1 = WEAVE`; otherwise none | [-3.141592653589793, 3.141592653589793] | [CH05 5.4.5](05_target_models.md#545-parameters) | `REFERENCE · experimental` |
 | `target.aircraft.weave.start_us` | `int64` | µs | 0 if `kind = AIRCRAFT-RANDOM` and `MDL-TGT-AIRRAND-v1 = WEAVE`; otherwise none | [0, inf) | [CH05 5.4.5](05_target_models.md#545-parameters) | `SCENARIO · experimental` |
 | `target.aircraft.weave.end_us` | `int64` | µs | None; required if `kind = AIRCRAFT-RANDOM` and `MDL-TGT-AIRRAND-v1 = WEAVE` | (0, inf) | [CH05 5.4.5](05_target_models.md#545-parameters) | `SCENARIO · experimental` |
-| `target.segments.x0_m` | `float64` | m | None; required if `kind = AIRCRAFT-SEGMENTS` or `kind = AIRCRAFT-RANDOM` | [-200000, 200000] | [CH05 5.2.9](05_target_models.md#529-parameters) | `SCENARIO` |
-| `target.segments.y0_m` | `float64` | m | None; required if `kind = AIRCRAFT-SEGMENTS` or `kind = AIRCRAFT-RANDOM` | [-200000, 200000] | [CH05 5.2.9](05_target_models.md#529-parameters) | `SCENARIO` |
+| `target.segments.x0_m` | `float64` | m | None; required if `kind = AIRCRAFT-SEGMENTS` or `kind = AIRCRAFT-RANDOM` | [-500000, 500000] | [CH05 5.2.9](05_target_models.md#529-parameters) | `SCENARIO` |
+| `target.segments.y0_m` | `float64` | m | None; required if `kind = AIRCRAFT-SEGMENTS` or `kind = AIRCRAFT-RANDOM` | [-500000, 500000] | [CH05 5.2.9](05_target_models.md#529-parameters) | `SCENARIO` |
 | `target.segments.alt_m` | `float64` | m | None; required if `kind = AIRCRAFT-SEGMENTS` or `kind = AIRCRAFT-RANDOM` | [0, 20000] | [CH05 5.2.9](05_target_models.md#529-parameters) | `SCENARIO` |
 | `target.segments.speed_mps` | `float64` | m/s | None; required if `kind = AIRCRAFT-SEGMENTS` or `kind = AIRCRAFT-RANDOM` | (0, 1000] | [CH05 5.2.9](05_target_models.md#529-parameters) | `SCENARIO` |
 | `target.segments.course_deg` | `float64` | deg | None; required if `kind = AIRCRAFT-SEGMENTS` or `kind = AIRCRAFT-RANDOM` | [0, 360) | [CH05 5.2.9](05_target_models.md#529-parameters) | `SCENARIO` |
@@ -970,7 +979,7 @@ Keys of `[[target]]`:
 | `target.segments.a_h` | `breakpoints` | µs, m/s² | [] if `kind = AIRCRAFT-SEGMENTS`; otherwise none | — | [CH05 5.2.9](05_target_models.md#529-parameters) | `SCENARIO` |
 | `target.segments.q` | `breakpoints` | µs, rad/s | [] if `kind = AIRCRAFT-SEGMENTS`; otherwise none | — | [CH05 5.2.9](05_target_models.md#529-parameters) | `SCENARIO` |
 | `target.segments.macros` | `macro-list` | — | [] if `kind = AIRCRAFT-SEGMENTS`; otherwise none | — | [CH05 5.2.9](05_target_models.md#529-parameters) | `SCENARIO` |
-| `target.cue_range_m` | `float64` | m | None; required if `cue_range_rule = DECLARED` | [1000, 200000] | [CH05 5.9.2](05_target_models.md#592-mdl-tgt-cue-v1-cue-generation-eq-05-060--eq-05-062) | `SCENARIO` |
+| `target.cue_range_m` | `float64` | m | None; required if `cue_range_rule = DECLARED` | [1000, 500000] | [CH05 5.9.2](05_target_models.md#592-mdl-tgt-cue-v1-cue-generation-eq-05-060--eq-05-062) | `SCENARIO` |
 | `target.rcs.tau_c_s` | `float64` | s | None; required if `MDL-TGT-RCSCORR-v1 = OU-GRID` | [0.25, 1000] | [CH05 5.8.3](05_target_models.md#583-parameters) | `REFERENCE · experimental` |
 | `target.rcs_mean_m2` | `float64` | m² | None; required if `kind = AIRCRAFT-SEGMENTS` or `kind = AIRCRAFT-RANDOM` or `kind = AIRCRAFT-ARC` | [1e-6, 1e4] | [CH05 5.7.3](05_target_models.md#573-parameters) | `SCENARIO` |
 
@@ -1046,11 +1055,11 @@ Three more fields depend on the choice of model or rule.
 |---|---|
 | [`target.rcs_mean_m2`](05_target_models.md#mdl-tgt-rcsmean-v1) | The mean radar cross section (RCS) is required except for `BLAIR-PRESET`, which supplies a default. |
 | [`target.rcs.tau_c_s`](05_target_models.md#mdl-tgt-rcscorr-v1) | The correlation time is required for `OU-GRID`. |
-| `target.cue_range_m` | `DECLARED` requires a range from 1,000 to 200,000 m (`E-CFG CFG_REQUIRED` if absent) and ignores `cue_pd`. [`PD-LEVEL`](#1038-cue-range-rule-pd-level-eq-10-013) computes the range and rejects a supplied value (`E-CFG SCN_TARGET_FIELD`). |
+| `target.cue_range_m` | `DECLARED` requires a range from 1,000 to 500,000 m for targets and groups under either dwell rule (`E-CFG CFG_REQUIRED` if absent) and ignores `cue_pd`. [`PD-LEVEL`](#1038-cue-range-rule-pd-level-eq-10-013) computes the range and rejects a supplied value (`E-CFG SCN_TARGET_FIELD`). |
 
 S2 removes [inactive keys](#1016a-used-items-and-active-keys) with `W-CFGINACTIVE CFG_INACTIVE_KEY` before S3 checks the remaining fields against each target's kind (`E-CFG SCN_TARGET_FIELD`). For example, `arc.alt_m` on a segment target is inactive if no target uses the arc model. With an arc target in the same file, the field stays active and S3 rejects it on the segment target.
 
-S3 makes [two coverage checks](05_target_models.md#510-domain-and-error-rules) on an explicit target, at spawn and over its lifetime. Setting `spawn_outside_ok = true` relaxes only the first, changing `E-CFG SCN_SPAWN_COVERAGE` to `W-SPAWNOUT SCN_SPAWN_COVERAGE`.
+The 500 km input limits do not establish coverage. S3 makes [two coverage checks](05_target_models.md#510-domain-and-error-rules) on an explicit target, at spawn and over its lifetime. Setting `spawn_outside_ok = true` relaxes only the first, changing `E-CFG SCN_SPAWN_COVERAGE` to `W-SPAWNOUT SCN_SPAWN_COVERAGE`.
 
 ### 10.3.2 `BLAIR-PRESET`
 
@@ -1062,15 +1071,15 @@ These paths require `site.face_azimuth_deg = 0` (`E-CFG CFG_COMBINATION`). The d
 
 ### 10.3.3 `AIRCRAFT-SEGMENTS` and macros
 
-The [`segments` fields](05_target_models.md#529-parameters) give the state at spawn and three channels that control subsequent motion. The required initial fields are `x0_m` and `y0_m` (east and north ground coordinates), `alt_m`, `speed_mps` and `course_deg`. The optional `path_angle_deg` defaults to zero. S2 requires a speed of at least 50 m/s and a horizontal distance $`\sqrt{x_0^2+y_0^2}`$ of at most 200,000 m (`E-CFG CFG_CROSS_KEY`).
+The [`segments` fields](05_target_models.md#529-parameters) give the state at spawn and three channels that control subsequent motion. The required initial fields are `x0_m` and `y0_m` (east and north ground coordinates), `alt_m`, `speed_mps` and `course_deg`. The optional `path_angle_deg` defaults to zero. S2 requires a speed of at least 50 m/s and a horizontal distance $`\sqrt{x_0^2+y_0^2}`$ of at most 500,000 m (`E-CFG CFG_CROSS_KEY`).
 
-Each channel is an array of `[time_us, value]` pairs. Times are nonnegative integers relative to spawn, in strictly increasing order. Values are tangential acceleration for `a_t` and horizontal lateral acceleration for `a_h`, both in m/s², or pitch rate in rad/s for `q`. The channel [ramps linearly between pairs and holds its first and last values outside them](05_target_models.md#eq-05-011). An empty channel contributes zero.
+Each channel is an array of `[time_us, value]` pairs. Times are nonnegative integers relative to spawn, in strictly increasing order. S3 [checks them](05_target_models.md#522-control-channels-eq-05-011) for every target (`E-CFG SCN_MACRO`). Values are tangential acceleration for `a_t` and horizontal lateral acceleration for `a_h`, both in m/s², or pitch rate in rad/s for `q`. The channel [ramps linearly between pairs and holds its first and last values outside them](05_target_models.md#eq-05-011). An empty channel contributes zero.
 
 A **macro** specifies a maneuver in one inline table of `segments.macros`. [CH05 5.2.7](05_target_models.md#527-maneuver-macros-eq-05-017-eq-05-019) gives the fields, shape and timing for each `type`. For a pitch maneuver, `level = false` counts as absent.
 
-S1 checks every field, including those the selected shape ignores. In macros and [arc turns](#mdl-scn-arc-v1), times are integers, `level` is Boolean and other values are reals or the listed strings. S1 stops at the first bad field in a list. An unknown name gives `E-CFG CFG_UNKNOWN_KEY` even with `--allow-unknown-keys`, a type mismatch gives `E-CFG CFG_TYPE` and an unlisted string gives `E-CFG CFG_ENUM`. S3 reports missing or conflicting macro fields, invalid timing and overlapping turns as `E-CFG SCN_MACRO`.
+S1 checks every field, including those the selected shape ignores. In macros and [arc turns](#mdl-scn-arc-v1), times are integers, `level` is Boolean and other values are reals or the listed strings. S1 stops at the first bad field in a list. An unknown name gives `E-CFG CFG_UNKNOWN_KEY` even with `--allow-unknown-keys`, a type mismatch gives `E-CFG CFG_TYPE` and an unlisted string gives `E-CFG CFG_ENUM`. S3 reports missing or conflicting macro fields, a turn magnitude that is not positive, invalid timing and overlapping turns as `E-CFG SCN_MACRO`.
 
-With macros, S3 [checks the order of all three channels](05_target_models.md#522-control-channels-eq-05-011) and copies `a_t` unchanged. For each remaining channel $`u`$ (`q` or `a_h`), it combines the explicit and macro inputs as follows.
+With macros, S3 copies `a_t` unchanged. For each remaining channel $`u`$ (`q` or `a_h`), it combines the explicit and macro inputs as follows.
 
 <a id="eq-10-007"></a>
 **EQ-10-007 Breakpoint composition** [A] to give coincident inputs a reproducible addition order
@@ -1132,7 +1141,9 @@ d\,(v_a^2/s_a) & \text{FLAT}.
 
 Evaluate the cosine again from $`\psi_a`$. The acceleration is positive for a clockwise path, where the radar lies to the right.
 
-**2. Fit each turn in file order.** During a turn the lateral acceleration ramps from $`a_{arc}`$ to a signed plateau and back. The area under this profile determines the change in course, so the plateau duration accounts for both ramps. If the choice of acceleration is missing or ambiguous, report the error and skip this turn without changing the preceding end time or total duration.
+**2. Fit each turn in file order.** During a turn the lateral acceleration ramps from $`a_{arc}`$ to a signed plateau and back. The area under this profile determines the change in course, so the plateau duration accounts for both ramps.
+
+Check the fields of a turn before using them. A turn that does not give exactly one of `n_g` and `a_pl_mps2` fails without further checks. The plateau magnitude, given directly or by [`n_g`](05_target_models.md#eq-05-016), must be positive and at most `target_model.aircraft.lat_limit_mps2`. The start must be nonnegative and the angle an allowed multiple of 360°. Report each failed check (`E-CFG SCN_TEMPLATE`) and skip the turn without changing the preceding end time or total duration.
 
 <a id="eq-10-010"></a>
 **EQ-10-010 Turn timing** [D] by integrating the two ramps and the plateau
@@ -1151,7 +1162,7 @@ D_j=(t_{off,j}+\tau_f^{us})-t_{on,j}.
 
 For turn $`j`$, $`t_{on,j}`$ is the start `t_on_us`, $`\Theta_j`$ is `angle_deg` times the [degree-to-radian factor](04_coordinates_earth.md#eq-04-012) $`K_{d2r}`$, $`a_{pl,j}`$ is the plateau magnitude and $`\sigma_j`$ its sign. The [rise and fall times](05_target_models.md#529-parameters) $`\tau_r^{us},\tau_f^{us}`$ are integer µs. Add them before [conversion to seconds](03_execution_semantics.md#eq-03-003). `llround` rounds the plateau length $`P_j`$ to the nearest µs, halfway away from zero. The fall starts at $`t_{off,j}`$, and $`D_j`$ includes the fall.
 
-Add $`D_j`$ to the total and report each failed check (`E-CFG SCN_TEMPLATE`). The plateau magnitude and duration must be positive. The start must be nonnegative and at or after the previous turn's end. The magnitude must not exceed `target_model.aircraft.lat_limit_mps2` and the angle must be an allowed multiple of 360°. The end includes the fall. After the last turn, check that this end is at most $`L`$, the declared `life_us` or, if absent, $`T_{end}-t_{spawn}`$.
+The plateau length must be positive and the turn must end within the [time range](03_execution_semantics.md#eq-03-002). A turn that fails either check is reported and skipped in the same way. Otherwise add $`D_j`$ to the total and check that the start is at or after the previous turn's end, which includes the fall. After the last turn, check that its end is at most $`L`$, the declared `life_us` or, if absent, $`T_{end}-t_{spawn}`$. If any turn was skipped, expansion stops here because the next step needs the duration of every turn.
 
 **3. Center the sweep.** The sweep is the nominal change in bearing along the arc. Only time outside turns counts [A] because a full turn brings the target close to where it started.
 
@@ -1193,7 +1204,7 @@ Use the [position at height](04_coordinates_earth.md#eq-04-024) $`h_a`$ to form 
 | $`t_{off,j}`$ | $`\sigma_j a_{pl,j}`$ |
 | $`t_{off,j}+\tau_f^{us}`$ | $`a_{arc}`$ |
 
-After the target checks, S3 scans each `AWAY` interval on the target's absolute time grid, from the start of the rise through the end of the fall, including either endpoint if sampled. It reports the first sample in each interval whose slant range exceeds the [upper receive limit](04_coordinates_earth.md#eq-04-037).
+After the target checks, S3 scans each `AWAY` interval on the target's absolute time grid, from the start of the rise through the end of the fall, including either endpoint if sampled. It reports the first sample in each interval whose slant range exceeds the [upper receive limit](04_coordinates_earth.md#eq-04-037) of the longest dwell.
 
 **Example [D].** Two full turns leave only 78.953162 s of a 180 s flight for the sweep. To use the turns of [SCN-ARC-SINGLE](../../scenarios/scn_arc_single.toml) at the opening target's 90 km range, append these lines to its `[[target]]` entry.
 
@@ -1217,7 +1228,7 @@ The first turn ends about 733 m ahead along the tangent at its start. At [50,000
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
-| `target.arc.slant_range_m` | $`R_a`$ | Nominal slant range from the site | m | `float64` | None; required if `kind = AIRCRAFT-ARC` | (0, 200000] | — | — | `SCENARIO` |
+| `target.arc.slant_range_m` | $`R_a`$ | Nominal slant range from the site | m | `float64` | None; required if `kind = AIRCRAFT-ARC` | (0, 500000] | — | — | `SCENARIO` |
 | `target.arc.alt_m` | $`h_a`$ | Altitude of the arc | m | `float64` | None; required if `kind = AIRCRAFT-ARC` | [0, 20000] | — | — | `SCENARIO` |
 | `target.arc.speed_mps` | $`v_a`$ | Speed along the arc | m/s | `float64` | None; required if `kind = AIRCRAFT-ARC` | (0, 1000] | — | — | `SCENARIO` |
 | `target.arc.center_bearing_deg` | $`B_c`$ | Center bearing relative to the face azimuth | deg | `float64` | 0.0 if `kind = AIRCRAFT-ARC`; otherwise none | [-60, 60] | Center the sweep on the face by default | [A] | `SCENARIO` |
@@ -1237,7 +1248,7 @@ The first turn ends about 733 m ahead along the tangent at its start. At [50,000
 
 An explicit `AIRCRAFT-RANDOM` target selects an experimental kind (`EXPERIMENTAL_VARIANT`). It has the [initial state](#1033-aircraft-segments-and-macros) but no explicit channels or macros. All random maneuvers in the run use the same [MDL-TGT-AIRRAND-v1](05_target_models.md#mdl-tgt-airrand-v1) variant. Its [parameter table](05_target_models.md#545-parameters) gives the defaults and the fields an explicit target must supply.
 
-S2 checks the [relations among the maneuver parameters](05_target_models.md#510-domain-and-error-rules) (`E-CFG CFG_CROSS_KEY`). S3 also checks the speed-dependent limit for `WEAVE` (`E-CFG SCN_GEN_PARAM`).
+S2 checks the [relations among the maneuver parameters](05_target_models.md#510-domain-and-error-rules) (`E-CFG CFG_CROSS_KEY`). S3 also checks the speed-dependent limit and the window end for `WEAVE` (`E-CFG SCN_GEN_PARAM`).
 
 | Variant | Input and expansion |
 |---|---|
@@ -1284,17 +1295,17 @@ A `[[target_group]]` table describes `count` targets. Its `kind` is their physic
 | Passed on from the group | `cue_range_rule`, `cue_pd`, `cue_range_m`, `rcs.tau_c_s` and, for `RANDOM`, the active `aircraft.markov`, `aircraft.singer` or `aircraft.weave` parameters |
 | Set for every member | Initial flight-path angle 0°, `spawn_outside_ok = false` and an empty label. The group's `label` stays with the group. |
 
-**Fields passed on to members.** S1 checks these fields against the type and range of the corresponding target field. S2 neither requires nor fills them, so $`\mathcal C`$ holds only those the group declares. When S3 needs a value, it uses the group's declaration or the applicable `AIRCRAFT-RANDOM` default, if any. Once the member's kind is known, S3 fills its remaining active defaults.
+**Fields passed on to members.** S1 checks these fields against the type and range of the corresponding target field. S2 neither requires nor fills them, so $`\mathcal C`$ holds only those the group declares. When S3 needs a value, it uses the group's declaration or the applicable `AIRCRAFT-RANDOM` default, if any. If the maneuver needs a value that has neither, S3 names the missing field (`E-CFG SCN_GEN_PARAM`). Once the member's kind is known, S3 fills its remaining active defaults.
 
 **Once per group.** S2 checks the upper spawn endpoint against the run end (`E-CFG SCN_SPAWN_TIME`) and applies the [cross-key rules](#1052a-cross-key-rules-cfg_cross_key-s2). S3 skips a repeated group name. For each other group, even with `count = 0`, it checks the following conditions in order and skips generation if any fail. The error is `E-CFG SCN_GEN_PARAM` unless indicated otherwise.
 
 1. Active `aircraft` parameters require `maneuver = "RANDOM"`. The track class must exist (`E-CFG SCN_TRACK_CLASS`).
-2. The two endpoints of `spawn_us`, `slant_range_m`, `alt_m` and `speed_mps` must be in nondecreasing order. The lower slant range must exceed the greatest possible height difference from the site, $`R_{lo}>\max(h_{hi}-h_s,h_s-h_{lo})`$.
+2. The two endpoints of `spawn_us`, `slant_range_m`, `alt_m` and `speed_mps` must be in nondecreasing order. The lower slant range must exceed the greatest possible height difference from the site, $`R_{lo}>\max(h_{hi}-h_s,h_s-h_{lo})`$, so that every sampled altitude admits a ground point.
 3. After defaults, exactly one of a fixed mean RCS and an RCS set must remain. A turn set requires an RCS set of equal length. Declaring an RCS set, even with the default values, suppresses the default turn set.
 4. For `RANDOM` with `MARKOV-CT` or `SINGER-LAT`, check the [variant parameters](05_target_models.md#510-domain-and-error-rules). For `MARKOV-CT` the acceleration from **every** turn limit must reach `aircraft.markov.accel_min_mps2`.
 5. `PD-LEVEL` excludes `cue_range_m` and `DECLARED` requires it.
 
-**For each member.** Only `MARKOV-CT` uses the [type-specific acceleration cap](05_target_models.md#5112-aircraft-eq-05-063), the smaller of `aircraft.markov.accel_max_mps2` and the acceleration from the selected turn limit when paired. S3 checks `WEAVE` with the [drawn speed](#1035-aircraft-random) before trying positions. The speed interval admits any positive endpoint up to 1,000 m/s. The [motion check](05_target_models.md#510-domain-and-error-rules) enforces a minimum of 50 m/s on the realized path (`E-CFG SCN_AIRCRAFT_DOMAIN`). For `OU-GRID`, run assembly reports `E-CFG CFG_REQUIRED` for each member missing `rcs.tau_c_s`.
+**For each member.** Only `MARKOV-CT` uses the [type-specific acceleration cap](05_target_models.md#5112-aircraft-eq-05-063), the smaller of `aircraft.markov.accel_max_mps2` and the acceleration from the selected turn limit when paired. S3 checks `WEAVE` with the [drawn speed and spawn time](#1035-aircraft-random) before trying positions. The speed interval admits any positive endpoint up to 1,000 m/s. The [motion check](05_target_models.md#510-domain-and-error-rules) enforces a minimum of 50 m/s on the realized path (`E-CFG SCN_AIRCRAFT_DOMAIN`). For `OU-GRID`, run assembly reports `E-CFG CFG_REQUIRED` for each member missing `rcs.tau_c_s`.
 
 The table gives the group keys. The [common fields](#1031-common-fields-and-time-origin) and [random-motion parameters](05_target_models.md#545-parameters) supply the rows for fields passed on to members. S1 treats any other group field as an [unknown key](#1017-schema-definition-and-file) (`E-CFG CFG_UNKNOWN_KEY` by default).
 
@@ -1307,14 +1318,14 @@ The table gives the group keys. The [common fields](#1031-common-fields-and-time
 | `target_group.label` | — | Display label for the group | — | `string` | "" | At most 64 characters | Allow groups without display text | [A] | `USER-PREFERENCE` |
 | `target_group.spawn_us` | $`[t_a,t_b]`$ | Interval of absolute spawn times | µs | `array<int64>` | None; required | [0, 2251799813685247]; Length 2 | — | — | `SCENARIO` |
 | `target_group.life_us` | $`L_{decl}`$ | Lifetime of each member | µs | `int64` | None | (0, 2251799813685247] | — | — | `SCENARIO` |
-| `target_group.slant_range_m` | $`[R_{lo},R_{hi}]`$ | Initial slant range interval | m | `array<float64>` | None; required if `kind = AIRCRAFT` | (0, 200000]; Length 2 | — | — | `SCENARIO` |
+| `target_group.slant_range_m` | $`[R_{lo},R_{hi}]`$ | Initial slant range interval | m | `array<float64>` | None; required if `kind = AIRCRAFT` | (0, 500000]; Length 2 | — | — | `SCENARIO` |
 | `target_group.bearing_max_deg` | $`B_{max}`$ | Half-width of the bearing interval | deg | `float64` | None; required if `kind = AIRCRAFT` | (0, 60] | [Blair and Watson (1996)](C_references.md#blair1996tr), p. 4-1 | [P] | `SCENARIO` |
 | `target_group.alt_m` | $`[h_{lo},h_{hi}]`$ | Altitude interval | m | `array<float64>` | [790.0, 4570.0] if `kind = AIRCRAFT`; otherwise none | [0, 20000]; Length 2 | Blair and Watson, pp. 4-2, 4-6 (T4, T6) | [P] | `REFERENCE` |
 | `target_group.speed_mps` | $`[v_{lo},v_{hi}]`$ | Speed interval | m/s | `array<float64>` | [251.0, 457.0] if `kind = AIRCRAFT`; otherwise none | (0, 1000]; Length 2 | Blair and Watson, p. 4-2 (T3, T4) | [P] | `REFERENCE` |
-| `target_group.course_spread_deg` | $`\Delta\chi`$ | Half-width of the course offset about the approach direction | deg | `float64` | None; required if `kind = AIRCRAFT` | [0, 180] | — | — | `SCENARIO` |
+| `target_group.course_spread_deg` | $`\Delta\chi`$ | Half-width of the course offset about the approach direction, the [initial azimuth plus 180°](05_target_models.md#eq-05-063) | deg | `float64` | None; required if `kind = AIRCRAFT` | [0, 180] | — | — | `SCENARIO` |
 | `target_group.rcs_set_m2` | — | Mean radar cross sections sampled with equal probability | m² | `array<float64>` | [4.0, 2.0, 1.5, 1.7, 1.2, 1.9] if `kind = AIRCRAFT` and `undeclared rcs_mean_m2`; otherwise none | [1e-6, 1e4]; Length 1 to 64 | Blair and Watson, pp. 4-1, 4-2, 4-6 | [P] | `REFERENCE` |
 | `target_group.rcs_mean_m2` | $`\bar\sigma`$ | One mean radar cross section for every member | m² | `float64` | None | [1e-6, 1e4] | Hold mean RCS fixed across members | [A] | `REFERENCE` |
-| `target_group.turn_g_set` | — | Turn limits in multiples of standard gravity, indexed like `rcs_set_m2` | — | `array<float64>` | [3.0, 4.0, 4.0, 6.0, 7.0, 7.0] if `kind = AIRCRAFT` and `undeclared rcs_set_m2` and `undeclared rcs_mean_m2`; otherwise none | [1, inf); Length of `target_group.rcs_set_m2` | Blair and Watson, pp. 4-1, 4-2, 4-6. Pair by index to preserve the type association | [P] / [A] | `REFERENCE` |
+| `target_group.turn_g_set` | — | Turn limits in multiples of standard gravity, indexed like `rcs_set_m2` | — | `array<float64>` | [3.0, 4.0, 4.0, 6.0, 7.0, 7.0] if `kind = AIRCRAFT` and `undeclared rcs_set_m2` and `undeclared rcs_mean_m2`; otherwise none | [1, inf); Length of `target_group.rcs_set_m2` | Blair and Watson, pp. 4-1, 4-2, 4-6. The default pairs belong to targets T1 to T6 in this order. Pair by index to preserve the type association | [P] / [A] | `REFERENCE` |
 | `target_group.maneuver` | — | Choice of maneuver | — | `enum{NONE, RANDOM}` | NONE if `kind = AIRCRAFT`; otherwise none | — | Allow straight flight without maneuver parameters | [A] | `SCENARIO` |
 
 ### 10.3.8 Cue-range rule `PD-LEVEL` (EQ-10-013)
@@ -1337,9 +1348,11 @@ R_4 & R_4\ge R_{stc},\\
  & R_4\lt R_{stc},\quad 0\le n_{stc}\lt4,\\
 0 & R_4\lt R_{stc},\quad n_{stc}\ge4,
 \end{cases}\\
-R_{cue}&=\min(200000,\max(1000,R_*))\quad\text{m}.
+R_{cue}&=\min(R_{cap},\max(1000,R_*))\quad\text{m}.
 \end{aligned}
 ```
+
+The upper limit $`R_{cap}`$ for this automatic calculation is 500,000 m under `BY-RANGE` and 200,000 m under `BLAIR`. The limit depends on the variant even if the two dwell limits are equal. Coverage is a separate test. A [declared range](#1031-common-fields-and-time-origin) can reach 500,000 m with either rule.
 
 The link product $`K_{cue}`$ assumes unit pattern gain [A] to set the range independently of pointing. It uses the linear link constant $`\Omega_0`$, [pulse duration](06_radar_sensor_model.md#mdl-rad-waveform-v1) $`\tau_e`$ in seconds for waveform $`w`$ (`radar.waveform.id`) and mean RCS $`\bar\sigma`$ in m². $`R_4`$ is the range before STC. $`R_{stc}`$ and $`n_{stc}`$ are `radar.stc.range_m` and `radar.stc.exponent` (an integer from 0 to 8).
 
@@ -1353,7 +1366,7 @@ In the third branch the SNR cannot reach the requested level inside the STC regi
 |---|---|---|---|
 | <a id="req-scn-009"></a>REQ-SCN-009 | S2 and the generator shall assign IDs by [EQ-10-006](#eq-10-006). | Exact set of 63 IDs for 3 explicit targets and groups of 50 and 10. The 50- and 100-member sets share exactly 50 IDs. | [test_ids.cpp](../../tests/unit/config/test_ids.cpp) `[config][ids][TV-SCN-004]` |
 | <a id="req-scn-010"></a>REQ-SCN-010 | S3 shall compose channels by [EQ-10-007](#eq-10-007) and leave the resolved macro list empty. | Six horizontal breakpoints in the addition case, including 12 m/s² at 21,900,000 µs. All ten T1 times and binary64 values exact after normalizing zero. | [test_resolver.cpp](../../tests/unit/scenario/test_resolver.cpp) `[scenario]` and `[scenario][tv]` |
-| <a id="req-scn-011"></a>REQ-SCN-011 | S3 shall expand `AIRCRAFT-ARC` into `AIRCRAFT-SEGMENTS` by [Algorithm 10.3](#alg-10-3). | At 90 km, exact breakpoint times and course, with relative error at most $`10^{-12}`$ for the acceleration values. At 90 and 125 km the maximum sampled range error before the first turn is at most 1 mm. At 125 km the maximum sampled range is 128,228.6 m within 1 m and strictly below 135,865.9 m. | [test_cue_arc.cpp](../../tests/unit/scenario/test_cue_arc.cpp) `[scenario][tv][TST-SCN-014]` |
+| <a id="req-scn-011"></a>REQ-SCN-011 | S3 shall expand `AIRCRAFT-ARC` into `AIRCRAFT-SEGMENTS` by [Algorithm 10.3](#alg-10-3). | At 90 km, exact breakpoint times and course, with relative error at most $`10^{-12}`$ for the acceleration values. At 90 and 125 km the maximum sampled range error before the first turn is at most 1 mm. At 125 km the maximum sampled range is 128,228.6 m within 1 m and strictly below the 1 ms receive limit of 135,865.9 m. | [test_cue_arc.cpp](../../tests/unit/scenario/test_cue_arc.cpp) `[scenario][tv][TST-SCN-014]` |
 | <a id="req-scn-012"></a>REQ-SCN-012 | S3 shall write [EQ-10-013](#eq-10-013) to `cue_range_m` for `PD-LEVEL`. | Ten ranges within $`10^{-9}`$ relative. At 1 m² the resolved value is 100,096.76229735876 m within the same tolerance, with `DECLARED` and the original probability recorded. | [test_cue_arc.cpp](../../tests/unit/scenario/test_cue_arc.cpp) `[scenario][tv]` |
 
 ## 10.4 Generator and resolved scenario (MDL-SCN-MIXGEN-v1)
@@ -1399,6 +1412,7 @@ Here $`u_{j,n_j}`$ is draw $`n_j`$ of stream $`j`$, counting from one. The first
 ### 10.4.2 Acceptance checks and redraws (EQ-10-015)
 
 Every generated placement must pass the spawn check $`S`$. PHAROS reconstructs the [initial position](05_target_models.md#eq-05-012) $`\mathbf p_0`$ from the fields it would write. It checks [coverage](04_coordinates_earth.md#eq-04-038) at that instant. Only then does it compare [geometric elevation](04_coordinates_earth.md#eq-04-009) with `scenario.min_elev_deg`.
+Use the longest dwell for spawn and separation checks. A different receive window can change which attempts pass, including attempts rejected before the first accepted target. The same seed can therefore produce different placements. For a policy comparison keep the radar settings fixed and check that the [truth streams](12_logs_manifest.md#1281-streams-and-versions) agree.
 
 A passing placement gets a trajectory check and positions on the [scenario grid](#1023-run-and-scenario). If no covered sample meets the [cue-range test](05_target_models.md#eq-05-060), `W-NOCUE SCN_NOCUE` does not trigger a redraw.
 
@@ -1432,7 +1446,8 @@ The algorithm distinguishes errors that end work on a member from failures that 
 
 ```text
 Start with an empty accepted set A and empty sets of target and group names.
-If C has neither targets nor groups, report E-CFG SCN_NO_TARGET.
+If C has neither targets nor groups, report E-CFG SCN_NO_TARGET unless the input is FULL
+    or CONFIG with nonempty meta.resolved_from.
 For each explicit target in increasing TargetId:
     Reserve its name. On a duplicate, report E-CFG SCN_TARGET_NAME and continue.
     Check fields, expand the target and resolve its cue range. Stop at the first failed step.
@@ -1492,7 +1507,7 @@ An empty sampling interval yields a valid grid with no samples.
 
 ### 10.4.4 Resolved scenario output
 
-After validation and run assembly succeed, `scenario.resolved.toml` contains the resolved scenario $`\mathcal S`$. It records each target with its `name`, `id` and `track_class` in [canonical form](#1018-writing-resolved-files-in-canonical-form). S3 removes `target_group`, orders `target` by TargetId and sets `meta.resolution = "FULL"`. If there are no members or explicit targets, it omits both arrays.
+After validation and run assembly succeed, `scenario.resolved.toml` contains the resolved scenario $`\mathcal S`$. It records each target with its `name`, `id` and `track_class` in [canonical form](#1018-writing-resolved-files-in-canonical-form). S3 removes `target_group`, orders `target` by TargetId and sets `meta.resolution = "FULL"`. If there are no members or explicit targets, it omits both arrays. The file still contains the classes of empty groups and the policy settings for those classes, so it can be [run again](#1018-writing-resolved-files-in-canonical-form).
 
 The target's `kind` selects the motion model for the written path. Presets, arcs, `NONE` members and Markov paths use `AIRCRAFT-SEGMENTS` with empty `segments.macros`. Singer and weave paths use `AIRCRAFT-RANDOM` with their active parameters. For a computed cue range the operational fields become `cue_range_rule = "DECLARED"` and `cue_range_m`, with `cue_pd` moved into `origin`.
 
@@ -1562,7 +1577,7 @@ Two targets that the [sensor](06_radar_sensor_model.md#mdl-rad-multitgt-v1) cann
 
 The test uses the targets' true positions, independently of the jobs the policy requests. It compares the explicit targets in pairs, then each candidate group member with all targets already accepted.
 
-For targets $`i,j`$, take the common times $`\mathcal G_{ij}=\mathcal G_i\cap\mathcal G_j`$ on the [scenario grid](#1023-run-and-scenario). These are multiples of $`\Delta_g=50{,}000`$ µs from time zero, at or after both spawns and strictly before either [lifetime](05_target_models.md#eq-05-059) ends. Retain only times when **both** targets are [covered](04_coordinates_earth.md#eq-04-038) with the run's waveform and zero margin. A violation confined to the interval between two samples goes undetected.
+For targets $`i,j`$, take the common times $`\mathcal G_{ij}=\mathcal G_i\cap\mathcal G_j`$ on the [scenario grid](#1023-run-and-scenario). These are multiples of $`\Delta_g=50{,}000`$ µs from time zero, at or after both spawns and strictly before either [lifetime](05_target_models.md#eq-05-059) ends. Retain only times when **both** targets are [covered](04_coordinates_earth.md#eq-04-038) with the longest dwell, the run's waveform and zero margin. A violation confined to the interval between two samples goes undetected.
 
 <a id="eq-10-017"></a>
 **EQ-10-017 Minimum separation** [A] to test range, bearing and elevation separately (ADR-1002)
@@ -1631,7 +1646,7 @@ For a run that starts, each validation warning produces a `CFG_WARNING` event at
 
 ### 10.5.2 Rule list
 
-The first two fields of a [message](#1053-message-format) give its class and rule token. The tables list them by stage, with the condition and the text or a representative detail. Angle brackets mark substitutions. The `E-CFG CFG_COMBINATION` rows carry check numbers. The [arc scenario](../../scenarios/scn_arc_single.toml) cites check 11 and the [registry](../../registry/alg.toml) cites check 19.
+The first two fields of a [message](#1053-message-format) give its class and rule token. The tables list them by stage, with the condition and the text or a representative detail. Angle brackets mark substitutions. The `E-CFG CFG_COMBINATION` rows of S2 carry check numbers. The [arc scenario](../../scenarios/scn_arc_single.toml) cites check 11 and the [registry](../../registry/alg.toml) cites check 19.
 
 **S0 · Reading TOML**
 
@@ -1654,19 +1669,21 @@ The first two fields of a [message](#1053-message-format) give its class and rul
 | `E-CFG CFG_PRESET_AMBIGUOUS` | The two copies differ in bytes. | `presets/<name>.toml differs between the scenario folder and the deploy root` |
 | `E-CFG CFG_UNKNOWN_KEY` or `W-CFGUNKNOWN CFG_UNKNOWN_KEY` | Unknown key. `--allow-unknown-keys` drops eligible keys with a warning. | `key is not in the schema` |
 | `E-CFG CFG_UNKNOWN_KEY` | Unknown campaign structure key or unknown field within a macro, turn or campaign set entry, even with that option | `key is not in the schema`, `element <i> has the unknown field <field>` or `a set-list element has only key and value` |
-| `E-CFG CFG_TYPE` | Wrong type or shape, including an integer beyond the [exact input limit](00_document_guide.md#07-parameter-tables) for a real | `<type> key holds a <kind> value`, `float64 key holds an integer beyond 2^53` or the required structure |
+| `E-CFG CFG_TYPE` | Wrong type or shape, including an array in place of a table or an integer beyond the [exact input limit](00_document_guide.md#07-parameter-tables) for a real | `<type> key holds a <kind> value` (use `an` before `integer` or `array`), `<path> is a table ([<path>]), not an array`, `float64 key holds an integer beyond 2^53` or the required structure |
 | `E-CFG CFG_ENUM` | String outside the declared enumeration. Model choices get a string type check here and a variant check in S2. | `value is not in the enumeration` |
 | `E-CFG CFG_RANGE` | Numeric bounds, except the short EDF period below | `value outside <range>`, prefixed by `element <i> ` for arrays |
 | `E-CFG CFG_RANGE` | Array length or string length in Unicode scalar values for an ordinary schema key | `array length <n> outside <lo>-<hi>` or `string length <n> outside <lo>-<hi> characters` |
 | `E-CFG CFG_RANGE` | Pattern mismatch, including a malformed target name, or a nonprintable or non-ASCII character in a hashed string | `value does not match <pattern>`, `class name does not match ^[a-z][a-z0-9_]{0,31}$` or `a hashed string holds characters outside U+0020 - U+007E (CH10 10.1.9)` |
 | `E-CFG CFG_RANGE` | Missing, empty or nonstring generator in a resolved scenario | `a resolved file needs a non-empty meta.generator (CH10 10.1.8)` |
 | `E-CFG CFG_RANGE` | Repeated preset or permission | `preset <name> is named twice (CH10 10.2.2)` or `<permission> is listed twice (CH08 8.6.3)` |
-| `E-CFG CFG_REVISIT_MIN` | An EDF band period falls below the [minimum](#1017-schema-definition-and-file). | `band period <i> below radar.min_set_interval_us = 100000` |
+| `E-CFG CFG_REVISIT_MIN` | An EDF band period falls below the [minimum](#1017-schema-definition-and-file). | `band period <i> below the table minimum of 100000 us` |
 | `E-CFG CFG_REQUIRED` | Required [campaign field](#1081-schema) missing | `key must be declared` |
 | `E-CFG CFG_RANGE` | Duplicate arm name or repeated entry in `pair.arms` or `pair.metrics` | `arm name <name> is used twice`, `arm <name> is listed twice in pair.arms` or `metric <number> is listed twice in pair.metrics` |
 | `E-CFG CFG_CAMPAIGN` | `campaign.base` does not resolve to a regular file. | `the base scenario file does not exist` |
 | `E-CFG CFG_CAMPAIGN` | Malformed axis, variation of a campaign-wide key by axis or arm, invalid exclusion or [pair](#1081-schema) | Identifies the offending field, value or reference |
-| `E-CFG CFG_CAMPAIGN_CONFLICT` | The [same path](#1081-schema) is assigned twice within one cell's campaign layer. | `the path is set by <first> and by <later> of one cell` |
+| `E-CFG CFG_CAMPAIGN_CONFLICT` | Two [assignments](#1081-schema) in one cell's campaign layer use the same path or set the same key. | `the path is set by <first> and by <later> of one cell` |
+| `E-CFG CFG_CAMPAIGN_CONFLICT` | One [assignment](#1081-schema) in a cell's campaign layer renames a target or target group, and another sets a key of the same element by its old or new name. | `<place> renames <element>, and <other place> sets <path> of the same element in one cell. Remove <path of the name> from the campaign and name the element in the base scenario.` |
+| `E-CFG CFG_CAMPAIGN_CONFLICT` | A `--set` changes a key of an axis or an [arm](#1081-schema), or the name of an element in such a key. | `the path is set by <axis or arm> of this campaign. --set would give every cell the same value. Change the campaign file instead.` For a name it begins with `the element is named by <axis or arm>`. The text gives the name, for example `axis Load` or `arm EDF`. |
 | `E-CFG CFG_CAMPAIGN` | [Cell count](#eq-10-020) exceeds 1,000,000. | `the campaign has more than 1000000 cells` |
 
 **S2 · Resolved settings**
@@ -1674,18 +1691,18 @@ The first two fields of a [message](#1053-message-format) give its class and rul
 | Class and rule | Condition | Message text |
 |---|---|---|
 | `E-CFG CFG_PATH` | Missing `=`, invalid [path or selector](#1013-configuration-paths-and-selectors), traversal through a value or a plug-in class name that collides with a plug-in key | `--set needs <path>=<value>` or the path failure, including the number of matches for an ambiguous selector |
-| `E-CFG CFG_MODEL_ID` | Unknown, inactive or single-variant item selected in `[models]`, unknown variant or unavailable implementation | Identifies the item or variant and the failed [selection condition](#1016-variant-selection-exploratory-flags-and-purpose) |
-| `E-CFG CFG_REQUIRED` | Active key lacks a required value | `key must be declared`. For `run.master_seed` append ` (or the seed given by --seed or the campaign)`. A plug-in class key gives `class <class> can create tracks; <id> needs this class key`. |
+| `E-CFG CFG_MODEL_ID` | Unknown or inactive item selected in `[models]`, unknown variant or unavailable implementation | Identifies the item or variant and the failed [selection condition](#1016-variant-selection-exploratory-flags-and-purpose) |
+| `E-CFG CFG_REQUIRED` | Active key lacks a required value | `key must be declared`. For `run.master_seed` append ` (or the seed given by --seed or the campaign)`. For a plug-in class key, a class referenced by a target or group gives `class <class> can create tracks; <id> needs this class key`. A class retained only by its declaration gives `the resolved file declares class <class>; <id> needs this class key`. |
 | `W-CFGINACTIVE CFG_INACTIVE_KEY` | A declared setting is omitted under the [activation rules](#1016a-used-items-and-active-keys). | Names the unused variant, condition, item, class or plug-in |
 | `E-CFG CFG_RANGE` | Self-inheritance, unknown parent, a parent that inherits or an override outside the [parent's range](#1025-track_classclass) | Identifies the inheritance error or `value outside <range> of the parent class <class>` |
 | `E-CFG CFG_RANGE` | Lifetime exceeds the chosen [benchmark trajectory](#1032-blair-preset). | `life of preset <preset> is at most <limit> us (CH10 10.3.2)` |
-| `E-CFG CFG_RANGE` | First differing element of each fixed [waveform array](06_radar_sensor_model.md#mdl-rad-waveform-v1) | `element <i> differs from the fixed value <default> (CH06 6.2)` |
+| `E-CFG CFG_RANGE` | First differing element of each fixed [waveform array](06_radar_sensor_model.md#mdl-rad-waveform-v1) | `element <i> differs from the fixed value <default> (CH06 6.3)` |
 | `E-CFG SCN_TARGET_ID` | Failure of an [ID check](#1036-assigning-targetids-eq-10-006), listed here in check order | `more than 65534 target groups: member TargetIds would leave uint32 (CH10 10.3.6, EQ-10-006)`, `more than 65536 explicit targets in a file with groups`, `explicit targets declare id all or none`, `id is declared twice` or `id must be below 65536 when the file has groups`. The last four end with ` (CH10 10.3.6)`. |
 | `E-CFG SCN_SPAWN_TIME` | Explicit spawn or upper endpoint of a two-element group interval at or after $`T_{end}`$ | `spawn time at or after run.end_us = <end>` or `spawn interval ends at or after run.end_us = <end>` |
 | `E-CFG CFG_COMBINATION` | **2** · `OU-GRID` with `SW2` or `SW4` [fluctuation](05_target_models.md#mdl-tgt-rcscorr-v1) | `OU-GRID cannot be combined with pulse-to-pulse fluctuation` |
 | `E-CFG CFG_COMBINATION` | **4** · `FLAT` with blockage or `CURVED-SPHERE` with `NONE` | `<earth> cannot be combined with MDL-GEO-LOS-v1:<los>` |
 | `E-CFG CFG_COMBINATION` | **25** · A `BLAIR-PRESET` target and nonzero [face azimuth](04_coordinates_earth.md#eq-04-020), once per configuration | `BLAIR-PRESET targets need site.face_azimuth_deg = 0 (CH04 EQ-04-020)` |
-| `E-CFG CFG_COMBINATION` | **5, 17, 24** · Independent checks on `IPDA-PDA` with opportunistic updates, `BLAIR-OR` when the [maximum dwell count for this check](06_radar_sensor_model.md#mdl-rad-fa-v1) is at least two, or false alarms off, respectively | `IPDA-PDA cannot be combined with ` followed by `tracker.assoc.opportunistic = ON`, `BLAIR-OR and k_max,cfg = <count>` or `MDL-RAD-FA-v1:OFF` |
+| `E-CFG CFG_COMBINATION` | **5, 17, 24** · Independent checks on `IPDA-PDA` with opportunistic updates, `BLAIR-OR` when the [maximum dwell count for this check](06_radar_sensor_model.md#mdl-rad-fa-v1) is at least two, or false alarms off, respectively | `IPDA-PDA cannot be combined with ` followed by `tracker.assoc.opportunistic = ON`, `BLAIR-OR when the maximum dwell count for this check is at least two (here <count>). Set radar.max_dwells_per_look = 1, or omit K from radar_control.policy_may_change and keep all dwell counts at one.` or `MDL-RAD-FA-v1:OFF` |
 | `E-CFG CFG_COMBINATION` | **6** · `GAUSS` with `BLAIR-SIGNAL` or a pattern other than `BLAIR-PI` with `BLAIR-CAL` | `GAUSS has no difference channel.` or `<pattern> has no calibrated difference channel.` followed by `Select models.MDL-RAD-MONOPULSE-v1 = "GAUSS-249".` |
 | `E-CFG CFG_COMBINATION` | **6** · `BLAIR-CAL` with `radar.n_elem` or `radar.pattern.squint0_deg` different from the [reference value](06_radar_sensor_model.md#mdl-rad-monopulse-v1), once per key | `BLAIR-CAL needs <key> = <default>. With BLAIR-PI, select models.MDL-RAD-MONOPULSE-v1 = "BLAIR-SIGNAL" for a different array shape.` |
 | `E-CFG CFG_COMBINATION` | **16** · `tracker.meas.range_per_look` is `ALL-DWELLS` without the [compatible range model](06_radar_sensor_model.md#mdl-rad-range-v1). | `ALL-DWELLS needs MDL-RAD-RANGE-v1:SNR-GAUSS` |
@@ -1693,16 +1710,15 @@ The first two fields of a [message](#1053-message-format) give its class and rul
 | `E-CFG CFG_COMBINATION` | **20** · Test settings outside purpose `TEST`, once per leaf or empty table | `test. keys need meta.purpose = TEST (CH11 11.3)` |
 | `E-CFG CFG_COMBINATION` | **19** · The tracker lacks the mode needed by [MWMR](09_scheduling_algorithms.md#alg-mwmr-v1). | `maneuver_mode <choice> needs a <mode> mode in MDL-TRK-IMM-v1:<variant> (CH09 9.9)` |
 | `E-CFG CFG_CROSS_KEY` | A [relation between settings](#1052a-cross-key-rules-cfg_cross_key-s2) fails. | `X<n>: <relation>` |
-| `E-CFG CFG_SEARCH_GRID` | Invalid scheduled spacing under the [search checks](08_resource_management.md#8163-e-cfg-combinations) | `T_f / n_s is not an integer (n_s = <count>, CH08 8.8.1)` or `T_s = T_f / n_s = <spacing> us is not longer than C_s = t_d + t_sw = <cost> us (CH08 8.8.1)` |
-| `E-CFG CFG_SEARCH_GRID` | Invalid [reserved block](08_resource_management.md#8163-e-cfg-combinations) | `RESERVED: <B_s or P_s> is not a multiple of t_d = <duration> us (CH08 8.3.2)` or `RESERVED: B_s is not shorter than P_s (CH08 8.3.2)` |
+| `E-CFG CFG_SEARCH_GRID` | Invalid scheduled spacing (`t_d` is the shortest dwell) under the [search checks](08_resource_management.md#8163-e-cfg-combinations) | `T_f / n_s is not an integer (n_s = <count>, CH08 8.8.1)` or `T_s = T_f / n_s = <spacing> us is not longer than C_s = t_d + t_sw = <cost> us (CH08 8.8.1)` |
+| `E-CFG CFG_SEARCH_GRID` | Invalid [reserved block](08_resource_management.md#8163-e-cfg-combinations) (`t_d` is the shortest dwell) | `RESERVED: <B_s or P_s> is not a multiple of t_d = <duration> us (CH08 8.3.2)` or `RESERVED: B_s is not shorter than P_s (CH08 8.3.2)` |
 | `E-CFG CFG_BIN_COUNT` | [Track gate](06_radar_sensor_model.md#662-parameters-variants-and-evidence) can span at least 65,536 bins for the selected waveform. | `a track dwell gate has <count> range bins with dr = <spacing> m of waveform <id>; a dwell holds fewer than 65536 (CH03 3.6.1)`. For a count beyond the calculation limit, `<count>` is `too many`. |
 | `W-LAMBDA CFG_LAMBDA` | With `track_mgmt.exist.lambda_per_s` and `track_mgmt.exist.tau_del` present, $`\lvert T_{end}/180{,}000{,}000-1\rvert>0.2`$ in binary64. | `run.end_us = <end> us is not within 20 % of 180 s; the false-deletion bound lambda (T_end / 1e6) tau_del / (1 - tau_del) of this length is <bound> (CH07 EQ-07-046)`. See the [bound](07_tracker_track_management.md#eq-07-046). |
 | `E-CFG CFG_PLUGIN` | Plug-in selection, `policy.order` or static call fails a [host check](08_resource_management.md#865-determinism-registration-and-versions). | [Plug-in messages](#plugin-messages) |
-| `E-CFG CFG_COMBINATION` | **11** · Required plug-in permissions exceed the [grant](08_resource_management.md#863-prohibited-actions-and-policy_may_change). | [Missing permissions](#plugin-messages) |
+| `E-CFG CFG_COMBINATION` | **11** · The scenario withholds a [permission](08_resource_management.md#863-prohibited-actions-and-policy_may_change) the plug-in declares as required. | [Missing permissions](#plugin-messages) |
 | `E-CFG CFG_PLUGIN_RULE` or `W-PLGRULE CFG_PLUGIN_RULE` | A plug-in returns an error or warning in a valid result. | [Returned messages](#plugin-messages) |
 | `E-CFG CFG_CAMPAIGN` | Last [run index](#eq-10-021) $`r_0+R_2-1`$ exceeds 4,294,967,295. | `the last run number r0 + N2 - 1 = <last> exceeds 4294967295` |
-| `E-CFG CFG_CAMPAIGN` | `evaluation.cap.axis` names no axis key or the selected key takes a value other than an integer or an integral real of magnitude below $`9\times10^{15}`$. | `evaluation.cap.axis is not an axis key of this campaign` or `the capacity axis has values that are not numbers` |
-| `E-CFG CFG_RANGE` | Run assembly finds a nonpositive [gate half-length](06_radar_sensor_model.md#mdl-rad-range-v1), an [exponent](06_radar_sensor_model.md#mdl-rad-stc-v1) outside 0–8 or a dwell below 1 µs. Such a dwell normally fails coverage first (`E-CFG SCN_NEVER_COVERED` or `E-CFG SCN_REDRAW_LIMIT`). | `run assembly: the sensor model cannot run this radar configuration (CH06)` |
+| `E-CFG CFG_CAMPAIGN` | `evaluation.cap.axis` names no axis key or the selected key takes a value other than an integer or an integral real of magnitude below $`9\times10^{15}`$. | `evaluation.cap.axis is not an axis key of this campaign` or `the capacity axis needs integers, or reals without a fraction and of magnitude below 9e15` |
 
 `W-QRAMK CFG_QRAMK` belongs to `ALG-QRAM-v1`, registered as `DEFERRED` and unimplemented.
 
@@ -1710,15 +1726,16 @@ The first two fields of a [message](#1053-message-format) give its class and rul
 
 | Class and rule | Condition | Message text |
 |---|---|---|
-| `E-CFG SCN_NO_TARGET` | Both input lists empty | `the scenario declares no target and no target group (CH10 10.2.1)` |
+| `E-CFG CFG_COMBINATION` | A [beamwidth table](06_radar_sensor_model.md#mdl-rad-pattern-v1) has a node with no bracketed half-power point. | `no beamwidth can be computed from radar.n_elem = <n>, radar.pattern.squint0_deg = <angle> and radar.pattern.norm_const_lin = <scale>` |
+| `E-CFG SCN_NO_TARGET` | Both input lists empty, except in [resolved inputs after target expansion](#1018-writing-resolved-files-in-canonical-form) | `the scenario declares no target and no target group (CH10 10.2.1)` |
 | `E-CFG SCN_TARGET_NAME` | Duplicate target or group name, including a generated name already used by a target | For explicit targets, `target name <name> is used by more than one target (CH10 10.3.1)`. For groups, `group name <name> is used by more than one target group (CH10 10.3.7)`. For members, `the member name is also the name of another target (CH10 10.3.7)`. |
 | `E-CFG SCN_TARGET_FIELD` | [Target field](#1031-common-fields-and-time-origin) incompatible with kind or cue rule | `field <field> is not allowed for kind <kind> (CH10 10.3.1)` or `cue_range_m cannot be declared with cue_range_rule = PD-LEVEL (CH10 10.3.1)` |
 | `E-CFG SCN_TRACK_CLASS` | Target or group uses an undeclared class. | `track class <class> is not declared (CH10 10.2.5)` |
-| `E-CFG SCN_MACRO` | Invalid [breakpoint or macro expansion](#1033-aircraft-segments-and-macros) | Identifies the offending control or timing condition |
+| `E-CFG SCN_MACRO` | Invalid [breakpoint times or macro](#1033-aircraft-segments-and-macros) | Identifies the offending control or timing condition |
 | `E-CFG SCN_TEMPLATE` | Invalid [arc](#mdl-scn-arc-v1) or first grid sample above the receive window in each `AWAY` turn | Arc or turn failure, or `the AWAY turn takes the slant range to <range> m, beyond the receive window upper limit <limit> m (CH10 10.3.4)` |
 | `E-CFG SCN_GEN_PARAM` | Invalid [group](#1037-target-group-schema), placement geometry or [random maneuver](05_target_models.md#510-domain-and-error-rules) | Identifies the field, interval, type, cue or maneuver condition |
-| `E-CFG SCN_ALT_NEG` | [Altitude](05_target_models.md#51a4-altitude-check) below zero | `aircraft altitude below 0 m (minimum <altitude> m), first found at <time> us (CH05 5.10)` |
-| `E-CFG SCN_AIRCRAFT_DOMAIN` | Speed below 50 m/s, absolute path angle above 80° or a nonfinite [motion state](05_target_models.md#523-motion-law-eq-05-009-eq-05-015) | `aircraft speed below v_min = 50 m/s or \|path angle\| above 80 deg (minimum speed <v> m/s, maximum \|gamma\| <angle> rad), first at <time> us (CH05 5.2.3)`. If applicable, `; the state is not finite from <time> us on` follows. |
+| `E-CFG SCN_ALT_NEG` | [Altitude](05_target_models.md#51a4-altitude-check) more than $`10^{-6}`$ m below zero | `aircraft altitude below 0 m (minimum <altitude> m), first found at <time> us (CH05 5.10)` |
+| `E-CFG SCN_AIRCRAFT_DOMAIN` | Speed below the [minimum of 50 m/s](05_target_models.md#523-motion-law-eq-05-009-eq-05-015), absolute path angle above 80° or a nonfinite motion state | `aircraft speed below v_min = 50 m/s or \|path angle\| above 80 deg (minimum speed <v> m/s, maximum \|gamma\| <angle> rad), first at <time> us (CH05 5.2.3)` or `the position, velocity or acceleration of the aircraft is not finite from <time> us on (CH05 5.2.3)`. If both apply, a semicolon joins them. |
 | `W-AIRLIM SCN_AIRLIM` | A [class acceleration limit](05_target_models.md#eq-05-021) is exceeded. | `class limit exceeded first at <time> us; maximum a_n <normal> m/s^2, maximum \|a_t\| <tangential> m/s^2 (CH05 EQ-05-021)` |
 | `E-CFG SCN_SPAWN_COVERAGE` or `W-SPAWNOUT SCN_SPAWN_COVERAGE` | An explicit target starts outside [coverage](05_target_models.md#510-domain-and-error-rules). `spawn_outside_ok = true` makes this a warning. | `the target is outside the coverage at spawn (<reason>)` with a [coverage reason](04_coordinates_earth.md#453-coverage-test-and-callers) |
 | `E-CFG SCN_NEVER_COVERED` | No covered grid sample for an explicit target without `GROUP` origin, even if allowed to spawn outside | `the target is never inside the coverage on its check grid (CH10 10.2.3)` |
@@ -1737,6 +1754,13 @@ The first two fields of a [message](#1053-message-format) give its class and rul
 | `W-CAMPDUP CFG_CAMPDUP` | [Duplicate cell](#1086-execution-and-resumption) | `cell <later> has the same configuration hash <first 16 digits>` |
 | `E-CFG CFG_FAIRNESS` | [Fairness comparison](#1086-execution-and-resumption) fails for two policy arms. | `differs from cell <later> (<other value>) outside the policy keys` |
 
+**Output locks.** These messages appear when starting a [single run](12_logs_manifest.md#1211-paths) or [campaign](#1086-execution-and-resumption). Adding a [model card](12_logs_manifest.md#1291-generation-rules) to a finished run gives the first message if another writer holds the lock. The command line prints the run path or campaign ID before the reason. `--validate` takes no lock.
+
+| Class and rule | Condition | Message text |
+|---|---|---|
+| `E-IO OUTPUT_CREATE` | Another writer holds the lock. | `Another PHAROS program is writing this <run or campaign>. Wait for it to finish or choose another output folder.` |
+| `E-IO OUTPUT_CREATE` | PHAROS cannot create or use the lock file, for example because it contains data. | `PHAROS could not lock this <run or campaign>. Check the output folder permissions and the .lock file.` |
+
 ### 10.5.2a Cross-key rules (`CFG_CROSS_KEY`, S2)
 
 An `E-CFG CFG_CROSS_KEY` message identifies a relation that fails after defaults and overrides. Its text begins with the label in the first column followed by `:`. The last column gives the key reported within the indicated scope.
@@ -1748,6 +1772,10 @@ An `E-CFG CFG_CROSS_KEY` message identifies a relation that fails after defaults
 | `X2` | Each active `alg.edf.<class>` | Every element of `k` ≤ `radar.max_dwells_per_look` | `k`, once per class |
 | `X3` | Same table | `band_edges_m`, `period_us` and `k` have equal lengths. | `band_edges_m` |
 | `X25` | Same table | A nonempty `band_edges_m` starts at zero and strictly increases. | `band_edges_m` |
+| `X28` | Same table | Every element of `period_us` ≥ `radar.min_set_interval_us` | `period_us`, once per class |
+| `X27` | `track_mgmt` | `init_dwells` ≤ `radar.max_dwells_per_look` for every confirmation variant | `init_dwells` |
+| `X29` | `radar` | `dwell_time_us` ≥ 188 µs to receive a whole echo of the 93.6 µs pulse of waveform 8 | `dwell_time_us` |
+| `X30` | `radar` under [`BY-RANGE`](06_radar_sensor_model.md#mdl-rad-dwell-v1) | `dwell_time_us` ≤ `dwell_max_us` | `dwell_time_us` |
 | `X7` | `alg.vkb` and `alg.wb` | `t_min_us` ≤ `t_max_us` | `t_min_us` |
 | `X9` | `track_mgmt` | `exist.tau_del` < `confirm.p_init` < `confirm.p_confirm` when all three are present | `confirm.p_init` |
 | `X6` | Target or group `aircraft.markov` | `turn_min_s` ≤ `turn_max_s` and `accel_min_mps2` ≤ `accel_max_mps2` | Respective minimum |
@@ -1756,17 +1784,19 @@ An `E-CFG CFG_CROSS_KEY` message identifies a relation that fails after defaults
 | `X14` | Target or group `aircraft.markov` | `turn_min_s` ≥ `target_model.aircraft.rise_us` [converted to seconds](03_execution_semantics.md#eq-03-003) | `turn_min_s` |
 | `X15` | Target or group `aircraft.weave` | `end_us` > `start_us` and `amp_radps` < `freq_radps` × $`(\pi/2)`$ | `end_us` and `amp_radps` respectively |
 | `X10` | Explicit [motion input](05_target_models.md#510-domain-and-error-rules) | `segments.speed_mps` or `arc.speed_mps` ≥ 50 m/s | Corresponding speed |
-| `X11` | Explicit `segments` | For `x0_m` and `y0_m`, $`\sqrt{x_0^2+y_0^2}\le 200{,}000`$ m | `x0_m` |
+| `X11` | Explicit `segments` | For `x0_m` and `y0_m`, $`\sqrt{x_0^2+y_0^2}\le 500{,}000`$ m | `x0_m` |
 | `X12` | Explicit `arc` | `slant_range_m` strictly exceeds the absolute difference between `alt_m` and `site.height_m`. | `slant_range_m` |
 | `X18` | `track_mgmt` | `init_max_looks` ≥ `n_init` | `init_max_looks` |
 | `X19` | `track_mgmt.confirm` | `m` ≤ `n` | `m` |
-| `X20` | `track_mgmt` | `p0` ≤ $`1-10^{-12}`$ under the [probability clamp](07_tracker_track_management.md#eq-07-045) | `p0` |
+| `X20` | `track_mgmt` | Under the [probability clamp](07_tracker_track_management.md#eq-07-045), `p0` and `confirm.p_confirm` must each be ≤ $`1-10^{-12}`$, and `exist.tau_del` must be > $`10^{-12}`$. | Each failing key |
 | `X22` | `evaluation.assign` | `diverge_thr` ≥ `assign_thr` | `diverge_thr` |
 | `X23` | `evaluation.stat` with `two_stage = "ON"` | `runs_total_stage2` > `runs_stage1` | `runs_total_stage2` |
 | `X25` | `evaluation.survival.report_times_s` and `evaluation.rt.quantiles` | Nondecreasing within each array. Ties are allowed. | Once per decreasing array |
-| `X26` | Each used `alg.<s>` | Each nonempty `wcet_basis` entry paired with a `wcet_source` must match that source's [full text pattern](08_resource_management.md#8132-wcet-provenance-keys). | `wcet_basis`, once per failing pair |
+| `X26` | Each used `alg.<s>` | Each nonempty `wcet_basis` entry must match the [full text pattern](08_resource_management.md#8132-wcet-provenance-keys) of the source at the same position. A missing or empty `wcet_source` entry counts as `DESIGN`. | `wcet_basis`, once per failing entry |
 
-The two dwell bounds are independent. A band dwell count that differs from the class declaration also needs [permission `K`](09_scheduling_algorithms.md#alg-edf-v1). For a `MARKOV-CT` group with a partial `aircraft.markov` table, use the corresponding member defaults for missing operands. [Group interval endpoints](05_target_models.md#5112-aircraft-eq-05-063) are checked in S3.
+**Dwell limits.** To resolve an X30 error, raise `radar.dwell_max_us` or select `MDL-RAD-DWELL-v1 = "BLAIR"` for one length. With `BLAIR`, X29 still applies and the single duration can exceed 2,000 µs.
+
+The class, band and initialization dwell counts must each meet the limit, even if no look uses that count. If the scenario withholds [`K`](09_scheduling_algorithms.md#alg-edf-v1), every band must also match the class count. For a `MARKOV-CT` group with a partial `aircraft.markov` table, use the corresponding member defaults for missing operands. [Group interval endpoints](#1037-target-group-schema) are checked in S3.
 
 ### 10.5.3 Message format
 
@@ -1795,27 +1825,27 @@ The [rule list](#1052-rule-list) gives the possible classes and texts for each r
 | Command argument | Command-line errors (CH02 2.5.3) use `argv#<n>` for the argument position and `-` for path and value. |
 | Assignment | `--set#<q>` for the option occurrence or `campaign:c<cell>` for a cell assignment, with no zero padding. |
 | Missing field | For a target or group use its element. For a class or plug-in class use its table, otherwise `registry`. For a conditional metadata field use the metadata table. Missing campaign fields use the enclosing table, or the campaign file without a position if the table is absent. Other missing global keys use `registry`. |
-| S3 scenario or group | The whole scenario uses the scenario file at `1:1` with path `-`. A group uses the file without a position and path `target_group[<name>]`. Both use `-` as the value. |
+| S3 scenario or group | The whole scenario uses the scenario file at `1:1` with path `-`. A group uses the position of its `[[target_group]]` header and path `target_group[<name>]`. Both use `-` as the value. |
 | S3 target | `target[<name>]#<id>@<time>`, with time in µs and path `target[<name>]`. A timed macro error keeps its spawn-relative time. A finding with no specific time uses spawn. A target check during assembly appends the field to the path. |
 
 **Array indices in messages** start at zero. For a type or enumeration failure in an array, the detail starts with `element <i>: `, for a macro or turn field with `field <field> of element <i>: ` and for a breakpoint component with `breakpoint <i>: `. The numeric range form in [S1](#1052-rule-list) keeps the whole array as its value.
 
 <a id="plugin-messages"></a>
-**Plug-in messages.** [CH08 8.6.5](08_resource_management.md#865-determinism-registration-and-versions) gives the checks in order. In the table, `<id>` is the full algorithm ID, `<s>` its [plug-in prefix](00_document_guide.md#07-parameter-tables) and `<call>` either `requires_may_change_of` or `validate_of`.
+**Plug-in messages.** [CH08 8.6.5](08_resource_management.md#865-determinism-registration-and-versions) gives the checks in order. In the table, `<id>` is the full algorithm ID, `<s>` its [plug-in prefix](00_document_guide.md#07-parameter-tables) and `<call>` either `requires_may_change_of` or `validate_of`. `<text>` is the text of the exception. `<key>` is the first key that the call could not read, relative to `alg.<s>` for a parameter and the full path otherwise. Both are cut to 120 characters, with `?` in place of each byte outside printable ASCII. A `<text>` or `<key>` that was cut ends with `...`, which counts toward the 120 characters. For an exception without a text the message ends at `threw`.
 
 | Finding | Message text |
 |---|---|
 | Unknown registration | `<id>: not registered. Check --list plugins. If this is a local policy, register it and rebuild.` |
-| Required API minor too high | `<id>: requires plugin API <major>.<minor>, host is 1.0` |
+| Required API minor too high | `<id>: requires plugin API <major>.<minor>, host is 1.1` |
 | Additional layer owner | `layer <layer> is taken by <first> and <other>. Keep one of these two IDs in policy.plugins.` |
-| No L1 owner | `no plugin takes layer L1. Select one L1 owner, for example ALG-EDF-v1 with this L2 policy.` |
+| No L1 owner | `no plugin takes layer L1. Add one L1 owner, for example ALG-EDF-v1.` |
 | Invalid delivery order | `policy.order must name every ALG ID of policy.plugins exactly once` |
-| Static call failure | `<id>: <call> threw`, `<id>: <call> changed MXCSR` or `<id>: <call> access` |
-| Invalid returned text | `<id>: validate_of message` |
+| Static call failure | `<id>: <call> threw: <text>`, `<id>: <call> changed MXCSR` or `<id>: <call> access: <key> is absent, not readable or has another type` |
+| Invalid returned text | `<id>: validate_of message is longer than 200 bytes` or `<id>: validate_of message has a character outside printable ASCII` |
 | Missing permissions | `<id> requires <list>, which radar_control.policy_may_change does not allow` |
 | Valid returned warning or error | `<id>: <message>` |
 
-The first four findings use the source, path and entire value of `policy.plugins`. An order error uses `policy.order` and its supplied array. A permission error uses `radar_control.policy_may_change` and its value, listing missing permissions in [host order](08_resource_management.md#865-determinism-registration-and-versions) separated by a comma and a space. The other findings use the source of `policy.plugins`, path `alg.<s>` and value `-`.
+The first four findings use the source, path and entire value of `policy.plugins`. The finding for a missing L1 owner appears only if every listed ID is registered, because an unregistered plug-in may own L1. An order error uses `policy.order` and its supplied array. A permission error uses `radar_control.policy_may_change` and the resolved list. The message names only the required permissions missing from that list, in [host order](08_resource_management.md#865-determinism-registration-and-versions) separated by a comma and a space. The other findings use the source of `policy.plugins`, path `alg.<s>` and value `-`.
 
 The [stable sort](#1051-validation-stages-and-ordering) preserves the [order of returned messages](08_resource_management.md#864-types-and-c-declarations) for equal keys.
 
@@ -1846,13 +1876,13 @@ For target $`i`$ of class $`\kappa(i)`$, select the [band](09_scheduling_algorit
 
 ```math
 \hat U_{scn}(t)=\rho_s+\sum_{i\in\mathcal V(t)}
-\frac{k_i(t)\,t_d+t_{sw}}{T_i(t)},\qquad
+\frac{k_i(t)\,t_d(R_i(t))+t_{sw}}{T_i(t)},\qquad
 t=\ell\Delta_g,\quad \ell=0,1,\ldots,\quad t\lt T_{end}.
 ```
 
-At each grid time before the run ends, $`\ell`$ is the zero-based grid index and $`\mathcal V(t)`$ contains every live target covered with the run's waveform, whether or not it has a cue. The [cost of one job](08_resource_management.md#eq-08-001) uses the dwell duration $`t_d`$ (`radar.dwell_time_us`) and switching time $`t_{sw}`$ (`radar.beam_switch_us`). PHAROS assumes zero beam switching time by default.
+At each grid time before the run ends, $`\ell`$ is the zero-based grid index and $`\mathcal V(t)`$ contains every live target covered with the longest dwell and the run's waveform, whether or not it has a cue. The [cost of one job](08_resource_management.md#eq-08-001) uses the [duration](06_radar_sensor_model.md#eq-06-092) $`t_d(R_i(t))`$ for the **true** slant range at this grid time and switching time $`t_{sw}`$ (`radar.beam_switch_us`). PHAROS assumes zero beam switching time by default.
 
-Start each sum with the [nominal search occupancy](08_resource_management.md#eq-08-025) $`\rho_s`$ and add the tracking terms in increasing target ID order. Each division uses an integer numerator and denominator in µs, converted separately to binary64 before dividing once.
+Start each sum with the [nominal search occupancy](08_resource_management.md#eq-08-025) $`\rho_s`$ (shortest dwell for scheduled search, block length divided by period for reserved search) and add the tracking terms in increasing target ID order. Each division uses an integer numerator and denominator in µs, converted separately to binary64 before dividing once.
 
 **Summary.** For an accepted run the [manifest](../../schemas/manifest.schema.json) stores the following values under `scenario.load`. The middle column gives their names in `--validate` output.
 
@@ -1864,20 +1894,24 @@ Start each sum with the [nominal search occupancy](08_resource_management.md#eq-
 | `q10`, `q50`, `q90` | `load_q10`, `load_q50`, `load_q90` | [Nearest ranks](11_evaluation_metrics.md#eq-11-041) of all samples at probabilities 0.1, 0.5 and 0.9, without interpolation. |
 | `n_cov` | `n_cov` | Counts of live covered targets at 60 s, 120 s and the earlier of 180 s and the last grid time. The first two entries are `null` for times at or beyond the run end. |
 
-**Example.** Even constant samples can give a mean slightly different from the peak. In [SCN-ARC-SINGLE](#1064-scn-arc-single) with the file's seed 1,101, run 0 and no overrides, the single target stays covered on the 50,000 µs grid for 180 s. Search contributes zero. The one band gives $`(2\times1{,}000+0)/1{,}000{,}000=0.002`$ at all 3,600 samples. The first maximum is at zero and the last count is at 179.95 s. Adding the samples in binary64 gives the following part of the cell line [D].
+**Example.** Even constant samples can give a mean slightly different from the peak. In [SCN-ARC-SINGLE](#1064-scn-arc-single) with the file's seed 1,101, run 0 and no overrides, the single target stays covered on the 50,000 µs grid for 180 s. Search contributes zero. All sampled ranges select 1,000 µs dwells. The one band gives $`(2\times1{,}000+0)/1{,}000{,}000=0.002`$ at all 3,600 samples. The first maximum is at zero and the last count is at 179.95 s. Adding the samples in binary64 gives the following part of the cell line [D].
 
 ```text
-load_estimate=0.0019999999999998413 load_max=0.002 load_q10=0.002 load_q50=0.002 load_q90=0.002 n_cov=1,1,1
+load_estimate=0.0019999999999998413 load_max=0.002 load_q10=0.002 load_q50=0.002 load_q90=0.002 n_cov=1,1,1 exploratory=-
 ```
 
-**Summation order.** With 300 covered targets on the same one-second, two-dwell schedule and $`\rho_s=600{,}000/999{,}600`$, adding 0.002 per target to the search share gives 1.2002400960384159. Adding $`300\times0.002`$ in one step would give 1.2002400960384154 [D].
+**Summation order.** Take 300 covered targets, each using two 1,000 µs dwells per second and no switch time. With $`\rho_s=600{,}000/999{,}600`$, adding 0.002 per target to the search share gives 1.2002400960384159. Adding $`300\times0.002`$ in one step would give 1.2002400960384154 [D].
 
 <a id="reading-validate"></a>
 **Reading `--validate`.** The command checks the inputs without writing run files. When the file parses with `meta.kind = "CAMPAIGN"`, PHAROS applies the [campaign file and cell checks](#1086-execution-and-resumption), then runs S3 at `campaign.run_index_base` for every included cell that passed S2, even after a campaign-wide error. For any other input it checks a single scenario at run index zero. Run assembly follows only if S3 succeeds.
 
 For a campaign, PHAROS prints the file findings first, then each cell line in increasing cell order with that cell's [sorted findings](#1051-validation-stages-and-ordering), then the campaign-wide list. This last list can include S1 or S2 findings about the campaign. A single scenario has one cell line followed by its findings.
 
+If S3 throws an exception, PHAROS retains the findings collected so far and adds one `E-CFG` finding for that cell. The rule identifies the failure and the text gives its original error class and its message, if it has one. Validation continues with the remaining cells.
+
 A cell line starts with `cell=<number> config_hash=<hash>`, with `cell=-` for a single scenario. The hash is the cell hash $`H_{cfg}`$, or `-` if the configuration is absent or S0, S1 or S2 reported an error. The six load fields follow in the order of the example. Each is `-` if the hash is absent, S3 was skipped or failed, or there is no estimate. Otherwise the [real numbers](12_logs_manifest.md#eq-12-001) precede three comma-separated counts, with `-` for each null.
+
+The final field, `exploratory`, lists the [reasons](#1016-variant-selection-exploratory-flags-and-purpose) separated by commas in the order of `flags.exploratory_reasons` in the manifest. A valid cell shows its reasons even without a load estimate. `exploratory=-` means the cell has no reasons, has errors or was skipped.
 
 The last line, `summary cells=<n> errors=<n> warnings=<n>`, counts all expanded cells including exclusions, or one for a single scenario. Completed validation returns 2 with errors and 0 otherwise.
 
@@ -1906,12 +1940,12 @@ The [scenario directory](../../scenarios/) contains eleven starting configuratio
 
 ### 10.6.2 Standard presets
 
-The [presets](../../presets/) supply geometry, a radar decision rule or a static tracking table. Each tracking preset sets only `alg.edf.aircraft`, with bands starting at 0, 20, 40, 60, 80, 100 and 120 km. The last band has no upper bound. The [validation report](../validation.md#static-revisit-tables) identifies the calibration inputs and checks.
+The [presets](../../presets/) supply geometry, radar rules or a static tracking table. Each tracking preset sets only `alg.edf.aircraft`, with bands starting at 0, 20, 40, 60, 80, 100 and 120 km. The [calibration](09_scheduling_algorithms.md#921-class-and-range-band-tables) ends at the shortest dwell's upper receive limit (about 135.9 km). The last band applies beyond that limit too. The [validation report](../validation.md#static-revisit-tables) identifies the calibration inputs and checks.
 
 | Preset | Values supplied | Use |
 |---|---|---|
 | [`blair96_geometry`](../../presets/blair96_geometry.toml) | Site latitude, longitude and height zero, `FLAT` Earth and `NONE` for Earth blockage | T1–T6 |
-| [`blair96_radar`](../../presets/blair96_radar.toml) | `BLAIR-OR` combines per-dwell decisions | T1–T6 |
+| [`blair96_radar`](../../presets/blair96_radar.toml) | `BLAIR` gives every dwell the same length and `BLAIR-OR` combines per-dwell decisions | T1–T6 |
 | [`std_edf_cal_blair6`](../../presets/std_edf_cal_blair6.toml) | One dwell, periods 1,000, 1,000, 1,000, 980, 910, 730 and 530 ms | T1–T6 |
 | [`std_edf_cal_ladder`](../../presets/std_edf_cal_ladder.toml) | Two dwells, periods 1,000, 1,000, 1,000, 990, 970, 880 and 760 ms | Both load bases and the overload demo |
 | [`std_edf_cal_ladder_t05`](../../presets/std_edf_cal_ladder_t05.toml) | Two dwells, periods 500, 500, 500, 500, 480, 440 and 380 ms | Shorter periods |
@@ -1929,13 +1963,13 @@ The [key index](#1027-key-index) lists the class and track initialization defaul
 | [`EXP-ALG-LADDER-PAPER`](../../campaigns/exp_alg_ladder_paper.toml) | Six policies at 100, 200, 300, 400 and 500 targets without search | 30 | `LOOK`, 30 |
 | [`EXP-ALG-SCHED-PAPER`](../../campaigns/exp_alg_sched_paper.toml) | Same policies and counts with 300 search dwells per frame | 30 | `LOOK`, 30 |
 
-`PERF-REFERENCE` uses master seed 20,270,501 and the other three load campaigns use 20,270,601. The last two compare the policies `Static-EDF`, `Static-WMDD`, `Static-TB`, `Static-HPEDF`, `VKB-EDF` and `WB-EDF`.
+`PERF-REFERENCE` uses master seed 20,270,501 and the other three load campaigns use 20,270,601. The last two compare the policies `Static-EDF`, `Static-WMDD`, `Static-TB`, `Static-HPEDF`, `VKB-EDF` and `WB-EDF`. They select the dwell rule [`BLAIR`](06_radar_sensor_model.md#mdl-rad-dwell-v1), so every dwell lasts 1 ms as in the paper.
 
 ### 10.6.3 SCN-BLAIR-T1 – SCN-BLAIR-T6, SCN-BLAIR-ALL
 
 Each benchmark run follows one [reconstructed trajectory](05_target_models.md#mdl-tgt-blair6-v1) with `RECON-FIG`. The [catalog](#1061-catalog) gives the durations from [Blair and Watson (1996)](C_references.md#blair1996tr), table 6.1 [P]. For the six files, the only changes in the declarations are `meta.id`, `meta.title`, `target[t].preset` and `run.end_us`.
 
-All six use `VALIDATION`, master seed 1,996 and the first three [presets](#1062-standard-presets) in table order. The resulting model choices are [standard for validation](#1016-variant-selection-exploratory-flags-and-purpose). Target `t` spawns at zero with a declared cue range of 200 km. The [Static+EDF](09_scheduling_algorithms.md#912-layers-and-combinations) policy tracks it with one dwell per job and no search. The [trajectory checks](05_target_models.md#537-acceptance-criteria-and-recorded-results-eq-05-023) cover motion, while the validation report uses a [separate two-dwell campaign](../validation.md#single-target-closed-loop) to check tracking in closed loop.
+All six use `VALIDATION`, master seed 1,996 and the first three [presets](#1062-standard-presets) in table order. The resulting model choices are [standard for validation](#1016-variant-selection-exploratory-flags-and-purpose). Target `t` spawns at zero with a declared cue range of 200 km, which exceeds the starting ranges of all six targets. The [Static+EDF](09_scheduling_algorithms.md#912-layers-and-combinations) policy tracks it with one dwell per job and no search. The [trajectory checks](05_target_models.md#537-acceptance-criteria-and-recorded-results-eq-05-023) cover motion, while the validation report uses a [separate two-dwell campaign](../validation.md#single-target-closed-loop) to check tracking in closed loop.
 
 T1 receives its cue at time zero and stays covered throughout the run. Its shortest static period is 980 ms [D].
 
@@ -1951,14 +1985,14 @@ At 40 s the target starts a 360° turn toward the radar at 3 g. At 110 s it star
 
 Both load bases and both demonstrations generate `AIRCRAFT` groups with `RANDOM` maneuvers under `MARKOV-CT`. They differ in count and arrival times. The intervals describe the draws before the [generator](#eq-10-015) checks coverage at spawn. All four files set `scenario.min_elev_deg` to 0.5° and `scenario.minsep.mode` to `WARN`.
 
-PHAROS samples the initial intervals uniformly to give equal weight to equal portions of each range [A]. The [group defaults](05_target_models.md#5112-aircraft-eq-05-063) supply altitude, speed and paired target types, while the files supply range, bearing and course spread.
+PHAROS samples the initial intervals uniformly to give equal weight to equal portions of each range [A]. The [group defaults](#1037-target-group-schema) supply altitude, speed and paired target types, while the files supply range, bearing and course spread.
 
 | Quantity | Distribution or value | Source |
 |---|---|---|
 | Spawn time | Uniform draw rounded to µs, 0–60 s in `SCN-DEMO-50AC` and 0–10 s in the other three | [A] Spread arrivals over the demonstration or concentrate them at the start of a load test. |
 | Initial slant range | Uniform, 20–100 km | [Blair and Watson (1996)](C_references.md#blair1996tr), p. 1-4 [P]. |
 | Initial bearing relative to the face | Uniform, −60° to 60° | Bearing limits in [Blair and Watson (1996)](C_references.md#blair1996tr), p. 4-1 [P]. |
-| Course offset from the direction toward the site | Uniform, −45° to 45° | [A] Keep initial motion inbound while varying approach direction. |
+| Course offset from the direction toward the site ([initial azimuth plus 180°](05_target_models.md#eq-05-063)) | Uniform, −45° to 45° | [A] Keep initial motion inbound while varying approach direction. |
 | Initial altitude | Uniform, 790–4,570 m | [Group keys](#1037-target-group-schema) |
 | Initial speed | Uniform, 251–457 m/s | [Group keys](#1037-target-group-schema) |
 | Mean RCS (m²) and turn limit (g) | One uniform choice among (4, 3), (2, 4), (1.5, 4), (1.7, 6), (1.2, 7), (1.9, 7) | [Group keys](#1037-target-group-schema) |
@@ -1974,7 +2008,7 @@ PHAROS samples the initial intervals uniformly to give equal weight to equal por
 
 The load ladder varies the number of targets and the beam time requested for search. `SCN-LOAD-` followed by $`n`$ denotes `SCN-LOAD-BASE` with `target_group[ac].count` set to $`n`$. `LOAD-LADDER` and `PERF-REFERENCE` vary $`n`$ from 50 to 500 in steps of 50. The base uses master seed 20,270,202 and 300 search dwells per frame.
 
-**Search load.** A [grouped axis](#1081-schema) sets `models.MDL-RRM-SEARCH-v1` and `search.dwells_per_frame` together. With a 1,000 µs dwell, a frame of 999,600 µs divides into [integer search intervals](08_resource_management.md#eq-08-024) for both scheduled counts. A one-second frame would fail `E-CFG CFG_SEARCH_GRID` for either count. The fractions below are the [search shares](08_resource_management.md#eq-08-025) rounded to seven decimal places [D].
+**Search load.** A [grouped axis](#1081-schema) sets `models.MDL-RRM-SEARCH-v1` and `search.dwells_per_frame` together. With the shortest dwell of 1,000 µs, a frame of 999,600 µs divides into [integer search intervals](08_resource_management.md#eq-08-024) for both scheduled counts. A one-second frame would fail `E-CFG CFG_SEARCH_GRID` for either count. The fractions below are the [search shares](08_resource_management.md#eq-08-025) rounded to seven decimal places [D].
 
 | Nominal share | Variant | Dwells per frame setting | Interval (µs) | $`\rho_s`$ |
 |---:|---|---:|---:|---:|
@@ -1982,7 +2016,7 @@ The load ladder varies the number of targets and the beam time requested for sea
 | 0.3 | `SCHEDULED` | 300 | 3,332 | 0.3001200 |
 | 0.6 | `SCHEDULED` | 600 | 1,666 | 0.6002401 |
 
-**Tracking load.** Each live covered target contributes two dwells per period from [`std_edf_cal_ladder`](#1062-standard-presets) to the estimate. For example, at 90 km the band starts at 80 km and the contribution is $`2{,}000/970{,}000`$ [D]. The count $`n`$ alone cannot determine the peak. Both the number in coverage and the range bands can change after the last arrival. The [load summary](#1054-load-estimate-eq-10-018-eq-10-019) records the peak, its time and three coverage counts.
+**Tracking load.** Each live covered target contributes two dwells per period from [`std_edf_cal_ladder`](#1062-standard-presets) to the estimate. For example, at 90 km the band starts at 80 km and the contribution is $`2{,}000/970{,}000`$ [D]. The count $`n`$ alone cannot determine the peak. The number in coverage, the period and the duration per dwell can change after the last arrival. The [load summary](#1054-load-estimate-eq-10-018-eq-10-019) records the peak, its time and three coverage counts.
 
 **Which targets enter the sample.** The load files use [`WARN`](#mdl-scn-minsep-v1) to keep the sample independent of the separation check [A]. A close encounter leaves the placement intact, while an invalid spawn can still cause a redraw. In dense groups `REDRAW` can exhaust the attempt limit, as in `SCN-LOAD-BASE` with 500 targets, seed 1 and run index 0 (`E-CFG SCN_REDRAW_LIMIT`) [D]. The [sensor](06_radar_sensor_model.md#mdl-rad-multitgt-v1) determines which echoes actually share a bin during a look.
 
@@ -2011,7 +2045,7 @@ The [geometry preset](../../presets/blair96_geometry.toml) removes Earth blockag
 
 ### 10.7.1a `presets/blair96_radar.toml`
 
-The [radar preset](../../presets/blair96_radar.toml) selects [`BLAIR-OR`](06_radar_sensor_model.md#eq-06-057), a separate detection decision in each dwell.
+The [radar preset](../../presets/blair96_radar.toml) selects the two rules of the published benchmark: one [dwell length](06_radar_sensor_model.md#mdl-rad-dwell-v1) for every range (`BLAIR`) and a separate [detection decision](06_radar_sensor_model.md#eq-06-057) in each dwell (`BLAIR-OR`).
 
 ### 10.7.5 SCN-BLAIR-T1 `scenarios/scn_blair_t1.toml`
 
@@ -2029,7 +2063,7 @@ preset = "T1"
 
 ### 10.7.6 SCN-ARC-SINGLE `scenarios/scn_arc_single.toml`
 
-The [arc scenario](../../scenarios/scn_arc_single.toml) supplies its [static revisit table](09_scheduling_algorithms.md#923-parameters) directly, without a preset. The band and class `aircraft` both specify two dwells, so the policy needs no [permission `K`](09_scheduling_algorithms.md#913-shared-world-rules).
+The [arc scenario](../../scenarios/scn_arc_single.toml) supplies its [static revisit table](09_scheduling_algorithms.md#923-parameters) directly, without a preset. The band and class `aircraft` both specify two dwells, so this table also works when the scenario withholds [`K`](09_scheduling_algorithms.md#913-shared-world-rules).
 
 ### 10.7.9 SCN-LOAD-BASE `scenarios/scn_load_base.toml`
 
@@ -2155,7 +2189,7 @@ A `set-list` is an array of tables of the form `{ key = "path", value = ... }`. 
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
-| `exclude.match` | — | Required list of tests on the arm name or axis values | — | `set-list` | None | — | Skip combinations without renumbering cells (ADR-1005) | [A] | `EXPERIMENT` |
+| `exclude.match` | — | List of tests on the arm name or axis values | — | `set-list` | None; required | — | Skip combinations without renumbering cells (ADR-1005) | [A] | `EXPERIMENT` |
 | `pair.hypothesis` | — | Comparison label, which may recur across tables | — | `string` | None; required | `^[A-Za-z0-9][A-Za-z0-9_.:+-]{0,63}$` | Identify related comparisons (ADR-1005) | [A] | `EXPERIMENT` |
 | `pair.base` | — | Baseline arm name. Its cell is `cell_b` in `batch_pairs.csv`. | — | `string` | None; required | — | Fix the reference for subtraction (ADR-1005) | [A] | `EXPERIMENT` |
 | `pair.arms` | — | Candidate arm names. Their cells are `cell_a`. An omitted or empty list selects all other arms in file order. | — | `array<string>` | `[]` | — | Compare several alternatives to one baseline (ADR-1005) | [A] | `EXPERIMENT` |
@@ -2169,12 +2203,13 @@ A `set-list` is an array of tables of the form `{ key = "path", value = ... }`. 
 | Required fields | Each entry needs its required fields, including `match` in `[[exclude]]`. An absent `[campaign]` gives a finding on `campaign.id`. | `E-CFG CFG_REQUIRED` |
 | Field type | The value has the declared type. Each `set-list` entry needs a string `key` and a `value`. | `E-CFG CFG_TYPE` |
 | Enumeration | The string is a listed choice. | `E-CFG CFG_ENUM` |
-| Bounds | Numbers, array lengths and patterns meet the schema limits, with the exceptions below. | `E-CFG CFG_RANGE` |
+| Bounds | Numbers, string and array lengths and patterns meet the schema limits, with the exceptions below. | `E-CFG CFG_RANGE` |
 | `campaign.base` | The [path](#1012-metadata-table-meta-and-file-locations) names a regular file. | `E-CFG CFG_CAMPAIGN` |
 | `arm.name` | Each name occurs only once. | `E-CFG CFG_RANGE` |
 | `[[axis]]` | Exactly one of `key` and `keys` is present. `values` is nonempty and each grouped row supplies one value per path. | `E-CFG CFG_CAMPAIGN` |
-| Arm and axis paths | `logging`, `evaluation.stat` and `evaluation.cap` and their subkeys are shared. Set them in the base, its presets, `campaign.set` or `--set` where permitted. | `E-CFG CFG_CAMPAIGN` |
-| Assignments | Each path string occurs at most once in the campaign layer of a cell. PHAROS checks `campaign.set`, the axes and then each arm separately, reporting the later use against the first once per repeated path and source position. | `E-CFG CFG_CAMPAIGN_CONFLICT` |
+| Arm and axis paths | `logging`, `evaluation.stat` and `evaluation.cap` and their subkeys are shared. An axis or arm cannot set them, even inside a table assigned to `evaluation`. Set them in the base, its presets, `campaign.set` or `--set` where permitted. | `E-CFG CFG_CAMPAIGN` |
+| Assignments | Within a cell, each path may occur only once and different paths must set disjoint keys. A table counts as all the keys it contains across its possible values. For example, `radar` can appear alongside `radar.dwell_time_us` only if no `radar` value sets `dwell_time_us`. If an assignment renames a target or target group, for example with `target_group[ac].name`, no other assignment of the cell can set a key of that element under its old or new name. PHAROS checks `campaign.set`, the axes and then each arm separately. | `E-CFG CFG_CAMPAIGN_CONFLICT` |
+| `--set` with a campaign | No `--set` sets a key of an axis or an arm, directly or inside a table. It would give every cell the same value, while the tables name each cell by its axis entry and arm. Nor does it rename an element that such a key selects by name, for example `target_group[ac]`. If an axis or an arm renames an element, both rules hold for each of its names. A key from the base, its presets or `campaign.set` can be overridden. The rule applies once every cell accepts the `--set` options. | `E-CFG CFG_CAMPAIGN_CONFLICT` |
 | `exclude.match` | Each key is an axis path, including a column of a grouped axis, or `"arm"` with a string value. An unknown arm name matches no cell. | `E-CFG CFG_CAMPAIGN` |
 | `pair.hypothesis` | The string matches its pattern. | `E-CFG CFG_CAMPAIGN` |
 | `pair.arms` | Each candidate name occurs at most once per list. | `E-CFG CFG_RANGE` |
@@ -2222,7 +2257,7 @@ The table shows declared values. With `NONE` there is no search, so the count of
 
 PHAROS compares the [canonical JSON](#eq-10-002) of the two values after applying any schema conversion for that path. For example, a test for integer `2` matches `2.0` on the `float64` path `track_class.aircraft.weight` [D]. A test value that matches no entry excludes nothing and produces no message.
 
-**Assignment order.** Each cell follows the [layer order](#eq-10-001), with `campaign.set` and `arm.set` each in list order. Every `--set` option applies to every cell.
+**Assignment order.** Each cell follows the [layer order](#eq-10-001), with `campaign.set` and `arm.set` each in list order. Every `--set` option applies to every cell, so it cannot change a [key of an axis or an arm](#1081-schema).
 
 ### 10.8.3 Run indices, run IDs, and common random numbers (EQ-10-021)
 
@@ -2291,16 +2326,18 @@ The command `--campaign <file> --out <root>` prepares the whole grid before any 
 
 1. PHAROS resolves the base and overrides through [S0–S2](#1015-resolution-stages) for every cell in order, including excluded cells. All cells use the same copy of each input file, master seed $`M`$ and first run index $`r_0`$.
 2. The first cell that resolves supplies the run counts for the [run index check](#eq-10-021) and the [capacity axis](#1085-campaign-labels-passed-to-the-evaluator) if present. PHAROS then compares cells as described below. If no cell resolves, it skips these checks.
-3. On error, PHAROS prints the [sorted findings](#1051-validation-stages-and-ordering) for the file, each cell in order and the campaign as a whole. Otherwise it creates or reuses `<root>/<campaign.id>/` (`E-IO OUTPUT_CREATE` on failure).
+3. On error, PHAROS prints the [sorted findings](#1051-validation-stages-and-ordering) for the file, for each refused cell in order below a line `cell=<number>` and for the campaign as a whole. Otherwise it takes an exclusive [lock](12_logs_manifest.md#1211-paths) on `<root>/<campaign.id>.lock`, or beside the folder that this name links to, before checking, creating or reusing `<root>/<campaign.id>/`. Failure to lock or create the folder gives `E-IO OUTPUT_CREATE` (exit code 1).
 
-The command does not print warnings on success. Each [run manifest](12_logs_manifest.md#1271-fields) includes the validation warnings for its cell. [`--validate`](#reading-validate) displays the findings without creating campaign output.
+The lock covers resume, all workers and [aggregation](12_logs_manifest.md#12104-aggregation-rules). A second command with the same output root and campaign ID stops before it can change any campaign file. `--model-card` and the results view take the same lock before they add a [model card](12_logs_manifest.md#1291-generation-rules) to a run of the campaign.
+
+The command does not print warnings on success or for a valid cell of a refused campaign. Each [run manifest](12_logs_manifest.md#1271-fields) includes the validation warnings for its cell. [`--validate`](#reading-validate) displays the findings of every cell without creating campaign output.
 
 **Campaign definition.** To compute the campaign definition hash $`H_{cdef}`$, apply [EQ-10-002](#eq-10-002) to the parsed campaign file, remove `meta.title`, `meta.description`, `axis.name` and `arm.label` from the result, then write the SHA-256 digest of the canonical JSON bytes as 64 lowercase hexadecimal digits. The hash covers `[[pair]]` declarations and the base path. The base file contents have a separate digest.
 
 **Cross-cell checks.** Both checks skip excluded cells and cells without a resolved configuration. Findings use `campaign:c` followed by the unpadded cell number. An excluded cell keeps its number and [cell hash](#eq-10-003) in the manifest.
 
 - **Duplicates.** When two cells have the same cell hash $`H_{cfg}`$, both stay in the plan. For each repeat, the [`W-CAMPDUP CFG_CAMPDUP`](#1052-rule-list) message points to the first cell with that hash and names the later one. The [campaign manifest](12_logs_manifest.md#12102-campaign_manifestjson) records the warning at the later cell and names the first.
-- **Fairness.** For `campaign.arm_role = "POLICY"`, PHAROS compares every pair of arms at the same axis **indices**, leaf by leaf in [canonical JSON](#eq-10-002), treating arrays as whole values. It skips `policy.*`, `alg.*`, `models.ALG-*` and `models.MDL-RRM-DECOVH-v1` but compares `radar_control.policy_may_change`. A leaf may be missing if `W-CFGINACTIVE CFG_INACTIVE_KEY` reports that path or a dotted ancestor on the missing side. Each other difference gives `E-CFG CFG_FAIRNESS` at the lower cell number, with the path and both values (`-` for an absent value).
+- **Fairness.** For `campaign.arm_role = "POLICY"`, PHAROS compares every pair of arms at the same axis **indices**, leaf by leaf in [canonical JSON](#eq-10-002), treating arrays as whole values. The policy keys `policy.*`, `alg.*`, `track_class.<class>.dwells`, `models.ALG-*` and `models.MDL-RRM-DECOVH-v1` may differ. PHAROS compares every other class key and the entire `radar_control.policy_may_change` list. A leaf may be missing if `W-CFGINACTIVE CFG_INACTIVE_KEY` reports that path or a dotted ancestor on the missing side. Each other difference gives `E-CFG CFG_FAIRNESS` at the lower cell number, with the path and both values (`-` for an absent value).
 
 **Execution of one stage.** PHAROS plans runs in increasing cell order, then increasing run index. The [resume check](12_logs_manifest.md#1214-resume) selects the runs still needed. A mismatch (`E-CFG RESUME_MISMATCH`) or an I/O error ends the command before the stage starts.
 
@@ -2344,7 +2381,7 @@ The [campaign manifest](12_logs_manifest.md#12102-campaign_manifestjson) links e
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
 | <a id="req-scn-021"></a>REQ-SCN-021 | PHAROS shall assign cell indices and run IDs by [EQ-10-020](#eq-10-020) and [EQ-10-021](#eq-10-021). | All 90 indices round-trip. Four selected cells and two run IDs match exactly. Excluding cell 10 of 12 preserves cells 9 and 11. | [test_campaign_file.cpp](../../tests/unit/campaign/test_campaign_file.cpp) `[campaign][TST-SCN-021]` |
-| <a id="req-scn-022"></a>REQ-SCN-022 | Completed campaign runs that differ only in policy shall meet the truth digest condition of [REQ-EXE-018](03_execution_semantics.md#req-exe-018). | Zero differing digest bytes. | Not tested in v1.0.1. |
+| <a id="req-scn-022"></a>REQ-SCN-022 | Completed campaign runs that differ only in policy shall meet the truth digest condition of [REQ-EXE-018](03_execution_semantics.md#req-exe-018). | Zero differing digest bytes. | [test_integration.cpp](../../tests/unit/app/test_integration.cpp) `[TST-EXE-014]` compares three policies in single runs. Campaign runs are not compared. |
 | <a id="req-scn-023"></a>REQ-SCN-023 | PHAROS shall select cells by [EQ-10-022](#eq-10-022) after stage one, continue the run indices and record the decisions in the manifest. | In six cells starting with ten runs each, only `UNDECIDED` cells receive two more runs and have folder `r00011`. With first index 100 and 200 initial runs, the first added index is 300. | [test_campaign_run.cpp](../../tests/unit/campaign/test_campaign_run.cpp) `[campaign][run]` and [test_campaign_file.cpp](../../tests/unit/campaign/test_campaign_file.cpp) `[campaign][TST-LOG-004]` |
 | <a id="req-scn-024"></a>REQ-SCN-024 | PHAROS shall start no run until every cell passes S0–S2 and the campaign checks pass. | One invalid end time in three `LOOK` cells gives `E-CFG CFG_RANGE` at cell 1, exit 2 and no campaign directory. | [test_campaign_rules.cpp](../../tests/unit/campaign/test_campaign_rules.cpp) `[campaign][rules]` |
 | <a id="req-scn-025"></a>REQ-SCN-025 | PHAROS shall set `campaign.t1_double` by [10.8.5](#1085-campaign-labels-passed-to-the-evaluator). | `ON` for the six benchmark presets. `OFF` when T6 is missing, T1 repeats, a cell is excluded or the load ladder is used. | [test_campaign_file.cpp](../../tests/unit/campaign/test_campaign_file.cpp) `[campaign]` and [test_campaign_run.cpp](../../tests/unit/campaign/test_campaign_run.cpp) `[campaign][run]` |
@@ -2380,7 +2417,9 @@ The [vector tests](../../tests/unit/tv/test_tv_vectors.cpp) read the linked TOML
 
 ### 10.9.2 Required tests, defined in CH14
 
-The tags identify the public tests that check each property. [TST-SCN-007](#tst-scn-007) and [TST-SCN-013](#tst-scn-013) stop at re-reading the files, and [TST-SCN-022](#tst-scn-022) stops at target generation. These checks do not compare result hashes across replays or truth digests across policy arms.
+The tags identify the public tests that check each property. [TST-SCN-007](#tst-scn-007) and [TST-SCN-013](#tst-scn-013) stop at re-reading the files, and [TST-SCN-022](#tst-scn-022) stops at target generation. They do not compare result hashes across replays or truth digests across policies. Tests of whole runs do so for [two arcs](../../tests/unit/app/test_dwell_runs.cpp) and [three policies](../../tests/unit/app/test_integration.cpp).
+
+The [campaign start test](../../tests/unit/campaign/test_campaign_run.cpp) tagged `[campaign][run][lock]` checks that a second writer cannot create the campaign folder or remove work in progress during resume.
 
 | ID | What it checks | Tolerance | File and tag |
 |---|---|---|---|
@@ -2390,7 +2429,7 @@ The tags identify the public tests that check each property. [TST-SCN-007](#tst-
 | <a id="tst-scn-004"></a>TST-SCN-004 | An invalid dwell limit gives `REJECTED`, no looks, no event file and only the summary header | Exact | [test_closed_loop.cpp](../../tests/unit/app/test_closed_loop.cpp) `[app][status]` |
 | <a id="tst-scn-005"></a>TST-SCN-005 | Canonical bytes and $`H_{cfg}`$ for equivalent spellings, adjacent reals and a change of numeric type. [TST-SCN-013](#tst-scn-013) checks $`H_{scn}`$. | Exact | [test_hash.cpp](../../tests/unit/config/test_hash.cpp) `[config][hash][TV-SCN-001][TST-SCN-005]` |
 | <a id="tst-scn-006"></a>TST-SCN-006 | Section order, line breaks, repeated output and binary64 values after writing and reading TOML | Exact bytes and bits after zero normalization | [test_files.cpp](../../tests/unit/config/test_files.cpp) `[config][files][writer][TST-SCN-006]` and [test_hash.cpp](../../tests/unit/config/test_hash.cpp) `[config][hash][writer][TV-SCN-002][TST-SCN-006]` |
-| <a id="tst-scn-007"></a>TST-SCN-007 | Re-reading `config.resolved.toml` for the arc example, T1 and T6 preserves the seed, both configuration hashes and file bytes without loading presets | Exact | [test_files.cpp](../../tests/unit/config/test_files.cpp) `[config][files][TST-SCN-006]` |
+| <a id="tst-scn-007"></a>TST-SCN-007 | Re-reading `config.resolved.toml` for the arc example, T1, T6 and `scn_load_w2` preserves the seed, both configuration hashes and file bytes without loading presets | Exact | [test_files.cpp](../../tests/unit/config/test_files.cpp) `[config][files][TST-SCN-007]` |
 | <a id="tst-scn-008"></a>TST-SCN-008 | Malformed and unsupported versions, plus a key introduced in a simulated newer schema, in a file and on the command line | Exact | [test_validate.cpp](../../tests/unit/config/test_validate.cpp) `[config][validate][TST-SCN-008]` and [test_resolve_rules.cpp](../../tests/unit/config/test_resolve_rules.cpp) `[config][s1][TST-SCN-008]` |
 | <a id="tst-scn-009"></a>TST-SCN-009 | Assignment of 63 explicit and group member IDs, the common 50 IDs after a count change and invalid explicit IDs | Exact | [test_ids.cpp](../../tests/unit/config/test_ids.cpp) `[config][ids]` |
 | <a id="tst-scn-010"></a>TST-SCN-010 | T1 breakpoint times and acceleration bits, and selected breakpoints of a `TURN` added to a 2 m/s² baseline | Exact | [test_resolver.cpp](../../tests/unit/scenario/test_resolver.cpp) `[scenario]` |

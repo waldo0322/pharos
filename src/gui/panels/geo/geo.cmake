@@ -5,7 +5,8 @@
 #   pu_gui_geo_common   headless rules (layers, scene from the view model, PPI camera and scope limits, declutter,
 #                       trail thinning, picking, selection, read-out and copy text) and the shared Dear ImGui / ImPlot
 #                       drawing of the three screens, including the scope screen class
-#   pu_gui_geo_tests    Catch2: the rules above, with TV-GUI-008 and TV-GUI-012 bound through the screens' scene
+#   pu_gui_geo_tests    Catch2: the rules above, with TV-GUI-008 and TV-GUI-012 bound through the screens' scene, and
+#                       the PPI and B-SCOPE drawn without a window
 #   gui_geo_visual      hidden-window frames of the three screens on the fake run source, written as PNG under out/
 #                       (ctest gui_geo_visual; defined once all three screen units are configured)
 #
@@ -31,9 +32,12 @@ add_executable(pu_gui_geo_tests
   "${_geo_tst}/test_layers_view.cpp"
   "${_geo_tst}/test_scene.cpp"
   "${_geo_tst}/test_interact.cpp"
-  "${_geo_tst}/test_readout.cpp")
-target_link_libraries(pu_gui_geo_tests PRIVATE pu_gui_geo_common pilot_test_main $<$<TARGET_EXISTS:pu_radar>:pu_radar>)
-target_compile_definitions(pu_gui_geo_tests PRIVATE $<$<TARGET_EXISTS:pu_radar>:GUI_GEO_HAVE_RADAR=1>)
+  "${_geo_tst}/test_readout.cpp"
+  "${_geo_tst}/test_panels.cpp")
+target_link_libraries(pu_gui_geo_tests PRIVATE $<$<TARGET_EXISTS:pu_gui_panel_ppi>:pu_gui_panel_ppi>
+                      pu_gui_geo_common pilot_test_main $<$<TARGET_EXISTS:pu_radar>:pu_radar>)
+target_compile_definitions(pu_gui_geo_tests PRIVATE $<$<TARGET_EXISTS:pu_radar>:GUI_GEO_HAVE_RADAR=1>
+                           $<$<TARGET_EXISTS:pu_gui_panel_ppi>:GUI_GEO_HAVE_PPI=1>)
 target_include_directories(pu_gui_geo_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests")
 add_test(NAME pu_gui_geo_tests COMMAND pu_gui_geo_tests)
 

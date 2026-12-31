@@ -14,7 +14,7 @@ double search_occupancy(const ScenarioEnv& env) {
     case SearchVariant::SCHEDULED: {
       const std::int64_t td = env.ref.dwell_time_us;
       const std::int64_t tsw = env.beam_switch_us;
-      const std::int64_t c_s = td + tsw;  // C_s = t_d + t_sw
+      const std::int64_t c_s = td + tsw;  // C_s = t_min + t_sw: a search look has the shortest dwell
       if (env.frame_us <= 0) return 0.0;
       return static_cast<double>(env.dwells_per_frame * c_s) / static_cast<double>(env.frame_us);
     }
@@ -34,7 +34,7 @@ std::size_t band_of(const EdfClassTable& t, double range_m) {
   return std::min(j, t.period_us.empty() ? std::size_t{0} : t.period_us.size() - 1);
 }
 
-LoadSeries load_series(double rho_s, Time t_d_us, Time t_sw_us, std::int64_t grid_us, Time t_end_us,
+LoadSeries load_series(double rho_s, const core::DwellRule& dwell, Time t_sw_us, std::int64_t grid_us, Time t_end_us,
                        std::vector<LoadTarget> targets) {
   std::sort(targets.begin(), targets.end(),
             [](const LoadTarget& a, const LoadTarget& b) { return a.grid->id < b.grid->id; });
@@ -42,7 +42,6 @@ LoadSeries load_series(double rho_s, Time t_d_us, Time t_sw_us, std::int64_t gri
   LoadSeries s;
   s.u.assign(n, rho_s);
   s.n_visible.assign(n, 0);
-  const std::int64_t td = t_d_us;
   const std::int64_t tsw = t_sw_us;
   // Sum order of 10.5.4: start at rho_s, add the targets of V(t) one by one in ascending TargetId. Adding target by
   // target over the whole series gives the same per-time order.
@@ -55,6 +54,7 @@ LoadSeries load_series(double rho_s, Time t_d_us, Time t_sw_us, std::int64_t gri
       const std::size_t b = band_of(*lt.table, g.r_m[i]);
       const std::int64_t k = lt.table->k[b];
       const std::int64_t period = lt.table->period_us[b];
+      const std::int64_t td = core::dwell_length_us(dwell, g.r_m[i]);
       s.u[m] += static_cast<double>(k * td + tsw) / static_cast<double>(period);
       ++s.n_visible[m];
     }

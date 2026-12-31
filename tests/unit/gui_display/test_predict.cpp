@@ -74,7 +74,7 @@ TEST_CASE("TV-GUI-012 display prediction (EQ-13-024)", "[gui_display][TV-GUI-012
   CHECK(d.p_d_pp.m[1][0] == 120.0);
   CHECK(d.p_d_pp.m[1][1] == 966.0);
   CHECK(d.p_d_pp.m[2][2] == 2500.0 + 0.75 * 20.0 + 0.5625 * 25.0);
-  // gui.track.predict = NONE and a negative Delta give Delta = 0.
+  // GuiParams::track_predict = NONE and a negative Delta give Delta = 0.
   const DisplayPrediction none = predict_display(tv_x(), tv_p(), 10000000, 10750000, TrackPredict::NONE);
   CHECK(none.delta_s == 0.0);
   CHECK(none.p_d.v[0] == 50000.0);

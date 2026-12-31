@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
-// CH02 REQ-ARC-005 / TST-ARC-025 ("no allocation during look processing") for the stream calls of the look path,
-// in particular CH06 6.7 FA_SAMPLE: binomial(n_e, p0), then choose_sorted(n_e, N) with n_e <= 1355. Counts the
-// global operator new calls; an own executable because it replaces the global allocation functions.
+// Count the global operator new calls of the stream functions. With a dwell of 1 ms, waveform 8 has n_e <= 1354, so
+// the stream calls of FA_SAMPLE (CH06 6.7), binomial and choose_sorted, allocate nothing for any N. A dwell of 2 ms
+// has up to 3020 bins, and choose_sorted uses the heap for N from 65 to 971.
+// This executable replaces the global allocation functions.
 #include <pharos/rng.hpp>
 
 #include <atomic>

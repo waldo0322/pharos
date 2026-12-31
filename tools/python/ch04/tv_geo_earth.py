@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # tv_geo_earth.py -- test vectors for CH04 Earth model, LOS, FOV, range window, rotation.
 import sys, math, os
-sys.dont_write_bytecode = True  # no __pycache__ under tools/ (appendix F F.4.6)
+sys.dont_write_bytecode = True  # no __pycache__ under tools/
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import geo_lib as g
 import mpmath as mp

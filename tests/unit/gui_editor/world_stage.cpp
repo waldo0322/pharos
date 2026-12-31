@@ -2,6 +2,8 @@
 // tests/unit/gui_editor/world_stage.cpp: see world_stage.hpp.
 #include "unit/gui_editor/world_stage.hpp"
 
+#include <set>
+
 #include <pharos/geo.hpp>
 
 #include "world/scenario/resolver.hpp"
@@ -35,11 +37,17 @@ sim::app::ScenarioStageResult WorldScenarioStage::run(const sim::core::config::R
   out.ok = s.ok;
   out.scenario_hash = s.scenario_hash;
   out.experimental_marks = s.experimental_marks;
+  // The targets of a resolved file keep the name of their group in origin, but the file itself declares no group.
+  std::set<std::string> declared;
+  if (const auto* groups = c.tree.find("target_group"); groups && groups->is_array())
+    for (const auto& group : groups->as_array())
+      if (const auto* name = group.find("name"); name && name->is_string()) declared.insert(name->as_string());
   if (const auto* targets = s.tree.find("target"); targets && targets->is_array()) {
     for (const auto& target : targets->as_array()) {
       const auto* group = target.find_path("origin.group");
       const auto* id = target.find("id");
-      if (group && group->is_string() && id && id->is_int()) out.source_groups.emplace(id->as_int(), group->as_string());
+      if (group && group->is_string() && declared.contains(group->as_string()) && id && id->is_int())
+        out.source_groups.emplace(id->as_int(), group->as_string());
     }
   }
   if (!s.ok || s.env == nullptr) return out;
@@ -59,8 +67,7 @@ sim::app::ScenarioStageResult WorldScenarioStage::run(const sim::core::config::R
     p.t_stop_us = g.t_stop_us;
     p.visible = g.cov;  // on G_i the target is alive, so V(t) membership is the coverage flag (EQ-10-019)
     p.t_cue_us = g.t_cue_us;
-    // SPEC-GAP: TargetGrid keeps (R, B, E) of EQ-04-009 but not p_i(t); the display trail goes back through
-    // EQ-04-010 (rbe_to_enu), which is exact to rounding for R >= 1 m.
+    // Recover the trail's ENU positions from the grid's range and angles (CH04 EQ-04-010).
     p.p_enu.reserve(g.size());
     for (std::size_t j = 0; j < g.size(); ++j) {
       const sim::Vec<3> e = sim::geo::rbe_to_enu(s.env->geo.site, sim::geo::Rbe{g.r_m[j], g.b_rad[j], g.e_rad[j]});

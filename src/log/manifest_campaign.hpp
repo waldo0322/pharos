@@ -116,7 +116,7 @@ struct CampaignEnv {
 };
 
 struct CampaignManifestInputs {
-  ToolInfo tool;
+  ToolInfo tool = executable_tool();
   BuildInfo build;
   CampaignDefinition campaign;
   std::vector<CampaignCellRecord> cells;   // every cell, excluded ones included
@@ -141,8 +141,13 @@ CampaignWarning campaign_warning(std::string_view code, std::optional<std::int64
                                  std::string_view value, std::string_view text);
 CampaignWarning warn_campdup(std::int64_t cell, std::string_view cell_config_hash, std::int64_t prev_cell);
 CampaignWarning warn_emptycell(std::int64_t cell);
-CampaignWarning warn_bootundef(std::int64_t cell, std::int64_t metric_index, std::int64_t count,
-                               std::int64_t replicates);
+// The W-BOOTUNDEF of one batch_cells.csv row, named by its e, row_kind and group. count: the undefined replicates of
+// the row, nullopt when the cell has no run to resample.
+CampaignWarning warn_bootundef(std::int64_t cell, std::int64_t metric_index, std::string_view row_kind,
+                               std::string_view group, std::optional<std::int64_t> count, std::int64_t replicates);
+// The W-BOOTUNDEF of one batch_pairs.csv row. It concerns two cells, so warnings[].cell is null.
+CampaignWarning warn_bootundef_pair(std::int64_t cell_a, std::int64_t cell_b, std::int64_t metric_index,
+                                    std::int64_t count, std::int64_t replicates);
 CampaignWarning warn_aborted(std::int64_t cell, std::int64_t n_stopped);
 
 // The campaign manifest object with manifest_digest (not checked).
@@ -153,10 +158,9 @@ struct CampaignManifestResult {
   bool schema_ok = true;
   std::string failure_path;                // JSON Pointer of the first failure when !schema_ok
 };
-// build_campaign_manifest, the writer pass (clear_unwritable: a refused value fails at its own pointer, before the
-// schema check), the check and the text. SPEC-GAP: CH12 12.10.2 says the format rules are those of the run manifest
-// but the campaign manifest has no status to switch; a failure is an implementation defect that the campaign driver
-// reports as E-IO (exit code 1) without writing the file.
+// Builds the manifest, checks that every value can be written and then checks the schema. On a failure schema_ok is
+// false and failure_path names the first failing value. The campaign driver then reports E-IO MANIFEST_SCHEMA and does
+// not write the file (CH12 12.10.4).
 CampaignManifestResult write_campaign_manifest(const CampaignManifestInputs& in, const serial::JsonSchema& schema);
 
 }  // namespace sim::log

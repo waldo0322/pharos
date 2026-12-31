@@ -3,12 +3,12 @@
 #error "truth firewall: a WORLD/EVAL header was included from a CONTROL or plugin translation unit (CH02 2.3)"
 #endif
 #pragma once
-// src/eval/stats/metric_row.hpp (sim_eval). MetricRow of CH11 11.10.12 / 11.12 (the eight items; stored as CH12
-// batch_cells.csv, 21 columns) and the builders that apply the interval-method table of 11.10.4:
+// src/eval/stats/metric_row.hpp (sim_eval). MetricRow of CH11 11.10.12 / 11.12 (22 columns in CH12
+// batch_cells.csv) and the builders that apply the interval methods of 11.10.1:
 //   desc_row      DESC row of a RATIO / RMS / MEAN / QUANT metric, for group ALL or CLASS:<class>
 //   survival_row  DESC row of a KM / AJ metric (74, 75, 100 - 249) from pooled target samples (11.10.9)
 //   decision_row  DECISION row from a CellDecision (EQ-11-045); per_class_max_row for the PER_CLASS_MAX row
-// Paired-comparison rows (item 6) are PairRow in paired.hpp.
+// Paired-comparison rows are PairRow in paired.hpp.
 
 #include <cstdint>
 #include <optional>
@@ -23,7 +23,7 @@
 
 namespace sim::eval::stats {
 
-// Cell-level facts the rows repeat (items 1, 4, 5, 7).
+// Cell-level facts the rows repeat.
 struct CellInfo {
   std::int64_t cell = 0;
   std::string arm;
@@ -32,7 +32,7 @@ struct CellInfo {
   std::int64_t n_rejected = 0;  // REJECTED runs
   std::int64_t stage_max = 1;
   bool exploratory = false;
-  bool single_target = false;   // N_rho <= 1 in every OK run (11.10.4 table)
+  bool single_target = false;   // at least one OK run and N_rho <= 1 in every OK run (11.10.1)
 };
 
 struct MetricRow {
@@ -70,7 +70,8 @@ struct RowSpec {
 };
 
 // DESC row over the cell's OK runs (ascending run number). MEAN uses the runs with has_y. Interval: NONE for R <= 1,
-// an undefined estimate or no_interval; CP for metrics 1 - 7 and 63 of a single-target cell; BOOT_PCT otherwise
+// an undefined estimate, no_interval or a quantile of too few values; CP for metrics 1 - 7 and 63 of a single-target
+// cell, DEC_MAX for them in another cell with few runs, events or targets without one (EQ-11-058); BOOT_PCT otherwise
 // (NONE with W-BOOTUNDEF when the bootstrap gives no interval).
 [[nodiscard]] MetricRow desc_row(const CellInfo& cell, const RowSpec& spec, std::span<const RunMetric> ok_runs,
                                  const StatParams& p, IndexCache& cache);

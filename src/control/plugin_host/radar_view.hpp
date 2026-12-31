@@ -14,9 +14,8 @@
 
 namespace sim::control::plugin_host {
 
-// CH06 functions behind RadarView. SPEC-GAP: they belong to the sensor model (CH06 6.4, 6.2; sim_world is out of
-// reach of sim_control), so the run assembly supplies an implementation built from the same pure functions. With
-// none, the getters return NaN.
+// Run assembly supplies the sensor model's pure functions for RadarView (CH06 6.2 and 6.4).
+// Without a provider the getters return NaN.
 class IRadarModelQueries {
  public:
   virtual ~IRadarModelQueries() = default;
@@ -40,7 +39,9 @@ class HostRadarView final : public plugin::RadarView {
   HostRadarView(const rrm::RrmConfig& cfg, const rrm::ThresholdTable& thresholds, RadarConstants constants,
                 const IRadarModelQueries* model);
 
-  Time dwell_us() const override { return cfg().dwell_us; }
+  Time dwell_us() const override { return cfg().dwell.shortest_us; }
+  Time dwell_max_us() const override { return cfg().dwell.longest_us; }
+  Time dwell_us_at(double range_m) const override { return core::dwell_length_us(cfg().dwell, range_m); }
   int max_dwells_per_look() const override { return cfg().max_dwells_per_look; }
   Time min_revisit_us() const override { return cfg().min_revisit_us; }
   Time beam_switch_us() const override { return cfg().beam_switch_us; }
@@ -65,11 +66,11 @@ class HostRadarView final : public plugin::RadarView {
   double track_gate_half_m() const override { return cfg().track_gate_half_m; }
   plugin::SearchInfo search() const override;
   std::uint8_t timeline_variant() const override { return static_cast<std::uint8_t>(cfg().timeline); }
-  std::uint8_t overload_variant() const override { return static_cast<std::uint8_t>(cfg().overload); }
+  std::uint8_t overload_variant() const override { return 0; }
   std::uint8_t decision_overhead_variant() const override {
     return static_cast<std::uint8_t>(cfg().decision_overhead);
   }
-  std::uint8_t relook_variant() const override { return static_cast<std::uint8_t>(cfg().relook); }
+  std::uint8_t relook_variant() const override { return 0; }
   plugin::MayChangeMask may_change() const override { return c_.may_change; }
 
  private:

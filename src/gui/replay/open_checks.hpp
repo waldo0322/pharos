@@ -66,6 +66,7 @@ struct RunFolder {
   serial::Value manifest;                                    // parsed manifest.json
   log::LogLevel level = log::LogLevel::L2;                   // log.level
   std::array<std::optional<std::string>, core::file_id::kCount> csv;  // content of each CSV log present
+  bool looks_1_0 = false;                                    // looks.csv is recorded as version 1.0 (no dwell_us column)
   std::string config_toml;                                   // config.resolved.toml
   std::string scenario_toml;                                 // scenario.resolved.toml
   std::uint64_t csv_bytes() const noexcept;                  // total CSV bytes (index progress)
@@ -88,6 +89,10 @@ std::string damaged_done_detail(std::string_view bytes);
 // Runs the checks on dir. On success out holds the folder; on failure out is unspecified.
 OpenError check_run_folder(const std::filesystem::path& dir, const serial::JsonSchema& manifest_schema,
                            RunFolder& out);
+
+// Check (4) alone, on the parsed manifest of the folder: sets out.looks_1_0; the SCHEMA_MAJOR failure of the first CSV
+// log whose recorded version has another MAJOR than the program's, else nullopt.
+std::optional<OpenError> csv_versions_check(const serial::Value& manifest, RunFolder& out);
 
 // Check (5) alone, on the parsed manifest of the folder: reads both resolved files into out.config_toml and
 // out.scenario_toml; the CONFIG_FILE failure of the first file that is missing, has no config.files entry or does not

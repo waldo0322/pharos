@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// The seventeen screens of CH13 13.2.0: screen IDs (enumeration tokens, used verbatim in export file names), the
+// The sixteen screens of CH13 13.2.0: screen IDs (enumeration tokens, used verbatim in export file names), the
 // string-table key of each title, the states in which a screen is visible, and its place in the default layout.
 #pragma once
 
@@ -15,9 +15,9 @@ namespace sim::gui {
 
 enum class ScreenId : std::uint8_t {
   SCENARIO, SETTINGS, POLICY, RUN_CONTROL, PPI, B_SCOPE, C_SCOPE, GANTT, TRACKS, RESOURCES, EVENTS,
-  TARGET_DETAIL, RESULTS, COMPARE, MANIFEST, MODEL_CARD, CAMPAIGN
+  TARGET_DETAIL, RESULTS, COMPARE, MANIFEST, MODEL_CARD
 };
-inline constexpr std::size_t kScreenCount = 17;
+inline constexpr std::size_t kScreenCount = 16;
 
 // Default dock layout of the 13.2.0 figure.
 enum class DockSlot : std::uint8_t {
@@ -26,7 +26,7 @@ enum class DockSlot : std::uint8_t {
   CENTER,               // PPI | C-SCOPE | B-SCOPE
   RIGHT,                // TRACKS | EVENTS | RESOURCES
   BOTTOM,               // GANTT
-  FLOATING              // TARGET-DETAIL, RESULTS, COMPARE, MANIFEST, MODEL-CARD, CAMPAIGN
+  FLOATING              // TARGET-DETAIL, RESULTS, COMPARE, MANIFEST, MODEL-CARD
 };
 
 struct ScreenInfo {

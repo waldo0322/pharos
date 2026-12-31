@@ -11,21 +11,29 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <map>
 #include <set>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
+#include "app/platform/platform.hpp"
+#include "app/shared_data.hpp"
+#include "core/config/resolve.hpp"
+#include "core/engine_read_view.hpp"
 #include "core/records/log_schema.hpp"
+#include "core/serial/toml_tree.hpp"
 #include "support/run_log_files.hpp"
 #include "unit/app/app_test_util.hpp"
 
 using apptest::Case;
 using apptest::Csv;
 using apptest::RunOut;
+namespace cfg = sim::core::config;
 namespace fid = sim::core::file_id;
 namespace fs = std::filesystem;
 namespace rec = sim::core::records;
@@ -184,6 +192,18 @@ TEST_CASE("SCN-BLAIR-T1 .. T6 and SCN-ARC-SINGLE at L3: every CSV log complete, 
         misses += (!hit.empty() && hit != "1" && hit != "true") ? 1u : 0u;
       }
       CHECK(static_cast<std::int64_t>(updates.rows.size() + misses) == a.stream_records("track") - 4);
+      // With one detection per update, each non-fix TRACK_UPDATE identifies one row in order.
+      const Csv& events = file[fid::kEvents];
+      std::size_t row = 0;
+      for (std::size_t i = 0; i < events.rows.size(); ++i) {
+        if (events.at(i, "event") != "TRACK_UPDATE" || events.at(i, "i2").empty()) continue;
+        REQUIRE(row < updates.rows.size());
+        CHECK(events.at(i, "track_id") == updates.at(row, "track_id"));
+        CHECK(events.at(i, "det_id") == updates.at(row, "det_id"));
+        CHECK(events.at(i, "i2") == updates.at(row, "t_post_us"));
+        ++row;
+      }
+      CHECK(row == updates.rows.size());
       std::set<std::string> update_keys;
       for (std::size_t i = 0; i < updates.rows.size(); ++i) {
         INFO("updates.csv row " << i);
@@ -307,6 +327,108 @@ TEST_CASE("Golden scenarios write the level's files and keep all result digests"
       if (level == 0) baseline = hashes;
       else CHECK(hashes == baseline);
     }
+  }
+}
+
+TEST_CASE("Detailed recording of a campaign run preserves every stream", "[app][integration][TST-LOG-005]") {
+  const sim::app::SharedData shared = apptest::shared_data();
+  const fs::path file = apptest::repo_root() / "scenarios" / "scn_blair_t1.toml";
+  std::vector<RunOut> runs;
+  for (int detailed : {0, 1}) {
+    cfg::ResolveOptions opt;
+    opt.deploy_root = shared.deploy_root();
+    opt.set_list = {"run.end_us=5000000", "logging.detail_runs_per_cell=" + std::to_string(detailed)};
+    opt.run_index = 0;
+    opt.plugins = shared.plugins();
+    cfg::ResolveResult res = cfg::resolve_config(cfg::ScenarioInput{file, std::nullopt}, opt, shared.schema(),
+                                                 shared.registry(), cfg::DiskFileSource());
+    REQUIRE(res.config);
+    REQUIRE(!res.log.has_error());
+    const sim::app::SharedData::CellConfig cell{*res.config, res.log};
+    runs.push_back(apptest::run(Case{.tag = "detail_" + std::to_string(detailed), .cell = &cell,
+                                     .cell_ref = sim::app::CampaignCellRef{"CAMP-DETAIL", 0, 1, std::nullopt, 0}}));
+    info_run(runs.back());
+    REQUIRE(runs.back().result.status == sim::log::RunStatus::OK);
+    const auto* recording = runs.back().manifest.find("log");
+    REQUIRE(recording != nullptr);
+    REQUIRE(recording->find("level") != nullptr);
+    CHECK(recording->find("level")->as_string() == (detailed ? "L3" : "L1"));
+  }
+  for (const char* stream : {"truth", "timeline", "meas", "track", "eval"}) {
+    CAPTURE(stream);
+    REQUIRE(runs[0].stream_digest(stream).size() == 64);
+    CHECK(runs[0].stream_digest(stream) == runs[1].stream_digest(stream));
+  }
+  CHECK(runs[0].result_hash() == runs[1].result_hash());
+}
+
+TEST_CASE("Evaluation settings and dispatch delays preserve the unaffected streams",
+          "[app][integration][TST-EVL-001][TST-RRM-019]") {
+  Case c{.set_list = {"run.end_us=5000000", "evaluation.acc.maneuver_thr_mps2=[5.0]"}, .tag = "unchanged"};
+  const RunOut base = apptest::run(c);
+  info_run(base);
+  REQUIRE(base.result.status == sim::log::RunStatus::OK);
+  bool evaluation = false;
+  int delays = 0;
+  SECTION("evaluation thresholds") {
+    c.set_list[1] = "evaluation.acc.maneuver_thr_mps2=[5.0,1.0]";
+    evaluation = true;
+  }
+  SECTION("wall-clock delays after dispatch") {
+    c.at_step = [&](sim::core::StepKind kind, sim::Time, std::int64_t, const sim::core::EngineReadView&) {
+      if (kind == sim::core::StepKind::DISPATCH && delays < 3) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        ++delays;
+      }
+      return sim::core::Control::CONTINUE;
+    };
+  }
+  c.tag = "varied";
+  const RunOut other = apptest::run(c);
+  info_run(other);
+  REQUIRE(other.result.status == sim::log::RunStatus::OK);
+  if (c.at_step) CHECK(delays == 3);
+  for (const char* stream : {"truth", "timeline", "meas", "track", "eval"}) {
+    if (evaluation && std::string_view(stream) == "eval") continue;
+    CAPTURE(stream);
+    REQUIRE(base.stream_digest(stream).size() == 64);
+    CHECK(base.stream_digest(stream) == other.stream_digest(stream));
+  }
+  if (!evaluation) CHECK(base.result_hash() == other.result_hash());
+}
+
+TEST_CASE("Run manifest lists the CSV file versions and only the declared environment fields",
+          "[app][integration][REQ-LOG-009][TST-LOG-017]") {
+  const RunOut r = apptest::run(Case{.set_list = {"run.end_us=2000000"}, .tag = "manifest_fields"});
+  REQUIRE(r.result.status == sim::log::RunStatus::OK);
+  const auto* schemas = r.manifest.find("schemas");
+  REQUIRE(schemas != nullptr);
+  const auto* csv = schemas->find("csv");
+  REQUIRE(csv != nullptr);
+  CHECK(csv->as_object().size() == 13);
+  for (const auto& s : rec::log_schemas()) {
+    CAPTURE(s.schema);
+    const auto file = apptest::repo_root() / "schemas" / (std::string(s.schema) + ".schema.toml");
+    const auto doc = sim::serial::parse_toml(apptest::read_text(file));
+    REQUIRE(doc.issues.empty());
+    const auto* version = doc.root.find_path("meta.version");
+    REQUIRE(version != nullptr);
+    REQUIRE(csv->find(s.schema) != nullptr);
+    CHECK(csv->find(s.schema)->as_string() == version->as_string());
+  }
+  const auto* env = r.manifest.find("env");
+  REQUIRE(env != nullptr);
+  const std::set<std::string> fields{"cpu_model", "fma3_enable_ret", "mxcsr_start", "mxcsr_end", "threads",
+                                     "os", "wall_start_utc", "wall_end_utc", "wall_s", "perf"};
+  REQUIRE(env->as_object().size() == fields.size());
+  for (const auto& field : env->as_object()) REQUIRE(fields.contains(field.name));
+  CHECK(env->find("cpu_model")->as_string() == sim::platform::cpu_model());
+  CHECK(env->find("os")->as_string() == sim::platform::os_string());
+  for (const char* key : {"fma3_enable_ret", "threads", "wall_s"}) CHECK(env->find(key)->is_number());
+  CHECK(env->find("perf")->as_object().empty());  // The probe supplies no performance counters.
+  for (const char* key : {"wall_start_utc", "wall_end_utc", "mxcsr_start", "mxcsr_end"}) {
+    const auto& text = env->find(key)->as_string();
+    CHECK(text.find_first_not_of("0123456789ABCDEFabcdefxT-.Z:") == std::string::npos);
   }
 }
 
@@ -486,6 +608,50 @@ TEST_CASE("SCN-LOAD-BASE run 0 at L3 to T_end: every CSV log complete, the L1 re
 #if defined(PHAROS_PLUGINS_POLICIES_L1) && defined(PHAROS_PLUGINS_POLICIES_L2)
 // The plug-ins of the units policies_l1 and policies_l2 through the registration table of the build
 // (generated/plugin_table.cpp), in a closed loop with the real tracker, resource manager and evaluator.
+TEST_CASE("Three policies produce identical truth and cues for the same targets",
+          "[app][integration][TST-EXE-014][TST-LOG-022]") {
+  std::string truth, digest;
+  std::vector<std::vector<std::string>> cues;
+  for (const char* policy : {"ALG-EDF-v1", "ALG-VKB-v1", "ALG-WB-v1"}) {
+    CAPTURE(policy);
+    Case c{.scenario = "scn_load_base",
+           .set_list = {"logging.level=\"L3\"", "run.end_us=15000000", "target_group[ac].count=12",
+                        std::string("policy.plugins=[\"") + policy + "\"]"},
+           .tag = "truth_policies"};
+    bool multiple = false;
+    bool ordered = true;
+    c.at_step = [&](sim::core::StepKind, sim::Time, std::int64_t, const sim::core::EngineReadView& view) {
+      const auto ids = view.tracks();
+      if (ids.size() > 1) multiple = true;
+      for (std::size_t i = 1; i < ids.size(); ++i)
+        if (ids[i - 1] >= ids[i]) ordered = false;
+      return sim::core::Control::CONTINUE;
+    };
+    const RunOut r = apptest::run(c);
+    info_run(r);
+    REQUIRE(r.result.status == sim::log::RunStatus::OK);
+    CHECK(multiple);
+    CHECK(ordered);
+    const auto rows = apptest::read_text(r.run_dir / "truth.csv");
+    const auto events = apptest::read_csv(r.run_dir / "events.csv");
+    std::vector<std::vector<std::string>> current;
+    for (std::size_t i = 0; i < events.rows.size(); ++i)
+      if (events.at(i, "event") == "CUE") current.push_back(events.rows[i]);
+    REQUIRE_FALSE(current.empty());
+    REQUIRE_FALSE(rows.empty());
+    REQUIRE(r.stream_digest("truth").size() == 64);
+    if (digest.empty()) {
+      truth = rows;
+      digest = r.stream_digest("truth");
+      cues = current;
+    } else {
+      CHECK(r.stream_digest("truth") == digest);
+      CHECK((rows == truth));
+      CHECK((current == cues));
+    }
+  }
+}
+
 TEST_CASE("Policy plug-ins of the build in a closed loop: SCN-LOAD-BASE, first 20 s at L3", "[app][integration][policies]") {
   struct Policy { const char* name; const char* plugins; };
   const Policy policies[] = {

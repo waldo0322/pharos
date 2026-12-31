@@ -3,7 +3,7 @@
 // rows (dwells.csv truth rows) belong to each track, and which tracks each target was bound to. The index is brought
 // up to date once per frame from the rows that arrived since the last update, never by scanning the stores again
 // (gui_shell advice: index on merge). Rows are referred to by their store sequence number, which does not change when
-// the store drops its oldest rows at the gui.history.* cap (13.3b.6); references to dropped rows are pruned.
+// the store drops its oldest rows at the GuiParams history cap (13.3b.6); references to dropped rows are pruned.
 #pragma once
 
 #include <cstddef>
@@ -43,7 +43,7 @@ std::uint64_t first_kept_seq(const RecordStore& store) noexcept;
 class HistoryIndex {
  public:
   // Adds the LOOK and DWELL_TRUTH rows that arrived since the last call and drops references to rows the stores no
-  // longer keep. A store whose sequence or received count went down was reset (a new run): the index starts again.
+  // longer keep. The rows of another run start the index again.
   void update(const RecordStores& stores);
   void clear();
 
@@ -57,7 +57,7 @@ class HistoryIndex {
  private:
   struct Cursor {
     std::uint64_t last_seq = 0;    // last sequence number indexed
-    std::uint64_t received = 0;    // store received() at the last update
+    std::uint64_t generation = 0;  // of the store
     std::uint64_t first_kept = 0;  // first kept sequence number at the last prune
     std::uint64_t rows = 0;
   };

@@ -58,7 +58,7 @@ class BeamwidthTables {
   using Table = std::array<double, 601>;
   BeamwidthTables() = default;
   // false (and ok() false) unless both two-way tables of r have 601 nodes.
-  // SPEC-GAP: RunStatic carries the tables as vectors; build this once per run (when ViewModel::rs changes).
+  // Build from the radar tables once per run when ViewModel::rs changes.
   bool assign(const RadarStatic& r);
   void assign(const Table& two_way_b, const Table& two_way_e) noexcept;
   bool ok() const noexcept { return ok_; }

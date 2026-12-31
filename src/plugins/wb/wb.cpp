@@ -31,7 +31,7 @@ constexpr std::array<ParamDecl, 9> kParams{{
 }};
 
 // CH08 8.6.4 PluginMeta::citations: the bibliography key of each registry citation, registry order, each once.
-constexpr std::array<std::string_view, 2> kCitations{{"watson1994tracking", "watson1993revisit"}};
+constexpr std::array<std::string_view, 1> kCitations{{"watson1994tracking"}};
 
 constexpr plugin::DecisionKindId kRevisitDecision = 0;   // WB-REVISIT (CH09 9.1.6)
 
@@ -40,7 +40,7 @@ template <class G>
 Time revisit_root(G&& violated, Time t_min, Time t_max, bool& upper_clamp) {
   const num::IntBisectResult r = num::int_bisect(violated, t_min, t_max);
   // T_min <= T_max is checked in init and both are in the parameter ranges, so the precondition holds.
-  if (r.status != num::Status::Ok) throw std::logic_error("ALG-WB-v1: revisit interval bounds out of domain");
+  if (r.status != num::Status::Ok) throw std::logic_error("revisit interval bounds out of domain");
   upper_clamp = !r.found;
   if (!r.found) return t_max;
   return r.t == t_min ? t_min : r.t - 1;
@@ -69,7 +69,7 @@ WbPlugin::WbPlugin()
 
 void WbPlugin::init(plugin::InitContext& ctx, const plugin::ParamSet& params) {
   variant_ = std::string(ctx.alg_variant());   // valid only during init: keep a copy
-  if (variant_ != "IMM-TRACE") throw std::invalid_argument("ALG-WB-v1: unknown variant " + variant_);
+  if (variant_ != "IMM-TRACE") throw std::invalid_argument("unknown variant " + variant_);
   meta_.variant = variant_;
   // Keys with a registry default are always present: stage S2 fills them (CH10 10.1.4).
   lambda0_ = params.get_float("lambda");
@@ -79,7 +79,7 @@ void WbPlugin::init(plugin::InitContext& ctx, const plugin::ParamSet& params) {
   t_min_us_ = params.get_int("t_min_us");
   t_max_us_ = params.get_int("t_max_us");
   // T_rev,min <= T_rev,max; stage S2 refuses it first (CH10 10.5.2a X7).
-  if (t_min_us_ > t_max_us_) throw std::invalid_argument("ALG-WB-v1: t_min_us > t_max_us");
+  if (t_min_us_ > t_max_us_) throw std::invalid_argument("t_min_us > t_max_us");
   // 9.1.6: the declared WCET is 0 when the key is not declared (ZERO, ADR-0031).
   decisions_[0].wcet_us = params.has("wcet_revisit_us") ? params.get_int("wcet_revisit_us") : 0;
   meta_.requires_may_change = requires_may_change_of(params);
@@ -103,7 +103,7 @@ double WbPlugin::threshold(double lambda, const MeasLast& m) {
 WbPlugin::Revisit WbPlugin::revisit(const plugin::ReadContext& ctx, const TrackView& v, Time s_ref) const {
   // 9.7.2: the last own-look measurement used in an update; a confirmed track always has one from its host looks
   // (PRM-921), so a missing record is a defect, which the host turns into E-PLG.
-  if (!v.meas_last) throw std::logic_error("ALG-WB-v1: the track has no measurement record (TrackView.meas_last)");
+  if (!v.meas_last) throw std::logic_error("the track has no measurement record (TrackView.meas_last)");
   Revisit out{0, threshold(lambda_of(v), *v.meas_last), false};
   // g(T) = [Tr P_pos(s_ref + T) > Tr P_th] (EQ-09-051), trace summed in the order E, N, U (9.7.4). A point whose
   // prediction status is not OK or whose trace is not finite counts as a violation (9.7.1).

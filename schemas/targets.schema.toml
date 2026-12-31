@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Column table of targets.csv (CH12 12.6.2). Normative source of the column table once code exists (CH12 12.2.5);
+# Column table of targets.csv (CH12 12.6.2). Normative source of the column table (CH12 12.2.5);
 # src/core/records/log_schema_table.cpp and log_columns.hpp are generated from this file by
 # tools/schema/log_schema_tool.py.
 
@@ -520,7 +520,7 @@ frame = "-"
 nullable = false
 since = "1.0"
 glossary = ""
-desc = "Sum of squared measurement discrepancies scaled by predicted uncertainty and divided by measurement dimension."
+desc = "Sum of squared measurement discrepancies scaled by predicted uncertainty, each over the components that the update used and divided by their number."
 
 [[column]]
 name = "n_nis"
@@ -700,7 +700,7 @@ frame = "-"
 nullable = false
 since = "1.0"
 glossary = ""
-desc = "Fraction of the coverage interval with any confirmed track bound to this target, including reacquisitions."
+desc = "Fraction of the coverage interval with any confirmed track bound to this target, also after its scored failure."
 
 [[column]]
 name = "n_grid_cov"

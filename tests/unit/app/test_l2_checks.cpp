@@ -168,7 +168,7 @@ TEST_CASE("CH12 REQ-LOG-012: dwells.csv records the threshold decision and the b
     }
     CHECK(judged == 174);   // every row of the 174 looks
     // The dwell columns the run assembler writes from the DwellCommand (CH12 12.4.1 columns 2 - 16): eight INIT looks
-    // (track_mgmt.n_init = 8, CH07 7.7.5), then the TRACK looks.
+    // (track_mgmt.n_init = 8, CH07 7.7.4), then the TRACK looks.
     CHECK(csv.at(0, "task_kind") == "INIT");
     CHECK(csv.at(7, "task_kind") == "INIT");
     CHECK(csv.at(8, "task_kind") == "TRACK");
@@ -257,11 +257,8 @@ TEST_CASE("TST-VV-014 fixed revisit sweep: metrics 21 and 10 grow with the perio
       const std::optional<double> m21 = apptest::summary_value(r.run_dir, 21);
       const std::optional<double> m10 = apptest::summary_value(r.run_dir, 10);
       INFO("level " << c << " run " << j);
-      // SPEC-GAP: 14.5.4 does not say what a run contributes whose target failed. With the default sample sets
-      // (evaluation.acc.sample_set and evaluation.cost.sample_set = MAINTAINED) a failed target gives no sample, so
-      // metrics 21 and 10 of a run whose one target failed (F0 INIT_FAIL at 90 km with k = 1, or a later F1 loss)
-      // have no value. Such a run is left out of its level's sample; the Jonckheere-Terpstra statistic (EQ-14-017)
-      // takes levels of unequal size.
+      // Under MAINTAINED, a failed target supplies neither metric in this single-target run. Omit the run
+      // from its level. The Jonckheere-Terpstra test accepts levels of unequal size.
       CHECK(m21.has_value() == m10.has_value());
       if (!m21 || !m10) {
         CHECK(apptest::summary_value(r.run_dir, 1) == 1.0);   // FAIL_FRAC: the run's target failed

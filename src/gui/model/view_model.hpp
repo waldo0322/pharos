@@ -54,6 +54,7 @@ struct Wedge {
   double e_hat_rad = 0.0;
   bool running = false;   // a started dwell of the running look (its dwells.csv row has not arrived)
   std::optional<JobKindCode> kind;  // Recorded look, when the recording identifies its job.
+  Time dwell_us = 0;      // length of the dwell; 0: unknown
 };
 
 // The final record of one track of a run folder (13.2.8 replay sources): tracks.csv n_looks, n_hits, bind_target_id
@@ -85,11 +86,11 @@ struct DisplayState {
   bool truth_shown = false;     // operator view (false) / analyst view (true), key T (13.3.2)
   std::int64_t speed_pm = 1000; // status-bar speed; the speed of the next Start (13.3.1)
   Selection selection;
-  GuiParams gui;                // applied gui.* values (display defaults)
+  GuiParams gui;                // applied GuiParams values (display defaults)
   std::uint64_t gui_epoch = 0;  // increases at each apply moment of 13.3.1; screens re-seed their own choices then
   Time seek_us = -1;            // the last seek_time() (ShellActions)
   std::uint64_t seek_epoch = 0;
-  // 13.3.1: apply gui.* values (after the first passed validation following OPEN_SCENARIO, at OPEN_RUN, OPEN_PAIR).
+  // 13.3.1: apply GuiParams values (after the first passed validation following OPEN_SCENARIO, at OPEN_RUN, OPEN_PAIR).
   void apply_gui(const GuiParams& p);
   // Copies the shared display members into a view model.
   void into(ViewModel& vm) const;
@@ -101,7 +102,9 @@ struct ViewModel {
   GuiState state = GuiState::EMPTY;           // state-machine state (13.3a) for gating
   const RunStatic* rs = nullptr;              // run constants; nullptr without a run
   const SnapshotHeader* head = nullptr;       // live: header of the drawn snapshot; replay: the replay index header
-  Time t_disp_us = -1;                        // EQ-13-012 (live) or the replay clock; screens show max(0, t_disp)
+  // EQ-13-012 (live), the last snapshot's time for a run that ended without an END snapshot, or the replay clock.
+  // Screens show max(0, t_disp).
+  Time t_disp_us = -1;
   std::uint64_t seq = 0;                      // snapshot drawn in this frame (DUMP_VIEW panels[].seq); 0 in replay
   std::int64_t wall_us = 0;                   // render-thread wall clock of this frame
 
@@ -113,10 +116,12 @@ struct ViewModel {
   std::span<const EvalTrackRow> ended_eval;
   std::span<const TruthRow> truth;            // TargetId ascending; screens draw it only when truth_shown
   std::span<const JobRow> unstarted;          // JobId ascending (DUMP_VIEW `jobs`)
+  // false: a run stopped below L3. Its recording holds neither the jobs that waited at the stop nor the look that ran.
+  bool waiting_recorded = true;
   const BeamSnapshot* beam = nullptr;         // DUMP_VIEW `beam`
   const Counters* counters = nullptr;
   std::span<const OccBin> occ_open;
-  std::span<const Wedge> wedges;              // the last gui.ppi.wedge_count dwells by start time
+  std::span<const Wedge> wedges;              // the last GuiParams::ppi_wedge_count dwells by start time
   std::span<const TrackFinal> track_finals;   // replay: every track of tracks.csv, TrackId ascending; live: empty
   const RecordStores* stores = nullptr;       // live: capped history; replay: the complete run, no cap
   const PreviewData* preview = nullptr;       // EDIT, READY with a preview; else nullptr
@@ -162,6 +167,7 @@ class LiveViewBuilder {
 
 // Columns of the DWELL ring element (dwells.csv 1-22, 0-based) that the wedge list reads.
 inline constexpr int kDwellColStart = 1;
+inline constexpr int kDwellColEnd = 2;
 inline constexpr int kDwellColBHat = 11;
 inline constexpr int kDwellColEHat = 12;
 inline constexpr int kDwellColRHat = 13;

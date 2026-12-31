@@ -39,11 +39,11 @@ void ShellUi::open_results(std::string path) {
     return;
   }
   std::error_code ec;
-  if (!std::filesystem::is_directory(std::filesystem::u8path(path), ec)) {
+  if (!std::filesystem::is_directory(replay::path_from_utf8(path), ec)) {
     core_.notice("Run folder unavailable: " + path, path);
     return;
   }
-  if (!results::has_report_files(std::filesystem::u8path(path))) {
+  if (!results::has_report_files(replay::path_from_utf8(path))) {
     core_.notice("No PHAROS run record or report files found in " + path, path);
     return;
   }
@@ -148,7 +148,7 @@ void ShellUi::results_actions() {
   const auto path = folder();
   const auto* terminal = current ? core_.session().outcome() : nullptr;
   const bool save_failed = terminal && terminal->result.status == RunStatus::ABORT_IO;
-  const bool saved = !save_failed && !path.empty() && results::has_report_files(std::filesystem::u8path(path));
+  const bool saved = !save_failed && !path.empty() && results::has_report_files(replay::path_from_utf8(path));
   const bool verified = saved && comparable_result();
   const bool success = core_.state() == S::FINISHED;
   bool first = true;
@@ -177,7 +177,8 @@ void ShellUi::results_actions() {
     temporary += ".tmp";
     std::error_code ec;
     if (save_failed) ui::words_wrapped(save_failure_reason().retained);
-    if (!destination.empty() && std::filesystem::is_directory(temporary, ec)) {
+    if ((!outcome || outcome->result.output_error.empty()) && !destination.empty() &&
+        std::filesystem::is_directory(temporary, ec)) {
       const auto absolute = std::filesystem::absolute(temporary, ec);
       if (!ec) temporary = absolute;
       if (!save_failed) ImGui::TextUnformatted("Temporary run folder");
@@ -274,9 +275,11 @@ void ShellUi::results_actions() {
   if (retained) {
     const auto& view = core_.view();
     const auto fade = view.gui ? view.gui->track_ended_fade_us : GuiParams{}.track_ended_fade_us;
-    const char* boundary = view.head->boundary == Boundary::END ? " (end of run)" : "";
-    const auto caption = std::format("Final view at {}{} · {} live, {} ended · Ended tracks stay listed for {}",
-        time_readout(view.t_disp_us), boundary, grouped_integer(view.tracks.size()), grouped_integer(view.ended.size()), time_readout(fade));
+    const auto last = last_update(view);
+    const auto at = last ? last_update_text(*last, core_.strings()) :
+        time_readout(view.t_disp_us) + (view.head->boundary == Boundary::END ? " (end of run)" : "");
+    const auto caption = std::format("Final view at {} · {} live, {} ended · Ended tracks stay listed for {}",
+        at, grouped_integer(view.tracks.size()), grouped_integer(view.ended.size()), duration_readout(fade));
     auto* report = saved ? dynamic_cast<results::ResultsPanel*>(&panel_adapter(0, I::RESULTS)) : nullptr;
     const bool has_tracks = report && report->model().tracks();
     ui::same_line_if_fits((caption + (has_tracks ? " · Recorded tracks" : "")).c_str());
@@ -336,7 +339,7 @@ void ShellUi::results_workspace() {
   auto* report = dynamic_cast<results::ReportWorkspace*>(&panel_adapter(0, I::RESULTS));
   const auto* terminal = current ? core_.session().outcome() : nullptr;
   const bool save_failed = terminal && terminal->result.status == RunStatus::ABORT_IO;
-  const bool saved = !save_failed && !path.empty() && results::has_report_files(std::filesystem::u8path(path));
+  const bool saved = !save_failed && !path.empty() && results::has_report_files(replay::path_from_utf8(path));
   if (report) {
     report->folder_opener = opener;
     report->open_exports = [this] {
@@ -422,8 +425,8 @@ void ShellUi::results_workspace() {
       if (!io_failure && end && end->result.reject == RejectRule::OUTPUT_EXISTS)
         ImGui::TextWrapped("The destination already contains a run.");
       else if (!io_failure && end && end->result.status != RunStatus::ABORT_USER) {
-        const auto why = variant_text(to_token(end->result.status));
-        if (why.recognized) ImGui::TextWrapped("%s", why.tooltip);
+        const auto why = stop_reason(to_token(end->result.status), stop ? stop->message : "", stop ? stop->rule : "");
+        if (!why.empty()) ImGui::TextWrapped("%s", why.c_str());
       }
     } else if (report) {
       { auto identity = report->identity_text(); record_text(identity);
@@ -452,14 +455,17 @@ void ShellUi::results_workspace() {
             auto temporary = replay::path_from_utf8(destination);
             temporary += ".tmp";
             std::error_code ec;
-            if (std::filesystem::is_directory(temporary, ec)) {
+            if (end->result.output_error.empty() && std::filesystem::is_directory(temporary, ec)) {
               ImGui::TextUnformatted("Temporary run folder"); ui::path_text(replay::path_to_utf8(temporary));
             }
           }
           else if (!core_.view().out_root.empty()) { ImGui::TextUnformatted("Output destination"); ui::path_text(std::string(core_.view().out_root)); }
-          if (!end->diagnosis.operation.empty()) ImGui::TextWrapped("Operation   %s", end->diagnosis.operation.c_str());
+          const auto& operation = end->diagnosis.operation;
+          // A stop message begins with its rule, unless the output folder could not be created.
+          const auto told = [stop](const std::string& s) { return stop && stop->message.starts_with(s); };
+          if (!operation.empty() && !told(operation)) ImGui::TextWrapped("Operation   %s", operation.c_str());
           if (stop) {
-            ImGui::TextWrapped("Rule   %s", stop->rule.c_str());
+            if (stop->rule != operation && !told(stop->rule)) ImGui::TextWrapped("Rule   %s", stop->rule.c_str());
             ImGui::TextWrapped("Recorded message   %s", stop->message.c_str());
             if (stop->code) ImGui::TextWrapped("Code   %s", stop->code->c_str());
           }

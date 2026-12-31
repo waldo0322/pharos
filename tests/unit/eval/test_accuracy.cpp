@@ -195,9 +195,41 @@ TEST_CASE("TV-EVL-014 Blair cost and sample period", "[TV][EVL][cost][TST-EVL-02
   CHECK_THAT(b.t_bar, WithinRel(8.4666666667e-4, 1e-10));
   CHECK_THAT(b.c1, WithinRel(80.0946666667, 1e-10));
   CHECK_THAT(b.c2, WithinRel(163.9146666667, 1e-10));
+
   const std::vector<double> c1 = {100, 110, 90, 120, 130, 95};
-  CHECK_THAT(weighted_target_mean(c1, std::vector<double>{2, 1, 1, 1, 1, 1}), WithinRel(106.4285714286, 1e-10));
-  CHECK_THAT(weighted_target_mean(c1, std::vector<double>(6, 1.0)), WithinRel(107.5, 1e-10));
+  std::vector<TargetResult> targets;
+  for (std::size_t i = 0; i < c1.size(); ++i) {
+    auto t = target(static_cast<world::TargetId>(i + 1), rec::EvalState::CENSORED);
+    t.weight = i == 0 ? 2.0 : 1.0;
+    const double period = static_cast<double>(i + 1);
+    const double fraction = 0.001 * period;
+    t.cost = {true, c1[i] - period, fraction, c1[i], c1[i] + 99.0 * period, true, period};
+    targets.push_back(t);
+  }
+  const auto check_mean = [](const SummaryOut& summary, std::uint32_t e, double mean, std::int64_t count) {
+    CAPTURE(e);
+    const auto& r = row(summary, e);
+    REQUIRE(r.a);
+    REQUIRE(r.b);
+    CHECK(r.n == count);
+    CHECK(*r.b == static_cast<double>(count));
+    CHECK_THAT(*r.a / *r.b, WithinRel(mean, 1e-10));
+  };
+  const auto summary = build_summary(targets, RtValues{}, RunTotals{}, EvaluatorConfig{});
+  check_mean(summary, 46, 104.0, 6);
+  check_mean(summary, 47, 0.0035, 6);
+  check_mean(summary, 48, 107.5, 6);
+  check_mean(summary, 49, 454.0, 6);
+  check_mean(summary, 50, 3.5, 6);
+
+  // A seventh target with exposure but no looks contributes zero cost and no sampling period.
+  auto idle = target(7, rec::EvalState::CENSORED);
+  idle.weight = 3.0;
+  idle.cost = cost_terms(1'000'000, 0, 0.0, 0.0, 1000.0, 100000.0);
+  targets.push_back(idle);
+  const auto with_idle = build_summary(targets, RtValues{}, RunTotals{}, EvaluatorConfig{});
+  check_mean(with_idle, 48, 645.0 / 7.0, 7);
+  check_mean(with_idle, 50, 3.5, 6);
 }
 
 TEST_CASE("TV-EVL-016 track completeness and re-acquisition", "[TV][EVL][cap][TST-EVL-016]") {

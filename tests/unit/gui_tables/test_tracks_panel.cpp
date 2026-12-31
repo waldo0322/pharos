@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MIT
 // TRACKS screen in a headless Dear ImGui context: the TRUTH badge rule (13.3.2), Ctrl+C of the cell under the mouse
-// (13.3.6, 13.4.4), row selection into the cross-screen selection (13.2.0), and the no-run state.
+// (13.3.6, 13.4.4), row selection into the cross-screen selection (13.2.0), the no-run state, and the counts below the
+// table of a run that stopped.
 #include <catch2/catch_test_macros.hpp>
 
 #include <optional>
 #include <string>
+
+#include <imgui_internal.h>
 
 #include "gui/display/number_text.hpp"
 #include "gui/panels/tables/tracks_panel.hpp"
@@ -55,6 +58,18 @@ struct Screen {
     if (!panel.on_shortcut(PanelShortcut::COPY, ctx) || act.copies.size() == before) return std::nullopt;
     return act.copies.back();
   }
+  // The text of one frame.
+  std::string text(const ViewModel& vm) {
+    std::string drawn;
+    ui.frame([&] {
+      PanelContext ctx{vm, str, act, ScreenId::TRACKS, 1.0f, false};
+      ImGui::LogToBuffer(0);
+      panel.draw(ctx);
+      drawn = GImGui->LogBuffer.c_str();
+      ImGui::LogFinish();
+    });
+    return drawn;
+  }
   void click(float x, float y, bool truth) {
     ui.mouse_at(x,y);
     frame(truth);
@@ -90,6 +105,60 @@ TEST_CASE("TRACKS without a run shows one line and copies nothing", "[gui_tables
   CHECK(s.panel.model().rows().empty());
   PanelContext ctx{vm, s.str, s.act, ScreenId::TRACKS, 1.0f, false};
   CHECK_FALSE(s.panel.on_shortcut(PanelShortcut::COPY, ctx));
+}
+
+TEST_CASE("The replay of a stopped run says that its live tracks are not recorded", "[gui_tables][tracks_panel]") {
+  // tracks.csv of a stopped run has no rows. The events give the end of track 9, but not the tracks that lived on.
+  const std::string note = "Live tracks are not recorded in a stopped run.";
+  Screen s;
+  s.f.tracks.clear();
+  s.f.eval.clear();
+  s.f.head.stop = StopInfo{kT, std::nullopt, "STOP_USER", "stopped"};
+  const auto replay = [&](sim::Time t) {
+    ViewModel vm = s.f.view(t, false, GuiState::REPLAY, s.wall += 1'000'000, ViewSource::REPLAY);
+    return s.text(vm);
+  };
+  for (const sim::Time t : {kT - 200'000, kT}) {
+    const std::string text = replay(t);
+    CHECK(text.find("1 ended, 1 shown · " + note) != std::string::npos);
+    CHECK(text.find("live,") == std::string::npos);
+  }
+  s.f.ended.clear();
+  CHECK(replay(kT).find("0 ended, 0 shown · " + note) != std::string::npos);
+
+  // The recording of a finished run holds its tracks.
+  Screen whole;
+  const std::vector<TrackFinal> finals(4);
+  ViewModel vm = whole.f.view(kT, false, GuiState::REPLAY, 1'000'000, ViewSource::REPLAY);
+  vm.track_finals = finals;
+  const std::string text = whole.text(vm);
+  CHECK(text.find("3 live, 1 ended, 4 shown") != std::string::npos);
+  CHECK(text.find(note) == std::string::npos);
+}
+
+TEST_CASE("The track counts of a run that ended after its last snapshot name their time", "[gui_tables][tracks_panel]") {
+  // An error of the policy ended the run. The table holds the snapshot of 1.471 s, not one of the end.
+  Screen s;
+  s.f.head.t_us = 1'471'100;
+  const auto shown = [&](GuiState state, Boundary boundary, std::int64_t recorded) {
+    s.f.head.boundary = boundary;
+    ViewModel vm = s.f.view(1'471'100, false, state, s.wall += 1'000'000);
+    Counters counters;
+    counters.counts = {{s.f.str("N_TRACKS"), recorded}};
+    vm.counters = &counters;
+    return s.text(vm);
+  };
+  const std::string counts = "3 live, 1 ended, 4 shown", time = " at 1.471 s, the last update before the run ended";
+  for (const std::int64_t recorded : {4, 9}) {   // with 9 tracks, 5 of them have left the table
+    INFO(recorded);
+    CHECK(shown(GuiState::ABORTED, Boundary::INSTANT, recorded).find(counts + time) != std::string::npos);
+    for (const GuiState state : {GuiState::ABORTED, GuiState::FINISHED}) {
+      const std::string ended = shown(state, Boundary::END, recorded);
+      CHECK(ended.find(counts) != std::string::npos);
+      CHECK(ended.find("last update") == std::string::npos);
+    }
+    CHECK(shown(GuiState::PAUSED, Boundary::INSTANT, recorded).find("last update") == std::string::npos);
+  }
 }
 
 TEST_CASE("A clicked track cell retains its exact copy while the pointer moves", "[gui_tables][tracks_panel]") {

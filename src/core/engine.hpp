@@ -32,9 +32,11 @@ class IEngineHandlers {           // implemented by sim::app::RunContext
   virtual bool wakes_control(const QueueItem&) const = 0;       // classes 2, 4, 5, 6, 7 (CH03 'ctrl')
   virtual void handle(const QueueItem&) = 0;                    // 2.3.2a; may call Engine::enqueue with t >= now
   virtual DispatchResult dispatch(Time now) = 0;  // step (b) of CH03 Algorithm 3.3b; see DispatchResult
-  virtual bool idle_hook_due(Time now) = 0;       // step (c), called only after NOT_STARTED. If idle_called is false,
-                                                  // sets it and returns true only if an L2 plugin exists; else false
-  virtual void call_idle_hook(Time now) = 0;      // on_beam_idle of the L2 plugin (CH08 8.6a.2), after the step count
+  // Step (c) after NOT_STARTED. True at most once per uninterrupted idle interval (CH03 3.3.3), and only if a plug-in
+  // receives BEAM_IDLE on any layer. The call marks the interval as considered.
+  virtual bool idle_hook_due(Time now) = 0;
+  // After the step count, call the recipients in L2, L1, L3 order unless policy.order overrides it.
+  virtual void call_idle_hook(Time now) = 0;
   virtual const EngineReadView& read_view() const = 0;
 };
 

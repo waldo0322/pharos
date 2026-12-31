@@ -208,7 +208,7 @@ std::string string_at(const serial::Value& v, std::initializer_list<std::string_
   return x != nullptr && x->is_string() ? x->as_string() : std::string();
 }
 
-// The {path, ...} entry of a manifest file list (log.files, config.files) with this path; nullptr when absent.
+// The {path, ...} entry of log.files with this path; nullptr when absent.
 const serial::Value* entry_of(const serial::Value* list, std::string_view name) {
   if (list == nullptr || !list->is_array()) return nullptr;
   for (const serial::Value& f : list->as_array()) {
@@ -287,8 +287,7 @@ std::optional<TargetCounts> scenario_target_counts(std::string_view toml_text) {
   if (!targets->is_array()) return std::nullopt;
   for (const serial::TomlValue& t : targets->as_array()) {
     ++c.all;
-    // SPEC-GAP: a resolved file writes track_class on every target (CH10 10.4.4); without it the class is the
-    // default class of the scenario element rules, aircraft.
+    // Fall back to the default target class, aircraft (CH10 10.3).
     const serial::TomlValue* cls = t.find("track_class");
     ++c.by_class[cls != nullptr && cls->is_string() ? cls->as_string() : std::string("aircraft")];
   }
@@ -336,6 +335,21 @@ RunRead read_run_folder(const fs::path& run_dir, std::int64_t cell, std::uint32_
   }
   out.stop.rule = string_at(m.value, {"run", "stop", "rule"});
   out.stop.t_us = string_at(m.value, {"run", "stop", "t_us"});
+  if (d.status == log::RunStatus::REJECTED) {
+    if (const serial::Value* v = m.value.find("validation"); v != nullptr && v->is_array()) {
+      const auto& found = v->as_array();
+      const auto error = std::find_if(found.begin(), found.end(),
+                                      [](const serial::Value& e) { return string_at(e, {"severity"}) == "ERROR"; });
+      if (error != found.end()) out.reason = string_at(*error, {"message"});
+    }
+  } else if (d.status != log::RunStatus::OK) {
+    const std::string code = string_at(m.value, {"run", "stop", "code"});   // null for a stop without an error class
+    const std::string message = string_at(m.value, {"run", "stop", "message"});
+    out.reason = (code.empty() ? "-" : code) + " t_us=" + out.stop.t_us + " ";
+    // The message of a manifest that fails its schema is the path alone (CH12 12.7.6).
+    if (!message.starts_with(out.stop.rule)) out.reason += out.stop.rule + ": ";
+    out.reason += message;
+  }
   {
     serial::Value id = serial::Value::object();
     id.set("commit", serial::Value::string(string_at(m.value, {"tool", "code", "commit"})));
@@ -351,8 +365,8 @@ RunRead read_run_folder(const fs::path& run_dir, std::int64_t cell, std::uint32_
   // summary.csv, quant.csv and targets.csv at every level and grid_err.csv at an effective level (log.level) of L2 or
   // L3 (12.1.2); a deterministically stopped run has its summary.csv in the ABORT form (12.6.4), which batch_runs.csv
   // takes over.
-  const serial::Value* files = path_of(m.value, {"log", "files"});
-  auto listed = [&](std::string_view name) { return entry_of(files, name); };
+  const serial::Value* log_files = path_of(m.value, {"log", "files"});
+  auto listed = [&](std::string_view name) { return entry_of(log_files, name); };
   const bool ok_run = d.status == log::RunStatus::OK;
   if (ok_run) {
     const auto owner = role_owner(m.value, "L1");
@@ -448,7 +462,14 @@ RunRead read_run_folder(const fs::path& run_dir, std::int64_t cell, std::uint32_
 
   if (read_scenario) {
     // The scenario target count of a stopped run, from the file whose SHA-256 the manifest recorded (config.files).
-    const serial::Value* entry = entry_of(path_of(m.value, {"config", "files"}), "scenario.resolved.toml");
+    const serial::Value* entry = nullptr;
+    if (const auto* files = path_of(m.value, {"config", "files"}); files && files->is_array()) {
+      // The run's own file follows any input with the same name.
+      for (const auto& f : files->as_array()) {
+        const auto* path = f.find("path");
+        if (path && path->is_string() && path->as_string() == "scenario.resolved.toml") entry = &f;
+      }
+    }
     const serial::Value* want = entry != nullptr ? entry->find("sha256") : nullptr;
     if (want == nullptr || !want->is_string()) return mismatch("scenario.resolved.toml has no manifest config.files entry");
     const auto text = read_file(run_dir / "scenario.resolved.toml");

@@ -455,8 +455,6 @@ Report run_vectors(const Context& ctx) {
     return rep;
   }
   for (const std::string& id : tv::list_tv_ids(dir)) rep.rows.push_back(vector_row(dir, id));
-  // SPEC-GAP: CH02 2.5.5 also names the oracle result tables of tests/oracle (CH14 14.3.5); none exists in this tree
-  // and no runner reads them yet.
   sort_rows(rep);
   return rep;
 }

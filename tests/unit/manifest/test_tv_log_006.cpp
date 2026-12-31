@@ -27,8 +27,8 @@ using sim::serial::Member;
 using sim::serial::Value;
 namespace lg = sim::log;
 
-constexpr std::string_view kFileSha = "599ddb5fc7a06f1a91dfb8cc9044a2d69fee097893c2144652323373e2ba6efa";
-constexpr std::string_view kDigest = "b13dbf3b2b3a520bb27ae66851e5b3621a4f553aa3891d2751e0accf0284784d";
+constexpr std::string_view kFileSha = "a1ae16f84fd559d176652b7c165273f29a2beadc4a3a5ef5a561d9d8b4cf2b8d";
+constexpr std::string_view kDigest = "b87cae8eb6a35056b38fe83f24e212dab77bc56b2942c9a313ab0a7dbc4ef15f";
 constexpr std::string_view kHashCell = "0e801a888bd5e90cc20e9270b76d9344b79be2f570dcec947df46de1f5a28b8b";
 
 std::size_t first_difference(std::string_view a, std::string_view b) {
@@ -79,7 +79,10 @@ TEST_CASE("TV-LOG-006: env changes keep the digest, a run_index change does not"
 }
 
 TEST_CASE("TV-LOG-006: schema cases of the expectation table, through the builder's check", "[manifest][TV-LOG-006]") {
-  const auto finish = [](Value v) { return lg::finish_manifest(std::move(v), mt::manifest_schema(), 4'000'000); };
+  const mt::Tv006Request sample;
+  const auto finish = [&](Value v) {
+    return lg::finish_manifest(std::move(v), mt::manifest_schema(), 4'000'000, sample.results);
+  };
   const auto failure_of = [](const lg::ManifestResult& r) {
     const Value m = mt::parse(r.bytes);
     const Value* run = m.find("run");
@@ -92,6 +95,7 @@ TEST_CASE("TV-LOG-006: schema cases of the expectation table, through the builde
     CHECK(stop->find("t_us")->as_string() == "4000000");   // OK run: T_end (CH02 2.8.7)
     // The switched manifest carries its own digest (REQ-LOG-018).
     CHECK(m.find("manifest_digest")->as_string() == lg::manifest_digest(m));
+    CHECK(r.failure_path == stop->find("message")->as_string());
     return stop->find("message")->as_string();
   };
   CHECK(finish(built_sample()).schema_ok);
@@ -116,6 +120,25 @@ TEST_CASE("TV-LOG-006: schema cases of the expectation table, through the builde
     const lg::ManifestResult r = finish(std::move(v));
     CHECK_FALSE(r.schema_ok);
     CHECK(failure_of(r).empty());   // the root's required list
+  }
+  SECTION("model and plug-in IDs require a positive version of at most 18 digits") {
+    Value limit = built_sample();
+    limit.find("models")->as_array()[0].set("id", Value::string("ALG-EDF-v123456789012345678"));
+    limit.find("plugins")->as_array()[0].set("alg_id", Value::string("ALG-EDF-v123456789012345678"));
+    CHECK(finish(std::move(limit)).schema_ok);
+    for (const char* suffix : {"0", "01", "1234567890123456789"}) {
+      INFO(suffix);
+      const std::string id = std::string("ALG-EDF-v") + suffix;
+      Value model = built_sample();
+      model.find("models")->as_array()[0].set("id", Value::string(id));
+      CHECK(failure_of(finish(std::move(model))) == "/models/0/id");
+      Value plugin = built_sample();
+      plugin.find("plugins")->as_array()[0].set("alg_id", Value::string(id));
+      CHECK(failure_of(finish(std::move(plugin))) == "/plugins/0/alg_id");
+    }
+    Value v = built_sample();
+    v.find("models")->as_array()[0].set("version", Value::integer(0));
+    CHECK(failure_of(finish(std::move(v))) == "/models/0/version");
   }
   SECTION("models[0] without deviations_run: fails") {
     Value v = built_sample();
@@ -212,6 +235,26 @@ TEST_CASE("TV-LOG-006: the two decision_kinds samples, checked and produced by p
     CHECK(m.find("plugins")->as_array()[0].find("admission_release_rule")->as_string() ==
           "immediate at on_track_deleted");
     CHECK(m.find("plugins")->as_array()[0].find("l2_mode")->is_null());
+  }
+}
+
+TEST_CASE("A missing or empty wcet_source counts as DESIGN in plugins[]", "[manifest]") {
+  const std::array<sim::plugin::DecisionKindDecl, 3> kinds{{{"FIRST", 10}, {"SECOND", 20}, {"THIRD", 30}}};
+  sim::plugin::PluginMeta meta{};
+  meta.alg_id = "ALG-EXT-COST-v1";
+  meta.variant = "STANDARD";
+  meta.short_name = "COST";
+  meta.layers = static_cast<sim::plugin::LayerMask>(sim::plugin::Layer::L3);
+  meta.api_required = {1, 0};
+  meta.decision_kinds = kinds;
+  const std::vector<std::string> source{"PUBLISHED", ""}, basis{"smith2020, table 3"};
+  const lg::PluginRecord p = lg::plugin_record(0, meta, source, basis);
+  REQUIRE(p.decision_kinds.size() == 3);
+  CHECK(p.decision_kinds[0].source == "PUBLISHED");
+  CHECK(p.decision_kinds[0].basis == "smith2020, table 3");
+  for (std::size_t i : {1u, 2u}) {
+    CHECK(p.decision_kinds[i].source == "DESIGN");
+    CHECK(p.decision_kinds[i].basis.empty());
   }
 }
 

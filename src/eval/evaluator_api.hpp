@@ -80,8 +80,8 @@ class IEvaluator : public IEvalReadView {                     // CH11 11.0.3 Eva
   virtual void check_before_pointing(TrackId, Time t0, const PredictResult&, const DwellAim& aim) = 0;
   // TRACK_INIT, TRACK_CONFIRM, TRACK_UPDATE (CH11 11.0.3). For a TRACK_UPDATE the evaluator sends updates.csv
   // columns 51 - 61 with the key update_key(track_id, first DetectionId or 0) of core/records/row_builder.hpp.
-  // TrackRecordView::ls_fix marks a notification without an updates.csv row: no columns are due for it, and the
-  // run assembler drops any that an implementation still sends (src/app/record_gate.hpp).
+  // For a least-squares fix (ls_fix) the evaluator sends no updates.csv columns and
+  // RunContext::track_record closes no row.
   virtual void on_track_record(const TrackRecordView&) = 0;
   virtual void check_at_termination(TrackId, Time, TerminationReason) = 0;
   virtual void on_job_record(const JobRecordView&) = 0;

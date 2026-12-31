@@ -13,6 +13,7 @@
 #include <utility>
 
 #include "core/serial/toml_tree.hpp"
+#include "core/utf8_path.hpp"
 #include "gui/model/display_text.hpp"
 #include "gui/model/screen_id.hpp"
 #include "gui/model/session.hpp"
@@ -45,6 +46,27 @@ TEST_CASE("embedded table: sorted, unique, valid keys and English text", "[gui_s
   }
 }
 
+TEST_CASE("GUI text calls the shared resource the antenna", "[gui_shell][strings]") {
+  constexpr std::string_view phrases[]{
+      "one beam", "shared beam", "beam job", "beam stop", "beam activit", "beam is free", "beam stays free",
+      "beam was idle", "on the beam", "occupied beam", "occupied the beam", "hold the beam", "holds the beam",
+      "share the beam", "beam waits", "beam contention", "beam hold"};
+  for (const auto& row : string_rows()) {
+    std::string text(row.en);
+    for (char& c : text) {
+      if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+      if (c == '-') c = ' ';
+    }
+    if (text.find("beam") == text.npos) continue;
+    CAPTURE(row.key, row.en);
+    // Allow "one beamwidth", "on the beam axis" and "on the Beam timeline".
+    for (std::string_view term : {"beamwidth", "beam axis", "beam timeline"}) {
+      for (auto pos = text.find(term); pos != text.npos; pos = text.find(term, pos)) text.replace(pos, term.size(), " ");
+    }
+    for (auto phrase : phrases) CHECK(text.find(phrase) == text.npos);
+  }
+}
+
 TEST_CASE("The three run scenes use their published English labels", "[gui_shell][strings]") {
   const Strings en{};
   const std::pair<std::string_view, std::string_view> wording[] = {
@@ -52,12 +74,7 @@ TEST_CASE("The three run scenes use their published English labels", "[gui_shell
       {"menu.file.open_scenario", "Open scenario..."},
       {"scene.missing", "Example file not found."},
       {"panel.scenario.title", "Scenario"},
-      {"scene.policy", "Scheduling policy"},
-      {"scene.seed", "Seed"},
-      {"scene.index", "Run number"},
-      {"scene.output", "Output destination"},
       {"panel.settings.title", "Experiment settings"},
-      {"scene.reference", "Reference model"},
       {"runctl.button.start", "Start run"},
       {"scene.checking", "Checking inputs…"},
       {"scene.ready", "Ready to run"},
@@ -70,43 +87,25 @@ TEST_CASE("The three run scenes use their published English labels", "[gui_shell
       {"menu.run.pause", "Pause"},
       {"menu.run.resume", "Resume"},
       {"menu.run.stop", "Stop run..."},
-      {"scene.ten", "Aim for 10 simulated seconds per real second."},
-      {"scene.maximum", "Run without pacing delays."},
-      {"scene.paused", "Paused"},
       {"panel.ppi.title", "Plan view (PPI)"},
       {"panel.gantt.title", "Beam timeline"},
-      {"scene.estimated", "Estimated track"},
-      {"scene.position", "Simulated target position"},
       {"panel.tracks.title", "Tracks"},
       {"panel.events.title", "Events"},
       {"panel.resources.title", "Resources"},
-      {"scene.finalizing", "Finalizing run…"},
       {"dialog.stop.title", "Stop this run?"},
       {"scene.keep", "Keep running"},
       {"button.stop", "Stop run"},
       {"scene.stay", "Stay paused"},
-      {"scene.completed", "Run completed"},
       {"scene.stopped", "Stopped by user"},
       {"runctl.label.run_folder", "Run folder"},
       {"panel.results.button.compare", "Compare with another run..."},
-      {"scene.run_a", "Baseline A"},
-      {"scene.run_b", "Candidate B"},
-      {"compare.head.policy", "Policy"},
-      {"compare.head.status", "Run status"},
-      {"scene.seed_differ", "Seeds differ."},
       {"scene.different_builds", "Different builds"},
       {"scene.outside", "Settings outside the policy differ"},
-      {"compare.summary.metric", "Metric"},
-      {"compare.summary.group", "Group"},
-      {"compare.summary.unit", "Unit"},
       {"compare.side.a", "A"},
       {"compare.side.b", "B"},
-      {"compare.summary.delta", "Difference (B − A)"},
       {"compare.tab.targets", "Target pairs"},
       {"compare.tab.keys", "Input differences"},
       {"compare.keys.absent", "One side only"},
-      {"compare.summary.note", "One run per side. Use a campaign for statistical inference (command line: pharos --campaign <file>)."},
-      {"scene.trajectories", "The simulated trajectories differ. Targets cannot be paired."},
   };
   for (const auto& [key, label] : wording) {
     INFO(key);
@@ -117,14 +116,13 @@ TEST_CASE("The three run scenes use their published English labels", "[gui_shell
 TEST_CASE("English labels and formatted status messages", "[gui_shell][strings][REQ-GUI-046]") {
   Strings s;
   CHECK(std::string_view(s.tr("menu.file.label")) == "File");
-  CHECK(std::string_view(s.tr("status.truth_shown")) == "Analyst view");  // 13.3.2
   CHECK(std::string_view(s.tr("no.such_key")) == "no.such_key");
   CHECK(s.fmt("status.ignored", {{"event", "START"}, {"state", "EMPTY"}}) == "START ignored in EMPTY");
   CHECK(format_placeholders("a {x} b {y} {z}", {{"x", "1"}, {"y", "2"}}) == "a 1 b 2 {z}");
   CHECK(format_placeholders("{unclosed", {{"unclosed", "1"}}) == "{unclosed");
 }
 
-TEST_CASE("13.2.0: seventeen screen IDs with title keys panel.<id>.title", "[gui_shell][screens]") {
+TEST_CASE("13.2.0: sixteen screen IDs with title keys panel.<id>.title", "[gui_shell][screens]") {
   std::set<std::string_view> tokens;
   const Strings en;
   for (const ScreenInfo& s : screen_table()) {
@@ -136,6 +134,7 @@ TEST_CASE("13.2.0: seventeen screen IDs with title keys panel.<id>.title", "[gui
     CHECK(&screen_info(s.id) == &s);
   }
   CHECK(tokens.size() == kScreenCount);
+  CHECK_FALSE(screen_from_token("CAMPAIGN").has_value());
   CHECK(title_key_rule("B-SCOPE") == "panel.b_scope.title");
   CHECK(title_key_rule("RUN-CONTROL") == "panel.run_control.title");
 }
@@ -162,8 +161,6 @@ TEST_CASE("13.2.0: visible states of every screen", "[gui_shell][screens]") {
   CHECK_FALSE(visible_in(I::COMPARE, S::REPLAY));
   CHECK(visible_in(I::MANIFEST, S::COMPARE));
   CHECK(visible_in(I::MODEL_CARD, S::ABORTED));
-  CHECK(visible_in(I::CAMPAIGN, S::EMPTY));
-  CHECK_FALSE(visible_in(I::CAMPAIGN, S::RUNNING));
 }
 
 TEST_CASE("13.6.2 session file: defaults, round trip, per-key fall-back", "[gui_shell][session_file]") {
@@ -318,7 +315,7 @@ sim::serial::TomlValue read_test_toml(const std::filesystem::path& path) {
 
 TEST_CASE("Every registry variant and enumerated input has readable GUI text", "[gui_shell][strings]") {
   namespace fs = std::filesystem;
-  const auto root = fs::u8path(PHAROS_GUI_CATALOG_ROOT);
+  const auto root = sim::core::path_from_utf8(PHAROS_GUI_CATALOG_ROOT);
   for (const auto& row : string_rows()) {
     const std::string_view key(row.key), label(row.en);
     if (key.starts_with("variant.") && key.ends_with(".name")) {
@@ -337,8 +334,6 @@ TEST_CASE("Every registry variant and enumerated input has readable GUI text", "
         CHECK(label == "IPDA with probabilistic data association (PDA) updates");
       else if (key == "variant.v_w_minsep.name")
         CHECK(label == "Targets closer than the minimum separation");
-      else if (key == "variant.v_f2b.name")
-        CHECK(label == "Primary track deleted outside coverage");
       else
         CHECK(std::count_if(label.begin(), label.end(), [](unsigned char c) { return (c & 0xc0) != 0x80; }) <= 36);
     }
@@ -412,7 +407,7 @@ TEST_CASE("Every registry variant and enumerated input has readable GUI text", "
 
 TEST_CASE("Run guide reader tables follow the recorded column order and vocabulary", "[gui_shell][output-guide]") {
   namespace fs = std::filesystem;
-  const auto root = fs::u8path(PHAROS_GUI_CATALOG_ROOT);
+  const auto root = sim::core::path_from_utf8(PHAROS_GUI_CATALOG_ROOT);
   struct Entry { std::string_view file, row, body; };
   constexpr Entry generated[] = {
 #include "log/output_guide_data.inc"

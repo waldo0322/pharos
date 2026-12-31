@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 
 #include "core/config/context.hpp"
 #include "core/config/layers.hpp"
@@ -30,6 +31,12 @@ void assign_explicit_target_ids(serial::TomlValue& c, const Merged& d, Validatio
 // [[target]] of C in ascending TargetId, so that a file and its resolved file hash alike (CH10 10.3.6).
 void sort_targets_by_id(serial::TomlValue& c);
 
+// The source of the decision kind at position i among the entries of alg.<s>.wcet_source (CH08 8.13.2). By convention a
+// missing or empty entry counts as DESIGN, in the check of alg.<s>.wcet_basis (X26) and in the manifest.
+inline std::string_view wcet_source_at(std::span<const std::string> entries, std::size_t i) noexcept {
+  return i < entries.size() && !entries[i].empty() ? std::string_view(entries[i]) : std::string_view("DESIGN");
+}
+
 // Inputs of the rules: C, the merged tree D (sources, declarations), U and the track classes of the run.
 struct RuleInput {
   const serial::TomlValue& c;
@@ -39,8 +46,8 @@ struct RuleInput {
   std::span<const std::string> classes;
 };
 
-// SCN_SPAWN_TIME, CFG_COMBINATION rules 2, 4 - 6, 8, 14, 16, 17, 24, 25, CFG_CROSS_KEY X1 - X4, X6, X7, X9 - X15,
-// X18 - X20, X22, X23, X25, X26 and CFG_LAMBDA.
+// SCN_SPAWN_TIME, CFG_COMBINATION rules 2, 4 - 6, 8, 16, 17, 24, 25, CFG_CROSS_KEY X1 - X4, X6, X7, X9 - X15,
+// X18 - X20, X22, X23, X25 - X30 and CFG_LAMBDA.
 void check_global_rules(const RuleInput& in, ValidationLog& log);
 
 // k_max,cfg of CH10 10.5.2 rule 17 (CH07 7.6.7 item 1).

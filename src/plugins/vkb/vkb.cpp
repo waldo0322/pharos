@@ -35,7 +35,7 @@ constexpr std::array<ParamDecl, 10> kParams{{
 }};
 
 // CH08 8.6.4 PluginMeta::citations: the bibliography key of each registry citation, registry order, each once.
-constexpr std::array<std::string_view, 2> kCitations{{"vankeuk1993phased", "cox2025split"}};
+constexpr std::array<std::string_view, 1> kCitations{{"vankeuk1993phased"}};
 
 constexpr plugin::DecisionKindId kRevisitDecision = 0;   // VKB-REVISIT (CH09 9.1.6)
 
@@ -51,13 +51,14 @@ double clip_broadside(double x_rad) {
   return std::clamp(x_rad, -edge, edge);
 }
 
-// EQ-09-046 from one int_bisect call (CH03 3.10.8): the longest whole-microsecond interval in [T_min, T_max] that
-// keeps the condition, T_min if it is already violated there, T_max if it is never violated (found = false).
+// For EQ-09-046, finding the longest passing interval with int_bisect (CH03 3.10.8) assumes that a violation
+// persists at all longer intervals. Otherwise the search can miss a longer passing interval.
+// Use T_min if it already violates the limit, T_max if it still meets the limit (found = false).
 template <class G>
 Time revisit_root(G&& violated, Time t_min, Time t_max, bool& upper_clamp) {
   const num::IntBisectResult r = num::int_bisect(violated, t_min, t_max);
   // T_min <= T_max is checked in init and both are in the parameter ranges, so the precondition holds.
-  if (r.status != num::Status::Ok) throw std::logic_error("ALG-VKB-v1: revisit interval bounds out of domain");
+  if (r.status != num::Status::Ok) throw std::logic_error("revisit interval bounds out of domain");
   upper_clamp = !r.found;
   if (!r.found) return t_max;
   return r.t == t_min ? t_min : r.t - 1;
@@ -92,7 +93,7 @@ plugin::MayChangeMask VkbPlugin::requires_may_change_of(const plugin::ParamSet& 
 void VkbPlugin::init(plugin::InitContext& ctx, const plugin::ParamSet& params) {
   variant_ = std::string(ctx.alg_variant());   // valid only during init: keep a copy
   if (variant_ != "COVARIANCE" && variant_ != "ANALYTIC")
-    throw std::invalid_argument("ALG-VKB-v1: unknown variant " + variant_);
+    throw std::invalid_argument("unknown variant " + variant_);
   meta_.variant = variant_;
   analytic_ = variant_ == "ANALYTIC";
   // Keys with a registry default are always present: stage S2 fills them (CH10 10.1.4).
@@ -102,11 +103,11 @@ void VkbPlugin::init(plugin::InitContext& ctx, const plugin::ParamSet& params) {
   k_select_ = params.get_string("snr_control") == "K-SELECT";
   sn0_db_ = params.get_float("sn0_db");
   // Domain T_rev,min <= T_rev,max (9.6); stage S2 refuses it first (CH10 10.5.2a X7).
-  if (t_min_us_ > t_max_us_) throw std::invalid_argument("ALG-VKB-v1: t_min_us > t_max_us");
+  if (t_min_us_ > t_max_us_) throw std::invalid_argument("t_min_us > t_max_us");
   if (analytic_) {
     // Declaration required with ANALYTIC (required_if); S2 rejects a run without them (CFG_REQUIRED).
     if (!params.has("analytic.sigma_mps2") || !params.has("analytic.theta_s"))
-      throw std::invalid_argument("ALG-VKB-v1: ANALYTIC needs analytic.sigma_mps2 and analytic.theta_s");
+      throw std::invalid_argument("ANALYTIC needs analytic.sigma_mps2 and analytic.theta_s");
     sigma_mps2_ = params.get_float("analytic.sigma_mps2");
     theta_s_ = params.get_float("analytic.theta_s");
   }
@@ -172,12 +173,12 @@ Time VkbPlugin::analytic_interval(const plugin::ReadContext& ctx, const TrackVie
   const double b_rad = 0.5 * radar.beamwidth_rad(0, false, 0.0);   // broadside one-way half beamwidth
   // Domain (9.6): r <= 0 or a NaN T_A makes the plug-in throw; the host stops the run with E-PLG PLUGIN_EXCEPTION
   // (CH08 8.6b).
-  if (!(v.range_upd_m > 0.0)) throw std::domain_error("ALG-VKB-v1: ANALYTIC needs a positive range estimate");
+  if (!(v.range_upd_m > 0.0)) throw std::domain_error("ANALYTIC needs a positive range estimate");
   const Analytic a = analytic(v.range_upd_m, sigma_mps2_, theta_s_, b_rad, sn0_lin, radar.pfa(), v0_);
   const double x_us = 1e6 * a.t_a_s;
   // T_rev = min(max(llround(1e6 T_A), T_rev,min), T_rev,max); llround is monotone, so the clamp ends are decided on
   // x_us first, which keeps llround inside the int64 range.
-  if (std::isnan(x_us)) throw std::domain_error("ALG-VKB-v1: ANALYTIC interval is not a number");
+  if (std::isnan(x_us)) throw std::domain_error("ANALYTIC interval is not a number");
   if (x_us >= static_cast<double>(t_max_us_)) return t_max_us_;
   if (x_us <= static_cast<double>(t_min_us_)) return t_min_us_;
   return std::clamp(static_cast<Time>(std::llround(x_us)), t_min_us_, t_max_us_);

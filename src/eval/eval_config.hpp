@@ -48,9 +48,10 @@ struct EvalTargetInfo {
 };
 
 // T_cm of EQ-11-002: (n_init - 1 + m_c) T_min + k_h t_d + t_sw. T_min is the resolved radar.min_set_interval_us, the
-// spacing the resource manager keeps between the host looks of a track (CH08 EQ-08-030; 100 000 us nominal), so that
-// T_cm stays the earliest possible confirmation. m_c is 0 (IMMEDIATE), 1 (EXISTENCE) or track_mgmt.confirm.m
-// (M-OF-N). core::kTimeOverflow (-1) when a term leaves the time_add / time_mul domain.
+// spacing the resource manager keeps between the host looks of a track (CH08 EQ-08-030; 100 000 us nominal), and t_d
+// the shortest dwell of the run, so that T_cm is a lower bound of the confirmation time. m_c is 0 (IMMEDIATE),
+// 1 (EXISTENCE) or track_mgmt.confirm.m (M-OF-N). core::kTimeOverflow (-1) when a term leaves the time_add / time_mul
+// domain.
 constexpr Time confirm_min_time_us(std::int64_t n_init, std::int64_t m_c, std::int64_t k_h, Time t_min_us, Time t_d_us,
                                    Time t_sw_us) noexcept {
   const Time slots = core::time_mul(n_init - 1 + m_c, t_min_us);
@@ -60,14 +61,13 @@ constexpr Time confirm_min_time_us(std::int64_t n_init, std::int64_t m_c, std::i
 struct EvaluatorConfig {
   // Run and radar timing (CH03, CH06).
   Time t_end_us = 0;                                // T_end
-  Time t_d_us = 1000;                               // radar.dwell_time_us
   Time t_sw_us = 0;                                 // beam switch time
   Time t_cm_us = 0;                                 // EQ-11-002, see confirm_min_time_us
   double rho_s = 0.0;                               // declared search occupancy (CH08 8.8)
   double pt_w = 1.0e6;                              // P_t
   double tau_e_s = 93.6e-6;                         // tau_e(w) of radar.waveform.id
   std::uint8_t waveform_id = 8;                     // radar.waveform.id (w_i = w, EQ-11-001)
-  geo::GeoConfig geo{};                             // coverage function inputs (CH04 EQ-04-038)
+  geo::GeoConfig geo{};                             // coverage function inputs (CH04 EQ-04-038), longest dwell
   // The run's antenna pattern for the pointing loss L_p of EQ-11-020: the variant, angle argument, norm and the
   // resolved parameters N, c_N and theta_sq0 of the pattern the sensor uses (CH06 6.4.6 pointing_loss_db).
   world::radar::PatternVariant pattern = world::radar::PatternVariant::BLAIR_PI;
@@ -79,7 +79,7 @@ struct EvaluatorConfig {
   // MDL-EVL-SAMPLE-v1, MDL-EVL-LOST-v1, MDL-EVL-FAIL-v1.
   SampleVariant sample = SampleVariant::GRID_PREDWELL_EVENT;
   // test.eval.prepoint_off: the switch of the [test] section, outside the registry and the schema, present only in a
-  // configuration of meta.purpose = TEST (CH10 10.2.1 row 23a, CH11 11.3 application order of the pre-pointing
+  // configuration of meta.purpose = TEST (CH10 10.2.1, CH11 11.3 application order of the pre-pointing
   // judgement); it turns the PREPOINT instants off.
   bool prepoint_off = false;
   LostVariant lost = LostVariant::AXIS;

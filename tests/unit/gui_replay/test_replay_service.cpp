@@ -576,16 +576,28 @@ TEST_CASE("recording diagnostics use X while the editable scenario Y remains ope
   CHECK(editor.identity().scenario_id == editor_id);
 }
 
-TEST_CASE("indexing explains invalid saved settings without exposing parser codes", "[gui_replay][index_diagnostic]") {
+TEST_CASE("indexing gives the reason why this version refuses the saved files", "[gui_replay][index_diagnostic]") {
   Strings en;
-  ReplayService svc(en, [](const RunFolder&, std::string* why) -> std::optional<RunStatic> {
-    *why = "config.resolved.toml: E-CFG CFG_FILE_KIND <unsaved> meta = -: the file has no [meta] table";
+  std::string reason, detail, remedy = "run the scenario again.";
+  SECTION("a setting") {
+    remedy = "correct the setting and run the scenario again.";
+    reason = "config.resolved.toml: track_mgmt.init_dwells = 3 is refused: init_dwells > radar.max_dwells_per_look = 2";
+    detail = "the saved settings in config.resolved.toml do not pass the input checks of this version because "
+             "track_mgmt.init_dwells = 3 is refused: init_dwells > radar.max_dwells_per_look = 2.";
+  }
+  SECTION("the scenario") {
+    reason = "scenario.resolved.toml differs from stage S3 of config.resolved.toml";
+    detail = "the saved scenario in scenario.resolved.toml differs from the one that this version makes from "
+             "config.resolved.toml.";
+  }
+  ReplayService svc(en, [&](const RunFolder&, std::string* why) -> std::optional<RunStatic> {
+    *why = reason;
     return {};
   });
-  const auto folder = utf8(golden("invalid_saved_settings"));
-  REQUIRE(svc.open_run(folder));
+  REQUIRE(svc.open_run(utf8(golden("refused_saved_files"))));
   REQUIRE_FALSE(svc.wait_ready());
-  CHECK(svc.last_error() == svc.failed_folder() + "\nReplay not possible: the saved settings are incomplete or invalid (config.resolved.toml). Results can still be opened. To replay, run the scenario again.");
+  CHECK(svc.last_error() == svc.failed_folder() + "\nReplay not possible: " + detail +
+        " Results can still be opened. To replay, " + remedy);
 }
 
 TEST_CASE("collecting an earlier worker keeps a later verification error paired with its folder", "[gui_replay]") {

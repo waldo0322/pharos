@@ -8,7 +8,7 @@
 #
 # Units: "base;geo;serial;registry;config;platform;gui_skeleton;gui_shell;gui_display;gui_editor_core;
 #         gui_panel_settings;gui_panel_scenario;gui_panel_policy" (the three screens in any order; with
-#         "num;kernel;targets;radar;scenario" before gui_editor_core the preview of SCENARIO is drawn too).
+#         "num;kernel;targets;eval_stats;radar;scenario" before gui_editor_core the preview of SCENARIO is drawn too).
 include("${CMAKE_SOURCE_DIR}/src/gui/panels/editor/editor_panels.cmake")
 
 pilot_unit(gui_panel_settings

@@ -39,7 +39,6 @@ GuideColumn guide_column(std::string_view file, std::string_view name) {
     const auto meaning = line.find("] ");
     if (unit != line.npos && meaning != line.npos && line.substr(0, unit) == name) {
       auto unit_name = line.substr(unit + 2, meaning - unit - 2);
-      if (unit_name == "square metres") unit_name = "square meters";
       auto description = line.substr(meaning + 2);
       if (file == "targets.csv" && name == "state")
         description = "Final outcome. FAILED = Failed, CENSORED = Ended without scored failure, EXCLUDED = Excluded.";

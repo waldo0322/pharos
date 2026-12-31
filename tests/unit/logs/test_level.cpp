@@ -66,8 +66,8 @@ TEST_CASE("file sets of CH12 12.1a.1 per level", "[logs][level][TST-LOG-004]") {
 TEST_CASE("events.csv and warning filters of CH12 12.3.2", "[logs][level]") {
   CHECK(sim::log::event_min_level("RUN_START") == LogLevel::L1);
   CHECK(sim::log::event_min_level("TRACK_DELETE") == LogLevel::L1);
+  CHECK(sim::log::event_min_level("PLAN_REJECT") == LogLevel::L2);
   CHECK(sim::log::event_min_level("JOB_DISCARD") == LogLevel::L2);
-  CHECK(sim::log::event_min_level("RELOOK_CREATE") == LogLevel::L2);
   CHECK(sim::log::event_min_level("LOOK_END") == LogLevel::L3);
   CHECK(sim::log::event_min_level("PDEST_UPDATE") == LogLevel::L3);
   CHECK_FALSE(sim::log::event_min_level("EVAL_TICK").has_value());

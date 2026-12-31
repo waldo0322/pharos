@@ -24,8 +24,8 @@ domain = "The site key ranges of the MDL-GEO-FRAMES-v1 parameter table. Local ba
 numeric = ["NONE"]
 rng = []
 validation = { tv = ["TV-GEO-010", "TV-GEO-015", "TV-GEO-021", "TV-GEO-022"], tst = [] }
-approx = "The table of CH04 4.2.5. The height error of the curvature-sphere approximation is at most 4.83 m within 135 km of the site [D]; it is roughly proportional to 1/M - 1/N, largest at latitude 0 deg and smaller at higher latitudes [D]."
-code = ["include/pharos/geo.hpp", "src/core/geo/geo_internal.hpp", "src/core/geo/earth.cpp"]
+approx = "The table of CH04 4.2.5. In the checked samples (three site latitudes) the height error of the curvature-sphere approximation is at most 4.83 m at 135 km from the site and 21.62 m at 286 km [D]; it is roughly proportional to 1/M - 1/N, largest at latitude 0 deg and smaller at higher latitudes [D]."
+code = ["include/pharos/geo.hpp", "src/core/geo/geo_internal.hpp", "src/core/geo/earth.cpp", "src/core/geo/frames.cpp"]
 equations = ["EQ-04-021", "EQ-04-022", "EQ-04-023", "EQ-04-024", "EQ-04-025", "EQ-04-026", "EQ-04-027"]
 citations = ["nima2000wgs84, tab. 3.1", "crouse2015simulating"]
 
@@ -33,7 +33,7 @@ citations = ["nima2000wgs84, tab. 3.1", "crouse2015simulating"]
   name = "CURVED-SPHERE"
   source = "nima2000wgs84, tab. 3.1"
   tag = "D"
-  tags = ["S", "D"]
+  tags = ["P", "D"]
   implemented = true
   class = "STANDARD"
 
@@ -58,11 +58,11 @@ adr = ["ADR-0021", "ADR-0401", "ADR-9014"]
 default_variant = "BROADSIDE60"
 used_if = "always"
 chapter = "CH04"
-domain = "A position with r < 1 m gives (false, RANGE_WINDOW) (CH04 4.5.3). tau_e < t_d. The range window is empty only when the margin m_r exceeds (R_max - R_min) / 2; within the range [0, 5000] m of track_mgmt.coverage_range_margin_m even the narrowest window (waveform 8, width 121 835.7 m, limit m_r = 60 917.827 m) is not empty [D]."
+domain = "A position with r < 1 m gives (false, RANGE_WINDOW) (CH04 4.5.3). The range margin is fixed at 0 m. The receive window is empty when t_d < 2 tau_e (187.2 us for waveform 8). Its width is 121 835.7 m for a dwell of 1 ms and 271 731.9 m for one of 2 ms [D]."
 numeric = ["N12", "EQ-04-009"]
 rng = []
 validation = { tv = ["TV-GEO-013", "TV-GEO-014", "TV-GEO-023"], tst = ["TST-GEO-014", "TST-GEO-015"] }
-approx = "Partial eclipsing (only part of the echo received) counts as not received (ADR-0021). Target motion during 1 ms is neglected (v t_d: 4.7 m at 4 734 m/s) [D]."
+approx = "Partial eclipsing (only part of the echo received) counts as not received (ADR-0021). Target motion during a dwell is neglected (v t_d: 2 m at 1 000 m/s, the highest start speed, and 2 ms, the longest default dwell) [D]."
 code = ["include/pharos/geo.hpp", "src/core/geo/geo_internal.hpp", "src/core/geo/coverage.cpp"]
 equations = ["EQ-04-036", "EQ-04-037", "EQ-04-038"]
 citations = ["blair1996tr, p. 1-4, p. 2-1, p. 2-3, p. 2-7, p. 4-1, tab. 2.2, fig. 2.1–2.2, fig. 2.4", "blair1998benchmark, p. 1099, p. 1107", "richards2014fundamentals, sec. 3.1.1, sec. 3.1.3, eq. (3.9)"]
@@ -142,7 +142,7 @@ citations = ["nima2000wgs84, tab. 3.1", "blair1996tr, p. 1-4, p. 2-5, p. 2-7, p.
   name = "WGS84"
   source = "nima2000wgs84, tab. 3.1"
   tag = "D"
-  tags = ["S", "D"]
+  tags = ["P", "D"]
   implemented = true
   class = "STANDARD"
 
@@ -257,12 +257,12 @@ adr = ["ADR-0038", "ADR-0403"]
 default_variant = "SPHERICAL"
 used_if = "always"
 chapter = "CH04"
-domain = "The horizon angle is computed only for h_G >= 0; for h_G < 0 the result is false. The site height is h_s >= 0 (MDL-GEO-FRAMES-v1 parameter table). horizon_angle_rad with h < 0 is E-NUM (GEO_HORIZON_H)."
+domain = "NONE returns true before any height is computed. The horizon angle is computed only for h_G >= 0; for h_G < 0 the result is false. The site height is h_s >= 0 (MDL-GEO-FRAMES-v1 parameter table). horizon_angle_rad with h < 0 is E-NUM (GEO_HORIZON_H)."
 numeric = ["NONE"]
 rng = []
 validation = { tv = ["TV-GEO-011", "TV-GEO-012"], tst = ["TST-GEO-012"] }
-approx = "No terrain, multipath or ducting. The height error of the reference sphere is bounded by the table of CH04 4.2.5; the central-angle error near the decision boundary is at binary64 rounding level (1e-15 rad) [D]."
-code = ["include/pharos/geo.hpp", "src/core/geo/los.cpp"]
+approx = "No terrain, multipath or ducting. The table of CH04 4.2.5 lists the height error of the reference sphere for the checked samples; the central-angle error near the decision boundary is at binary64 rounding level (1e-15 rad) [D]."
+code = ["include/pharos/geo.hpp", "src/core/geo/los.cpp", "src/core/geo/coverage.cpp"]
 equations = ["EQ-04-028", "EQ-04-029", "EQ-04-030"]
 citations = ["mw-effearthradius", "doerry2013earth", "mw-horizonrange"]
 

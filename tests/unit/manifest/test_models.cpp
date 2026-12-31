@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // tests/unit/manifest/test_models.cpp: models[] and plugins[] assembly (CH12 12.7.2) from the embedded registry and a
-// resolved SCN-BLAIR-T1 configuration (class, experimental and validation values, reference_changed), appendix E
-// Algorithm E.2 (TV-DOC-116), the registry constants, validation[] records, the flags taken from the
+// resolved SCN-BLAIR-T1 configuration (class, experimental and validation values, reference_changed), applicable
+// PRMs (TV-DOC-116), the registry constants, validation[] records, the flags taken from the
 // resolved configuration and the resolved-configuration group; the whole manifest of that run passes the schema.
 #include <algorithm>
 #include <map>
@@ -119,7 +119,7 @@ TEST_CASE("models[]: one element per item of U from the registry and the resolve
   REQUIRE_FALSE(rc.classes.empty());
   CHECK(edf->params.find("alg.edf." + rc.classes[0] + ".period_us") != nullptr);
   // MDL-RAD-LOOKCOMB-v1 runs BLAIR-OR, set by the blair96_radar preset (not the registry default); the validation
-  // presets select three validation variants (appendix E E.6).
+  // presets select three validation variants.
   const auto comb =
       std::find_if(g.models.begin(), g.models.end(), [](const auto& m) { return m.id == "MDL-RAD-LOOKCOMB-v1"; });
   REQUIRE(comb != g.models.end());
@@ -255,8 +255,7 @@ TEST_CASE("flags from the resolved configuration: key paths of the experimental 
   CHECK(f.experimental_marks.empty());
   CHECK(f.reference_marks.empty());
 
-  // Two elements with the same experimental field give one mark; a reference cause on a key (no selector) is shown by
-  // models[].reference_changed and not repeated in flags.reference_marks.
+  // Repeated element fields give one mark. Registry parameters stay in models[].reference_changed.
   rc.exploratory.experimental_marks = {"SCN_BLAIRGEO", "target[r1].kind=AIRCRAFT-RANDOM",
                                        "target[r2].kind=AIRCRAFT-RANDOM"};
   rc.exploratory.causes = {{cfg::ExploratoryReason::kExperimentalVariant, "target[r1].kind=AIRCRAFT-RANDOM"},
@@ -269,7 +268,71 @@ TEST_CASE("flags from the resolved configuration: key paths of the experimental 
   CHECK(f.reference_marks == std::vector<std::string>{"target_group.rcs_set_m2"});
 }
 
-TEST_CASE("Appendix E Algorithm E.2: variant, key in / not_in, inactive keys, document-level PRMs", "[manifest][models]") {
+TEST_CASE("class and scenario reference values reach the manifest", "[manifest][models]") {
+  const mt::fs::path root(PILOT_REPO_ROOT_U8);
+  const auto check = [&](std::vector<std::string> sets, const std::string& key, const std::string& reason) {
+    CAPTURE(key, reason);
+    cfg::ResolveOptions o;
+    o.deploy_root = root;
+    o.plugins = kTable;
+    o.set_list = std::move(sets);
+    const cfg::ResolveResult res = cfg::resolve_config({root / "scenarios" / "scn_arc_single.toml", std::nullopt},
+                                                       o, schema(), registry(), cfg::DiskFileSource());
+    std::string lines;
+    for (const cfg::Message& m : res.log.messages()) lines += m.line() + "\n";
+    INFO(lines);
+    REQUIRE(res.config);
+    const auto& rc = *res.config;
+    mt::Tv006Request t;
+    t.inputs->resolved = lg::resolved_inputs(rc, schema(), registry(), "1.0.0");
+    lg::set_config_flags(t.inputs->flags, rc);
+    t.inputs->validation = lg::validation_records(res.log.messages());
+    t.inputs->registry = lg::embedded_registry_info(registry());
+    const auto written = lg::write_manifest(t.request(), mt::manifest_schema());
+    REQUIRE(written.schema_ok);
+    const Value m = mt::parse(written.bytes);
+    const auto reasons = lg::exploratory_reasons(m);
+    CHECK(m.find("flags")->find("exploratory")->as_bool() == !reason.empty());
+    if (reason.empty()) CHECK(reasons.empty());
+    else CHECK(reasons == std::vector<std::string>{reason});
+    const auto contains = [&](const Value& record, const char* field) {
+      for (const Value& x : record.find(field)->as_array())
+        if (x.as_string() == key) return true;
+      return false;
+    };
+    if (key.starts_with("scenario.")) {
+      CHECK(contains(*m.find("flags"), reason == "REFERENCE_CHANGED" ? "reference_marks" : "experimental_marks"));
+    } else {
+      bool found = false;
+      for (const Value& model : m.find("models")->as_array()) {
+        if (model.find("params")->find(key) == nullptr) continue;
+        found = true;
+        CHECK(contains(model, "params_changed") == !reason.empty());
+        CHECK(contains(model, "reference_changed") == !reason.empty());
+      }
+      CHECK(found);
+      CHECK_FALSE(contains(*m.find("flags"), "reference_marks"));
+    }
+  };
+  const std::string key = "track_class.fast.a_lat_max_mps2";
+  std::vector<std::string> settings = {"target[t1].track_class=\"fast\"", "alg.edf.fast.band_edges_m=[0.0]",
+                                        "alg.edf.fast.period_us=[1000000]", "alg.edf.fast.k=[2]", "track_class.fast.dwells=2",
+                                        "track_class.fast.inherit=\"aircraft\"", key + "=50.0"};
+  check(settings, key, "REFERENCE_CHANGED");
+  settings.pop_back();
+  settings.pop_back();
+  settings.insert(settings.end(), {"track_class.fast.v_min_mps=251.0", "track_class.fast.v_max_mps=457.0",
+                                   "track_class.fast.a_lon_max_mps2=19.6133", "track_class.fast.cv_sigma_frac=0.02",
+                                   "track_class.fast.man_sigma_frac=0.5", "track_class.fast.omega_tau_s=2.0", key + "=50.0"});
+  check(settings, key, "REFERENCE_CHANGED");
+  settings.back() = key + "=68.64655";
+  check(settings, key, "");
+  check({"scenario.min_elev_deg=1.0"}, "scenario.min_elev_deg", "REFERENCE_CHANGED");
+  check({"scenario.minsep.range_bins=3"}, "scenario.minsep.range_bins", "REFERENCE_CHANGED");
+  check({"scenario.minsep.mode=\"OFF\""}, "scenario.minsep.mode=OFF", "EXPERIMENTAL_VARIANT");
+}
+
+TEST_CASE("Applicable PRMs: variant, key in / not_in, inactive keys, document-level PRMs", "[manifest][models]") {
   // The TV-LOG-006 sample's PRM records give its deviations_run lists.
   const Value d = mt::tv006_deviations();
   const std::vector<std::pair<std::string, std::string>> used = {{"MDL-RAD-LINK-v1", "PUBLISHED"},
@@ -309,9 +372,9 @@ TEST_CASE("Appendix E Algorithm E.2: variant, key in / not_in, inactive keys, do
   CHECK(lg::document_prms(doc) == std::vector<std::string>{"PRM-002"});
 }
 
-TEST_CASE("TV-DOC-116 (appendix E E.4): Algorithm E.2 on the printed records, runs A and B", "[manifest][TV-DOC-116]") {
-  // The PRM records of the vector as registry/deviations.toml text, read through J as the registry reads them (the
-  // integer conditions in = [6] and not_in = [0] become the strings "6" and "0", like the configuration values).
+TEST_CASE("TV-DOC-116: applicable PRMs for runs A and B", "[manifest][TV-DOC-116]") {
+  // Read the PRM records through J as the registry reads registry/deviations.toml.
+  // The integer in not_in = [0] becomes the string "0", like the configuration value.
   const auto j_of_toml = [](std::string_view text) {
     sim::serial::TomlParseResult r = sim::serial::parse_toml(text);
     REQUIRE(r.ok());
@@ -421,7 +484,7 @@ bw_source = "MODEL"
                                                       {"MDL-RRM-TIMELINE-v1", {"PRM-606"}}});
 
   // Run B: run A without MDL-RAD-DWELLTIMING-v1 (a test input), MDL-RAD-LOOKCOMB-v1:BLAIR-OR, two settings changed.
-  // The MDL-RRM-TIMELINE-v1 condition on models.MDL-RAD-DWELLTIMING-v1 fails because C has no such key (EQ-E-015).
+  // The MDL-RRM-TIMELINE-v1 condition on models.MDL-RAD-DWELLTIMING-v1 fails because C has no such key.
   std::vector<std::pair<std::string, std::string>> used_b = used_a;
   used_b.erase(used_b.begin() + 2);
   used_b[3].second = "BLAIR-OR";
@@ -468,7 +531,7 @@ TEST_CASE("plugins[], validation[] and tracker modes", "[manifest][models]") {
   CHECK(p.requires_may_change == std::vector<std::string>{"K", "REJECT"});
   CHECK(p.api_required == "1.1");
   REQUIRE(p.decision_kinds.size() == 1);
-  CHECK(p.decision_kinds[0].source == "MEASURED");   // CH08 8.13.2 default
+  CHECK(p.decision_kinds[0].source == "DESIGN");   // CH08 8.13.2 default
   CHECK(p.decision_kinds[0].basis.empty());
   CHECK(p.counters.size() == 2);
   CHECK_FALSE(p.admission_release_rule.has_value());

@@ -80,40 +80,73 @@ ArcExpansion expand_arc(const ArcSpec& arc, const geo::Site& site, geo::EarthVar
 
   std::int64_t sum_d = 0;
   std::int64_t prev_end = -1;  // t_off,j-1 + tau_f
+  bool skipped = false;        // a turn has no usable values: its elements of the two lists are placeholders
   for (std::size_t j = 0; j < arc.turns.size(); ++j) {
     const ArcTurn& tn = arc.turns[j];
-    if (tn.has_n_g == tn.has_a_pl) {
-      fail(target::Msg() << "turn " << j << " must give exactly one of n_g and a_pl_mps2");
+    const auto skip = [&] {
       out.t_off_us.push_back(tn.t_on_us);
       out.a_pl_mps2.push_back(0.0);
+      skipped = true;
+    };
+    if (tn.has_n_g == tn.has_a_pl) {
+      fail(target::Msg() << "turn " << j << " must give exactly one of n_g and a_pl_mps2");
+      skip();
       continue;
     }
-    const double a_pl = tn.has_n_g ? target::ng_accel(prm.variant, tn.n_g) : tn.a_pl_mps2;
-    const double sigma = tn.away ? -d : d;
-    const double theta = tn.angle_deg * kD2r;
-    const std::int64_t p =
-        std::llround(((theta * v_a - (sigma * out.a_arc_mps2 + a_pl) * ramps) / a_pl) * 1e6);
-    const std::int64_t t_on = tn.t_on_us;
-    const std::int64_t t_off = (t_on + rise) + p;
-    const std::int64_t d_j = (t_off + fall) - t_on;
-    out.t_off_us.push_back(t_off);
-    out.a_pl_mps2.push_back(a_pl);
-    sum_d += d_j;
-    if (!(a_pl > 0.0)) fail(target::Msg() << "turn " << j << ": plateau acceleration " << a_pl << " is not positive");
-    if (!(p > 0)) fail(target::Msg() << "turn " << j << ": plateau length P = " << p << " us is not positive");
+    // The fields of the turn, each checked before its value is used.
+    const std::size_t errors_before = out.errors.size();
+    double a_pl = tn.a_pl_mps2;
+    if (const char* why = tn.has_n_g ? target::ng_fault(prm.variant, tn.n_g) : nullptr) {
+      fail(target::Msg() << "turn " << j << ": n_g = " << tn.n_g << " is " << why);
+    } else {
+      if (tn.has_n_g) a_pl = target::ng_accel(prm.variant, tn.n_g);
+      if (!(a_pl > 0.0)) fail(target::Msg() << "turn " << j << ": plateau acceleration " << a_pl << " is not positive");
+      if (a_pl > prm.lat_limit_mps2)
+        fail(target::Msg() << "turn " << j << ": plateau acceleration " << a_pl
+                           << " m/s2 exceeds target_model.aircraft.lat_limit_mps2 = " << prm.lat_limit_mps2);
+    }
     if (tn.t_on_us < 0) fail(target::Msg() << "turn " << j << ": t_on_us = " << tn.t_on_us << " is negative");
-    if (prev_end >= 0 && tn.t_on_us < prev_end)
-      fail(target::Msg() << "turn " << j << ": t_on_us = " << tn.t_on_us << " is before the end " << prev_end
-                         << " us of the previous turn");
-    if (a_pl > prm.lat_limit_mps2)
-      fail(target::Msg() << "turn " << j << ": plateau acceleration " << a_pl
-                         << " m/s2 exceeds target_model.aircraft.lat_limit_mps2 = " << prm.lat_limit_mps2);
     if (!angle_allowed(tn.angle_deg))
       fail(target::Msg() << "turn " << j << ": angle_deg = " << tn.angle_deg << " is not one of 360, 720, ..., 3600");
-    prev_end = t_off + fall;
+    if (out.errors.size() > errors_before) {
+      skip();
+      continue;
+    }
+    const double sigma = tn.away ? -d : d;
+    const double theta = tn.angle_deg * kD2r;
+    const double p_s = (theta * v_a - (sigma * out.a_arc_mps2 + a_pl) * ramps) / a_pl;
+    const double p_us = std::round(p_s * 1e6);
+    if (!(p_us > 0.0)) {
+      fail(target::Msg() << "turn " << j << ": plateau length P = " << p_us << " us is not positive");
+      skip();
+      continue;
+    }
+    const TimeConv p = sim::to_us(p_s);
+    if (!p.ok) {
+      fail(target::Msg() << "turn " << j << ": plateau length P = " << p_us << " us" << target::kOutsideTimeRange);
+      skip();
+      continue;
+    }
+    const std::int64_t t_on = tn.t_on_us;
+    const std::int64_t t_off = core::time_add(core::time_add(t_on, rise), p.t_us);
+    const std::int64_t end = core::time_add(t_off, fall);
+    if (end == core::kTimeOverflow) {
+      fail(target::Msg() << "turn " << j << ": t_on_us = " << t_on << " plus the turn duration"
+                         << target::kOutsideTimeRange);
+      skip();
+      continue;
+    }
+    if (prev_end >= 0 && t_on < prev_end)
+      fail(target::Msg() << "turn " << j << ": t_on_us = " << t_on << " is before the end " << prev_end
+                         << " us of the previous turn");
+    out.t_off_us.push_back(t_off);
+    out.a_pl_mps2.push_back(a_pl);
+    sum_d = core::time_add(sum_d, end - t_on);  // overflows only for turns that overlap, an error above
+    prev_end = end;
   }
   if (prev_end >= 0 && prev_end > life_us)
     fail(target::Msg() << "the last turn ends at " << prev_end << " us, after the target life " << life_us << " us");
+  if (skipped || sum_d == core::kTimeOverflow) return out;  // the arc below needs the total duration of the turns
 
   out.lambda_rad = (v_a * sim::to_seconds(life_us - sum_d)) / rho_a;
   if (!(std::fabs(arc.center_bearing_deg) + out.lambda_rad / (2.0 * kD2r) <= 60.0))

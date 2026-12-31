@@ -21,6 +21,7 @@
 #include "gui/panels/geo/layers.hpp"
 #include "gui/panels/geo/readout.hpp"
 #include "gui/panels/geo/scene.hpp"
+#include "gui/panels/geo/view.hpp"
 
 namespace sim::gui::geoview {
 
@@ -76,7 +77,7 @@ void draw_marks(ImDrawList* dl, const GeoScene& scene, const PixelMap& map, cons
                 bool truth_shown, const DrawStyle& st, const Box& bounds, std::vector<Box>& occupied,
                 std::vector<PickTarget>& picks, std::span<const LabelItem> boundaries);
 
-// PPI wedges (sector from the origin to gui.ppi.max_range_m, 13.4.1) and the running look's gate ring piece.
+// PPI wedges (sector from the origin to MapRanges::beam_m, 13.4.1) and the running look's gate ring piece.
 void draw_ppi_wedges(ImDrawList* dl, const GeoScene& scene, const display::PpiView& v, double max_range_m,
                      const DrawStyle& st);
 void draw_ppi_gate(ImDrawList* dl, const WedgeItem& g, const display::PpiView& v, const DrawStyle& st);
@@ -100,10 +101,11 @@ std::vector<std::string> note_lines(const GeoScene& scene, const LayerSet& layer
 // Reserve the maximum number of legend rows for this width before drawing a map.
 float legend_height(float width, float scale, GeoScreen screen, const Strings& strings);
 void draw_legend(const GeoScene& scene, const LayerSet& layers, GeoScreen screen, bool analyst,
-                 const DrawStyle& style, const Strings& strings, const Box& visible, double range, const RadarStatic& radar);
+                 const DrawStyle& style, const Strings& strings, const Box& visible, const MapRanges& ranges,
+                 const RadarStatic& radar);
 
 // What each geographic screen keeps between frames. Everything is derived from the view model of the frame, except
-// the user's own choices (layers, follow) which are re-seeded at each gui.* apply moment (gui_epoch, 13.3.1).
+// the user's own choices (layers, follow) which are re-seeded at each GuiParams apply moment (gui_epoch, 13.3.1).
 struct ScreenState {
   explicit ScreenState(GeoScreen s) : screen(s), layers(LayerSet::defaults(s)) {}
   GeoScreen screen;
@@ -130,7 +132,7 @@ struct ScreenState {
 };
 
 // Toolbar shared by the three screens: layers, fit (Home) and follow (F).
-void map_status(ScreenState& st, const ViewModel& vm, const RunInspection* inspection);
+void map_status(ScreenState& st, const ViewModel& vm, const RunInspection* inspection, const Strings& str);
 void toolbar(ScreenState& st, const PanelContext& ctx);
 
 }  // namespace sim::gui::geoview

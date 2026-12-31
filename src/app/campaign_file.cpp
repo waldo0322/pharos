@@ -13,6 +13,7 @@
 #include "core/records/log_codes.hpp"
 #include "core/hash/sha256.hpp"
 #include "core/serial/jcs.hpp"
+#include "core/utf8_path.hpp"
 #include "log/run_folder.hpp"
 
 namespace sim::app::campaign {
@@ -30,10 +31,6 @@ fs::path normal_abs(const fs::path& p) {
   std::error_code ec;
   const fs::path a = fs::absolute(p, ec);
   return (ec ? p : a).lexically_normal();
-}
-
-fs::path u8path(std::string_view s) {
-  return fs::path(std::u8string(reinterpret_cast<const char8_t*>(s.data()), s.size()));
 }
 
 bool starts_with(std::string_view s, std::string_view p) noexcept { return s.substr(0, p.size()) == p; }
@@ -55,10 +52,38 @@ bool parse_version(std::string_view s, int& major, int& minor) {
 }
 
 // Keys that every cell must share (10.8.1): only the base scenario, its presets and campaign.set may give them.
-bool per_campaign_key(std::string_view path) noexcept {
-  return starts_with(path, "logging.") || starts_with(path, "evaluation.stat.") ||
-         starts_with(path, "evaluation.cap.") || path == "logging" || path == "evaluation.stat" ||
-         path == "evaluation.cap";
+std::string_view shared_key(std::string_view path, const TomlValue* value = nullptr) {
+  if (starts_with(path, "logging.") || starts_with(path, "evaluation.stat.") || starts_with(path, "evaluation.cap.") ||
+      path == "logging" || path == "evaluation.stat" || path == "evaluation.cap") return path;
+  if (path == "evaluation" && value && value->is_table()) {
+    if (value->find("stat")) return "evaluation.stat";
+    if (value->find("cap")) return "evaluation.cap";
+  }
+  return {};
+}
+
+// A table assignment merges its members. Arrays and scalar values replace one setting.
+void settings(const std::string& key, const TomlValue& value, std::set<std::string>& out) {
+  if (value.is_table()) {
+    for (const auto& m : value.as_table()) settings(key + "." + m.key, m.value, out);
+  } else {
+    out.insert(key);
+  }
+}
+
+constexpr std::string_view kElementName = "].name";   // the end of a path that names a target or target group
+
+// The element that a path selects: "target_group[ac]" of target_group[ac].count. Empty for a path without a selector.
+std::string element_of(const std::string& path) {
+  const auto close = path.find(']');
+  return close == std::string::npos ? std::string() : path.substr(0, close + 1);
+}
+
+// The same element by the name that an assignment gives it: "target_group[alt]" for target_group[ac].name = "alt".
+// Empty when the assignment names no element.
+std::string renamed_element(const std::string& path, const TomlValue& value) {
+  if (!path.ends_with(kElementName) || !value.is_string()) return {};
+  return path.substr(0, path.find('[') + 1) + value.as_string() + "]";
 }
 
 // Why a CH11 metric number cannot be a pair.metrics element (CH10 10.8.1); empty when it can. A paired metric has a
@@ -85,8 +110,9 @@ class Reader {
         }
         continue;
       }
-      if (m.key == "meta") meta(m.value);
-      else if (m.key == "campaign") campaign(m.value);
+      if (m.key == "meta") {
+        if (m.value.is_table()) meta(m.value);
+      } else if (m.key == "campaign") campaign(m.value);
       else if (m.key == "axis") each_table(m, [&](TomlValue& t, const std::string& disp) { axis(t, disp); });
       else if (m.key == "arm") each_table(m, [&](TomlValue& t, const std::string& disp) { arm(t, disp); });
       else if (m.key == "exclude") each_table(m, [&](TomlValue& t, const std::string& disp) { exclude(t, disp); });
@@ -150,7 +176,7 @@ class Reader {
       // The schema rows of meta.title and meta.description list CAMPAIGN files too (CH10 10.1.7); 10.8.6 removes
       // both keys from H_cdef.
       if (m.key == "title" || m.key == "description") {
-        if (!m.value.is_string()) error("CFG_TYPE", path, m.value, "string key holds a " + std::string(cfg::kind_name(m.value)) + " value");
+        leaf(path, path, m.value);
         continue;
       }
       if (schema_.find(path) != nullptr) {
@@ -187,6 +213,17 @@ class Reader {
             "array length " + std::to_string(v.as_array().size()) + " outside " + std::to_string(e->len.min) + "-" +
                 std::to_string(e->len.max));
       ok = false;
+    }
+    if (e->len.kind == cfg::LenSpec::Kind::kMinMax && v.is_string()) {
+      // S0 checked UTF-8. Each non-continuation byte starts one Unicode scalar value.
+      std::size_t n = 0;
+      for (char c : v.as_string()) n += (static_cast<unsigned char>(c) & 0xC0) != 0x80 ? 1 : 0;
+      if (n < e->len.min || n > e->len.max) {
+        error("CFG_RANGE", disp, v,
+              "string length " + std::to_string(n) + " outside " + std::to_string(e->len.min) + "-" +
+                  std::to_string(e->len.max) + " characters");
+        ok = false;
+      }
     }
     if (e->pattern) {
       auto matches = [&](const std::string& s) {
@@ -282,7 +319,7 @@ class Reader {
     };
     if (TomlValue* v = required("id"); v != nullptr && leaf("campaign.id", "campaign.id", *v)) f_.id = v->as_string();
     if (TomlValue* v = required("base"); v != nullptr && leaf("campaign.base", "campaign.base", *v)) {
-      f_.base = (f_.path.parent_path() / u8path(v->as_string())).lexically_normal();
+      f_.base = (f_.path.parent_path() / core::path_from_utf8(v->as_string())).lexically_normal();
       base_pos_ = v->pos();
       base_text_ = v->as_string();
       have_base_ = true;
@@ -352,10 +389,17 @@ class Reader {
     } else {
       for (std::size_t q = 0; q < a.keys.size(); ++q) a.name += (q == 0 ? "" : "+") + a.keys[q];
     }
-    for (const std::string& k : a.keys) {
-      if (per_campaign_key(k)) {
+    for (std::size_t i = 0; i < a.keys.size(); ++i) {
+      const std::string& k = a.keys[i];
+      std::string_view shared = shared_key(k);
+      for (const auto& row : a.values) {
+        if (!shared.empty()) break;
+        shared = shared_key(k, &row[i]);
+      }
+      if (!shared.empty()) {
         error("CFG_CAMPAIGN", disp, key != nullptr ? *key : *keys,
-              k + " must be equal in every cell: only the base scenario, its presets and campaign.set may set it");
+              std::string(shared) +
+                  " must be equal in every cell: only the base scenario, its presets and campaign.set may set it");
       }
     }
     if (good) f_.axes.push_back(std::move(a));
@@ -385,8 +429,9 @@ class Reader {
     if (TomlValue* l = t.find("label"); l != nullptr && leaf("arm.label", disp + ".label", *l)) a.label = l->as_string();
     if (TomlValue* s = t.find("set")) a.set = set_list("arm.set", disp + ".set", *s);
     for (const SetItem& it : a.set) {
-      if (per_campaign_key(it.key)) {
-        error_at("CFG_CAMPAIGN", it, it.key + " must be equal in every cell: only the base scenario, its presets and campaign.set may set it");
+      if (const auto shared = shared_key(it.key, &it.value); !shared.empty()) {
+        error_at("CFG_CAMPAIGN", it, std::string(shared) +
+                 " must be equal in every cell: only the base scenario, its presets and campaign.set may set it");
       }
     }
     if (good) f_.arms.push_back(std::move(a));
@@ -426,7 +471,7 @@ class Reader {
     // ranges, so a pair value outside them is reported once, as CFG_CAMPAIGN, and not also as CFG_RANGE.
     if (TomlValue* v = required("hypothesis")) {
       if (!v->is_string()) {
-        error("CFG_TYPE", disp + ".hypothesis", *v, "string key holds a " + std::string(cfg::kind_name(*v)) + " value");
+        error("CFG_TYPE", disp + ".hypothesis", *v, "string key holds " + std::string(cfg::kind_name(*v)) + " value");
         good = false;
       } else {
         static const std::regex kHyp("^[A-Za-z0-9][A-Za-z0-9_.:+-]{0,63}$");
@@ -439,7 +484,7 @@ class Reader {
     }
     if (TomlValue* v = required("base")) {
       if (!v->is_string()) {
-        error("CFG_TYPE", disp + ".base", *v, "string key holds a " + std::string(cfg::kind_name(*v)) + " value");
+        error("CFG_TYPE", disp + ".base", *v, "string key holds " + std::string(cfg::kind_name(*v)) + " value");
         good = false;
       } else {
         p.base = v->as_string();
@@ -540,26 +585,69 @@ class Reader {
     conflicts();
   }
 
-  // CFG_CAMPAIGN_CONFLICT: within one cell's L4 values a path appears once (campaign.set, the cell's arm, every axis).
+  // CFG_CAMPAIGN_CONFLICT: a cell's L4 assignments must have distinct paths and disjoint settings. A path finds an
+  // element by its present name, so two paths can reach one key when the cell renames the element. The assignment that
+  // renames an element is therefore the only one of its cell for that element.
   void conflicts() {
     struct Use {
       std::string key;
       serial::SourcePos pos;
       std::string where;
+      bool axis = false;
+      std::set<std::string> leaves;
+      std::set<std::string> renamed;   // the element of the key by each name that the assignment gives it
+      void add(const TomlValue& value) {
+        settings(key, value, leaves);
+        if (std::string now = renamed_element(key, value); !now.empty()) renamed.insert(std::move(now));
+      }
+    };
+    auto use = [](const SetItem& it, std::string where) {
+      Use u{it.key, it.pos, std::move(where), false, {}, {}};
+      u.add(it.value);
+      return u;
     };
     std::vector<Use> common;
-    for (const SetItem& it : f_.set) common.push_back({it.key, it.pos, "campaign.set"});
-    for (const Axis& a : f_.axes)
-      for (const std::string& k : a.keys) common.push_back({k, a.pos, "an axis"});
+    for (const SetItem& it : f_.set) common.push_back(use(it, "campaign.set"));
+    for (const Axis& a : f_.axes) {
+      for (std::size_t i = 0; i < a.keys.size(); ++i) {
+        Use u{a.keys[i], a.pos, "an axis", true, {}, {}};
+        for (const auto& row : a.values) u.add(row[i]);
+        common.push_back(std::move(u));
+      }
+    }
+    // The message for a cell in which `name` renames the element that `other` sets, by the old or the new name. Empty
+    // when it does not. An earlier rename that starts from the new name concerns another element, which gives it up.
+    const auto renames = [](const Use& name, const Use& other, bool other_first) -> std::string {
+      const std::string element = element_of(other.key);
+      const bool by_old = !name.renamed.empty() && element == element_of(name.key);
+      const bool by_new = name.renamed.contains(element) && (!other_first || other.renamed.empty());
+      if (!by_old && !by_new) return {};
+      return name.where + " renames " + element_of(name.key) + ", and " + other.where + " sets " + other.key +
+             " of the same element in one cell. Remove " + name.key +
+             " from the campaign and name the element in the base scenario.";
+    };
     std::set<std::string> reported;
     auto check = [&](const std::vector<Use>& uses) {
       for (std::size_t i = 0; i < uses.size(); ++i) {
         for (std::size_t j = 0; j < i; ++j) {
-          if (uses[i].key != uses[j].key) continue;
-          const std::string id = uses[i].key + "@" + std::to_string(uses[i].pos.line) + ":" + std::to_string(uses[i].pos.column);
+          std::string path = uses[i].key, text;
+          if (path != uses[j].key) {
+            const auto& leaves = uses[i].leaves;
+            const auto it = std::find_if(leaves.begin(), leaves.end(),
+                                         [&](const std::string& p) { return uses[j].leaves.contains(p); });
+            if (it != leaves.end()) {
+              path = *it;
+            } else {
+              const bool j_first = uses[i].axis || !uses[j].axis;   // the order is campaign.set, the arm, the axes
+              text = renames(uses[i], uses[j], j_first);
+              if (text.empty()) text = renames(uses[j], uses[i], !j_first);
+              if (text.empty()) continue;
+            }
+          }
+          const std::string id = path + "@" + std::to_string(uses[i].pos.line) + ":" + std::to_string(uses[i].pos.column);
           if (!reported.insert(id).second) break;
-          log_.error(cfg::Stage::kS1, "CFG_CAMPAIGN_CONFLICT", at(uses[i].pos), uses[i].key, "-",
-                     "the path is set by " + uses[j].where + " and by " + uses[i].where + " of one cell");
+          if (text.empty()) text = "the path is set by " + uses[j].where + " and by " + uses[i].where + " of one cell";
+          log_.error(cfg::Stage::kS1, "CFG_CAMPAIGN_CONFLICT", at(uses[i].pos), path, "-", std::move(text));
           break;
         }
       }
@@ -567,7 +655,7 @@ class Reader {
     if (f_.arms.empty()) check(common);
     for (const Arm& a : f_.arms) {
       std::vector<Use> uses = common;
-      for (const SetItem& it : a.set) uses.push_back({it.key, it.pos, "arm " + a.name});
+      for (const SetItem& it : a.set) uses.push_back(use(it, "arm " + a.name));
       check(uses);
     }
   }
@@ -608,6 +696,74 @@ std::string jcs_of(const cfg::Schema& schema, std::string_view path, const TomlV
 
 std::string_view token(CellKind k) noexcept { return k == CellKind::kLook ? "LOOK" : "DECISION"; }
 
+void check_command_line(const CampaignFile& f, std::span<const std::string> set_list, const cfg::Schema& schema,
+                        cfg::ValidationLog& log) {
+  struct Use {
+    std::string where;
+    std::set<std::string> keys;
+  };
+  std::vector<Use> uses;
+  std::vector<std::pair<std::string, std::string>> renamed;  // an element by the name an axis or arm gives it, and by the old one
+  const auto add = [&](Use& u, const std::string& key, const TomlValue& value) {
+    settings(key, value, u.keys);
+    std::string now = renamed_element(key, value);
+    if (!now.empty()) renamed.emplace_back(std::move(now), element_of(key));
+  };
+  for (const Axis& a : f.axes) {
+    Use u{"axis " + a.name, {}};
+    for (std::size_t i = 0; i < a.keys.size(); ++i) {
+      for (const auto& row : a.values) add(u, a.keys[i], row[i]);
+    }
+    uses.push_back(std::move(u));
+  }
+  for (const Arm& a : f.arms) {
+    Use u{"arm " + a.name, {}};
+    for (const SetItem& it : a.set) add(u, it.key, it.value);
+    uses.push_back(std::move(u));
+  }
+  // One path is the other, or one lies below the other.
+  const auto overlap = [](std::string_view x, std::string_view y) {
+    if (x.size() > y.size()) std::swap(x, y);
+    return y.starts_with(x) && (x.size() == y.size() || y[x.size()] == '.' || y[x.size()] == '[');
+  };
+  for (std::size_t q = 0; q < set_list.size(); ++q) {
+    const cfg::ParsedSet ps = cfg::parse_set(set_list[q]);
+    if (!ps.has_equals || !ps.issues.empty()) continue;
+    const std::string& path = ps.assignment.path;
+    std::set<std::string> keys;
+    settings(path, ps.assignment.value, keys);
+    // --allow-unknown-keys leaves out a key that the schema does not know.
+    std::erase_if(keys, [&](const std::string& k) {
+      const auto p = cfg::parse_path(k);
+      return !p || (p->segments.front().name != "models" && schema.match(p->plain()).element == nullptr);
+    });
+    // An element is found by its name, so a new name would let a later --set reach a key of the campaign file.
+    const bool rename = path.ends_with(kElementName);
+    if (rename) keys = {element_of(path)};
+    // --set finds an element by the name that the campaign file gave it, the keys above by its older ones.
+    for (std::size_t before = 0; before != keys.size();) {
+      before = keys.size();
+      for (const auto& [now, old] : renamed) {
+        for (const std::string& k : std::vector<std::string>(keys.begin(), keys.end())) {
+          if (k.starts_with(now)) keys.insert(old + k.substr(now.size()));
+        }
+      }
+    }
+    for (const Use& u : uses) {
+      const auto hit = std::find_if(keys.begin(), keys.end(), [&](const std::string& k) {
+        return std::any_of(u.keys.begin(), u.keys.end(), [&](const std::string& o) { return overlap(k, o); });
+      });
+      if (hit == keys.end()) continue;
+      const bool whole = !ps.assignment.value.is_table();
+      log.error(cfg::Stage::kS1, "CFG_CAMPAIGN_CONFLICT", cfg::Source::cli(static_cast<std::int64_t>(q) + 1),
+                whole ? path : *hit, whole ? cfg::value_text(ps.assignment.value) : "-",
+                (rename ? "the element is named by " : "the path is set by ") + u.where +
+                    " of this campaign. --set would give every cell the same value. Change the campaign file instead.");
+      break;
+    }
+  }
+}
+
 CampaignFileResult read_campaign_file(const fs::path& file, const cfg::Schema& schema, const cfg::FileSource& files,
                                       const fs::path& deploy_root) {
   CampaignFileResult res;
@@ -619,7 +775,7 @@ CampaignFileResult read_campaign_file(const fs::path& file, const cfg::Schema& s
   src.rank = cfg::SourceRank::kCampaignFile;
   src.where = f.rel_path;
   if (!bytes) {
-    // SPEC-GAP: as for a scenario file, CH10 names no rule for an unreadable file.
+    // An unreadable campaign file gives CFG_TOML_SYNTAX at S0 (CH10 10.5.2).
     res.log.error(cfg::Stage::kS0, "CFG_TOML_SYNTAX", src, "-", "-", "the file cannot be read");
     return res;
   }

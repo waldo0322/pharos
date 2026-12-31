@@ -129,7 +129,7 @@ struct Entry {
   std::vector<std::string> deviation;
   std::vector<std::string> adr;
   std::string default_variant;
-  std::string used_if;  // empty when the entry is not ACTIVE (registry_index.md section 12)
+  std::string used_if;  // empty when the entry is not ACTIVE (CH00 0.6.3)
   std::string domain;
   std::vector<std::string> numeric;
   std::vector<RngUse> rng;
@@ -151,7 +151,7 @@ struct Entry {
 // A registry/data/*.toml file (meta.kind = "MODEL-DATA") or registry/deviations.toml, kept in the J form; the
 // model that reads it knows its schema.
 struct DataFile {
-  std::string path;       // path(f), for example registry/data/tgt_blair6.toml
+  std::string path;       // path(f), for example registry/data/<name>.toml
   serial::Value content;  // J(T(f)); meta.kind is MODEL-DATA or DEVIATIONS (registry/deviations.toml)
 };
 

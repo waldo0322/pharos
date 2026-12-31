@@ -47,6 +47,7 @@ struct Track {
   bool alive = true;
   Time t_ended = -1;
   JobId job = 0;  // current (unstarted or running) job
+  Time dwell = 0;  // length of its dwells
 };
 
 struct Running {
@@ -193,7 +194,7 @@ class FakeWorld final : public ISnapshotContent {
     c.warnings.clear();
     c.plugin_counters.clear();
     c.plugin_counters.push_back(PluginCounterRow{0, strings_.intern("decisions"), static_cast<double>(decisions_)});
-    // Occupancy bins: closed at instant-boundary publications only (SPEC-GAP); all of them at END.
+    // Occupancy bins: closed at instant-boundary publications only; all of them at END.
     if (b != Boundary::STEP) close_bins(b == Boundary::END ? std::numeric_limits<Time>::max() : core_.t_last());
     s.occ_open.clear();
     const auto top = static_cast<std::size_t>(std::max<Time>(t_ref, 0) / cfg_.gui.util_bin_us);
@@ -262,10 +263,18 @@ class FakeWorld final : public ISnapshotContent {
     return std::count_if(tracks_.begin(), tracks_.end(), [](const Track& k) { return k.alive; });
   }
   double u_nom() const {
-    return static_cast<double>(live_tracks() * cfg_.k_track * cfg_.t_d_us) / static_cast<double>(cfg_.track_period_us);
+    Time used = 0;  // antenna time of one look per live track
+    for (const Track& k : tracks_) used += k.alive ? cfg_.k_track * k.dwell : 0;
+    return static_cast<double>(used) / static_cast<double>(cfg_.track_period_us);
+  }
+  // The length of the dwells of a look at g released at t.
+  Time dwell_length(const Target& g, Time t) const {
+    if (!cfg_.dwell_by_range) return cfg_.t_d_us;
+    const double r = rbe_at(g, t).range_m;
+    return (r < 50'000.0 ? 1 : r < 100'000.0 ? 2 : 3) * cfg_.t_d_us;
   }
 
-  JobRow& new_job(JobKindCode kind, TrackId track, Time t_req, Time release, int k) {
+  JobRow& new_job(JobKindCode kind, TrackId track, Time t_req, Time release, int k, Time dwell) {
     JobRow j;
     j.id = ++last_job_;
     j.kind = kind;
@@ -279,7 +288,7 @@ class FakeWorld final : public ISnapshotContent {
     j.period_us = kind == JobKindCode::SEARCH ? kNoTimeUs : cfg_.track_period_us;
     j.k = static_cast<std::int8_t>(k);
     j.waveform = 8;
-    j.exec_us = k * cfg_.t_d_us;
+    j.exec_us = k * dwell;
     j.weight = 1.0;
     jobs_.push_back(j);
     return jobs_.back();
@@ -304,7 +313,8 @@ class FakeWorld final : public ISnapshotContent {
         k.target = static_cast<int>(i);
         k.t_created = t;
         set_estimate(k, t);
-        k.job = new_job(JobKindCode::INIT, k.id, t, t, 1).id;
+        k.dwell = dwell_length(g, t);
+        k.job = new_job(JobKindCode::INIT, k.id, t, t, 1, k.dwell).id;
         tracks_.push_back(k);
         event(t, "TRACK_INIT", "TRACK_MGMT", k.id, 0, 0, "", "SEARCH");
       }
@@ -355,12 +365,13 @@ class FakeWorld final : public ISnapshotContent {
   std::optional<FinishedLook> advance_look(Time t) {
     if (!running_) return std::nullopt;
     Running& r = *running_;
+    const Time dwell = job_dwell_us(r.job, 0);
     // the dwell that ended at t gets its dwells.csv row now
     for (std::size_t i = 0; i < r.dwells.size(); ++i) {
-      if (r.dwells[i].start_us + cfg_.t_d_us == t) dwell_row(r, i);
+      if (r.dwells[i].start_us + dwell == t) dwell_row(r, i);
     }
     if (t < r.end) {
-      const Time next = r.job.start_us + static_cast<Time>(r.dwells.size()) * cfg_.t_d_us;
+      const Time next = r.job.start_us + static_cast<Time>(r.dwells.size()) * dwell;
       if (next == t) r.dwells.push_back(aim(r.job, t));
       return std::nullopt;
     }
@@ -381,7 +392,9 @@ class FakeWorld final : public ISnapshotContent {
           event(t, "DEADLINE_MISS", "DISPATCHER", k.id, t - r.job.deadline_us, r.job.deadline_us, "");
         }
         const Time release = r.job.release_us + cfg_.track_period_us;
-        k.job = new_job(look_kind(k), k.id, t, release, look_kind(k) == JobKindCode::TRACK ? cfg_.k_track : 1).id;
+        k.dwell = dwell_length(targets_[static_cast<std::size_t>(k.target)], release);
+        const int n_dwells = look_kind(k) == JobKindCode::TRACK ? cfg_.k_track : 1;
+        k.job = new_job(look_kind(k), k.id, t, release, n_dwells, k.dwell).id;
       }
     }
     running_.reset();
@@ -417,7 +430,7 @@ class FakeWorld final : public ISnapshotContent {
       job = jobs_[best];
       jobs_.erase(jobs_.begin() + static_cast<std::ptrdiff_t>(best));
     } else {
-      JobRow& s = new_job(JobKindCode::SEARCH, 0, t, t, 1);
+      JobRow& s = new_job(JobKindCode::SEARCH, 0, t, t, 1, cfg_.t_d_us);
       s.search_cell = static_cast<std::int32_t>(search_cell_++ % 46);
       job = s;
       jobs_.pop_back();
@@ -426,7 +439,7 @@ class FakeWorld final : public ISnapshotContent {
     job.start_us = t;
     Running r;
     r.job = job;
-    r.end = t + job.k * cfg_.t_d_us;
+    r.end = t + job.exec_us;
     r.dwells.push_back(aim(job, t));
     running_ = r;
     return true;
@@ -437,7 +450,7 @@ class FakeWorld final : public ISnapshotContent {
     Cell* c = tap(Ring::DWELL).append();
     c[0] = cell_int(cfg_.run_index);
     c[1] = cell_int(d.start_us);
-    c[2] = cell_int(d.start_us + cfg_.t_d_us);
+    c[2] = cell_int(d.start_us + job_dwell_us(r.job, 0));
     c[3] = cell_int(static_cast<std::int64_t>(i));
     c[4] = cell_int(r.job.k);
     c[5] = cell_int(r.job.start_us);
@@ -479,6 +492,7 @@ class FakeWorld final : public ISnapshotContent {
     c[17] = cell_int(j.deadline_us - j.release_us);
     c[18] = cell_int(j.k);
     c[19] = cell_bool(false);
+    c[125] = cell_int(job_dwell_us(j, 0));
   }
 
   void add_occupancy(Time t) {
@@ -576,6 +590,7 @@ class FakeWorld final : public ISnapshotContent {
     rs.t_sw_us = 0;
     rs.radar.r_min_m = 1'500.0;
     rs.radar.r_max_m = 149'896.2;
+    rs.radar.r_max_long_m = (cfg_.dwell_by_range ? 3 : 1) * rs.radar.r_max_m;
     rs.radar.b_max_rad = 60.0 * kDeg;
     rs.radar.e_max_rad = 60.0 * kDeg;
     rs.radar.e_b_rad = 10.0 * kDeg;

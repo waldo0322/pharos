@@ -98,7 +98,7 @@ TEST_CASE("index: each row is indexed once; a later update reads only the new ro
 }
 
 TEST_CASE("index and series: rows the store drops at its cap leave the plots (13.3b.6)", "[gui_detail]") {
-  Records rec(4, 0);  // gui.history.max_looks = 4
+  Records rec(4, 0);  // GuiParams::history_max_looks = 4
   HistoryIndex idx;
   TrackSeries ts(1, 0);
   for (int i = 0; i < 3; ++i) rec.add(look_row(rec, done_look(1, static_cast<std::uint64_t>(i + 1), 1'000'000 + i * 250'000)));
@@ -128,7 +128,7 @@ TEST_CASE("index and series: rows the store drops at its cap leave the plots (13
   CHECK(seqs(ts2.points(SeriesId::P_EXIST)) == std::vector<std::uint64_t>{4, 5, 6, 7});
 }
 
-TEST_CASE("index: a store that went back (new run) starts the index again", "[gui_detail]") {
+TEST_CASE("index: the rows of a new run start the index again", "[gui_detail]") {
   Records rec;
   for (int i = 0; i < 4; ++i) rec.add(look_row(rec, done_look(1, static_cast<std::uint64_t>(i + 1), 1'000'000 + i * 250'000)));
   HistoryIndex idx;
@@ -141,6 +141,16 @@ TEST_CASE("index: a store that went back (new run) starts the index again", "[gu
   CHECK(idx.track(1) == nullptr);
   REQUIRE(idx.track(2) != nullptr);
   CHECK(idx.track(2)->looks.size() == 1);
+  // The session fills the same stores with a run that is already longer when the details show it.
+  Records longer;
+  for (int i = 0; i < 3; ++i)
+    longer.add(look_row(longer, done_look(3, static_cast<std::uint64_t>(i + 1), 1'000'000 + i * 250'000)));
+  next.stores = longer.stores;
+  idx.update(next.stores);
+  CHECK(idx.epoch() == e0 + 2);
+  CHECK(idx.track(2) == nullptr);
+  REQUIRE(idx.track(3) != nullptr);
+  CHECK(idx.track(3)->looks.size() == 3);
 }
 
 TEST_CASE("series: detection statistic, threshold and miss marks (13.2.11 first row)", "[gui_detail]") {

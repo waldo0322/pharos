@@ -7,10 +7,7 @@
 // their encoders: EVENT = one eval_events.csv row, TARGET = one targets.csv row, METRIC = one summary.csv
 // row, QUANT = one quant.csv metric group. Fields in table order with the CH12 field names
 // (class -> cls). Angles BE rad, positions and velocities ENU.
-// SPEC-GAP: these encoders are sim_eval code (CH02 2.2.5); see truth_records.hpp for where the tree keeps
-// them and why the guard above is enough until they move. The record bus of sim_log encodes METRIC
-// (CH02 2.4.4 emit_run_metrics), so EvalMetricRec and its encoder must be split off before this header moves to
-// src/eval/.
+// The log sink also uses the METRIC encoder when it receives run metrics.
 //
 // Fields whose "no value" encoding is not zero (CH12 12.8.3: TargetId 0xFFFFFFFF, times -1) have that
 // encoding as their default, so a value-initialised record that a producer leaves unset says "no value"

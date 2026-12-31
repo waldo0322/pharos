@@ -8,18 +8,23 @@
 // Expected values are derived from CH11 by hand.
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <functional>
+#include <limits>
 #include <optional>
+#include <random>
 #include <span>
 #include <string>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <pharos/geo.hpp>
 
 #include "core/errors.hpp"
+#include "core/geo/errors.hpp"
 #include "core/records/row_builder.hpp"
 #include "eval/evaluator.hpp"
 #include "eval_fakes.hpp"
@@ -28,6 +33,7 @@ using namespace sim;
 using namespace sim::eval;
 namespace rec = sim::core::records;
 using TR = core::TerminationReason;
+using Catch::Matchers::WithinRel;
 
 namespace {
 
@@ -116,6 +122,7 @@ core::JobRecordView done_job(JobId id, plugin::JobKind kind, TrackId c, Time rel
   j.start_us = start;
   j.end_us = start + k * Time{1000};
   j.k = static_cast<std::int8_t>(k);
+  j.dwell_us = 1000;
   j.state = plugin::JobState::DONE;
   j.t_state_us = j.end_us;
   j.mode = plugin::ReleaseMode::PERIODIC;
@@ -470,8 +477,8 @@ TEST_CASE("GRACE through the evaluator: t_out^G = t_term + h_C and one grid inst
 TEST_CASE("binding, primary track, redundant and false tracks, TC, TC^any and cost (EQ-11-003, EQ-11-034)",
           "[EVL][evaluator]") {
   // Tracks 1 and 2 carry the cue id of target 0 and track 3 a cue id without a cue. The v1 tracker makes one track per
-  // cue, so metrics 59 and 60 stay 0 in a run (EQ-11-003); this input exercises the primary rule and the experimental
-  // counts and TC^any.
+  // cue, so metric 59 stays zero in a run (EQ-11-003). Metric 60 also counts tracks confirmed after target
+  // scoring ends. This input exercises the primary rule, the experimental counts and TC^any.
   Scenario s;
   s.cfg = base_config(2'000'000, 1);
   s.tg.t.push_back(evt::FakeTarget{0, world::Lifetime{0, 10'000'000}, [](Time) { return kP0; }});
@@ -651,6 +658,37 @@ TEST_CASE("primary-track metrics 32 - 35, 71, 72, n_dl_miss, waste with a truth 
   CHECK(row_of(sm, 27).b == 7.0);
 }
 
+TEST_CASE("cost and wasted time of looks with longer dwells (EQ-11-016, EQ-11-034)", "[EVL][evaluator]") {
+  // Two looks of two 1 500 us dwells, each after a switch of 200 us: 3 000 us of radar time and 3 200 us of antenna
+  // time per look. The energy counts pulses: 93.6 J per dwell whatever its length. The track is lost from 700 000 us
+  // on, so that the second look is wasted.
+  Scenario s;
+  one_target(s, 2'000'000, 10'000'000, 302'000);
+  s.cfg.t_sw_us = 200;
+  s.pr.x = [](TrackId, Time t) { return std::optional<Vec<6>>(st6(t >= 690'000 ? kLostR : kP0)); };
+  JobId id = 0;
+  for (const Time start : {500'000, 800'000}) {
+    ++id;
+    s.at(start + 3'200, LOOK_END, [id, start](IEvaluator& e) {
+      core::JobRecordView j = done_job(id, plugin::JobKind::TRACK, 1, start, 2);
+      j.dwell_us = 1'500;
+      j.end_us = start + 3'200;
+      j.t_state_us = j.end_us;
+      e.on_job_record(j);
+    });
+  }
+  const Result r = run(s);
+  REQUIRE_FALSE(r.abort);
+  const TargetResult& t = r.targets[0];
+  REQUIRE(t.cause == rec::Cause::F1);
+  REQUIRE(t.t_evt_us == 700'000);
+  CHECK(t.n_looks == 2);
+  CHECK(same_bits(t.radar_time_s, 6000.0 / 1e6));
+  CHECK_THAT(t.energy_j, WithinRel(4 * 93.6, 1e-12));
+  CHECK(t.waste_time_us == 3'200);
+  CHECK_THAT(t.waste_energy_j, WithinRel(187.2, 1e-12));
+}
+
 TEST_CASE("swap counter and F0 NOT_CONFIRMED through the evaluator (two targets, Algorithm 11.2)", "[EVL][evaluator]") {
   Scenario s;
   s.cfg = base_config(2'000'000, 2);
@@ -702,6 +740,217 @@ TEST_CASE("swap counter and F0 NOT_CONFIRMED through the evaluator (two targets,
   CHECK(row_of(r.summary, 3).a == 1.0);
   CHECK(row_of(r.summary, 45).b == 1.0);   // one confirmed target
   CHECK(row_of(r.summary, 55).b == 1.0);   // one target with a primary track
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Swap counting with far targets (Algorithm 11.2). The range term of d_N is |r - r_hat| / 2362.5 m (EQ-11-013). The
+// slant range of (0, R, 0) is R without rounding.
+
+namespace {
+
+Vec<3> north(double r) { return Vec<3>{{0.0, r, 0.0}}; }
+
+// Track c of a cue id without a cue (bound to no target, EQ-11-003), confirmed at 302 000 us. Only swap counting
+// compares it with targets.
+void unbound_track(Scenario& s, TrackId c) {
+  s.at(0, CUE, [c](IEvaluator& e) {
+    core::TrackRecordView init = trec(core::TrackRecordKind::TRACK_INIT, c, 0);
+    init.cause = rec::InitCause::CUE;
+    init.source_id = 100 + c;
+    e.on_track_record(init);
+  });
+  s.at(302'000, LOOK_END, [c](IEvaluator& e) {
+    e.on_track_record(trec(core::TrackRecordKind::TRACK_CONFIRM, c, 302'000));
+  });
+}
+
+struct Swap {
+  Time t;
+  std::int64_t track, from, to;
+  bool operator==(const Swap&) const = default;
+};
+std::vector<Swap> swaps_of(const Result& r) {
+  std::vector<Swap> v;
+  for (const evt::StoredRow& row : r.events)
+    if (evt::str(row[3]) == "EVAL_SWAP")
+      v.push_back(Swap{evt::i64(row[1]), evt::i64(row[5]), evt::i64(row[4]), evt::i64(row[16])});
+  return v;
+}
+
+struct EstimateWarning {
+  std::string w_class;
+  Time t;
+  std::int64_t track;
+  bool operator==(const EstimateWarning&) const = default;
+};
+std::vector<EstimateWarning> estimate_warnings(const evt::RecordingBus& bus) {
+  std::vector<EstimateWarning> v;
+  for (const evt::StoredWarn& w : bus.warns)
+    if (w.w_class == "W-EVLRMIN" || w.w_class == "W-EVLBWCLAMP")
+      v.push_back(EstimateWarning{w.w_class, w.t_us, evt::i64(w.args[6])});
+  return v;
+}
+
+}  // namespace
+
+TEST_CASE("W-EVLRMIN and W-EVLBWCLAMP come at the first grid instant with a target in Y(t), however far it is",
+          "[EVL][evaluator]") {
+  // Every target is at least 40 km in range (d_N > 16) from every estimate. Y(t) is empty until target 1 appears at
+  // 500 000 us. Track 1 predicts a point 0.5 m from the site, track 2 a bearing of 65 deg and track 3 the same bearing
+  // from 700 000 us on.
+  Scenario s;
+  s.cfg = base_config(1'000'000, 2);
+  s.tg.t.push_back(evt::FakeTarget{0, world::Lifetime{600'000, 10'000'000},
+                                   [](Time) { return evt::be2enu(60000.0, 0.0, 15.0); }});
+  s.tg.t.push_back(evt::FakeTarget{1, world::Lifetime{500'000, 10'000'000},
+                                   [](Time) { return evt::be2enu(100000.0, 10.0, 15.0); }});
+  s.pr.x = [](TrackId c, Time t) -> std::optional<Vec<6>> {
+    if (c == 1) return st6(Vec<3>{{0.3, 0.4, 0.0}});
+    return st6(evt::be2enu(20000.0, c == 2 || t >= 700'000 ? 65.0 : 0.0, 15.0));
+  };
+  for (TrackId c = 1; c <= 3; ++c) unbound_track(s, c);
+  const Result r = run(s);
+  REQUIRE_FALSE(r.abort);
+  const std::vector<EstimateWarning> want = {
+      {"W-EVLRMIN", 500'000, 1}, {"W-EVLBWCLAMP", 500'000, 2}, {"W-EVLBWCLAMP", 700'000, 3}};
+  CHECK(estimate_warnings(s.bus) == want);
+  CHECK(swaps_of(r).empty());
+}
+
+TEST_CASE("a track leaves its assigned target when d_N exceeds D_th, not when it reaches A_th", "[EVL][evaluator]") {
+  // Target 0 is far away and the first of Y(t). The track is assigned to target 1 at the first grid instant after its
+  // confirmation, 350 000 us, and moves away along the line of sight, past target 2.
+  Scenario s;
+  s.cfg = base_config(1'000'000, 3);
+  s.tg.t.push_back(evt::FakeTarget{0, world::Lifetime{0, 10'000'000}, [](Time) { return north(130000.0); }});
+  s.tg.t.push_back(evt::FakeTarget{1, world::Lifetime{0, 10'000'000}, [](Time) { return north(80000.0); }});
+  s.tg.t.push_back(evt::FakeTarget{2, world::Lifetime{0, 10'000'000}, [](Time) { return north(83000.0); }});
+  unbound_track(s, 1);
+  SECTION("A_th = 1, D_th = 2: steps of 1000 m") {
+    // d_N of targets 1 and 2 at 500 000 us: 3000 / 2362.5 = 1.27 and 0, at 600 000 us: 5000 / 2362.5 = 2.12 and 0.85.
+    s.cfg.diverge_thr = 2.0;
+    s.pr.x = [](TrackId, Time t) {
+      const double steps = t > 350'000 ? static_cast<double>((t - 350'000) / kGrid) : 0.0;
+      return std::optional<Vec<6>>(st6(north(80000.0 + 1000.0 * steps)));
+    };
+    const Result r = run(s);
+    REQUIRE_FALSE(r.abort);
+    CHECK(swaps_of(r) == std::vector<Swap>{{600'000, 1, 1, 2}});
+  }
+  SECTION("A_th = D_th = 1: a distance of exactly 1 is no divergence") {
+    // d_N of target 1 at 400 000 us: 2362.5 / 2362.5 = 1, at 450 000 us: 2363 / 2362.5 > 1. Target 2 is at 0.27.
+    s.pr.x = [](TrackId, Time t) {
+      return std::optional<Vec<6>>(st6(north(t >= 450'000 ? 82363.0 : t >= 400'000 ? 82362.5 : 80000.0)));
+    };
+    const Result r = run(s);
+    REQUIRE_FALSE(r.abort);
+    CHECK(swaps_of(r) == std::vector<Swap>{{450'000, 1, 1, 2}});
+  }
+}
+
+TEST_CASE("swap counting gives the swaps and warnings of a comparison with every target of Y(t)", "[EVL][evaluator]") {
+  // 12 targets, 8 of them close together, and 12 unbound tracks. Every third grid instant a track's estimate jumps near
+  // a target, to a range below all targets, beyond 60 deg bearing or to within 1 m of the site. Targets 1, 4 and 9
+  // leave the coverage, targets 0 and 6 appear late.
+  constexpr std::size_t kTargets = 12;
+  constexpr TrackId kTracks = 12;
+  constexpr Time kEnd = 5'000'000;
+  std::mt19937_64 rng(20270303);
+  const auto uniform = [&](double lo, double hi) {
+    return lo + (hi - lo) * (static_cast<double>(rng() >> 11) * 0x1.0p-53);
+  };
+  struct Truth {
+    double r, b, e;
+    Time from, until;   // in coverage on [from, until)
+  };
+  std::vector<Truth> tru;
+  for (std::size_t j = 0; j < kTargets; ++j) {
+    const bool group = j < 8;
+    tru.push_back(Truth{group ? uniform(60000.0, 72000.0) : uniform(30000.0, 110000.0),
+                        group ? uniform(-3.0, 3.0) : uniform(-50.0, 50.0),
+                        group ? uniform(12.0, 18.0) : uniform(5.0, 40.0),
+                        j == 0 ? 900'000 : j == 6 ? 2'000'000 : 0,
+                        j == 1 ? 1'500'000 : j == 4 ? 3'000'000 : j == 9 ? 2'500'000 : kEnd});
+  }
+  const auto truth_p = [&](std::size_t j, Time t) {
+    return evt::be2enu(tru[j].r, t >= tru[j].until ? 75.0 : tru[j].b, tru[j].e);
+  };
+  const std::size_t n_steps = static_cast<std::size_t>(kEnd / kGrid) + 1;
+  std::vector<std::vector<Vec<3>>> est(kTracks + 1, std::vector<Vec<3>>(n_steps));
+  for (TrackId c = 1; c <= kTracks; ++c) {
+    for (std::size_t k = 0; k < n_steps; ++k) {
+      if (k > 0 && k % 3 != 0) {
+        est[c][k] = est[c][k - 1];
+        continue;
+      }
+      const double u = uniform(0.0, 1.0);
+      const Truth& g = tru[static_cast<std::size_t>(uniform(0.0, static_cast<double>(kTargets)))];
+      const double w[3] = {uniform(-1.0, 1.0), uniform(-1.0, 1.0), uniform(-1.0, 1.0)};
+      if (u < 0.88) {
+        est[c][k] = evt::be2enu(g.r + 3000.0 * w[0], g.b + w[1], g.e + w[2]);
+      } else if (u < 0.96) {
+        est[c][k] = evt::be2enu(20000.0 + 5000.0 * w[0], 55.0 * w[1], 30.0 + 25.0 * w[2]);
+      } else {
+        est[c][k] = u < 0.98 ? evt::be2enu(60000.0 + 40000.0 * w[0], 66.0, 20.0) : north(0.45 + 0.45 * w[0]);
+      }
+    }
+  }
+  struct Variant {
+    LostVariant lost;
+    double a_th, d_th;
+  };
+  for (const Variant& v : {Variant{LostVariant::AXIS, 1.0, 1.0}, Variant{LostVariant::AXIS, 1.0, 2.0},
+                           Variant{LostVariant::ANGULAR, 1.0, 1.0}, Variant{LostVariant::ANGULAR, 0.5, 3.0},
+                           Variant{LostVariant::AXIS, 10.0, 10.0}}) {
+    CAPTURE(static_cast<int>(v.lost), v.a_th, v.d_th);
+    Scenario s;
+    s.cfg = base_config(kEnd, kTargets);
+    s.cfg.lost = v.lost;
+    s.cfg.assign_thr = v.a_th;
+    s.cfg.diverge_thr = v.d_th;
+    for (std::size_t j = 0; j < kTargets; ++j)
+      s.tg.t.push_back(evt::FakeTarget{static_cast<world::TargetId>(j), world::Lifetime{tru[j].from, 10'000'000},
+                                       [&truth_p, j](Time t) { return truth_p(j, t); }});
+    s.pr.x = [&est](TrackId c, Time t) {
+      return std::optional<Vec<6>>(st6(est[c][static_cast<std::size_t>(t / kGrid)]));
+    };
+    for (TrackId c = 1; c <= kTracks; ++c) unbound_track(s, c);
+    const Result r = run(s);
+    REQUIRE_FALSE(r.abort);
+
+    // Algorithm 11.2 with d_N of every target of Y(t), each warning at the first comparison of the track that meets it.
+    const BeamwidthLaw law(s.cfg.bw_source, kBwText0Deg);
+    const LostParams params = lost_params(s.cfg);
+    std::vector<SwapState> state(kTracks + 1);
+    std::vector<bool> rmin(kTracks + 1), clamped(kTracks + 1);
+    std::vector<Swap> want;
+    std::vector<EstimateWarning> want_warn;
+    for (Time t = 350'000; t < kEnd; t += kGrid) {
+      for (TrackId c = 1; c <= kTracks; ++c) {
+        std::vector<SwapCandidate> y;
+        for (std::size_t j = 0; j < kTargets; ++j) {
+          if (t < tru[j].from || t >= tru[j].until) continue;
+          const LostResult d = classify(
+              angle_errors(s.cfg.geo.site, truth_p(j, t), est[c][static_cast<std::size_t>(t / kGrid)], law), params);
+          y.push_back(SwapCandidate{static_cast<world::TargetId>(j), d.dn});
+          if (d.err.r_min && !rmin[c]) {
+            rmin[c] = true;
+            want_warn.push_back(EstimateWarning{"W-EVLRMIN", t, static_cast<std::int64_t>(c)});
+          }
+          if (d.err.clamped && !clamped[c]) {
+            clamped[c] = true;
+            want_warn.push_back(EstimateWarning{"W-EVLBWCLAMP", t, static_cast<std::int64_t>(c)});
+          }
+        }
+        const SwapStep step = tam_swap_step(state[c], y, v.a_th, v.d_th);
+        if (step.swapped) want.push_back(Swap{t, static_cast<std::int64_t>(c), step.from, step.to});
+      }
+    }
+    CHECK(swaps_of(r) == want);
+    CHECK(estimate_warnings(s.bus) == want_warn);
+    CHECK(want.size() >= 20);
+    CHECK(want_warn.size() >= 10);
+  }
 }
 
 TEST_CASE("POST-UPDATE: F1 at an UPDATE instant (EQ-11-007), applied with the LOOK_END as record time",
@@ -1112,6 +1361,41 @@ TEST_CASE("metric 88: the other target must be covered; a track without binding 
   CHECK(row_of(r.summary, 89).b == std::optional<double>(3.0));
 }
 
+TEST_CASE("metric 88 uses the receive window of the look", "[EVL][evaluator]") {
+  // Aim at 135 500 m, the other target 400 m behind it: outside the window of 1 ms (135 865.9 m), inside that of
+  // 1.5 ms. The evaluator has the window of the longest dwell, 2 ms.
+  const Vec<3> aim = evt::be2enu(135500.0, 0.0, 15.0);
+  Scenario s;
+  s.cfg = base_config(1'000'000, 0);
+  s.cfg.geo.td_s = 2e-3;
+  add_target(s, 0, 10'000'000, [aim](Time) { return aim; });
+  add_target(s, 1, 10'000'000, [](Time) { return evt::be2enu(135900.0, 0.0, 15.0); });
+  s.pr.x = [aim](TrackId, Time) { return std::optional<Vec<6>>(st6(aim)); };
+  cue_and_init(s, 0, 1);
+  s.at(302'000, LOOK_END, [](IEvaluator& e) {
+    e.on_track_record(trec(core::TrackRecordKind::TRACK_CONFIRM, 1, 302'000));
+  });
+  JobId id = 0;
+  for (const Time dwell : {1'000, 1'500}) {
+    ++id;
+    const Time t0 = 300'000 + static_cast<Time>(id) * 100'000;
+    DwellAim a = aim_at(aim);
+    a.dwell_us = dwell;
+    dispatch(s, 1, t0, aim, a);
+    s.at(t0 + dwell, LOOK_END, [id, t0, dwell](IEvaluator& e) {
+      core::JobRecordView j = done_job(id, plugin::JobKind::TRACK, 1, t0, 1);
+      j.dwell_us = dwell;
+      j.end_us = t0 + dwell;
+      j.t_state_us = j.end_us;
+      e.on_job_record(j);
+    });
+  }
+  const Result r = run(s);
+  REQUIRE_FALSE(r.abort);
+  CHECK(row_of(r.summary, 88).a == std::optional<double>(1.0));   // the second look
+  CHECK(row_of(r.summary, 88).b == std::optional<double>(2.0));
+}
+
 TEST_CASE("metric 88 uses the truth at the first dwell start t_s = t0 + t_sw", "[EVL][evaluator]") {
   Scenario s;
   one_target(s, 1'000'000, 10'000'000, 302'000);
@@ -1129,6 +1413,45 @@ TEST_CASE("metric 88 uses the truth at the first dwell start t_s = t0 + t_sw", "
   CHECK(row_of(r.summary, 88).a == std::optional<double>(1.0));
   CHECK(row_of(r.summary, 88).b == std::optional<double>(2.0));
   CHECK(value_of(r.summary, 88) == std::optional<double>(0.5));
+}
+
+TEST_CASE("metric 88: the range edge |r - r_hat| = h_V counts; positions without a direction or a range",
+          "[EVL][evaluator]") {
+  // Track 1 is bound to no target, so every target counts. The slant range of (0, R, 0) is R without rounding.
+  Scenario s;
+  s.cfg = base_config(1'000'000, 0);
+  Vec<3> at_860ms = north(50000.0);
+  add_target(s, 0, 10'000'000, [&at_860ms](Time t) {
+    if (t < 450'000) return north(80775.0);                             // look 11: +775 m
+    if (t < 550'000) return north(std::nextafter(80775.0, 90000.0));    // look 12: just above +775 m
+    if (t < 650'000) return north(79225.0);                             // look 13: -775 m
+    if (t < 750'000) return north(std::nextafter(79225.0, 70000.0));    // look 14: just below -775 m
+    if (t < 850'000) return north(0.5);                                 // look 15: 0.5 m from the site
+    return t == 860'000 ? at_860ms : north(50000.0);
+  });
+  s.pr.x = [](TrackId, Time) { return std::optional<Vec<6>>(st6(north(80000.0))); };
+  unbound_track(s, 1);
+  for (int k = 0; k < 4; ++k)
+    look(s, static_cast<JobId>(11 + k), plugin::JobKind::TRACK, 1, 400'000 + k * Time{100'000}, 1, north(80000.0));
+  // A command at 700 m: the target near the site is in the range gate. It has no direction and is not covered.
+  look(s, 15, plugin::JobKind::TRACK, 1, 800'000, 1, north(700.0));
+  SECTION("looks 11 and 13 have a close target") {
+    const Result r = run(s);
+    REQUIRE_FALSE(r.abort);
+    CHECK(row_of(r.summary, 88).a == std::optional<double>(2.0));
+    CHECK(row_of(r.summary, 88).b == std::optional<double>(5.0));
+  }
+  SECTION("a NaN position at a look start stops the run") {
+    at_860ms = Vec<3>{{0.0, std::numeric_limits<double>::quiet_NaN(), 0.0}};   // read by the look only: no grid instant
+    dispatch(s, 1, 860'000, north(80000.0), aim_at(north(80000.0)));
+    std::string rule;
+    try {
+      (void)run(s);
+    } catch (const geo::DomainError& e) {
+      rule = e.rule;
+    }
+    CHECK(rule == "GEO_R_MIN");
+  }
 }
 
 TEST_CASE("metrics 87 - 89 without a job in their denominator: a = b = 0, no value, n = 0 (CH11 11.8, CH12 12.6.4)",

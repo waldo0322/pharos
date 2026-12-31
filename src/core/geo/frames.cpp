@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// src/core/geo/frames.cpp (sim_base). MDL-GEO-FRAMES-v1: EQ-04-001 - EQ-04-019, EQ-04-031 - EQ-04-035
+// src/core/geo/frames.cpp (sim_base). MDL-GEO-FRAMES-v1: EQ-04-001 - EQ-04-019, EQ-04-031 - EQ-04-033, EQ-04-035
 // (CH04 4.1, 4.4). Every expression keeps the operation order written in
 // CH04: left to right, parentheses first, products accumulated by ascending column (4.1.1).
 // Domain checks negate the inequality of the domain (4.4.5), so a NaN argument that reaches a check gets that
@@ -25,7 +25,7 @@ using constants::wgs84::e2;
 
 // EQ-04-011: remainder is exact, so the bits do not depend on the machine. 2 pi_d is the exact double
 // of pi_d (TWO_PI).
-// SPEC-GAP: CH03 3.10.13 covers finite inputs only; +-inf and NaN give NaN here, with no rule raised.
+// Infinity and NaN give NaN without an exception (CH04 EQ-04-011).
 double wrap_pi(double x) {
   const double y = std::remainder(x, constants::TWO_PI);
   return (y == -constants::PI) ? constants::PI : y;
@@ -220,7 +220,7 @@ OffAxis off_axis(const Site&, double b_t_rad, double e_t_rad, double b_hat_rad, 
 }
 
 // ---------------------------------------------------------------------------------------------
-// Jacobians and rates (EQ-04-031 - EQ-04-035)
+// Jacobians and rates (EQ-04-031 - EQ-04-033, EQ-04-035)
 // ---------------------------------------------------------------------------------------------
 
 namespace {
@@ -239,7 +239,7 @@ RangeParts range_parts(const Vec<3>& p) noexcept {
   return k;
 }
 
-// Domain of EQ-04-031 and EQ-04-033 (4.4.5): r first, then the zenith threshold.
+// Domain of EQ-04-031 (4.4.5): r first, then the zenith threshold.
 void check_r_and_zenith(const RangeParts& k) {
   if (!(k.r >= detail::kRMinM)) throw DomainError(kRuleRMin);
   if (!(k.rho >= detail::kCosEMinLin * k.r)) throw DomainError(kRuleZenith);

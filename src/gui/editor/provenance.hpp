@@ -2,11 +2,8 @@
 // The layer that set each resolved value (CH13 13.2.1 key rows: "the resolved value and the layer that decided it",
 // registry, preset:<name> or scenario), from the layers of CH10 EQ-10-001 that the validation read.
 //
-// SPEC-GAP: the resolver result does not carry the per-key layer yet. The validation worker recomputes it
-// from C and the layer trees with the merge rule of EQ-10-001 (a later layer replaces an earlier one, tables merge key
-// by key, arrays replace whole, [meta] comes from the scenario file only, targets and groups from the scenario file
-// only). Class keys a child received through track_class.<c>.inherit (CH10 10.2.5) carry the parent's layer and the
-// "inherited" mark.
+// The validation worker reconstructs the source of each value from the resolved configuration and input
+// layers. An inherited class key retains its parent's layer and carries the inherited mark (CH10 10.2.5).
 #pragma once
 
 #include <cstddef>

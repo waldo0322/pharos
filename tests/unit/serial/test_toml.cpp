@@ -406,7 +406,7 @@ constexpr std::string_view kArcSingle =
     "MDL-RRM-SEARCH-v1 = \"NONE\"\n"
     "\n"
     "[track_class.aircraft]\n"
-    "dwells = 2                  # declared k; equal to the EDF band k below (rule 11 of CFG_COMBINATION)\n"
+    "dwells = 2                  # used when the policy requests k = 0\n"
     "\n"
     "[alg.edf.aircraft]\n"
     "band_edges_m = [0.0]\n"

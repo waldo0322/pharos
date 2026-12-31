@@ -12,9 +12,7 @@
 namespace sim::world::target {
 
 namespace {
-constexpr std::int64_t kOuCheckpointStride = 4096;  // SPEC-GAP: 5.8.2 lets the grid values be stored from n = 0 on
-                                                    // but gives no storage rule; checkpoints every 4 096 cells, as
-                                                    // the truth grid (5.1a.6), bound the memory and the recomputation.
+constexpr std::int64_t kOuCheckpointStride = 4096;  // Replay earlier cells from a checkpoint (CH05 5.8.2).
 }  // namespace
 
 double rcs_dof(const RcsFluctParams& p) {

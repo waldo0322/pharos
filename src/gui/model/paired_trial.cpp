@@ -8,6 +8,7 @@
 
 #include "app/platform/platform.hpp"
 #include "core/serial/jcs.hpp"
+#include "core/utf8_path.hpp"
 #include "gui/editor/editor_service.hpp"
 #include "gui/panels/runctl/run_folder.hpp"
 
@@ -36,6 +37,9 @@ UserEventArgs random_field(Field field, std::int64_t value) {
   args.value = value;
   return args;
 }
+
+constexpr const char* kOtherSettings =
+    "Baseline A's source gives other settings in this version of PHAROS. Run it again and use the new run as Baseline A.";
 
 }  // namespace
 
@@ -79,17 +83,18 @@ void ShellCore::change_policy_for_comparison(const std::string& saved_folder) {
   if (!saved && choose_source(file_path())) return;
   // Only verified files can open a candidate editor, even when a different scenario is already open.
   for (const auto& [name, digest] : trial_->a.inputs) {
-    const auto relative = fs::u8path(name);
+    const auto relative = core::path_from_utf8(name);
     if (relative.has_root_path() || std::find(relative.begin(), relative.end(), "..") != relative.end()) continue;
     const auto library = editor_screens_.template_folder;
     if (choose_source(utf8(library.parent_path() / relative)) || choose_source(utf8(library / relative.filename()))) return;
   }
   for (const auto& recent : session_file_.recent_files) if (choose_source(recent)) return;
-  trial_issue_ = "Locate the source scenario and presets used by Baseline A, or choose a saved B.";
+  trial_issue_ = trial_->other_settings ? kOtherSettings
+      : "Locate the source scenario and presets used by Baseline A, or choose a saved B.";
 }
 
 bool ShellCore::choose_source(const std::string& source) {
-  if (!editor().verified_source(trial_->a, source)) return false;
+  if (!editor().verified_source(trial_->a, source, &trial_->other_settings)) return false;
   if (preparing_candidate()) {
     const bool terminal = state() == GuiState::FINISHED || state() == GuiState::ABORTED;
     if (terminal) raise(GuiEvent::BACK_TO_EDIT, {});
@@ -151,8 +156,9 @@ bool ShellCore::locate_trial_source(const std::string& source) {
       trial_issue_ = "Locate the source scenario and presets used by Baseline A.";
     return true;
   }
+  trial_->other_settings = false;
   if (choose_source(source)) return true;
-  trial_issue_ = "This source or its presets do not reproduce Baseline A.";
+  trial_issue_ = trial_->other_settings ? kOtherSettings : "This source or its presets do not reproduce Baseline A.";
   return false;
 }
 
@@ -177,7 +183,7 @@ bool ShellCore::policy_changed() const {
   static thread_local Memo memo;
   const auto hash = config_hash();
   if (memo.baseline == trial_->a.manifest_hash && memo.candidate == hash) return memo.changed;
-  std::ifstream file(fs::u8path(trial_->a.folder) / "manifest.json", std::ios::binary);
+  std::ifstream file(core::path_from_utf8(trial_->a.folder) / "manifest.json", std::ios::binary);
   if (!file) return false;
   const std::string bytes{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
   auto parsed = serial::parse_json(bytes);
@@ -217,10 +223,10 @@ bool ShellCore::make_candidate_copy(const UserEventArgs& args) {
     return false;
   }
   std::error_code ec;
-  const auto target = fs::absolute(fs::u8path(args.path), ec);
+  const auto target = fs::absolute(core::path_from_utf8(args.path), ec);
   auto parent = ec ? fs::path{} : fs::canonical(target.parent_path(), ec);
   if (ec || parent.empty()) { trial_issue_ = "Choose an existing folder for the copy."; return false; }
-  const auto baseline = fs::canonical(fs::u8path(baseline_folder()), ec);
+  const auto baseline = fs::canonical(core::path_from_utf8(baseline_folder()), ec);
   if (ec) { trial_issue_ = "Baseline A's folder is unavailable."; return false; }
   // Both directories are canonical. Only the ancestor at A's depth can be A itself.
   const auto depth = std::distance(baseline.begin(), baseline.end());
@@ -239,7 +245,7 @@ bool ShellCore::make_candidate_copy(const UserEventArgs& args) {
 }
 
 bool ShellCore::candidate_destination_is_a(const UserEventArgs& args) const {
-  auto root = fs::u8path(args.choice == UserEventArgs::StartChoice::OTHER_ROOT ? args.path : session_file_.out_root);
+  auto root = core::path_from_utf8(args.choice == UserEventArgs::StartChoice::OTHER_ROOT ? args.path : session_file_.out_root);
   if (root.is_relative()) {
     const auto& library = editor_screens_.template_folder;
     root = (library.empty() ? platform::deploy_root() : library.parent_path()) / root;
@@ -248,9 +254,9 @@ bool ShellCore::candidate_destination_is_a(const UserEventArgs& args) const {
   const auto target = runctl::run_folder(utf8(root), config_hash(), id.scenario_id, id.master_seed, id.run_index);
   std::error_code ec;
   if (!target) return false;
-  const auto protected_folder = fs::canonical(fs::u8path(baseline_folder()), ec);
+  const auto protected_folder = fs::canonical(core::path_from_utf8(baseline_folder()), ec);
   if (ec) return true;
-  const auto path = fs::weakly_canonical(fs::u8path(*target), ec);
+  const auto path = fs::weakly_canonical(core::path_from_utf8(*target), ec);
   if (ec) return true;
   // Protect A, a new folder inside A, and an ancestor whose replacement could erase A.
   const auto contains = [&](fs::path child, const fs::path& ancestor) {

@@ -4,9 +4,9 @@
 // sequence numbers (13.3b.6) and the open occupancy bins. The engine-side GuiObserver (or the fake run source) owns
 // the back slot and writes it; the render thread owns the front slot and reads it until its next acquire().
 //
-// Slot memory: the ring-increment and string areas are reserved once at on_run_start from the ring sizes (13.3b.5);
-// the state tables grow by doubling in the writer's slot and never shrink, so publishing allocates nothing once the
-// capacities are reached.
+// Each slot reserves its ring and string storage on first use. The ring sizes determine the ring capacity. The string
+// area has a fixed size (kStringAreaBytes). The state tables grow by doubling in the writer's slot and never shrink, so
+// publishing allocates nothing once the capacities are reached.
 #pragma once
 
 #include <array>
@@ -84,13 +84,21 @@ struct JobRow {
   Time request_us = kNoTimeUs, release_req_us = kNoTimeUs, release_us = kNoTimeUs, deadline_us = kNoTimeUs;
   Time expiry_us = kNoTimeUs, latest_start_us = kNoTimeUs, period_us = kNoTimeUs, fixed_start_us = kNoTimeUs;
   Time start_us = kNoTimeUs, end_us = kNoTimeUs;
-  std::int8_t k = 1;
+  std::int8_t k = 1;                    // 0: not recorded (a job that waited when a run stopped)
   std::int8_t waveform = 0;
-  Time exec_us = 0;
+  Time exec_us = 0;                     // 0: unknown, as when k is not recorded
+  Time dwell_us = 0;                    // length of each dwell where exec_us does not give it
   bool clamped = false;
+  bool k_final = false;                 // replay: k is the final count, which a later revision can have set
   double weight = 0.0;
   std::int32_t search_cell = -1;
 };
+
+// Length of each dwell of a job, from exec_us = t_sw + k t_d or, without an execution time, from dwell_us.
+constexpr Time job_dwell_us(const JobRow& j, Time t_sw_us) noexcept {
+  if (j.dwell_us > 0) return j.dwell_us;
+  return j.k > 0 && j.exec_us > t_sw_us ? (j.exec_us - t_sw_us) / j.k : 0;
+}
 
 struct DwellAim {                       // one started dwell of the running look (running_dwells())
   Time start_us = 0;
@@ -144,14 +152,12 @@ struct TrackRow {                       // the TrackView fields of 13.3b.4 plus 
   ClassId cls{};
 };
 
-struct EndedTrackRow {                  // ended within gui.track.ended_fade_us (TRACK_DELETE, COVERAGE_EXIT rows)
+struct EndedTrackRow {                  // ended within GuiParams::track_ended_fade_us (TRACK_DELETE, COVERAGE_EXIT rows)
   TrackId id = 0;
   Time t_us = 0;
   Cell event = kEmptyCell;              // string index: TRACK_DELETE or COVERAGE_EXIT
   Cell reason = kEmptyCell;             // string index of the reason token
-  // SPEC-GAP: the ended-track symbol of 13.2.5 needs a position the 13.3b.4 row does not
-  // name. The last posterior position (x_e, x_n, x_u of the track's last looks.csv row with posterior columns or its
-  // last updates.csv row, ENU m) at or before t_us; NaN when the track never had one (ACQUIRE).
+  // Last posterior position at or before t_us in ENU meters. A track without a posterior has NaN coordinates.
   std::array<double, 3> p_last{kNaNPosition, kNaNPosition, kNaNPosition};
 };
 
@@ -245,7 +251,7 @@ void reserve_slot(Snapshot& s, const GuiParams& p);
 std::string check_snapshot(const Snapshot& s);
 
 // TV-GUI-007 sizing (13.3b.8). Element sizes of the state tables are given as arguments so that the spec estimates
-// (header 256, track 400, truth 160, job 128) and the real sizeof values can both be evaluated (open item U-5).
+// (header 256, track 400, truth 160, job 128) and the real sizeof values can both be evaluated.
 struct SlotBudget {
   std::uint64_t ring_bytes = 0;     // sum over rings of N_ring x columns x 8
   std::uint64_t string_bytes = 0;   // kStringAreaBytes

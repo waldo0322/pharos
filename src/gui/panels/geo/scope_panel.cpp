@@ -40,7 +40,7 @@ class ScopePanel final : public RunObservation {
   explicit ScopePanel(GeoScreen s) : st_(s) {}
   void draw(PanelContext& ctx) override;
   Restore bookmark() override {
-    return [this, limits = last_, restore = remember(st_.layers, st_.follow, st_.fit_pending)] {
+    return [this, limits = last_, restore = remember(st_.layers, st_.follow, st_.fit_pending, fitted_)] {
       restore();
       restored_limits_ = limits;
     };
@@ -54,6 +54,7 @@ class ScopePanel final : public RunObservation {
   std::optional<AxisLimits> restored_limits_;
   bool fit_first_tracks_ = true;
   AxisLimits last_;  // limits of the previous frame (follow keeps their spans)
+  AxisLimits fitted_;  // home limits of the last fit
 };
 
 // B-scope: FOV edges, range lines, receive-window lines. C-scope: the B, E frame with the tilt line e_b.
@@ -95,7 +96,8 @@ std::vector<LabelItem> ScopePanel::static_layers(ImDrawList* dl, const ViewModel
   }
   if (s == GeoScreen::B_SCOPE && drawn(Layer::RECEIVE_WINDOW)) {
 
-    const std::pair<double, const char*> lines[] = {{rs.radar.r_min_m, "Min range"}, {rs.radar.r_max_m, "Max range"}};
+    const std::pair<double, const char*> lines[] = {{rs.radar.r_min_m, "Min range"},
+                                                    {map_ranges(rs, g).window_m, "Max range"}};
     for (const auto& [r, name] : lines) {
       if (!(r > 0.0) || r / 1000.0 < last_.y0 || r / 1000.0 > last_.y1) continue;
       const ImVec2 a = map.im(Vec2d{last_.x0, r / 1000.0});
@@ -130,12 +132,13 @@ void ScopePanel::draw(PanelContext& ctx) {
     if (draw_map_viewpoint) draw_map_viewpoint();
     if (compact_controls) ImGui::EndPopup();
   }
-  map_status(st_, vm, investigation);
+  map_status(st_, vm, investigation, ctx.str);
   if (draw_map_viewpoint) vm.truth_shown = ctx.navigation->frame().view.truth_shown;
 
   build_scene(vm, SceneOptions{s, PpiRangeAxis::SLANT, st_.layers}, st_.bw, st_.scene);
   st_.mark_record(vm, investigation);
   const std::vector<std::string> notes = note_lines(st_.scene, st_.layers, s, st_.bw.ok(), ctx.str);
+  const MapRanges ranges = map_ranges(rs, g);
   AxisLimits home = scope_home(s, rs, g);
   if (s == GeoScreen::C_SCOPE && !st_.scene.tracks.empty()) {
     double lo = sim::geo::rad_to_deg(rs.radar.e_b_rad), hi = lo;
@@ -147,8 +150,10 @@ void ScopePanel::draw(PanelContext& ctx) {
     home.y1 = 5 * std::ceil((hi + 2.5) / 5);
   }
   std::optional<AxisLimits> set;
-  if (st_.fit_pending || (s == GeoScreen::C_SCOPE && fit_first_tracks_ && !st_.scene.tracks.empty())) {
-    set = home;
+  // Until the user moves the B-scope, another run's range fits it again.
+  const bool new_range = s == GeoScreen::B_SCOPE && last_ == fitted_ && home != fitted_;
+  if (st_.fit_pending || new_range || (s == GeoScreen::C_SCOPE && fit_first_tracks_ && !st_.scene.tracks.empty())) {
+    set = fitted_ = home;
     fit_first_tracks_ = st_.scene.tracks.empty();
     st_.fit_pending = false;
   } else if (st_.follow && vm.selection != nullptr) {
@@ -187,7 +192,7 @@ void ScopePanel::draw(PanelContext& ctx) {
     const PlotMap map;
     if (drawn(Layer::WEDGES)) {
       if (s == GeoScreen::B_SCOPE) {
-        draw_bscope_wedges(dl, st_.scene, map, g.ppi_max_range_m, ds);
+        draw_bscope_wedges(dl, st_.scene, map, ranges.beam_m, ds);
       } else {
         draw_cscope_footprints(dl, st_.scene, map, ds);
       }
@@ -213,7 +218,7 @@ void ScopePanel::draw(PanelContext& ctx) {
       hit = nearest_pick(st_.picks, mouse, ds.pick_px());
       if (!hit && drawn(Layer::WEDGES)) {
         const ImPlotPoint q = ImPlot::GetPlotMousePos();
-        hit = wedge_pick(s, st_.scene, Vec2d{q.x, q.y}, mouse, g.ppi_max_range_m);
+        hit = wedge_pick(s, st_.scene, Vec2d{q.x, q.y}, mouse, ranges.beam_m);
       }
       // A double click acts as Home (ImPlot's own fit has no plotted data to fit to).
       if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) st_.fit_pending = true;
@@ -226,7 +231,7 @@ void ScopePanel::draw(PanelContext& ctx) {
   }
   ImPlot::PopStyleColor();
   if (st_.scene.truth_drawn) ctx.truth_drawn = true;
-  draw_legend(st_.scene, st_.layers, s, vm.truth_shown, ds, ctx.str, {last_.x0,last_.y0,last_.x1,last_.y1}, g.ppi_max_range_m, rs.radar);
+  draw_legend(st_.scene, st_.layers, s, vm.truth_shown, ds, ctx.str, {last_.x0,last_.y0,last_.x1,last_.y1}, ranges, rs.radar);
   ImGui::PopID();
 }
 

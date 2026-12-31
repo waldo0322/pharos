@@ -140,13 +140,14 @@ void Fixture::add_ended_eval(TrackId id, std::int64_t target, bool f1_lost, Time
   std::sort(ended_eval.begin(), ended_eval.end(), [](const EvalTrackRow& a, const EvalTrackRow& b) { return a.id < b.id; });
 }
 
-void Fixture::add_unstarted(TrackId track, std::uint64_t job, Time release_us, Time deadline_us) {
+void Fixture::add_unstarted(TrackId track, std::uint64_t job, Time release_us, Time deadline_us, Time exec_us) {
   JobRow j;
   j.id = job;
   j.kind = JobKindCode::TRACK;
   j.track = track;
   j.release_us = release_us;
   j.deadline_us = deadline_us;
+  j.exec_us = exec_us;
   unstarted.push_back(j);
   std::sort(unstarted.begin(), unstarted.end(), [](const JobRow& a, const JobRow& b) { return a.id < b.id; });
 }

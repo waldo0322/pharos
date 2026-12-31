@@ -119,8 +119,7 @@ std::span<const std::byte> encode(const EvalMetricRec& r, RecordBuffer& buf) {
   // CH12 12.6.4 form table: RATIO and RMS fill a and b, MEAN fills y, QUANT and COUNT fill none of them.
   // A cell the form leaves empty is 0.0 whatever the row holds (a QUANT row may carry Q_p in y), so the
   // record cannot differ from the summary.csv rule.
-  // SPEC-GAP: the table has no KM or AJ row (those forms have no run value and no summary.csv row,
-  // 12.6.4); they are treated like COUNT, and so is the code 0.
+  // KM and AJ occur only in batch results (CH12 12.10.3).
   const bool sums = r.form == Form::RATIO || r.form == Form::RMS;
   const bool mean = r.form == Form::MEAN;
   RecordWriter w(buf, EvalMetricRec::kName);

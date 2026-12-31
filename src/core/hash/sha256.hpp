@@ -2,8 +2,7 @@
 // src/core/hash/sha256.hpp (sim_base, internal). SHA-256 of FIPS 180-4, own implementation
 // (CH02 2.10.7), checked with CH03 TV-EXE-006. Streaming: callers never collect records in memory
 // (CH03 3.8.3).
-// SPEC-GAP: the spec fixes the file and the algorithm but no C++ interface; this one is chosen
-// for the record hasher (streaming update), the registry hash and EQ-02-011 (one-shot).
+// The record hasher feeds bytes incrementally. A complete input can also be hashed in one call.
 #pragma once
 
 #include <array>

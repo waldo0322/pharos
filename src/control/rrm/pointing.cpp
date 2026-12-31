@@ -37,8 +37,7 @@ PointingResult point_at(const geo::GeoConfig& geo, const Vec<6>& x_pred) {
     out.e_pred_rad = geo.site.tilt_rad;
     return out;
   }
-  // SPEC-GAP: a NaN prediction gives r = NaN, which is not "< r_min"; enu_to_rbe then raises GEO_R_MIN (E-NUM).
-  // 8.3a says the pointing accepts every prediction; a NaN prediction is a tracker defect and is left to E-NUM.
+  // A NaN range fails the near-site comparison. Conversion then raises E-NUM GEO_R_MIN (CH08 8.3a.1).
   const geo::Rbe rbe = geo::enu_to_rbe(geo.site, p);   // EQ-04-009
   const double rdot = geo::range_rate(p, v);           // EQ-04-033 range component
   out.b_pred_rad = rbe.b_rad;

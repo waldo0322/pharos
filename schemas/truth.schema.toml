@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Column table of truth.csv (CH12 12.6.3). Normative source of the column table once code exists (CH12 12.2.5);
+# Column table of truth.csv (CH12 12.6.3). Normative source of the column table (CH12 12.2.5);
 # src/core/records/log_schema_table.cpp and log_columns.hpp are generated from this file by
 # tools/schema/log_schema_tool.py.
 

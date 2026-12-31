@@ -2,6 +2,8 @@
 #include "app/policy_comparison.hpp"
 #include "gui/panels/compare/compare_service.hpp"
 
+#include <algorithm>
+#include <iterator>
 #include <utility>
 #include <charconv>
 #include "gui/panels/compare/compare_folder.hpp"
@@ -72,10 +74,14 @@ std::optional<TrialBaseline> CompareService::read_baseline(const std::string& pa
       a.delivery_order->push_back(id.as_string());
     }
   }
-  for (const auto& f : config.find("files")->as_array()) {
-    const auto& name = f.find("path")->as_string();
-    if (name != "config.resolved.toml" && name != "scenario.resolved.toml")
-      a.inputs.emplace_back(name, f.find("sha256")->as_string());
+  // The two resolved files that the run wrote are not its inputs. A run made from a resolved file lists that input
+  // before the written file of the same name (CH12 12.7.1), so only the last entry of each name is left out.
+  const auto& files = config.find("files")->as_array();
+  for (auto f = files.begin(); f != files.end(); ++f) {
+    const auto& name = f->find("path")->as_string();
+    const bool written = (name == "config.resolved.toml" || name == "scenario.resolved.toml") &&
+        std::none_of(std::next(f), files.end(), [&](const auto& later) { return later.find("path")->as_string() == name; });
+    if (!written) a.inputs.emplace_back(name, f->find("sha256")->as_string());
   }
   return a;
 }

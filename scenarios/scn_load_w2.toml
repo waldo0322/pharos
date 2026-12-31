@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# scenarios/scn_load_w2.toml -- base of SCN-LOAD-W2-<n> (CH15 EXP-ALG-WLAD)
+# scenarios/scn_load_w2.toml -- base of SCN-LOAD-W2-<n>
 # scn_load_base.toml with the aircraft group split into two groups of the same distribution:
 # ac1 (class aircraft, weight 1.0) and ac10 (class aircraft_w10, weight 10.0).
 # SCN-LOAD-W2-<n> = this file with target_group[ac1].count = target_group[ac10].count = n/2.
@@ -25,7 +25,7 @@ minsep.mode = "WARN"        # as scn_load_base.toml (CH10 10.6.6)
 
 [search]
 frame_us = 999_600
-dwells_per_frame = 300      # rho_s = 0.30012 (nominal 0.3)
+dwells_per_frame = 300      # rho_s = 0.3001200 rounded to seven decimals (nominal 0.3)
 
 [track_class.aircraft]
 dwells = 2

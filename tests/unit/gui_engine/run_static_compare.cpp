@@ -32,6 +32,7 @@ std::vector<std::string> run_static_differences(const gui::RunStatic& a, const g
   same(d, "radar.tau_e_us", a.radar.tau_e_us, b.radar.tau_e_us);
   same(d, "radar.r_min_m", a.radar.r_min_m, b.radar.r_min_m);
   same(d, "radar.r_max_m", a.radar.r_max_m, b.radar.r_max_m);
+  same(d, "radar.r_max_long_m", a.radar.r_max_long_m, b.radar.r_max_long_m);
   same(d, "radar.eta", a.radar.eta, b.radar.eta);
   same(d, "radar.b_max_rad", a.radar.b_max_rad, b.radar.b_max_rad);
   same(d, "radar.e_max_rad", a.radar.e_max_rad, b.radar.e_max_rad);
@@ -61,10 +62,12 @@ std::vector<std::string> run_static_differences(const gui::RunStatic& a, const g
     same(d, "targets.t_spawn_us", a.targets[i].t_spawn_us, b.targets[i].t_spawn_us);
     same(d, "targets.t_end_us", a.targets[i].t_end_us, b.targets[i].t_end_us);
   }
+  same(d, "target_range_max_m", a.target_range_max_m, b.target_range_max_m);
   same(d, "plugins", a.plugins.size(), b.plugins.size());
   for (std::size_t i = 0; i < std::min(a.plugins.size(), b.plugins.size()); ++i) {
     same(d, "plugins.alg_id", a.plugins[i].alg_id, b.plugins[i].alg_id);
     same(d, "plugins.variant", a.plugins[i].variant, b.plugins[i].variant);
+    same(d, "plugins.short_name", a.plugins[i].short_name, b.plugins[i].short_name);
     same(d, "plugins.layers", a.plugins[i].layers, b.plugins[i].layers);
     same(d, "plugins.counter_names", a.plugins[i].counter_names, b.plugins[i].counter_names);
   }

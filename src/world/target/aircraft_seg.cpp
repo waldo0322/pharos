@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <span>
+#include <string_view>
 
 #include "core/constants.hpp"
 #include "core/errors.hpp"
@@ -19,16 +21,12 @@ namespace {
 using core::time_add_or_abort;
 
 constexpr double kGammaMaxRad = 80.0 * sim::constants::K_D2R;  // |gamma| <= 80 deg (5.2.3), K_d2r of EQ-04-012
-constexpr double kLimitMargin = 1.0e-9;              // relative margin of the class-limit comparison (5.2.8)
+constexpr double kLimitMargin = 1.0e-9;  // relative margin of the class limits (5.2.8)
+constexpr double kSpeedMargin = 1.0e-5;  // relative margin of the minimum speed for the error of the integration (5.2.3)
+constexpr double kAltitudeMarginM = 1.0e-6;  // margin of the altitude check (5.1a.4)
 
 // Relative (scenario) time -> absolute run time (CH10 EQ-10-005).
 Time abs_time(Time t_spawn_us, Time t_rel_us) { return time_add_or_abort(t_spawn_us, t_rel_us, -1); }
-
-bool strictly_increasing(const Channel& c) {
-  for (std::size_t i = 1; i < c.size(); ++i)
-    if (!(c[i - 1].t_us < c[i].t_us)) return false;
-  return true;
-}
 
 // Appends (t, v) to a macro's breakpoint list, merging a point equal in time and value with the previous one
 // (5.2.2). Returns false for two points at the same time with different values (a step).
@@ -37,6 +35,9 @@ bool push_point(Channel& c, Time t_us, double v) {
   c.push_back(Breakpoint{t_us, v});
   return true;
 }
+
+// The checks and the run form these magnitudes, and one can overflow although its components are finite.
+bool finite_magnitude(const Vec<3>& x) { return std::isfinite(v3::norm(x)); }
 
 // Interpolation of one channel piece: index i with t_i <= t < t_{i+1}.
 double piece_value(const Breakpoint& a, const Breakpoint& b, Time t_us) {
@@ -60,6 +61,11 @@ double ng_accel(AirsegVariant variant, double n) {
   const double g0 = sim::constants::g0_mps2;
   if (variant == AirsegVariant::LATERAL) return n * g0;  // a(n) = n g0
   return g0 * std::sqrt(n * n - 1.0);                    // a(n) = g0 sqrt(n^2 - 1) (CH10 10.3.2 spelling)
+}
+
+const char* ng_fault(AirsegVariant variant, double n) {
+  if (variant == AirsegVariant::LATERAL) return n > 0.0 ? nullptr : "not positive";
+  return n > 1.0 ? nullptr : "not above 1 (LOADFACTOR)";
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -201,19 +207,86 @@ Channel expand_pitch(const Macro& pitch, double dgamma_rad) {
   return c;
 }
 
+bool check_maneuver_times(const AircraftModelParams& prm, Time t_spawn_us, const Channel& a_t, const Channel& a_h,
+                          const Channel& q, const std::vector<Macro>& macros, Findings& findings, TargetId tid) {
+  bool ok = true;
+  const auto bad = [&](const Msg& m) {
+    add_finding(findings, kRuleScnMacro, Severity::Error, tid, -1, m);
+    ok = false;
+  };
+  // time_add gives kTimeOverflow for a sum of 2^62 or more and for an argument outside [0, 2^62).
+  const auto after_spawn = [t_spawn_us](Time t_rel_us) { return core::time_add(t_spawn_us, t_rel_us); };
+
+  const char* names[3] = {"a_t", "a_h", "q"};
+  const Channel* lists[3] = {&a_t, &a_h, &q};
+  for (int i = 0; i < 3; ++i) {
+    const Channel& c = *lists[i];
+    for (std::size_t k = 0; k < c.size(); ++k) {
+      const Time t = c[k].t_us;
+      if (t < 0 || (k > 0 && t <= c[k - 1].t_us)) {
+        Msg m;
+        m << "segments." << names[i] << ": breakpoint times must be nonnegative and strictly increasing (CH10 10.3.3); "
+          << "breakpoint " << k << " is at " << t << " us";
+        if (k > 0) m << ", breakpoint " << k - 1 << " at " << c[k - 1].t_us << " us";
+        bad(m);
+        break;
+      }
+      if (after_spawn(t) == core::kTimeOverflow) {
+        bad(Msg() << "segments." << names[i] << ": breakpoint " << k << " at " << t << " us plus spawn_us = "
+                  << t_spawn_us << kOutsideTimeRange);
+        break;
+      }
+    }
+  }
+
+  // The time fields of each macro type (CH10 10.3.3) in the order of Macro::t.
+  static constexpr const char* kTurn[] = {"t_on_us", "t_off_us"};
+  static constexpr const char* kPitchTri[] = {"t0_us", "tp_us", "t1_us"};
+  static constexpr const char* kPitchTrap[] = {"t0_us", "t1_us", "t2_us", "t3_us"};
+  for (const Macro& m : macros) {
+    std::span<const char* const> fields = kTurn;
+    if (m.kind == MacroKind::PITCH_TRI) fields = kPitchTri;
+    if (m.kind == MacroKind::PITCH_TRAP) fields = kPitchTrap;
+    for (std::size_t i = 0; i < fields.size(); ++i) {
+      Msg field;
+      field << "segments.macros: " << macro_name(m.kind) << " " << fields[i] << " = " << m.t[i];
+      if (m.t[i] < 0) {
+        bad(field << " is negative (CH10 10.3.3)");
+        break;
+      }
+      // The ramps of a turn (EQ-05-017) come after its times: the rise and a peak's overshoot after t_on, the fall
+      // after t_off.
+      Time end = m.t[i];
+      std::string_view ramps = "";
+      if (m.kind == MacroKind::TURN && i == 0) {
+        end = core::time_add(end, prm.rise_us);
+        ramps = " plus the rise time";
+        if (m.peak) {
+          end = core::time_add(end, prm.overshoot_us);
+          ramps = " plus the rise and overshoot times";
+        }
+      } else if (m.kind == MacroKind::TURN) {
+        end = core::time_add(end, prm.fall_us);
+        ramps = " plus the fall time";
+      }
+      if (after_spawn(end) == core::kTimeOverflow) {
+        bad(field << ramps << " plus spawn_us = " << t_spawn_us << kOutsideTimeRange);
+        break;
+      }
+    }
+  }
+  return ok;
+}
+
 bool expand_macros(const AircraftModelParams& prm, double gamma0_rad, const Channel& a_t,
                    const Channel& a_h, const Channel& q, const std::vector<Macro>& macros, ExpandedChannels& out,
                    Findings& findings, TargetId tid) {
+  if (!check_maneuver_times(prm, 0, a_t, a_h, q, macros, findings, tid)) return false;
   bool ok = true;
   auto bad = [&](Time t_rel_us, const Msg& m) {
     add_finding(findings, kRuleScnMacro, Severity::Error, tid, t_rel_us, m);
     ok = false;
   };
-  const char* names[3] = {"a_t", "a_h", "q"};
-  const Channel* lists[3] = {&a_t, &a_h, &q};
-  for (int i = 0; i < 3; ++i)
-    if (!strictly_increasing(*lists[i]))
-      bad(-1, Msg() << "segments." << names[i] << ": breakpoint times must be strictly increasing (CH10 10.3.3)");
 
   out.a_t = a_t;  // no macro writes the a_t channel
 
@@ -285,6 +358,14 @@ bool expand_macros(const AircraftModelParams& prm, double gamma0_rad, const Chan
       bad(sorted[k].on, Msg() << "TURN at " << sorted[k].on << " us starts before the previous turn ends at "
                               << sorted[k - 1].end << " us (t_off + tau_f, 5.2.7)");
   out.a_h = compose_channel(a_h, turn_fn);
+  if (!ok) return false;
+  // The magnitude of a macro can overflow although the fields that give it are finite.
+  const auto finite = [&](const Channel& c, const char* what) {
+    const auto it = std::find_if(c.begin(), c.end(), [](const Breakpoint& b) { return !std::isfinite(b.value); });
+    if (it != c.end()) bad(it->t_us, Msg() << "the " << what << " of the macros is not finite at " << it->t_us << " us");
+  };
+  finite(out.q, "pitch rate");
+  finite(out.a_h, "turn acceleration");
   return ok;
 }
 
@@ -366,8 +447,8 @@ Controls AircraftTruth::controls(std::size_t seg, double tau_s, const State6& y)
   if (s.weave) {
     // EQ-05-027 with v the speed of the state the right-hand side is evaluated at; phase omega (sec(b_j - t_w) + tau)
     // + theta_0 (5.1a.2).
-    // SPEC-GAP: the WEAVE term is added to the a_h channel value. 5.4.4 says a_h = 0 outside the window; a WEAVE
-    // target has no a_h breakpoints (CH10 10.3.1 field table), so the channel is 0 and the sum is the EQ-05-027 value.
+    // A WEAVE target has no lateral breakpoints (CH10 10.3), so only the weave term contributes
+    // to a_h inside the window (CH05 5.4.4).
     const WeaveSpec& w = *motion_.weave;
     const double speed = v3::norm(v3::vel(y));
     c.a_h = c.a_h + (speed * w.amp_radps) * std::cos(w.freq_radps * (s.weave_off_s + tau_s) + w.phase_rad);
@@ -471,32 +552,37 @@ double AircraftTruth::course_rad(const Vec<3>& p, const Vec<3>& v) const {
   return std::atan2(v3::dot(f.eh, e), v3::dot(f.eh, n));
 }
 
-void AircraftTruth::check_state(Time t_us, const Vec<3>& p, const Vec<3>& v, double a_t, double a_h, double q,
-                                bool check_gamma) {
-  // A node whose position or velocity is not finite (an RK4 step that left the domain of EQ-05-010) is a domain
-  // violation, SCN_AIRCRAFT_DOMAIN; the altitude and class-limit checks are made on finite states only (5.2.3, 5.10).
+void AircraftTruth::check_state(Time t_us, const Kin& k, double a_t, double a_h, double q, bool check_gamma) {
+  // A state that is not finite (an RK4 step that left the domain of EQ-05-010) is a domain violation,
+  // SCN_AIRCRAFT_DOMAIN. The interpolation between nodes uses position, velocity and acceleration. Altitude, speed and
+  // path angle are checked if position and velocity are finite, the class limits on finite states only (5.2.3, 5.10).
   // Every comparison below is written so that NaN fails it.
-  const bool finite = std::isfinite(p.v[0]) && std::isfinite(p.v[1]) && std::isfinite(p.v[2]) &&
-                      std::isfinite(v.v[0]) && std::isfinite(v.v[1]) && std::isfinite(v.v[2]);
+  const bool finite_pv = finite_magnitude(k.p) && finite_magnitude(k.v);
+  const bool finite = finite_pv && finite_magnitude(k.a);
   if (!finite) {
     if (checks_.first_nonfinite_us < 0) checks_.first_nonfinite_us = t_us;
     if (checks_.first_domain_us < 0) checks_.first_domain_us = t_us;
-    return;
   }
-  const double alt = altitude_m(p);
-  const double speed = v3::norm(v);
-  const double gamma = check_gamma ? std::fabs(path_angle_rad(p, v)) : 0.0;
-  const double vq = speed * q;
-  const double an = std::sqrt(a_h * a_h + vq * vq);
-  const double at = std::fabs(a_t);
+  if (!finite_pv) return;
+  const double alt = altitude_m(k.p);
+  const double speed = v3::norm(k.v);
+  const double gamma = check_gamma ? std::fabs(path_angle_rad(k.p, k.v)) : 0.0;
   checks_.min_alt_m = std::min(checks_.min_alt_m, alt);
   checks_.min_speed_mps = std::min(checks_.min_speed_mps, speed);
   checks_.max_abs_gamma_rad = std::max(checks_.max_abs_gamma_rad, gamma);
+  // The altitude is formed from the position, so a target at 0 m can come out a rounding error below it.
+  if (!(alt >= -kAltitudeMarginM) && checks_.first_alt_neg_us < 0) checks_.first_alt_neg_us = t_us;
+  // The speed is formed from the velocity components, and a turn keeps it only within the error of the integration.
+  if (!(speed >= kAircraftMinSpeedMps * (1.0 - kSpeedMargin)) || !(gamma <= kGammaMaxRad)) {
+    if (checks_.first_limit_us < 0) checks_.first_limit_us = t_us;
+    if (checks_.first_domain_us < 0) checks_.first_domain_us = t_us;
+  }
+  if (!finite) return;
+  const double vq = speed * q;
+  const double an = std::sqrt(a_h * a_h + vq * vq);
+  const double at = std::fabs(a_t);
   checks_.max_an_mps2 = std::max(checks_.max_an_mps2, an);
   checks_.max_abs_at_mps2 = std::max(checks_.max_abs_at_mps2, at);
-  if (!(alt >= 0.0) && checks_.first_alt_neg_us < 0) checks_.first_alt_neg_us = t_us;
-  if ((!(speed >= kAircraftMinSpeedMps) || !(gamma <= kGammaMaxRad)) && checks_.first_domain_us < 0)
-    checks_.first_domain_us = t_us;
   // the relative margin 1e-9 of 5.2.8 for a_n and |a_t|
   if ((!(an <= prm_.lat_limit_mps2 * (1.0 + kLimitMargin)) || !(at <= prm_.lon_limit_mps2 * (1.0 + kLimitMargin))) &&
       checks_.first_airlim_us < 0)
@@ -508,7 +594,7 @@ class AircraftTruth::Sink final : public INodeSink {
   explicit Sink(AircraftTruth& t) : t_(t) {}
   void on_node(std::size_t seg, const GridNode& nd) override {
     const Controls c = t_.controls(seg, sim::to_seconds(nd.t_us - t_.segs_[seg].b_us), nd.y);
-    t_.check_state(nd.t_us, v3::pos(nd.y), v3::vel(nd.y), c.a_t, c.a_h, c.q, true);
+    t_.check_state(nd.t_us, kin_of(nd), c.a_t, c.a_h, c.q, true);
   }
 
  private:
@@ -535,6 +621,11 @@ AircraftTruth::AircraftTruth(const AircraftModelParams& prm, const geo::Site& si
   checks_.max_abs_gamma_rad = 0.0;
   checks_.max_an_mps2 = 0.0;
   checks_.max_abs_at_mps2 = 0.0;
+  // The declared speed has no rounding error, so the margin of check_state does not apply to it.
+  if (!(motion.init.speed_mps >= kAircraftMinSpeedMps)) {
+    checks_.min_speed_mps = motion.init.speed_mps;
+    checks_.first_limit_us = checks_.first_domain_us = t_spawn_us;
+  }
 
   // EQ-05-002 breakpoints: t_spawn, t_end^decl, and the channel and WEAVE breakpoints strictly inside (5.2.2, 5.4.4).
   std::vector<Time> bps{t_spawn_us, t_end_us};
@@ -592,11 +683,11 @@ AircraftTruth::AircraftTruth(const AircraftModelParams& prm, const geo::Site& si
     grid_.append_closed(sj.b_us, sj.e_us);
     // Domain and class-limit checks on the start state (5.2.3, 5.2.8). The levelled start has gamma = 0.
     const Kin k0 = closed_state(j, 0);
-    check_state(sj.b_us, k0.p, k0.v, 0.0, sj.a_h, 0.0, sj.form == SegmentForm::FLAT_LINE);
+    check_state(sj.b_us, k0, 0.0, sj.a_h, 0.0, sj.form == SegmentForm::FLAT_LINE);
     const Kin k1 = closed_state(j, sj.e_us - sj.b_us);
     // The FLAT straight line (entered without condition 2) changes its altitude linearly: the altitude of its end
-    // state is checked too (5.2.3, 5.2.5).
-    if (sj.form == SegmentForm::FLAT_LINE) check_state(sj.e_us, k1.p, k1.v, 0.0, 0.0, 0.0, true);
+    // state is checked too (5.2.3, 5.2.5). A level turn keeps altitude, speed and the magnitude of its acceleration.
+    if (sj.form == SegmentForm::FLAT_LINE) check_state(sj.e_us, k1, 0.0, 0.0, 0.0, true);
     y = v3::pack(k1.p, k1.v);
   }
 }
@@ -613,11 +704,14 @@ void AircraftTruth::report(Findings& out, TargetId tid) const {
                       << checks_.first_alt_neg_us << " us (CH05 5.10)");
   if (checks_.first_domain_us >= 0) {
     Msg m;
-    m << "aircraft speed below v_min = " << kAircraftMinSpeedMps << " m/s or |path angle| above 80 deg"
-      << " (minimum speed " << checks_.min_speed_mps << " m/s, maximum |gamma| " << checks_.max_abs_gamma_rad
-      << " rad), first at " << checks_.first_domain_us << " us (CH05 5.2.3)";
+    if (checks_.first_limit_us >= 0)
+      m << "aircraft speed below v_min = " << kAircraftMinSpeedMps << " m/s or |path angle| above 80 deg"
+        << " (minimum speed " << checks_.min_speed_mps << " m/s, maximum |gamma| " << checks_.max_abs_gamma_rad
+        << " rad), first at " << checks_.first_limit_us << " us (CH05 5.2.3)";
+    if (checks_.first_limit_us >= 0 && checks_.first_nonfinite_us >= 0) m << "; ";
     if (checks_.first_nonfinite_us >= 0)
-      m << "; the state is not finite from " << checks_.first_nonfinite_us << " us on";
+      m << "the position, velocity or acceleration of the aircraft is not finite from " << checks_.first_nonfinite_us
+        << " us on (CH05 5.2.3)";
     add_finding(out, kRuleScnAircraftDomain, Severity::Error, tid, checks_.first_domain_us, m);
   }
   if (checks_.first_airlim_us >= 0)

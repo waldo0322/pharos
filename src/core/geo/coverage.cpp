@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// src/core/geo/coverage.cpp (sim_base). MDL-GEO-FOV-v1: angular field of view, range window, coverage and
-// the second-echo condition (CH04 4.5, EQ-04-036 - EQ-04-039, pseudocode 4.5.3), and the run-start
+// src/core/geo/coverage.cpp (sim_base). MDL-GEO-FOV-v1: angular field of view, range window and coverage
+// (CH04 4.5, EQ-04-036 - EQ-04-038, pseudocode 4.5.3), and the run-start
 // GeoConfig (4.4.6). This file is the only definition of the coverage decision (REQ-GEO-016).
 #include <cmath>
 #include <utility>

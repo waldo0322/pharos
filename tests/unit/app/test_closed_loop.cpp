@@ -155,7 +155,7 @@ TEST_CASE("SCN-BLAIR-T1: cue, initiation, confirmation and the periodic EDF look
   CHECK(init->i1 == 0);
   const EventCopy* confirm = r.first("TRACK_CONFIRM");
   REQUIRE(confirm != nullptr);
-  // The eighth ACQUIRE look ends at 0.701 s: track_mgmt.n_init = 8 (CH07 7.7.5), CH08 EQ-08-030, CH07 REQ-TRK-016.
+  // The eighth ACQUIRE look ends at 0.701 s: track_mgmt.n_init = 8 (CH07 7.7.4), CH08 EQ-08-030, CH07 REQ-TRK-016.
   CHECK(confirm->t_us == 701000);
   CHECK(confirm->tag == "IMMEDIATE");
 
@@ -373,7 +373,8 @@ TEST_CASE("Algorithm 2.3: a configuration that S2 rejects gives a REJECTED run f
   CHECK(r.run_id == "SCN-BLAIR-T1/s1996-r00000");
   check_done(r, "REJECTED");
   for (const std::uint8_t byte : r.result.result_hash) CHECK(byte == 0);
-  // CH12 12.1.2: DONE, manifest.json and summary.csv with its header row only.
+  // CH12 12.1.3: a rejection leaves DONE, manifest.json, README.txt and a header-only summary.csv,
+  // plus config.resolved.toml if the configuration passed validation.
   CHECK(apptest::read_lines(r.run_dir / "summary.csv").size() == 1);
   CHECK(!fs::exists(r.run_dir / "scenario.resolved.toml"));
   CHECK(!fs::exists(r.run_dir / "events.csv"));

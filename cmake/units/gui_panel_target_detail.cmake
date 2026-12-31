@@ -6,7 +6,7 @@
 #   pu_gui_panel_target_detail        plot and series tables, per-track history index, series decoding, decimation
 #                                     (13.5.2), window rule, read-out and copy text (headless parts), and the screen
 #                                     itself over Dear ImGui + ImPlot
-#   pu_gui_panel_target_detail_tests  Catch2: the headless parts, against synthetic record stores
+#   pu_gui_panel_target_detail_tests  Catch2: the headless parts and the point tooltip, against synthetic record stores
 #   gui_detail_visual                 hidden-window check: draws the screen from synthetic stores at several display
 #                                     times, and writes PNG frames (ctest gui_detail_visual)
 pilot_unit(gui_panel_target_detail
@@ -24,6 +24,7 @@ pilot_unit(gui_panel_target_detail
           tests/unit/gui_detail/test_windows.cpp
           tests/unit/gui_detail/test_text.cpp
   DEPS    gui_display pu_gui_display_draw gui_shell)
+target_include_directories(pu_gui_panel_target_detail_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests")
 
 # Hidden-window visual check from the shell's pieces (window, D3D11 host, fonts, style, PNG writer).
 add_executable(gui_detail_visual tests/unit/gui_detail/visual_main.cpp tests/unit/gui_detail/detail_fixture.cpp)

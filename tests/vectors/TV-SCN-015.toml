@@ -8,14 +8,14 @@ tag = "D"
 
 [meta.generator]
 script = "tools/python/ch10/tv_mixgen.py"
-script_sha256 = "cbb43defb43309972d07d83458490ce3b960abc0c670ab69c5dd5d967bdc01fe"
+script_sha256 = "c3b3b68cb7239188ae4caac256f7aec3a9e9c18500dc05b0e3714857d6e5f8fa"
 env = { python = "3.12.7" }
 
 [[case]]
 name = "group of 20, master seed 4242"
 
 [case.input]
-scenario = "# SPDX-License-Identifier: MIT\n# scenarios/scn_arc_single.toml -- SCN-ARC-SINGLE\n# One aircraft on a constant-slant-range arc at 90 km: a 3 g turn toward the radar,\n# then a 5 g turn away from it. Look combining and RCS fluctuation keep their registry defaults.\n[meta]\nkind = \"SCENARIO\"\nformat_version = \"1.0\"\nid = \"SCN-ARC-SINGLE\"\ntitle = \"Single aircraft on a constant-range arc (R = 90 km, k = 2, T = 1 s)\"\npurpose = \"EXPERIMENT\"\n\n[run]\nmaster_seed = 4242\nend_us = 180_000_000\n\n[models]\nMDL-RRM-SEARCH-v1 = \"NONE\"\n\n[track_class.aircraft]\ndwells = 2                  # declared k; equal to the EDF band k below (rule 11 of CFG_COMBINATION)\n\n[alg.edf.aircraft]\nband_edges_m = [0.0]\nperiod_us = [1_000_000]\nk = [2]\n\n[scenario]\nmin_elev_deg = 0.5\n\n[[target_group]]\nname = \"ac\"\nkind = \"AIRCRAFT\"\ncount = 20\nspawn_us = [0, 60000000]\nslant_range_m = [20000.0, 100000.0]\nbearing_max_deg = 60.0\nalt_m = [790.0, 4570.0]\nspeed_mps = [251.0, 457.0]\ncourse_spread_deg = 45.0\nrcs_set_m2 = [4.0, 2.0, 1.5, 1.7, 1.2, 1.9]\nmaneuver = \"NONE\"\ncue_range_rule = \"PD-LEVEL\"\ncue_pd = 0.9\n"
+scenario = "# SPDX-License-Identifier: MIT\n# scenarios/scn_arc_single.toml -- SCN-ARC-SINGLE\n# One aircraft on a constant-slant-range arc at 90 km: a 3 g turn toward the radar,\n# then a 5 g turn away from it. Look combining and RCS fluctuation keep their registry defaults.\n[meta]\nkind = \"SCENARIO\"\nformat_version = \"1.0\"\nid = \"SCN-ARC-SINGLE\"\ntitle = \"Single aircraft on a constant-range arc (R = 90 km, k = 2, T = 1 s)\"\npurpose = \"EXPERIMENT\"\n\n[run]\nmaster_seed = 4242\nend_us = 180_000_000\n\n[models]\nMDL-RRM-SEARCH-v1 = \"NONE\"\n\n[track_class.aircraft]\ndwells = 2                  # used when the policy requests k = 0\n\n[alg.edf.aircraft]\nband_edges_m = [0.0]\nperiod_us = [1_000_000]\nk = [2]\n\n[scenario]\nmin_elev_deg = 0.5\n\n[[target_group]]\nname = \"ac\"\nkind = \"AIRCRAFT\"\ncount = 20\nspawn_us = [0, 60000000]\nslant_range_m = [20000.0, 100000.0]\nbearing_max_deg = 60.0\nalt_m = [790.0, 4570.0]\nspeed_mps = [251.0, 457.0]\ncourse_spread_deg = 45.0\nrcs_set_m2 = [4.0, 2.0, 1.5, 1.7, 1.2, 1.9]\nmaneuver = \"NONE\"\ncue_range_rule = \"PD-LEVEL\"\ncue_pd = 0.9\n"
 members = [11, 17]
 
 [case.expected]

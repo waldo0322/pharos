@@ -8,7 +8,7 @@
 //   run set of a pair (stage-1 runs OK in both cells) and the stopped-pair rule (ADR-1104),
 //   paired t interval and two-sided p (EQ-11-047), paired bootstrap of RATIO / RMS / QUANT (EQ-11-043),
 //   run-value correlation r_AB, exact McNemar (EQ-11-048), Holm (EQ-11-050, used by the CH14 14.7 bundle decision),
-//   and the paired-comparison row (CH11 MetricRow item 6, CH12 batch_pairs.csv).
+//   and the paired-comparison row (CH11 11.10.7, CH12 12.10.3 batch_pairs.csv).
 
 #include <cstdint>
 #include <optional>
@@ -23,7 +23,7 @@
 namespace sim::eval::stats {
 
 // EQ-11-047: D-bar, s_D and D-bar -/+ t_{1-a/2, R-1} s_D / sqrt(R) with a = 1 - level; p is the two-sided value
-// 2 (1 - F_t(sqrt(R) |D-bar| / s_D; R - 1)) of CH11 11.10.12 item 6, at least 0 (nullopt for R < 2 or s_D = 0).
+// 2 (1 - F_t(sqrt(R) |D-bar| / s_D; R - 1)) of CH11 11.10.7, at least 0 (nullopt for R < 2 or s_D = 0).
 // s_D is exactly 0 when all differences are equal (11.10.7).
 struct PairedT {
   std::int64_t r = 0;
@@ -83,12 +83,13 @@ struct PairSpec {
   Form form = Form::kRatio;
   double p_a = 0.0;                  // QUANT level of each cell (evaluation.rt.quantiles of its own configuration for
   double p_b = 0.0;                  // 28 - 30): theta_A and theta_B are each the cell's own estimate (EQ-11-047)
-  bool single_target = false;        // both cells are single-target cells (N_rho <= 1 in every OK run)
+  bool single_target = false;        // each cell has an OK stage-1 run and N_rho <= 1 in all of them
   bool exploratory = false;
-  std::optional<std::int64_t> n_surv;  // |K_AB| of accuracy metrics; the caller passes the K-filtered run metrics
+  std::optional<std::int64_t> n_surv;  // number of target pairs that both sample sets keep (EQ-11-023); the caller
+                                       // passes the run metrics summed over them
 };
 
-// CH11 MetricRow item 6 / CH12 batch_pairs.csv columns 1 - 17 (column 18 comparable is set by the campaign
+// CH11 11.10.7 / CH12 12.10.3 batch_pairs.csv columns 1 - 17 (column 18 comparable is set by the campaign
 // aggregation from the two cells).
 struct PairRow {
   std::string hypothesis;
@@ -108,6 +109,7 @@ struct PairRow {
   bool exploratory = false;
   std::optional<double> r_ab;
   std::int64_t n_abort = 0;      // stopped pairs |R^ab_{A,B}|
+  std::int64_t n_undef = 0;      // undefined bootstrap replicates (count of W-BOOTUNDEF, not a column)
   Warnings warnings;
 };
 

@@ -22,71 +22,100 @@ bool permitted(plugin::MayChangeMask mask, MayChange item) noexcept {
 }
 }  // namespace
 
-plugin::RequestResult PluginHost::act_request_look(const plugin::LookRequest& req) {
+plugin::ApiStatus PluginHost::check_request_look(const plugin::LookRequest& req, rrm::RequestPreview& p) const {
   const Time t = now_;
   const TrackId trk = req.track;
   // A confirmed track without its admission: deferred, or still inside its confirmation hook (only a plug-in of the
   // policy interface that owns L1 and L3 can ask there).
   if (trk != 0 && (deferred(trk) || (trk == in_confirm_of_ && accepted_.count(trk) == 0)))
-    return {fail("request_look", ApiStatus::ERR_NOT_ADMITTED), 0};
-  if (!visible_to(Layer::L1, trk)) return {fail("request_look", ApiStatus::ERR_NO_TRACK), 0};
-  if (rrm_.unstarted_of(rrm::TaskKey{plugin::JobKind::TRACK, trk}) != nullptr)
-    return {fail("request_look", ApiStatus::ERR_PENDING_EXISTS), 0};
+    return ApiStatus::ERR_NOT_ADMITTED;
+  if (!visible_to(Layer::L1, trk)) return ApiStatus::ERR_NO_TRACK;
+  if (rrm_.unstarted_of(rrm::TaskKey{plugin::JobKind::TRACK, trk}) != nullptr) return ApiStatus::ERR_PENDING_EXISTS;
   const bool periodic = req.mode == ReleaseMode::PERIODIC;
-  if ((periodic && (req.release_us != plugin::kNoTime || req.deadline_us != plugin::kNoTime)) ||
+  if ((!periodic && req.mode != ReleaseMode::EXPLICIT) ||
+      (periodic && (req.release_us != plugin::kNoTime || req.deadline_us != plugin::kNoTime)) ||
       (!periodic && req.period_us != plugin::kNoTime))
-    return {fail("request_look", ApiStatus::ERR_OUT_OF_RANGE), 0};
-  if (req.k < 0 || req.k > radar_.max_dwells_per_look()) return {fail("request_look", ApiStatus::ERR_OUT_OF_RANGE), 0};
+    return ApiStatus::ERR_OUT_OF_RANGE;
+  if (req.k < 0 || req.k > radar_.max_dwells_per_look()) return ApiStatus::ERR_OUT_OF_RANGE;
   const int kd = rrm_.k_decl(trk);
-  if (req.k != 0 && req.k != kd && !permitted(cfg_.may_change, MayChange::K))
-    return {fail("request_look", ApiStatus::ERR_NOT_PERMITTED), 0};
+  if (req.k != 0 && req.k != kd && !permitted(cfg_.may_change, MayChange::K)) return ApiStatus::ERR_NOT_PERMITTED;
   if (!periodic && !(req.release_us >= 0 && req.release_us <= req.deadline_us && req.deadline_us < kTimeEnd))
-    return {fail("request_look", ApiStatus::ERR_OUT_OF_RANGE), 0};   // J4
+    return ApiStatus::ERR_OUT_OF_RANGE;   // J4
   if (periodic && !(req.period_us >= radar_.min_revisit_us() && req.period_us <= kPeriodMax))
-    return {fail("request_look", ApiStatus::ERR_OUT_OF_RANGE), 0};   // J5
+    return ApiStatus::ERR_OUT_OF_RANGE;   // J5
   if (periodic) {   // basis job (Algorithm 8.1's L) RUNNING
     const rrm::JobRecord* basis = rrm_.jobs().basis_of(rrm::TaskKey{plugin::JobKind::TRACK, trk});
-    if (basis != nullptr && basis->state == plugin::JobState::RUNNING)
-      return {fail("request_look", ApiStatus::ERR_ALREADY_STARTED), 0};
+    if (basis != nullptr && basis->state == plugin::JobState::RUNNING) return ApiStatus::ERR_ALREADY_STARTED;
   }
   // J7: l >= max(r_J, t_now); l + 1 must stay inside the time domain for the expiry.
   if (req.latest_start_us != plugin::kNoTime && !(req.latest_start_us >= 0 && req.latest_start_us < kTimeEnd - 1))
-    return {fail("request_look", ApiStatus::ERR_OUT_OF_RANGE), 0};
-  const rrm::RequestPreview p = rrm_.preview_request(req, t);
+    return ApiStatus::ERR_OUT_OF_RANGE;
+  p = rrm_.preview_request(req, t);
   if (req.latest_start_us != plugin::kNoTime && req.latest_start_us < std::max(p.r, t))
-    return {fail("request_look", ApiStatus::ERR_OUT_OF_RANGE), 0};
-  if (p.status != ApiStatus::OK) return {fail("request_look", p.status), 0};   // expiry <= max(r, t)
-  return {ApiStatus::OK, rrm_.request_look(req, t)};
+    return ApiStatus::ERR_OUT_OF_RANGE;
+  return p.status;   // expiry <= max(r, t)
 }
 
-plugin::ApiStatus PluginHost::act_update_pending(TrackId trk, const plugin::PendingUpdate& upd) {
+plugin::RequestResult PluginHost::act_request_look(const plugin::LookRequest& req) {
+  rrm::RequestPreview p;
+  const ApiStatus st = check_request_look(req, p);
+  if (st != ApiStatus::OK) return {fail("request_look", st), 0};
+  return {ApiStatus::OK, rrm_.request_look(req, now_)};
+}
+
+plugin::LookPreview PluginHost::read_preview(const plugin::LookRequest& req) const {
+  rrm::RequestPreview p;
+  const ApiStatus st = check_request_look(req, p);
+  if (st != ApiStatus::OK) return {.status = st};
+  const int k = req.k == 0 ? rrm_.k_decl(req.track) : req.k;
+  const rrm::LookCost c = rrm_.look_cost(plugin::JobKind::TRACK, req.track, p.r, k, now_);
+  return {ApiStatus::OK, p.r, static_cast<std::int8_t>(k), c.dwell_us, c.exec_us};
+}
+
+plugin::ApiStatus PluginHost::check_update_pending(TrackId trk, const plugin::PendingUpdate& upd,
+                                                   rrm::UpdatePreview& p) const {
   const Time t = now_;
-  if (!visible_to(Layer::L1, trk)) return fail("update_pending", ApiStatus::ERR_NO_TRACK);
-  if (rrm_.unstarted_of(rrm::TaskKey{plugin::JobKind::TRACK, trk}) == nullptr) {
-    return fail("update_pending",
-                rrm_.track_look_running(trk) ? ApiStatus::ERR_ALREADY_STARTED : ApiStatus::ERR_NO_PENDING);
-  }
+  if (!visible_to(Layer::L1, trk)) return ApiStatus::ERR_NO_TRACK;
+  if (rrm_.unstarted_of(rrm::TaskKey{plugin::JobKind::TRACK, trk}) == nullptr)
+    return rrm_.track_look_running(trk) ? ApiStatus::ERR_ALREADY_STARTED : ApiStatus::ERR_NO_PENDING;
   if (upd.k) {   // same rules and order as request_look
-    if (*upd.k < 0 || *upd.k > radar_.max_dwells_per_look()) return fail("update_pending", ApiStatus::ERR_OUT_OF_RANGE);
+    if (*upd.k < 0 || *upd.k > radar_.max_dwells_per_look()) return ApiStatus::ERR_OUT_OF_RANGE;
     if (*upd.k != 0 && *upd.k != rrm_.k_decl(trk) && !permitted(cfg_.may_change, MayChange::K))
-      return fail("update_pending", ApiStatus::ERR_NOT_PERMITTED);
+      return ApiStatus::ERR_NOT_PERMITTED;
   }
-  // SPEC-GAP: the table orders "k, latest_start (J7) as request_look" before "release and deadline by J4", while
-  // request_look checks J4 before J7. Both give ERR_OUT_OF_RANGE, so the order is not observable; the J4 range check
-  // runs first here because J7 needs the clamped release of a valid release.
+  // Validate the requested times (J4) before comparing the latest start with the clamped release (J7, CH08 8.2).
   const bool times_given = upd.release_us.has_value() || upd.deadline_us.has_value();
   const rrm::JobRecord& j = *rrm_.unstarted_of(rrm::TaskKey{plugin::JobKind::TRACK, trk});
   const Time r_req = upd.release_us ? *upd.release_us : j.release_req_us;
   const Time d = upd.deadline_us ? *upd.deadline_us : j.deadline_us;
-  if (times_given && !(r_req >= 0 && r_req <= d && d < kTimeEnd)) return fail("update_pending", ApiStatus::ERR_OUT_OF_RANGE);
+  if (times_given && !(r_req >= 0 && r_req <= d && d < kTimeEnd)) return ApiStatus::ERR_OUT_OF_RANGE;
   if (upd.latest_start_us && !(*upd.latest_start_us >= 0 && *upd.latest_start_us < kTimeEnd - 1))
-    return fail("update_pending", ApiStatus::ERR_OUT_OF_RANGE);
-  const rrm::UpdatePreview p = rrm_.preview_update(trk, upd, t);
-  if (upd.latest_start_us && !(*upd.latest_start_us >= std::max(p.r, t)))
-    return fail("update_pending", ApiStatus::ERR_OUT_OF_RANGE);   // J7
-  if (p.x != plugin::kNoTime && p.x <= std::max(p.r, t)) return fail("update_pending", ApiStatus::ERR_OUT_OF_RANGE);
-  rrm_.update_pending(trk, upd, t);   // Algorithm 8.17 (mode unchanged, no mode check)
+    return ApiStatus::ERR_OUT_OF_RANGE;
+  p = rrm_.preview_update(trk, upd, t);
+  if (upd.latest_start_us && !(*upd.latest_start_us >= std::max(p.r, t))) return ApiStatus::ERR_OUT_OF_RANGE;   // J7
+  if (p.x != plugin::kNoTime && p.x <= std::max(p.r, t)) return ApiStatus::ERR_OUT_OF_RANGE;
   return ApiStatus::OK;
+}
+
+plugin::ApiStatus PluginHost::act_update_pending(TrackId trk, const plugin::PendingUpdate& upd) {
+  rrm::UpdatePreview p;
+  const ApiStatus st = check_update_pending(trk, upd, p);
+  if (st != ApiStatus::OK) return fail("update_pending", st);
+  rrm_.update_pending(trk, upd, now_);   // Algorithm 8.17 (mode unchanged, no mode check)
+  return ApiStatus::OK;
+}
+
+plugin::LookPreview PluginHost::read_preview_update(JobId job, const plugin::PendingUpdate& upd) const {
+  const rrm::JobRecord* j = rrm_.record(job);
+  if (j == nullptr) return {.status = ApiStatus::ERR_NO_PENDING};
+  if (j->kind != plugin::JobKind::TRACK || !visible_to(Layer::L1, j->track)) return {.status = ApiStatus::ERR_NO_TRACK};
+  if (j->state == plugin::JobState::RUNNING) return {.status = ApiStatus::ERR_ALREADY_STARTED};
+  if (!rrm::is_unstarted(j->state)) return {.status = ApiStatus::ERR_NO_PENDING};
+  rrm::UpdatePreview p;
+  const ApiStatus st = check_update_pending(j->track, upd, p);   // an unstarted job is the one its track has
+  if (st != ApiStatus::OK) return {.status = st};
+  const rrm::LookCost c = rrm_.updated_cost(*j, p.r, p.k, now_);
+  return {ApiStatus::OK, p.r, static_cast<std::int8_t>(p.k), c.dwell_us, c.exec_us};
 }
 
 plugin::ApiStatus PluginHost::act_cancel_pending(TrackId trk) {
@@ -144,6 +173,16 @@ plugin::ApiStatus PluginHost::act_set_timer(plugin::Layer layer, Time delay_us, 
 // ------------------------------------------------------------------------------------------------ PolicyContext
 // The role check first (ERR_FORBIDDEN_FOR_LAYER for a role the plug-in does not own), then the checks and effects of
 // the layer action, or the admission state machine.
+
+plugin::LookPreview PluginHost::pol_preview(const plugin::LookRequest& req) const {
+  if (!owns(current_plugin(), Layer::L1)) return {.status = ApiStatus::ERR_FORBIDDEN_FOR_LAYER};
+  return read_preview(req);
+}
+
+plugin::LookPreview PluginHost::pol_preview_update(JobId job, const plugin::PendingUpdate& upd) const {
+  if (!owns(current_plugin(), Layer::L1)) return {.status = ApiStatus::ERR_FORBIDDEN_FOR_LAYER};
+  return read_preview_update(job, upd);
+}
 
 plugin::RequestResult PluginHost::pol_request_look(const plugin::LookRequest& req) {
   if (!owns(current_plugin(), Layer::L1)) return {fail("request_look", ApiStatus::ERR_FORBIDDEN_FOR_LAYER), 0};
@@ -259,8 +298,8 @@ plugin::ApiStatus PluginHost::pol_set_timer(Time delay_us, std::uint64_t tag) {
                         .reason = "ZERO_TIMER_LIMIT", .tag = tag_buf_});
       }
       core::abort_run_from(core::Source::PLUGIN, core::ErrorClass::PLG, now_, "PLUGIN_ZERO_TIMER_LIMIT",
-                           "{}: more than {} zero-delay timers in a chain", std::string_view(slots_[p].meta.alg_id),
-                           kZeroTimerChainMax);
+                           "{}: more than {} zero-delay timers in a chain",
+                           core::plugin_id(slots_[p].meta.alg_id).view(), kZeroTimerChainMax);
     }
   }
   // Payload word b = 0: a timer of the policy interface (the layer timers carry their Layer value there).

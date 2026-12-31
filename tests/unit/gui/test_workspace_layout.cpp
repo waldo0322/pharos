@@ -12,6 +12,7 @@
 #include "gui/app/widgets.hpp"
 #include <cmath>
 #include "gui/model/demo_services.hpp"
+#include "gui/model/display_text.hpp"
 
 namespace {
 using namespace sim::gui;
@@ -26,11 +27,35 @@ class FolderPair final : public IReplayService {
   void fill(ViewModel&,std::int64_t) override {}
 };
 
+// A simulated run that ends after stop_us with the given status and stop record.
+class StoppingLauncher final : public IRunLauncher {
+ public:
+  StoppingLauncher(RunStatus status, StopInfo stop, sim::Time stop_us = 20'000)
+      : status_(status), stop_(std::move(stop)), stop_us_(stop_us) {}
+  EngineSession::RunFn make_run(const StartRequest& req) override {
+    FakeRunConfig cfg;
+    cfg.abort_at_us = stop_us_;
+    return [run = FakeLauncher(cfg).make_run(req), status = status_, stop = stop_](EngineChannels& channels) {
+      RunOutcome end = run(channels);
+      end.result.status = status;
+      end.diagnosis.stop = stop;
+      end.diagnosis.operation = stop.rule;
+      return end;
+    };
+  }
+
+ private:
+  RunStatus status_;
+  StopInfo stop_;
+  sim::Time stop_us_;
+};
+
 // Two independent contexts use the same real INI file. No GPU, installed preferences or native dialogs are involved.
 class LayoutSession {
  public:
-  explicit LayoutSession(const fs::path& ini, bool start = true, bool open = true)
-      : path_(ini.string()), core_(clock_, services_.editor(), services_.launcher(), replay_, {}) {
+  explicit LayoutSession(const fs::path& ini, bool start = true, bool open = true, IRunLauncher* launcher = nullptr)
+      : path_(ini.string()),
+        core_(clock_, services_.editor(), launcher ? *launcher : services_.launcher(), replay_, {}) {
     ImGui::CreateContext();
     ImPlot::CreateContext();
     auto& io = ImGui::GetIO();
@@ -66,6 +91,18 @@ class LayoutSession {
       core_.end_frame();
       ImGui::Render();
     }
+  }
+  // The text of one frame with its disclosures open.
+  std::string text() {
+    ImGui::NewFrame();
+    core_.begin_frame(clock_.now_us());
+    ImGui::LogToBuffer();
+    ui->draw(96);
+    const std::string drawn = GImGui->LogBuffer.c_str();
+    ImGui::LogFinish();
+    core_.end_frame();
+    ImGui::Render();
+    return drawn;
   }
   void until(GuiState state) {
     for (int i = 0; i < 600 && core_.state() != state; ++i) {
@@ -289,6 +326,82 @@ TEST_CASE("saved reports and both compare sides preserve the underlying document
   CHECK(core.display().selection.has_track(12));
   CHECK(core.display().truth_shown);
   CHECK(core.display().seek_us == 7234);
+}
+
+TEST_CASE("The details of a stop without a saved run give the rule once", "[gui_shell][layout]") {
+  const auto dir = fs::path("workspace_layout_test") /
+      std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+  fs::create_directories(dir);
+  std::string page;   // the text above the details
+  auto details = [&](RunStatus status, const StopInfo& stop) {
+    StoppingLauncher launcher(status, stop);
+    LayoutSession app(dir / "layout.ini", false, true, &launcher);
+    app.core().raise(GuiEvent::START, {});
+    app.until(GuiState::ABORTED);
+    app.ui->browse(Workspace::Results);
+    app.frame(3);
+    REQUIRE(app.ui->workspace() == Workspace::Results);
+    const auto text = app.text();
+    const auto from = text.find("Recorded status   ");
+    page = text.substr(0, from);
+    REQUIRE(from != text.npos);
+    const auto to = text.find("Code   " + *stop.code, from);
+    REQUIRE(to != text.npos);
+    return text.substr(from, to - from);
+  };
+  // A stop message begins with its rule.
+  const auto numeric = details(RunStatus::ABORT_NUMERIC, {20'000, "E-NUM", "RAD_MONO_CAL", "RAD_MONO_CAL: bin 0"});
+  CHECK(numeric.find("Recorded message   RAD_MONO_CAL: bin 0") != numeric.npos);
+  CHECK(numeric.find("RAD_MONO_CAL") == numeric.rfind("RAD_MONO_CAL"));
+  // The message for an output folder that could not be created does not.
+  const auto output = details(RunStatus::ABORT_IO, {-1, "E-IO", "OUTPUT_CREATE", "The output folder was not created."});
+  CHECK(output.find("Operation   OUTPUT_CREATE") != output.npos);
+  CHECK(output.find("Recorded message   The output folder was not created.") != output.npos);
+  CHECK(output.find("OUTPUT_CREATE") == output.rfind("OUTPUT_CREATE"));
+  // A policy error has many causes: the page itself gives the recorded one, without the rule.
+  details(RunStatus::ABORT_PLUGIN, {0, "E-PLG", "MXCSR_PLUGIN",
+                                    "MXCSR_PLUGIN: ALG-EDF-v1 on_look_complete returned with other MXCSR control bits"});
+  INFO(page);
+  const auto reason = page.find("PHAROS stopped the run after a policy error.");
+  REQUIRE(reason != page.npos);
+  CHECK(page.find("ALG-EDF-v1 on_look_complete returned with other MXCSR control bits", reason) != page.npos);
+  CHECK(page.find("MXCSR_PLUGIN") == page.npos);
+}
+
+TEST_CASE("The pages of a run that failed name the time of its last update", "[gui_shell][layout]") {
+  const auto dir = fs::path("workspace_layout_test") /
+      std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+  fs::create_directories(dir);
+  // The run is longer than the largest lag of its pacing, so its last snapshot has a running look.
+  StoppingLauncher launcher(RunStatus::ABORT_PLUGIN,
+                            {600'000, "E-PLG", "MXCSR_PLUGIN", "MXCSR_PLUGIN: a policy error"}, 600'000);
+  LayoutSession app(dir / "layout.ini", false, true, &launcher);
+  app.core().raise(GuiEvent::START, {});
+  app.until(GuiState::ABORTED);
+  const auto& view = app.core().view();
+  REQUIRE(view.head);
+  REQUIRE(view.head->boundary != Boundary::END);
+  REQUIRE(view.beam->has_running);
+  const std::string update = time_readout(view.head->t_us) + ", the last update before the run ended";
+  // Without a selection the key takes the job with the highest number, the running one. The frame that text() draws
+  // opens the queue in place of the bars, so the key comes first.
+  app.ui->browse(Workspace::Run);
+  app.frame(3);
+  ImGui::SetWindowFocus(app.ui->window_name(ScreenId::GANTT).c_str());
+  app.frame(2);
+  ImGui::GetIO().AddKeyEvent(ImGuiKey_LeftBracket, true);
+  app.frame(2);
+  ImGui::GetIO().AddKeyEvent(ImGuiKey_LeftBracket, false);
+  app.frame(2);
+  const std::string run_page = app.text();
+  INFO(run_page);
+  CHECK(run_page.find("This is the last update before the run ended.") != std::string::npos);
+  CHECK(run_page.find("This job is shown as it was at " + update) != std::string::npos);
+  app.ui->browse(Workspace::Results);
+  app.frame(3);
+  const std::string results_page = app.text();
+  INFO(results_page);
+  CHECK(results_page.find("Final view at " + update + " · ") != std::string::npos);
 }
 
 TEST_CASE("Interactive outlines remain visible against both workspace backgrounds", "[gui_shell][style]") {

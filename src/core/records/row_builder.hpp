@@ -251,7 +251,7 @@ class EventRow {
 };
 
 // The args row of IRecordSink::warn (CH02 2.4b.2, CH12 12.3.2 WARNING): the producer sets source and the cells the
-// warning class uses (ID cells, tag, i1, i2, f1 - f3); run, t_us, event, qclass and code are set by the bus.
+// warning class uses (ID cells, reason, tag, i1, i2, f1 - f3); run, t_us, event, qclass and code are set by the bus.
 class WarnArgs {
  public:
   explicit WarnArgs(Source src) { c_.set(cols::events::source, src); }
@@ -260,6 +260,7 @@ class WarnArgs {
   WarnArgs& track(TrackId id) { return put(cols::events::track_id, id); }
   WarnArgs& job(JobId id) { return put(cols::events::job_id, id); }
   WarnArgs& det(DetectionId id) { return put(cols::events::det_id, id); }
+  WarnArgs& reason(std::string_view token) { return put(cols::events::reason, token); }
   WarnArgs& i1(std::int64_t v) { return put(cols::events::i1, v); }
   WarnArgs& i2(std::int64_t v) { return put(cols::events::i2, v); }
   WarnArgs& f1(double v) { return put(cols::events::f1, v); }
@@ -286,7 +287,7 @@ class WarnArgs {
 // --- row keys of the multi-producer files (CH12 12.0.3, 12.4.1, 12.4.2, 12.5.2, 12.5.4, 12.6.1) ---------------------
 // The RowKey parts of CH02 2.4.4:
 //   - dwells.csv: seq selects the part of the dwell: 0 for the dwell columns 2 - 20, 1 + TargetId for the columns
-//     24 - 46 of that target's truth row. row_close takes seq = 0 and closes the dwell with all its truth rows. The
+//     24 - 45 of that target's truth row. row_close takes seq = 0 and closes the dwell with all its truth rows. The
 //     bus fills columns 21 (n_rows), 22 (row) and 23 (truth_target_id = seq - 1) itself.
 //   - detections.csv: seq = DetectionId, other parts 0.
 //   - updates.csv: TrackId and seq = DetectionId of the first detection of the update, other parts 0.

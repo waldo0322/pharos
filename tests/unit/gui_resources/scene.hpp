@@ -78,7 +78,7 @@ class DemoRun {
     Time bin_us = 1'000'000;
     Time t_d_us = 10'000;
     Time t_sw_us = 0;
-    bool l3_events = true;   // JOB_REQUEST and TRACK_UPDATE rows (gui.console.level = L3)
+    bool l3_events = true;   // JOB_REQUEST and TRACK_UPDATE rows (GuiParams::console_level = L3)
   };
   explicit DemoRun(Options o);
 

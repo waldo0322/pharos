@@ -50,9 +50,8 @@ struct BlairPreset {      // one target of the 5.3.5 tables
 const BlairPreset& blair_preset(int n);
 
 // Transition parameters of the reconstruction: the TIME defaults of 5.2.9 (5.3.4).
-// SPEC-GAP: 5.3.4 says the reconstruction uses "the TIME default values" (1.9 s, 1.5 s, 3.5 s). Whether a run that
-// changes target_model.aircraft.rise_us / overshoot_us / fall_us also changes the Blair turns is not
-// stated. The turn times of 5.3.5 were fitted with these values, so they are used whatever the run declares.
+// Both Blair reconstructions use the default rise, overshoot and fall times regardless of the run's
+// ramp settings (CH05 5.3.4).
 AircraftModelParams blair_transition_params(const AircraftModelParams& run_params);
 
 struct BlairTarget {

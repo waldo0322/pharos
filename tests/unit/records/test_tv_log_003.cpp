@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
-// TV-LOG-003 (CH12 12.8.5, TST-LOG-021): the 20 sample records of the five streams, the stream
-// hashes and the result hash, bit exact. Expected bytes and hashes are copied from the CH12 table.
-// Field values: the key-value column of that table, completed with the sample data of the generator
-// tools/python/ch12/tv_log.py (RECORDS, TARGET0, P_INIT, P_UPD), which the table does not list in full.
+// TV-LOG-003 (TST-LOG-021): the 20 records of the five streams, the stream digests and the result hash, bit for bit.
+// The expected bytes and hashes below are copies of tests/vectors/TV-LOG-003.toml. The sample fields come from
+// tools/python/ch12/tv_log.py (RECORDS, TARGET0, P_INIT, P_UPD).
 #include "core/records/eval_records.hpp"  // first: the record headers must be self-contained
 #include "core/records/meas_records.hpp"
 #include "core/records/timeline_records.hpp"
@@ -55,7 +54,7 @@ static_assert(!HashRecord<QuantPair>);
 
 constexpr UpperTriangle6 kPInit = {2500.0, 0, 0, 0, 0, 0, 2500.0, 0, 0, 0, 0, 2500.0, 0, 0, 0, 10000.0, 0, 0, 10000.0, 0, 10000.0};
 constexpr UpperTriangle6 kPUpd = {100.0, 0, 0, 10.0, 0, 0, 100.0, 0, 0, 10.0, 0, 400.0, 0, 0, 20.0, 25.0, 0, 0, 25.0, 0, 25.0};
-const double kThreshold = 13.815510557964274;            // -ln(1e-6) of the table row (tv_log.py)
+const double kThreshold = 13.815510557964274;            // -ln(1e-6) in tests/vectors/TV-LOG-003.toml
 const double kSigmaRW8 = 90.0 / std::sqrt(12.0);         // CH06 EQ-06-038, one binary64 division
 constexpr std::int32_t kGateBinW8 = 9;                   // J = rd[775 / 90] = 9 (tv_log.py)
 const double kMu[] = {0.9, 0.1};
@@ -143,7 +142,7 @@ EvalTargetRec target0() {
   return r;
 }
 
-// The records in stream order, as in the CH12 12.8.5 table.
+// Records in stream order from tests/vectors/TV-LOG-003.toml.
 std::vector<Encoded> sample_records() {
   const Vec<3> p0{{10000.0, 60000.0, 3000.0}};
   const Vec<3> v0{{-150.0, 0.0, 0.0}};
@@ -187,7 +186,7 @@ struct Expected {
   const char* hex;
 };
 
-// CH12 12.8.5, record table (length and record bytes columns), in table order.
+// Record lengths and bytes in the order of tests/vectors/TV-LOG-003.toml.
 const Expected kExpected[] = {
     {"truth/SPAWN", 72, "02000000000000000000000000000100000000000000f03f000000000088c34000000000004ced40000000000070a7400000000000c062c000000000000000000000000000000000"},
     {"truth/SAMPLE", 86, "0100000000000000000000000000000000000088c34000000000004ced40000000000070a7400000000000c062c000000000000000000000000000000000000000000000000000000000000000000000000000000000"},
@@ -217,7 +216,7 @@ struct ExpectedStream {
   const char* digest;
 };
 
-// CH12 12.8.5, stream table, in CH03 3.8.1 order.
+// Stream hashes from tests/vectors/TV-LOG-003.toml in CH03 3.8.1 order.
 const ExpectedStream kStreams[] = {
     {3, 267, "e41bbc5a02abebcfaf14d6151dddc58293aab96a70139278f907853ec3cd79c6"},
     {3, 242, "8260644e492352e1ba74545f0cebf78dd48767913fdbf6d7c3ce0f0422138b49"},

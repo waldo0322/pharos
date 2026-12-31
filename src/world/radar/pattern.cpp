@@ -29,12 +29,7 @@ double squint_rad(double x_p, const PatternParams& pp) noexcept {  // EQ-06-019
   return geo::deg_to_rad(pp.squint0_deg) / std::cos(x_p);
 }
 
-// SPEC-GAP: 6.4.2 gives no derivative of the pattern; BLAIR-CAL (6.8) needs d eta_a / dx. Below |psi| = 1e-4 the
-// closed form of d/dpsi [sin(N psi) / (N sin psi)] loses digits (its two terms cancel, absolute error about
-// 2 eps / |psi|), so the Taylor series about 0 is used there, three terms:
-//   -(N^2 - 1)/3 psi + (N^2 - 1)(3N^2 - 7)/90 psi^3 - (N^2 - 1)(3N^4 - 18N^2 + 31)/2520 psi^5;
-// at |psi| = 1e-4 and N = 55 the omitted terms are 1.8e-19 and the rounding error of the closed form is about
-// 2 eps / |psi| = 4.4e-12, against a derivative of size 0.1.
+// EQ-06-091: use the derivative series through psi^5 near zero to avoid cancellation.
 constexpr double kAfSeries = 1e-4;
 
 double array_factor_dpsi(double psi, double n) noexcept {
@@ -140,8 +135,7 @@ BeamwidthTable build_beamwidth_table(double kappa, int power, Time t_us, const P
     if (!r.ok)
       core::abort_run_from(core::Source::SENSOR, core::ErrorClass::NUM, t_us, "RAD_BW_BRACKET",
                            "beamwidth node {} power {}", i, power);
-    // SPEC-GAP: 6.4.5 does not say whether reaching num.bisect.max_iter here records W-NUMBOUND; with tol 1e-13 on
-    // [1e-6, 0.1] the limit is never reached (about 40 midpoints), so the flag is dropped.
+    // The table stores only the width, even when the solver sets its limit flag (CH06 6.4.5).
     t[i] = r.width;
   }
   return t;

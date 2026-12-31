@@ -220,7 +220,6 @@ path = "exclude.match"
 scope = "CAMPAIGN"
 type = "set-list"
 unit = "-"
-optional = true
 range = ""
 item = ["INF-CAMPAIGN-v1"]
 variants = ["*"]
@@ -619,7 +618,7 @@ scope = "TARGET"
 type = "float64"
 unit = "m"
 required_if = "key kind = AIRCRAFT-ARC"
-range = "(0, 200000]"
+range = "(0, 500000]"
 item = ["MDL-SCN-ARC-v1"]
 variants = ["*"]
 files = ["SCENARIO", "CAMPAIGN-SET", "CLI"]
@@ -1003,7 +1002,7 @@ scope = "GROUP"
 type = "array<float64>"
 unit = "m"
 required_if = "key kind = AIRCRAFT"
-range = "(0, 200000]"
+range = "(0, 500000]"
 len = "2-2"
 item = ["INF-CONFIG-v1"]
 variants = ["*"]

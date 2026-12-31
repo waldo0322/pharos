@@ -6,6 +6,7 @@
 #include <system_error>
 #include <utility>
 
+#include "core/failure.hpp"
 #include "core/hash/sha256.hpp"
 
 namespace sim::gui::editor {
@@ -44,12 +45,33 @@ void ValidationLoop::cancel_all() {
   done_.reset();
 }
 
+std::shared_ptr<ValidationResult> ValidationLoop::run_worker(ValidationInput in, const std::atomic<bool>& cancel) {
+  ValidationInput checked;  // tells the panels which document the check was for if the worker fails
+  checked.job = in.job;
+  checked.revision = in.revision;
+  checked.path = in.path;
+  auto result = std::make_shared<ValidationResult>();
+  try {
+    *result = worker_(std::move(in), cancel);
+  } catch (...) {
+    const auto stop = core::stop_of_current_exception(-1);
+    result->input = std::move(checked);
+    cfg::Message m;
+    m.severity = "E-CFG";
+    m.rule = stop.rule;
+    m.source.where = "<validation>";
+    m.text = core::stop_finding_text("The input check stopped:", stop);
+    result->messages.push_back(std::move(m));
+  }
+  return result;
+}
+
 void ValidationLoop::start(ValidationInput in) {
   in.job = ++started_;
   running_ = in.job;
   cancel_ = std::make_shared<std::atomic<bool>>(false);
   if (!opt_.threaded) {
-    auto r = std::make_shared<ValidationResult>(worker_(std::move(in), *cancel_));
+    auto r = run_worker(std::move(in), *cancel_);
     std::lock_guard<std::mutex> lock(mu_);
     done_ = std::move(r);
     return;
@@ -69,7 +91,7 @@ void ValidationLoop::worker_main() {
     auto job = std::move(*next_);
     next_.reset();
     lock.unlock();
-    auto r = std::make_shared<ValidationResult>(worker_(std::move(job.first), *job.second));
+    auto r = run_worker(std::move(job.first), *job.second);
     lock.lock();
     done_ = std::move(r);
   }

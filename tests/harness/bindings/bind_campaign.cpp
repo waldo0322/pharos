@@ -207,7 +207,7 @@ st::AccSampleSet sample_set_of(const std::string& s) {
 }
 
 // The targets.csv rows of one cell's OK runs; the ALL rows of each run's summary are the run sums of the per-target
-// terms of CH11 11.12 over all its rows (stats::class_run_metric with no class), as the evaluator writes them.
+// terms of stats::target_term over all its rows (stats::class_run_metric with no class), as the evaluator writes them.
 void log_011(const CaseContext& cx, Actuals& out) {
   const std::string arm = cx.in.str("arm");
   cp::AggregateInput in = aggregate_input(cx, {arm});

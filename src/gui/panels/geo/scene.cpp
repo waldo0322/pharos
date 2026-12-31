@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 #include <pharos/geo.hpp>
@@ -67,7 +69,7 @@ std::optional<Vec2d> leader_end(GeoScreen s, PpiRangeAxis axis, double alpha_f, 
                                 double leader_s) noexcept {
   if (!(leader_s > 0.0)) return std::nullopt;
   if (s == GeoScreen::PPI) return display::ppi_leader_end(d, leader_s, axis, alpha_f);
-  // SPEC-GAP: 13.2.6 gives the scopes the PPI layers; the leader end is f(p_d + v T) there too.
+  // Project p_d + v T for the velocity leader endpoint.
   const Vec<3> e{{d.p_d.v[0] + d.v.v[0] * leader_s, d.p_d.v[1] + d.v.v[1] * leader_s,
                   d.p_d.v[2] + d.v.v[2] * leader_s}};
   return project(s, axis, alpha_f, e);
@@ -88,6 +90,7 @@ void build_wedges(const ViewModel& vm, const display::BeamwidthTables& bw, const
     item.e_hat_rad = w.e_hat_rad;
     item.running = w.running;
     item.kind = w.kind;
+    item.dwell_us = w.dwell_us;
     item.order = n - 1 - i;
     item.alpha = display::wedge_alpha(static_cast<std::int64_t>(item.order), g.ppi_wedge_count);
     item.gate_half_m = rs.radar.gate_half_m;
@@ -102,6 +105,7 @@ void build_wedges(const ViewModel& vm, const display::BeamwidthTables& bw, const
       if (j < dwells->size() && row_time(*dwells, j) == w.t_us) {
         const Cell* r = dwells->row(j);
         item.dwell_row = j;
+        if (const std::optional<std::int64_t> end = int_cell(r, kDwellColEnd)) item.dwell_us = *end - w.t_us;
         if (const auto kind = kind_from_token(token(vm.stores, r[col::kDwellKind]))) item.kind = kind;
         if (const std::optional<double> gh = float_cell(r, col::kDwellGateHalf)) item.gate_half_m = *gh;
         if (const std::optional<std::int64_t> tr = int_cell(r, col::kDwellTrack)) {
@@ -192,6 +196,10 @@ void build_truth(const ViewModel& vm, const SceneOptions& opt, const GuiParams& 
   const RunStatic& rs = *vm.rs;
   const double af = rs.radar.alpha_f_rad;
   const Time t = out.t_disp_us;
+  std::unordered_set<std::int64_t> lost;  // targets with a track flagged F1-lost
+  for (const EvalTrackRow& e : vm.eval_tracks) {
+    if (e.f1_lost) lost.insert(e.target_id);
+  }
   for (std::size_t i = 0; i < vm.truth.size(); ++i) {
     const TruthRow& r = vm.truth[i];
     const std::optional<std::int64_t> id = int_cell(r.cells.data(), col::kTruthTarget);
@@ -208,8 +216,7 @@ void build_truth(const ViewModel& vm, const SceneOptions& opt, const GuiParams& 
     m.row = i;
     m.selected = vm.selection != nullptr && vm.selection->has_target(*id);
     // F1 mark: the evaluator's state of the target (Algorithm 11.5, cause F1) or a bound track flagged F1-lost.
-    m.f1_lost = r.state == TargetEvalState::FAILED && token(vm.stores, r.cause) == "F1";
-    for (const EvalTrackRow& e : vm.eval_tracks) m.f1_lost = m.f1_lost || (e.target_id == *id && e.f1_lost);
+    m.f1_lost = (r.state == TargetEvalState::FAILED && token(vm.stores, r.cause) == "F1") || lost.contains(*id);
     out.truth.push_back(std::move(m));
   }
   if (layer_drawn(opt.layers, Layer::TRAIL, opt.screen, vm.truth_shown) && vm.stores != nullptr && !out.truth.empty()) {
@@ -233,13 +240,17 @@ void build_truth(const ViewModel& vm, const SceneOptions& opt, const GuiParams& 
     }
   }
   // Track-truth correspondence lines (13.2.5 truth layer) between live track marks and truth marks.
+  std::unordered_map<TrackId, const TrackMark*> live;
+  for (const TrackMark& m : out.tracks) {
+    if (!m.ended) live.emplace(m.id, &m);
+  }
   for (const EvalTrackRow& e : vm.eval_tracks) {
     if (!e.has_target()) continue;
-    const auto tm = std::find_if(out.tracks.begin(), out.tracks.end(),
-                                 [&e](const TrackMark& m) { return !m.ended && m.id == e.id; });
+    const auto mark = live.find(e.id);
+    const TrackMark* tm = mark != live.end() ? mark->second : nullptr;
     const auto gm = std::lower_bound(out.truth.begin(), out.truth.end(), e.target_id,
                                      [](const TruthMark& m, std::int64_t v) { return m.target_id < v; });
-    if (tm == out.tracks.end() || gm == out.truth.end() || gm->target_id != e.target_id) continue;
+    if (tm == nullptr || gm == out.truth.end() || gm->target_id != e.target_id) continue;
     if (tm->selected) gm->selected_track = true;
     if (opt.layers.on(Layer::TRACK_LINK)) out.links.push_back(LinkLine{e.id, e.target_id, tm->pos, gm->pos});
   }
@@ -250,7 +261,7 @@ void build_detections(const ViewModel& vm, GeoScene& out) {
   if (vm.stores == nullptr) return;
   const RecordStore& det = (*vm.stores)[Ring::DET];
   const Time t = out.t_disp_us;
-  // SPEC-GAP: 13.5.2 "the last 5 s" does not fix the ends; the window is [t_disp - 5 s, t_disp] on dwell start times.
+  // Include dwell starts in [t_disp - 5 s, t_disp].
   const std::size_t lo = lower_bound_time(det, t - kDetectionWindowUs);
   const std::size_t hi = upper_bound_time(det, t);
   for (std::size_t i = lo; i < hi; ++i) {
@@ -275,9 +286,7 @@ void build_detections(const ViewModel& vm, GeoScene& out) {
 }
 
 std::optional<std::int64_t> waveform_id(const ViewModel& vm) {
-  // SPEC-GAP: RunStatic (13.3b.4) carries the values of radar.waveform.id but not the number itself. The number is
-  // read from the newest DWELL record (its waveform column is always radar.waveform.id, CH12 12.4.1), else from the
-  // running or a pending job.
+  // Read the waveform ID from the newest dwell, then the running job, then the first unstarted job.
   if (vm.stores != nullptr) {
     const RecordStore& d = (*vm.stores)[Ring::DWELL];
     if (d.size() > 0) {
@@ -354,7 +363,7 @@ std::optional<JobKindCode> kind_from_token(std::string_view t) noexcept {
 }
 
 bool detection_filled(std::string_view assoc) noexcept {
-  return assoc == "OWN" || assoc == "OPPORTUNISTIC" || assoc == "NEW_TRACK";
+  return assoc == "OWN" || assoc == "OPPORTUNISTIC";
 }
 
 void GeoScene::clear() {

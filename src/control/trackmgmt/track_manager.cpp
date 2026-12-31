@@ -79,8 +79,7 @@ TrackManager::TrackManager(const TrackerConfig& cfg, const RadarInfo& radar, std
   ep_ = ExistParams{cfg.lambda_per_s, cfg.tau_del};
   // 7.6: the threshold is the key value as given; no chi^2 quantile is computed (the resolver checks the key range).
   gamma3_ = cfg.gate_gamma;
-  // SPEC-GAP: an empty class list or an undeclared cue class is a configuration error that validation reports
-  // (E-CFG, CH10); the defaults of 7.3.7 (aircraft) are used here so that the unit runs without the resolver.
+  // Use the aircraft defaults for a standalone manager constructed without a class list.
   if (classes_.empty()) classes_.push_back(ClassParams{});
 }
 
@@ -97,7 +96,8 @@ const Track* TrackManager::track(TrackId id) const { return find(id); }
 const ClassParams& TrackManager::class_of(const ClassId& id) const {
   for (const ClassParams& c : classes_)
     if (c.id == id) return c;
-  return classes_.front();   // see the constructor
+  // Validation rejects an undeclared class (E-CFG SCN_TRACK_CLASS). A standalone manager uses its first class.
+  return classes_.front();
 }
 
 void TrackManager::abort_num(Source src, std::string_view rule, Time now) const {
@@ -284,7 +284,7 @@ void TrackManager::fill_gate_record(GateRecord& gr, const PairGate& g, const Mea
 
 double TrackManager::gnn_density(const GateRecord& g) noexcept {
   // EQ-07-044 (GNN): N_z = N(nu_c; 0, S_c) under COMBINED and for a track with one prediction (no deciding mode),
-  // N-bar of the mode statistics otherwise (7.15 #28).
+  // N-bar of the mode statistics otherwise.
   if (g.mode_g >= 0) return g.nbar;
   GateEval ge{};
   ge.d2 = g.d2;
@@ -589,9 +589,8 @@ void TrackManager::apply_update(Track& c, const LookExec& L, LookScratch& sc, Ti
       TrackRecord& rec = new_record(TrackRecordKind::UPDATE, c.id, now);
       rec.job_id = L.job;
       rec.ls_fix = true;
-      // SPEC-GAP: an ACQUIRE fix has no t_post (CH12 12.3.2: TRACK_UPDATE i2 empty). The evaluator notification
-      // of the fix is marked (core::TrackRecordView::ls_fix) and carries the new LS solution: t_post_us is the fix
-      // time, which is its t_ref.
+      // The evaluator receives the least-squares fix at its reference time. An ACQUIRE fix has no filter
+      // posterior, so TRACK_UPDATE leaves i2 empty (CH12 12.3.2).
       rec.t_post_us = t_meas;
       rec.det_ids.push_back(e.det->id);
       rec.det_d2.push_back(e.gate.d2);
@@ -631,7 +630,11 @@ void TrackManager::apply_update(Track& c, const LookExec& L, LookScratch& sc, Ti
   rec.nu_first = e.gate.nu;
   rec.s_first = e.gate.s;
   rec.x_upd = posterior_x(c, rec.p_upd);
-  rec.d2 = c.nis_last;
+  // The evaluator divides d2 by m_dim, so d2 covers exactly the components that entered the update (EQ-11-021).
+  const UsedStat used = used_statistic(e.gate.nu, e.gate.s, z.comps);
+  if (used.status == num::Status::OutOfDomain) abort_num(Source::TRACKER, "NONFINITE", now);
+  core::require_ok(used.status, "gate.used_statistic", now, Source::TRACKER);
+  rec.d2 = used.d2;
   rec.m_dim = meas_dim(z.comps);
   rec.x_pre_pos = e.gate.x_pre_pos;
   rec.n_modes = static_cast<std::uint8_t>(c.model.n);
@@ -652,7 +655,7 @@ double TrackManager::fa_rho(const GateRecord& g, const LookExec& L, int dwell) c
 }
 
 PdHat TrackManager::pdhat_checked(const Track& c, double g, int k, double eta, LookCombine comb, Time now) const {
-  // 7.9.4: no path uses P_D-hat with an empty window; if one does, it is E-NUM.
+  // 7.9.4: no path uses P_D-hat before the selected estimator has a value; if one does, it is E-NUM.
   if (!pdest_.has_estimate(c.pdest)) abort_num(Source::TRACK_MGMT, "TRK_PDEST_EMPTY", now);
   const PdHat ph = pdest_.pd_hat(c.pdest, g, k, eta, comb);
   core::require_ok(ph.status, "pdest.pd_hat", now, Source::TRACK_MGMT);
@@ -1022,9 +1025,10 @@ void TrackManager::on_look_end(const LookExec& L, const core::LookReturn& ret, T
 void TrackManager::process_look(const LookExec& L, const core::LookReturn& ret, Time now) {
   const LookCombine comb = look_comb(L);
   TrackId s = L.track;
-  // 7.1.3: a look whose track ended while it ran (for example an L3 drop at a hook item) is processed with
-  // L.s = NONE: association, opportunistic updates and UNASSOCIATED records, no own-look bookkeeping and no
-  // LookOutcome. Its looks.csv columns 38 - 97 are empty cells from track management (look_of_ended_track).
+  // 7.1.3: a look whose track ended while it ran is processed with L.s = NONE: association, opportunistic updates
+  // and UNASSOCIATED records, no own-look bookkeeping and no LookOutcome. Its looks.csv columns 38 - 97 are empty
+  // cells from track management (look_of_ended_track). This is a safeguard for a case that the host excludes: it
+  // refuses to drop a track during its look, and TM_TICK skips the track.
   if (s != 0 && find(s) == nullptr) {
     sink_->look_of_ended_track(L.job, s, now);
     s = 0;
@@ -1069,7 +1073,12 @@ void TrackManager::process_look(const LookExec& L, const core::LookReturn& ret, 
     } else {
       for (const core::Detection& x : ret.dwells[static_cast<std::size_t>(d)].det) dets_.push_back(&x);
     }
-    cands_.assign(live_ids_.begin(), live_ids_.end());
+    if (cfg_.own_echo) {   // no echo of another target, so no other track is a candidate (7.6.4)
+      cands_.clear();
+      if (s != 0) cands_.push_back(s);
+    } else {
+      cands_.assign(live_ids_.begin(), live_ids_.end());
+    }
     rest_.assign(dets_.begin(), dets_.end());
 #if defined(PHAROS_TEST_HOOKS)
     // TrackerHooks::gate_bypass serves single-source looks (core/test_hooks.hpp): a detection of another origin in
@@ -1115,9 +1124,8 @@ void TrackManager::process_look(const LookExec& L, const core::LookReturn& ret, 
       LookScratch& x = scratch_for(id);
       if (c == nullptr) continue;
       if (id == s) {
-        // SPEC-GAP: CH12 12.4.2 calls OWN the detections of "the update of the look's target track"; every detection
-        // assigned to that track is OWN, also one that the update leaves out (a later ACQUIRE detection of the look,
-        // a range-only domain_warn entry), because all of them make the look a hit (7.1.3).
+        // Every detection assigned to the scheduled track is OWN, including those omitted from the
+        // correction (CH07 7.6.5, CH12 12.4.2).
         for (const Entry& e : x.group) note_use(*e.det, core::records::Assoc::OWN, id);
         apply_update(*c, L, x, g.t, now, true);
       } else if (c->imm_ready && cfg_.opportunistic) {
@@ -1292,11 +1300,6 @@ void TrackManager::terminate(TrackId id, EndReason reason, Time now) {
   live_ids_.erase(std::remove(live_ids_.begin(), live_ids_.end(), id), live_ids_.end());
 }
 
-void TrackManager::set_k_decl(TrackId id, std::int8_t k) {
-  Track* c = find(id);
-  if (c != nullptr) c->k_decl = k;
-}
-
 InitPhase TrackManager::init_phase(TrackId id) const {
   const Track* c = find(id);
   return (c != nullptr && c->status == TrackStatus::INIT) ? c->phase : InitPhase::ACQUIRE;
@@ -1315,8 +1318,7 @@ void TrackManager::refresh_view(Track& c, Time now) {
   v.p_exist = c.has_p ? c.p_exist : kNaN;
   v.pd_hat = kNaN;
   if (c.status == TrackStatus::CONFIRMED) {
-    // SPEC-GAP: TrackView.pd_hat is defined at ReadContext::now(); the stored view is rebuilt at the end of each event
-    // that changes the track, so its pd_hat is the value at that event's time.
+    // TrackView.pd_hat uses the prediction at the last view refresh (CH07 7.13.1).
     const Combined pr = predict_combined(c, now);
     const Vec<3> p = pos_of(pr.x);
     if (slant(p) >= 1.0) {
@@ -1422,9 +1424,14 @@ PosCovResult TrackManager::predict_pos_cov(TrackId id, Time t) const {
   const Track* c = find(id);
   if (c == nullptr) {
     r.status = PlanStatus::NO_TRACK;
+    for (double& x : r.p_enu_m.v) x = kNaN;
+    for (auto& row : r.p_cov_m2.m)
+      for (double& x : row) x = kNaN;
     r.r_m = kNaN;
     r.b_rad = kNaN;
     r.e_rad = kNaN;
+    for (auto& row : r.s_rbe.m)
+      for (double& x : row) x = kNaN;
     return r;
   }
   const Combined pr = predict_combined(*c, t);
@@ -1444,6 +1451,7 @@ Vec<3> TrackManager::accel_estimate(TrackId id, Time t) const {
   if (c == nullptr) return Vec<3>{{kNaN, kNaN, kNaN}};
   if (!c->imm_ready || c->model.n == 1) return Vec<3>{};
   const ImmPrediction pr = imm_predict(c->model, c->imm, t);
+  core::require_ok(pr.status, "imm.predict", t, Source::TRACKER);
   return accel_from_prediction(c->model, pr);
 }
 

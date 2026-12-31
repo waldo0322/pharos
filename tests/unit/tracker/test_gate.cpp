@@ -2,7 +2,7 @@
 // CH07 7.14.1 TV-TRK-029 - TV-TRK-033 (MDL-TRK-GATE-v1: the gate statistics of MODE-UNION, COMBINED and COMMON-MAX,
 // their decisions, ties and boundary, the range intervals of EQ-07-033 and the assignment cost of EQ-07-034 under a
 // mode gate), and the random cases of the independent reference implementation on the F-GATE prediction
-// (TST-TRK-011; CH07 7.15 #29). The statistics are formed with the functions the manager uses (gate_eval on the
+// (TST-TRK-011). The statistics are formed with the functions the manager uses (gate_eval on the
 // [p; v] block of each prediction, select_gate, range_pred and form_range_candidate, gnn_assign).
 // Further the candidate condition of REQ-TRK-013 in binary64 (the boundary pairs that an interval-endpoint comparison
 // loses, and random dwells of reduced against exhaustive gating) and the gate values that are not finite (CH03 3.7.1).
@@ -405,8 +405,8 @@ TEST_CASE("TV-TRK-032 decision rules of the forms: ties, the boundary and three 
     CHECK(tv_near(cmx.d2_g, k.g_common, 1e-9));
     CHECK((cmx.d2_g <= kGamma) == k.pass_common);
   }
-  // M4, M5: the statistic equal to the threshold passes, the next binary64 value above it is rejected; the threshold is
-  // the key value 16 itself.
+  // M4 passes at the threshold of 16. M5 raises the range input by one binary64 step and fails.
+  // test_basic.cpp checks the next binary64 value of the statistic itself.
   const Vec<3> z4{{50004.0, 0.2, 0.05}};
   const GateEval e4 = gate_eval_s(z4, Vec<3>{{zc[0], zc[1], zc[2]}}, i3);
   CHECK(e4.d2 == 16.0);
@@ -1002,6 +1002,21 @@ TEST_CASE("REQ-TRK-013 a track without a gated pair does not change the pairs of
   CHECK(n_cases == 8000);
   CHECK(n_with_pairs >= 4000);
   CHECK(n_different == 0);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+TEST_CASE("EQ-11-021: the selected covariance and statistic have their own numerical checks", "[tracker][MDL-TRK-GATE-v1]") {
+  const Vec<3> zero{};
+  // In binary64 the last pivot of the full matrix rounds to 2^-53. The angle block has a zero pivot.
+  Mat<3, 3> s{{{1.0, 0.125, 0.125}, {0.125, 1.0, 1.0}, {0.125, 1.0, 1.0}}};
+  REQUIRE(gate_eval_s(zero, zero, s).status == num::Status::Ok);
+  CHECK(used_statistic(zero, s, MeasComps::BE).status == num::Status::NotPositiveDefinite);
+  // With one more ulp the full pivot is 3 * 2^-53 and the angle pivot 2^-52. Only the angle solve overflows.
+  s.m[2][2] = 1.0 + std::numeric_limits<double>::epsilon();
+  const Vec<3> nu{{0.0, 0.0, 2.1e146}};
+  REQUIRE(gate_eval_s(nu, zero, s).status == num::Status::Ok);
+  CHECK(used_statistic(nu, s, MeasComps::BE).status == num::Status::OutOfDomain);
+  CHECK(used_statistic(Vec<3>{{kNaN, 0.0, 0.0}}, s, MeasComps::R).status == num::Status::OutOfDomain);
 }
 
 // ---------------------------------------------------------------------------------------------------------------

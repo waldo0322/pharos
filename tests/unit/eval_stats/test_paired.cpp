@@ -4,10 +4,12 @@
 // variance and fixed rows against an independent recomputation.
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/num/stat_bounds.hpp"
@@ -199,14 +201,15 @@ TEST_CASE("Single-target McNemar rows: the point estimate only below two usable 
 }
 
 TEST_CASE("Paired QUANT rows: each cell at its own level, one resample of run indices for both", "[eval_stats][paired]") {
-  // Lateness samples {0, 100} in each of three runs of both cells. Pooled n = 6: Q_0.5 = sorted[ceil(3) -
-  // 1] = 0 and Q_0.9 = sorted[ceil(5.4) - 1] = 100 (EQ-11-041). theta_A - theta_B = 0 - 100 in the point estimate and
-  // in every replicate, whatever runs it draws.
+  // Ten lateness samples 0 and ten 100 in each of three runs of both cells. Pooled n = 60: Q_0.5 = sorted[30 - 1] = 0
+  // and Q_0.9 = sorted[54 - 1] = 100 (EQ-11-041). theta_A - theta_B = 0 - 100 in the point estimate and in every
+  // replicate, whatever runs it draws.
   st::StatParams p;
   p.master_seed = 20261023;
   p.n_boot = 199;
   st::IndexCache cache(p.master_seed, p.n_boot);
-  const std::vector<double> samples{0.0, 100.0};   // storage of every run's multiset
+  std::vector<double> samples(20, 0.0);   // storage of every run's multiset
+  std::fill(samples.begin() + 10, samples.end(), 100.0);
   std::vector<st::CellRun> a;
   for (std::int64_t r = 0; r < 3; ++r) {
     st::CellRun c;
@@ -228,6 +231,26 @@ TEST_CASE("Paired QUANT rows: each cell at its own level, one resample of run in
   spec.p_a = 0.9;
   spec.p_b = 0.5;
   CHECK(*st::pair_row(spec, a, b, p, cache).diff == 100.0);
+  // A maximum has no interval, on either side, and neither has a quantile with too few values (EQ-11-058).
+  for (const auto& [p_a, p_b] : {std::pair{1.0, 1.0}, std::pair{1.0, 0.5}, std::pair{0.5, 1.0}, std::pair{0.95, 0.5}}) {
+    CAPTURE(p_a, p_b);
+    spec.p_a = p_a;
+    spec.p_b = p_b;
+    const st::PairRow none = st::pair_row(spec, a, b, p, cache);
+    CHECK(none.diff.has_value());
+    CHECK(none.method == st::CiMethod::kNone);
+    CHECK_FALSE(none.ci_lo.has_value());
+    CHECK_FALSE(none.ci_level.has_value());
+    CHECK(none.n_undef == 0);
+  }
+  // 0.95 needs 72 values in each cell: 90 are enough, the 60 of the other cell are not.
+  const std::vector<double> more(30, 50.0);
+  std::vector<st::CellRun> large = a;
+  for (st::CellRun& c : large) c.m.samples = more;
+  spec.p_a = spec.p_b = 0.95;
+  CHECK(st::pair_row(spec, large, large, p, cache).method == st::CiMethod::kBootPct);
+  CHECK(st::pair_row(spec, large, b, p, cache).method == st::CiMethod::kNone);
+  CHECK(st::pair_row(spec, a, large, p, cache).method == st::CiMethod::kNone);
 }
 
 TEST_CASE("pair_survivors: each cell keeps a target row by its own sample set (EQ-11-023)", "[eval_stats][paired]") {
@@ -321,7 +344,8 @@ TEST_CASE("MEAN rows: paired t on run values with the two-sided p", "[eval_stats
 }
 
 TEST_CASE("Paired t: the two-sided p stays in [0, 1] for large t", "[eval_stats][paired]") {
-  // 200 differences 1 +- 1.004 (alternating): t = 14.05 with df = 199, where F_t of EQ-11-047 can exceed 1 by an ulp.
+  // The 200 alternating differences 1 +- 1.004 give t = 14.05 with df = 199.
+  // num::t_cdf caps A at 1 (EQ-11-047). The maximum with zero is a guard.
   for (int start = 0; start < 2; ++start) {
     std::vector<double> d;
     for (int i = 0; i < 200; ++i) d.push_back(((i + start) % 2 == 0) ? 1.0 + 1.004 : 1.0 - 1.004);
@@ -435,6 +459,7 @@ TEST_CASE("Pair rows against the independent recomputation", "[eval_stats][paire
     CHECK(*row.ci_hi == 0.4906570189369748);
     CHECK(std::fabs(*row.r_ab - 0.4928237853201122) <= 1e-12);
     CHECK_FALSE(row.p.has_value());
+    CHECK(row.n_undef == 0);
   }
 
   SECTION("QUANT paired bootstrap") {
@@ -454,14 +479,19 @@ TEST_CASE("Pair rows against the independent recomputation", "[eval_stats][paire
     st::PairSpec spec;
     spec.e = 28;
     spec.form = st::Form::kQuant;
-    spec.p_a = 0.95;
-    spec.p_b = 0.95;
+    spec.p_a = 0.5;
+    spec.p_b = 0.5;
     const st::PairRow row = st::pair_row(spec, a, b, p, cache);
     REQUIRE(row.method == st::CiMethod::kBootPct);
-    CHECK(*row.diff == 2.0);
-    CHECK(*row.ci_lo == 1.0);
-    CHECK(*row.ci_hi == 3.0);
+    CHECK(*row.diff == 0.0);
+    CHECK(*row.ci_lo == -2.0);
+    CHECK(*row.ci_hi == 1.0);
     CHECK_FALSE(row.r_ab.has_value());  // QUANT rows carry no r_AB
+    spec.p_a = 0.95;   // too few values for this quantile
+    spec.p_b = 0.95;
+    const st::PairRow high = st::pair_row(spec, a, b, p, cache);
+    CHECK(*high.diff == 2.0);
+    CHECK(high.method == st::CiMethod::kNone);
   }
 
   SECTION("MEAN pair with an undefined y on each side") {
@@ -496,9 +526,25 @@ TEST_CASE("Pair rows against the independent recomputation", "[eval_stats][paire
     const st::PairRow row = st::pair_row(spec, a, b, p, cache);
     CHECK(*row.diff == 0.25);
     CHECK(row.warnings.boot_undef);
+    CHECK(row.n_undef == 428);
     CHECK(row.method == st::CiMethod::kNone);
     CHECK_FALSE(row.ci_lo.has_value());
     CHECK_FALSE(row.r_ab.has_value());  // two usable runs
+  }
+
+  SECTION("No difference: no interval to reject and no W-BOOTUNDEF") {
+    // No run of cell B has an evaluated target, so B has no ratio.
+    const std::vector<st::CellRun> a{ok_run(0, 2, 4), ok_run(1, 1, 4), ok_run(2, 0, 4)};
+    const std::vector<st::CellRun> b{ok_run(0, 0, 0), ok_run(1, 0, 0), ok_run(2, 0, 0)};
+    st::PairSpec spec;
+    spec.e = 2;
+    spec.form = st::Form::kRatio;
+    const st::PairRow row = st::pair_row(spec, a, b, p, cache);
+    CHECK(row.n_common == 3);
+    CHECK_FALSE(row.diff.has_value());
+    CHECK(row.method == st::CiMethod::kNone);
+    CHECK_FALSE(row.warnings.boot_undef);
+    CHECK(row.n_undef == 0);
   }
 
   SECTION("One common run: the difference only") {

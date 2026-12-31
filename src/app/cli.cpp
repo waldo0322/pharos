@@ -22,6 +22,7 @@
 #include "app/platform/platform.hpp"
 #include "app/plugin_table.hpp"
 #include "app/run.hpp"
+#include "app/scenario_check.hpp"
 #include "app/shared_data.hpp"
 #include "app/unit_config.hpp"
 #include "app/verify.hpp"
@@ -33,12 +34,13 @@
 #include "core/serial/json.hpp"
 #include "core/serial/number.hpp"
 #include "core/serial/toml_tree.hpp"
+#include "core/utf8_path.hpp"
 #include "generated/build_info.hpp"
 #include "log/manifest.hpp"
 #include "log/manifest_models.hpp"
 #include "log/model_card.hpp"
+#include "log/run_folder.hpp"
 #include "world/scenario/env.hpp"
-#include "world/scenario/resolver.hpp"
 
 namespace sim::app::cli {
 
@@ -147,10 +149,6 @@ std::string range_text(const OptionSpec& o) { return "[" + std::to_string(o.lo) 
 // Small helpers
 // =====================================================================================================================
 
-fs::path path_of(std::string_view utf8) {
-  return fs::path(std::u8string(reinterpret_cast<const char8_t*>(utf8.data()), utf8.size()));
-}
-
 bool read_file(const fs::path& p, std::string& out) {
   std::ifstream in(p, std::ios::binary);
   if (!in.good()) return false;
@@ -182,8 +180,7 @@ int command_error(const Process& p, std::string rule, std::size_t arg, std::stri
 }
 
 // A process-level error (CH02 2.4b.1): one line "<class> <rule>" on standard error, exit code 1.
-// SPEC-GAP: 2.4b.1 names no line for a failed write of the --verify or --model-card output; they print VERIFY_WRITE
-// and MODELCARD_WRITE (the campaign's own lines come from src/app/campaign.cpp).
+// Output failures of --verify and --model-card use VERIFY_WRITE and MODELCARD_WRITE, respectively.
 int process_error(const Process& p, std::string_view cls_rule) {
   p.io.err(std::string(cls_rule) + "\n");
   core::ExitFacts f;
@@ -255,11 +252,11 @@ std::uint32_t scenario_run_index(const fs::path& file) {
 }
 
 int cmd_run(const CommandLine& cmd, const Process& p) {
-  const fs::path out = path_of(*cmd.out);
+  const fs::path out = core::path_from_utf8(*cmd.out);
   if (!make_out_root(out)) return process_error(p, "E-IO OUTPUT_ROOT");
   RunSpec spec{};
   spec.mode = RunMode::RUN;
-  spec.scenario_file = path_of(cmd.path);
+  spec.scenario_file = core::path_from_utf8(cmd.path);
   spec.set_list = cmd.set_list;
   spec.master_seed = cmd.seed;
   spec.run_index = cmd.run_index ? *cmd.run_index : scenario_run_index(spec.scenario_file);
@@ -268,6 +265,21 @@ int cmd_run(const CommandLine& cmd, const Process& p) {
   spec.allow_unknown_keys = cmd.allow_unknown_keys;
   const SharedData shared = shared_of(p);
   const RunResult r = run_one(spec, shared, nullptr);
+  if (!r.recovery_error.empty()) {
+    p.io.err("ABORT_IO " + r.recovery_error + "\n");
+  } else if (r.status == log::RunStatus::REJECTED) {
+    for (const std::string& line : r.errors) p.io.err(line + "\n");
+  } else if (r.status != log::RunStatus::OK && !r.run_id.empty()) {
+    const std::u8string folder = (out / core::path_from_utf8(r.run_id)).make_preferred().u8string();
+    const std::string path(folder.begin(), folder.end());
+    if (!r.renamed) {
+      p.io.err("ABORT_IO could not write the final files or rename the working folder " + path + ".tmp\n");
+    } else if (r.stop) {
+      // The message begins with the rule.
+      p.io.err(std::string(r.stop->status) + " t_us=" + std::to_string(r.stop->t_us) + " " +
+               std::string(r.stop->message.view()) + " " + path + "\n");
+    }
+  }
   const log::RunStatus planned[] = {r.status};
   return core::exit_code(facts_of_runs(planned));
 }
@@ -277,10 +289,10 @@ int cmd_run(const CommandLine& cmd, const Process& p) {
 // =====================================================================================================================
 
 int cmd_campaign(const CommandLine& cmd, const Process& p) {
-  const fs::path out = path_of(*cmd.out);
+  const fs::path out = core::path_from_utf8(*cmd.out);
   if (!make_out_root(out)) return process_error(p, "E-IO OUTPUT_ROOT");
   campaign::CampaignRequest req;
-  req.campaign_file = path_of(cmd.path);
+  req.campaign_file = core::path_from_utf8(cmd.path);
   req.out_root = out;
   req.set_list = cmd.set_list;
   req.allow_unknown_keys = cmd.allow_unknown_keys;
@@ -291,6 +303,15 @@ int cmd_campaign(const CommandLine& cmd, const Process& p) {
   const SharedData shared = shared_of(p);
   const campaign::CampaignOutcome o =
       campaign::run_campaign(req, shared, [&p](std::string_view line) { p.io.err(std::string(line) + "\n"); });
+  using S = log::RunStatus;
+  if (o.all_read && std::any_of(o.planned.begin(), o.planned.end(), [](S s) { return s != S::OK; })) {
+    std::string line = "campaign";
+    for (S s : {S::OK, S::REJECTED, S::ABORT_PLUGIN, S::ABORT_NUMERIC, S::ABORT_RESOURCE, S::ABORT_IO, S::ABORT_USER}) {
+      const auto count = std::count(o.planned.begin(), o.planned.end(), s);
+      line += " " + std::string(campaign::status_token(s)) + "=" + std::to_string(count);
+    }
+    p.io.err(line + "\n" + o.first_failure + "\n");
+  }
   return o.exit_code;
 }
 
@@ -308,25 +329,37 @@ std::string file_kind(const fs::path& file) {
 }
 
 // The cell line of 2.5.3 for one cell resolved to S3 (or as far as it got).
-// SPEC-GAP: the run assembler's unit-configuration checks (build_unit_configs: CFG_REQUIRED, CFG_RANGE,
-// CFG_MODEL_ID, CFG_COMBINATION) run after S3 here as in run_one, so that --validate accepts exactly the files a run
-// accepts; their messages are stage S2 and count as an S0 - S2 stop for the line.
+// After S3, --validate applies the same unit configuration checks as run_one. Their errors count as S2 failures.
 std::string cell_line(std::string_view cell, const cfg::ResolvedConfig* c, const world::scenario::ResolvedScenario* s,
-                      const cfg::ValidationLog& log) {
+                      const cfg::ValidationLog& log, const Process& p, bool allow_unknown_keys) {
   const bool stop_s2 = c == nullptr || log.has_error(cfg::Stage::kS0) || log.has_error(cfg::Stage::kS1) ||
                        log.has_error(cfg::Stage::kS2);
   const bool stop_s3 = stop_s2 || s == nullptr || !s->ok || log.has_error(cfg::Stage::kS3);
   std::string line = "cell=" + std::string(cell) + " config_hash=" + (stop_s2 ? std::string("-") : c->config_hash);
   if (stop_s3 || !s->load) {
     line += " load_estimate=- load_max=- load_q10=- load_q50=- load_q90=- n_cov=-";
-    return line;
+  } else {
+    const world::scenario::LoadSummary& l = *s->load;
+    line += " load_estimate=" + number_text(l.mean) + " load_max=" + number_text(l.max) + " load_q10=" +
+            number_text(l.q10) + " load_q50=" + number_text(l.q50) + " load_q90=" + number_text(l.q90) + " n_cov=";
+    for (std::size_t i = 0; i < l.n_cov.size(); ++i) {
+      if (i != 0) line += ',';
+      line += l.n_cov[i] ? std::to_string(*l.n_cov[i]) : std::string("-");
+    }
   }
-  const world::scenario::LoadSummary& l = *s->load;
-  line += " load_estimate=" + number_text(l.mean) + " load_max=" + number_text(l.max) + " load_q10=" +
-          number_text(l.q10) + " load_q50=" + number_text(l.q50) + " load_q90=" + number_text(l.q90) + " n_cov=";
-  for (std::size_t i = 0; i < l.n_cov.size(); ++i) {
+  line += " exploratory=";
+  if (stop_s3 || log.has_error()) return line + "-";
+  log::ManifestInputs in;
+  in.resolved = log::resolved_inputs(*c, p.schema, p.registry, cfg::kResolvedFileVersion);
+  in.flags.allow_unknown_keys = allow_unknown_keys;
+  log::set_config_flags(in.flags, *c);
+  const hash::ResultSummary results{};
+  const log::ManifestRequest req{log::RunStatus::OK, nullptr, results, log::LogLevel::L0, {}, {}, in};
+  const auto reasons = log::exploratory_reasons(log::build_manifest(req));
+  if (reasons.empty()) return line + "-";
+  for (std::size_t i = 0; i < reasons.size(); ++i) {
     if (i != 0) line += ',';
-    line += l.n_cov[i] ? std::to_string(*l.n_cov[i]) : std::string("-");
+    line += reasons[i];
   }
   return line;
 }
@@ -341,8 +374,8 @@ world::scenario::ResolvedScenario stage_s3(cfg::ResolvedConfig& c, world::scenar
   so.set_list_used = set_list_used;
   so.schema = &p.schema;
   so.base_edf = std::move(base_edf);
-  world::scenario::ResolvedScenario s =
-      world::scenario::ScenarioResolver(so).resolve(c, c.master_seed, static_cast<std::uint32_t>(c.run_index), log);
+  auto s = check_s3(c, c.master_seed, static_cast<std::uint32_t>(c.run_index), std::move(so), log, nullptr,
+                    p.validation_resolver);
   world::scenario::add_scenario_marks(c, s);
   if (s.ok) {
     UnitConfigs units;
@@ -368,9 +401,7 @@ void add_messages(const cfg::ValidationLog& log, std::vector<std::string>& lines
 // per cell with M = campaign.master_seed and r = campaign.run_index_base. Lines: the messages of the campaign file,
 // then per cell in ascending number its cell line and its messages, then the messages of the campaign-wide rules,
 // then the summary line.
-// SPEC-GAP: 2.5.3 places only the cell lines; the campaign file's messages come first and those of the campaign-wide
-// rules (CFG_CAMPAIGN of S2, CFG_FAIRNESS, CFG_CAMPDUP) after the last cell. A cell that failed S0 - S2 or that
-// [[exclude]] removes (it has no run, CH10 10.8.1) gets no S3: its load fields are "-".
+// Skip S3 for excluded cells and cells with S0 - S2 errors. Their load fields are "-".
 int cmd_validate_campaign(const CommandLine& cmd, const Process& p, const fs::path& file) {
   const SharedData shared = shared_of(p);
   campaign::PrepareResult pr = campaign::prepare_campaign(file, cmd.set_list, cmd.allow_unknown_keys, shared);
@@ -385,10 +416,10 @@ int cmd_validate_campaign(const CommandLine& cmd, const Process& p, const fs::pa
       cfg::ValidationLog& log = cell.resolved.log;
       std::optional<world::scenario::ResolvedScenario> scenario;
       if (cell.resolved.config && !log.has_error() && !cell.excluded) {
-        scenario = stage_s3(*cell.resolved.config, pc.base_edf, !cmd.set_list.empty(), p, log);
+        scenario = stage_s3(*cell.resolved.config, pc.base_edf, !cmd.set_list.empty() || !cell.values.empty(), p, log);
       }
       lines.push_back(cell_line(std::to_string(cell.cell), cell.resolved.config ? &*cell.resolved.config : nullptr,
-                                scenario ? &*scenario : nullptr, log));
+                                scenario ? &*scenario : nullptr, log, p, cmd.allow_unknown_keys));
       add_messages(log, lines, n);
     }
     add_messages(pc.campaign_log, lines, n);
@@ -400,7 +431,7 @@ int cmd_validate_campaign(const CommandLine& cmd, const Process& p, const fs::pa
 }
 
 int cmd_validate(const CommandLine& cmd, const Process& p) {
-  const fs::path file = path_of(cmd.path);
+  const fs::path file = core::path_from_utf8(cmd.path);
   if (file_kind(file) == "CAMPAIGN") {
     // 2.5.3: --seed on a campaign file is rejected once the file kind is known.
     if (const GivenOption* seed = cmd.find(Option::kSeed)) {
@@ -429,7 +460,8 @@ int cmd_validate(const CommandLine& cmd, const Process& p) {
                         !cmd.set_list.empty(), p, log);
   }
   std::vector<std::string> lines;
-  lines.push_back(cell_line("-", rr.config ? &*rr.config : nullptr, scenario ? &*scenario : nullptr, log));
+  lines.push_back(cell_line("-", rr.config ? &*rr.config : nullptr, scenario ? &*scenario : nullptr, log, p,
+                            cmd.allow_unknown_keys));
   MessageCount n;
   add_messages(log, lines, n);
   lines.push_back("summary cells=1 errors=" + std::to_string(n.errors) + " warnings=" + std::to_string(n.warnings));
@@ -441,15 +473,51 @@ int cmd_validate(const CommandLine& cmd, const Process& p) {
 // --model-card (CH12 12.9.1, run folders)
 // =====================================================================================================================
 
+// The E-IO OUTPUT_CREATE line for a run folder without a manifest while a program still writes the run or its campaign;
+// otherwise empty. Only an existing lock file for the resolved run path is tried, so the command creates nothing.
+std::string writer_line(const fs::path& run) {
+  const auto digits = [](std::wstring_view s) {
+    return !s.empty() && s.find_first_not_of(L"0123456789") == std::wstring_view::npos;
+  };
+  const std::wstring leaf = run.filename().wstring();
+  const std::wstring parent = run.parent_path().filename().wstring();
+  const std::size_t sep = leaf.find(L"-r");
+  const std::size_t first = leaf.starts_with(L"s-") ? 2 : 1;
+  const bool single = !parent.empty() && leaf.starts_with(L's') && sep != std::wstring::npos && sep > first &&
+                      digits(leaf.substr(first, sep - first)) && digits(leaf.substr(sep + 2));
+  const bool member = parent.starts_with(L'c') && digits(parent.substr(1)) &&
+                      leaf.starts_with(L'r') && digits(leaf.substr(1));
+  if (!single && !member) return {};
+  const fs::path folder = single ? run : run.parent_path().parent_path();
+  fs::path file = folder;
+  file += ".lock";
+  std::error_code ec;
+  if (!folder.has_filename() || !fs::is_regular_file(file, ec)) return {};
+  const platform::FileLock lock = log::lock_output(folder);
+  if (lock.status() != platform::FileLock::Status::busy) return {};
+  const fs::path name = single ? run.parent_path().filename() / run.filename() : folder.filename();
+  const std::u8string text = name.generic_u8string();
+  return "E-IO OUTPUT_CREATE " + std::string(text.begin(), text.end()) + ": " +
+         log::lock_refusal(lock, single ? "run" : "campaign");
+}
+
 int cmd_model_card(const CommandLine& cmd, const Process& p) {
-  const fs::path dir = path_of(cmd.path);
+  const fs::path dir = log::real_output_folder(core::path_from_utf8(cmd.path));
   std::string bytes;
   if (!read_file(dir / "manifest.json", bytes)) {
     std::error_code ec;
     if (fs::is_regular_file(dir / "campaign_manifest.json", ec))
       return not_built(p, cmd.command_arg, "--model-card of a campaign folder");
+    // A run that is still being written has no manifest yet.
+    if (const std::string busy = writer_line(dir); !busy.empty()) return process_error(p, busy);
     return command_error(p, "MODELCARD_INPUT", cmd.command_arg, "the folder holds no readable manifest.json");
   }
+  // The manifest tells which lock covers the folder. Read it again under that lock, since a run can have replaced it.
+  const log::RunLock lock = log::lock_finished_run(dir, bytes);
+  if (!lock.busy.empty()) return process_error(p, "E-IO OUTPUT_CREATE " + lock.name + ": " + lock.busy);
+  if (lock.file.status() != platform::FileLock::Status::held) return process_error(p, "E-IO MODELCARD_WRITE");
+  if (!read_file(lock.dir / "manifest.json", bytes))
+    return command_error(p, "MODELCARD_INPUT", cmd.command_arg, "the folder holds no readable manifest.json");
   std::string schema_error;
   const std::optional<serial::JsonSchema> schema = log::load_embedded_schema(log::kManifestSchemaPath, &schema_error);
   if (!schema) return process_error(p, "E-RES SCHEMA_EMBEDDED " + schema_error);
@@ -461,7 +529,7 @@ int cmd_model_card(const CommandLine& cmd, const Process& p) {
   }
   // CH12 12.9.1: the W-REGISTRY line on standard error.
   if (card.w_registry) p.io.err("W-REGISTRY registry of this executable differs from the manifest\n");
-  if (!write_file(dir / "model_card.md", card.md) || !write_file(dir / "model_card.tex", card.tex))
+  if (!write_file(lock.dir / "model_card.md", card.md) || !write_file(lock.dir / "model_card.tex", card.tex))
     return process_error(p, "E-IO MODELCARD_WRITE");
   return 0;
 }
@@ -539,11 +607,10 @@ int cmd_verify(const CommandLine& cmd, const Process& p) {
   // The run folders of the golden runs (2.5.5): below --out, or else below verify_tmp/ in the deployment root, which
   // is made only when a golden folder is compared and is removed at the end. Making it is the reservation: a
   // verify_tmp that is there already belongs to another command and is left as it is.
-  // SPEC-GAP: 2.5.5 names no place for the golden runs of a --verify with --out; they stay below the output root.
   fs::path runs_root;
   bool runs_in_tmp = false;
   if (cmd.out) {
-    runs_root = path_of(*cmd.out);
+    runs_root = core::path_from_utf8(*cmd.out);
   } else if (cmd.bundle != Bundle::kVectors) {
     const std::vector<verify::GoldenEntry> entries = verify::golden_entries(ctx, cmd.bundle == Bundle::kSmoke);
     const bool runs_due = std::any_of(entries.begin(), entries.end(), [](const verify::GoldenEntry& e) {
@@ -574,7 +641,7 @@ int cmd_verify(const CommandLine& cmd, const Process& p) {
     fs::remove_all(runs_root, ec);
   }
   if (cmd.out) {
-    const fs::path out = path_of(*cmd.out);
+    const fs::path out = core::path_from_utf8(*cmd.out);
     if (!make_out_root(out)) return process_error(p, "E-IO OUTPUT_ROOT");
     if (!write_file(out / "verify.csv", verify::verdict_csv(rep))) return process_error(p, "E-IO VERIFY_WRITE");
   }
@@ -613,7 +680,7 @@ std::string decl_text(const Decl& d) {
 // the class segment for CLASS scope), unit "-" as "", default as JCS of J, range as written; order by key bytes,
 // PLUGIN before CLASS. nullopt when a parameter key is not under alg.<s>.
 std::optional<std::vector<Decl>> registry_decls(const reg::Entry& e) {
-  const std::string prefix = "alg." + reg::short_name(e.id) + ".";
+  const std::string prefix = "alg." + reg::config_prefix(e.id) + ".";
   std::vector<Decl> out;
   for (const reg::Param& prm : e.params) {
     if (prm.key.rfind(prefix, 0) != 0) return std::nullopt;
@@ -652,7 +719,7 @@ plugin::LayerMask layers_of(const reg::Entry& e) noexcept {
 // No track class is declared, so CLASS-scope keys are absent.
 cfg::ConfigParamSet default_params(const reg::Entry& e) {
   cfg::ConfigParamSet ps;
-  const std::string prefix = "alg." + reg::short_name(e.id) + ".";
+  const std::string prefix = "alg." + reg::config_prefix(e.id) + ".";
   for (const reg::Param& prm : e.params) {
     if (!prm.default_value || prm.scope == reg::Scope::kClass || prm.key.rfind(prefix, 0) != 0) continue;
     const std::string key = prm.key.substr(prefix.size());
@@ -696,23 +763,29 @@ bool printable_ascii(std::string_view s) noexcept {
 
 void check_plugin(const plugin::detail::Registration& r, const reg::Entry& e, std::vector<std::string>& lines) {
   const std::string who = "plug-in " + std::string(r.alg_id) + ": ";
-  try {
+  const char* call = "factory";
+  const auto check = [&] {
     const std::unique_ptr<plugin::IPlugin> obj = r.factory();
+    call = nullptr;
     if (!obj) {
       lines.push_back(who + "the factory returned no object");
       return;
     }
+    call = "meta";
     const plugin::PluginMeta& m = obj->meta();
     // The naming fixed at construction (short name, layers) is kept for the runs of this process, which then
     // construct no object before their plug-in host does (CH02 2.7a.2, CH08 8.6.5).
-    keep_registered_naming(r, m, obj->policy() != nullptr);
+    call = "policy";
+    const bool policy_interface = obj->policy() != nullptr;
+    call = nullptr;
+    keep_registered_naming(r, m, policy_interface);
     // 2. ALG ID and API version of the registration.
-    if (m.alg_id != r.alg_id) lines.push_back(who + "meta().alg_id is " + std::string(m.alg_id) + " (condition 2)");
+    if (m.alg_id != r.alg_id) lines.push_back(who + "meta().alg_id is " + std::string(m.alg_id));
     if (m.api_required.major != r.api.major || m.api_required.minor != r.api.minor)
-      lines.push_back(who + "meta().api_required differs from the registration (condition 2)");
+      lines.push_back(who + "meta().api_required differs from the registration");
     // 3. The variant is one of the entry's variants.
     if (e.find_variant(m.variant) == nullptr)
-      lines.push_back(who + "meta().variant " + std::string(m.variant) + " is no variant of the entry (condition 3)");
+      lines.push_back(who + "meta().variant " + std::string(m.variant) + " is no variant of the entry");
     // 4. params equal the canonical form of the registry parameters, in order.
     const std::optional<std::vector<Decl>> want = registry_decls(e);
     std::vector<Decl> got;
@@ -721,7 +794,7 @@ void check_plugin(const plugin::detail::Registration& r, const reg::Entry& e, st
                          std::string(d.range), d.scope});
     }
     if (!want) {
-      lines.push_back(who + "a registry parameter key is not under alg." + reg::short_name(e.id) + ". (condition 4)");
+      lines.push_back(who + "a registry parameter key is not under alg." + reg::config_prefix(e.id));
     } else if (got != *want) {
       std::string detail = "meta().params has " + std::to_string(got.size()) + " elements, the registry " +
                            std::to_string(want->size());
@@ -730,24 +803,38 @@ void check_plugin(const plugin::detail::Registration& r, const reg::Entry& e, st
         detail = "element " + std::to_string(i) + " is " + decl_text(got[i]) + ", the registry gives " + decl_text((*want)[i]);
         break;
       }
-      lines.push_back(who + detail + " (condition 4)");
+      lines.push_back(who + detail);
     }
     // 5. layers.
     if (m.layers == 0 || m.layers != layers_of(e))
-      lines.push_back(who + "meta().layers differs from the registry layers (condition 5)");
+      lines.push_back(who + "meta().layers differs from the registry layers");
     // 6. requires_may_change_of on the registry defaults.
     const cfg::ConfigParamSet defaults = default_params(e);
+    call = "requires_may_change_of";
     const plugin::MayChangeMask mask = r.requires_may_change_of(defaults);
+    call = nullptr;
     if (defaults.violated())
-      lines.push_back(who + "requires_may_change_of read an undeclared parameter or another type (condition 6)");
+      lines.push_back(who + "requires_may_change_of read " + std::string(defaults.refused_key()) +
+                      ", which is absent, undeclared or has another type");
     if (mask != m.requires_may_change)
-      lines.push_back(who + "requires_may_change_of(registry defaults) differs from meta().requires_may_change (condition 6)");
+      lines.push_back(who + "requires_may_change_of(registry defaults) differs from meta().requires_may_change");
     // 7. admission_release_rule.
     if (m.admission_release_rule.size() > 200 || !printable_ascii(m.admission_release_rule))
-      lines.push_back(who + "admission_release_rule is not printable ASCII of at most 200 bytes (condition 7)");
-  } catch (const std::exception& ex) {
-    lines.push_back(who + "exception during the check: " + ex.what());
+      lines.push_back(who + "admission_release_rule is not printable ASCII of at most 200 bytes");
+  };
+  const std::uint32_t mxcsr = platform::read_mxcsr();
+  core::PluginText what;
+  std::exception_ptr host_error;
+  try {
+    check();
+  } catch (...) {
+    if (call != nullptr) what = core::current_exception_text();
+    else host_error = std::current_exception();
   }
+  platform::restore_mxcsr(mxcsr);   // after destruction and the exception handler, before reporting a failure
+  if (host_error) std::rethrow_exception(host_error);
+  if (call != nullptr)
+    lines.push_back(who + call + " threw" + (what.size() == 0 ? "" : ": ") + std::string(what.view()));
 }
 
 }  // namespace
@@ -984,8 +1071,7 @@ int run_arguments(std::span<const std::string> args, const Process& p) {
     return core::exit_code(f);
   }
   // 2.6.6: a command-line command other than --run and --campaign treats the first interrupt signal as the second.
-  // SPEC-GAP: 2.6.6 speaks of the command-line mode only; the GUI modes (no argument, --replay, --gui-script) keep
-  // the counter as it is.
+  // GUI modes leave the interrupt counter unchanged.
   const Command c = r.line.command;
   const bool gui_mode_cmd = c == Command::kNone || c == Command::kReplay || c == Command::kGuiScript;
   if (p.interrupts != nullptr && c != Command::kRun && c != Command::kCampaign && !gui_mode_cmd) {

@@ -27,8 +27,6 @@ namespace sim::gui::results {
 // The run identity the file names and the sidecar take (from the run's manifest and DONE).
 struct ExportIdentity {
   std::string result_hash;    // 64 lower-case hex digits (DONE result_hash)
-  // SPEC-GAP: the sidecar's config_hash is read as manifest config.hash (h_cfg of CH02 EQ-02-002, the member of the
-  // same name); the folder prefix uses H_cfg (config.hash_cell) as EQ-13-006 says.
   std::string config_hash;    // manifest config.hash (64 hex)
   std::string h_cfg;          // manifest config.hash_cell = H_cfg of CH10 EQ-10-003 (64 hex), for h<hash12>
   std::string spec_version;   // manifest tool.spec_version
@@ -60,8 +58,7 @@ std::optional<std::filesystem::path> export_folder(std::string_view out_root_utf
 std::optional<std::string> export_stem(const ExportIdentity& id, ScreenId screen, std::string_view series_token);
 
 // The CSV bytes: header "t_us,value", one row per point, integers in decimal, reals by EQ-12-001, LF line ends.
-// SPEC-GAP: 13.2.12 names the value column only as "series value column"; it is called "value".
-// nullopt when a real value is NaN or infinite (INF-SERIAL-v1 writes finite values only).
+// The series value column is named "value". A nonfinite real gives nullopt.
 std::optional<std::string> series_csv(const Series& s);
 // The JSON sidecar of CH12 12.2.3: {"result_hash", "config_hash", "spec_version", "view"} in that order.
 std::string sidecar_json(const ExportIdentity& id, ExportView view);

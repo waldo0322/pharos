@@ -63,8 +63,7 @@ AngleOut axis_to_be(const AntennaPattern& pat, const AxisPoint& xm, double sigma
   bool shrunk = false;
   const double r2 = u * u + v * v;
   if (r2 > kUvShrinkArg) {
-    // SPEC-GAP: 6.8.3 says "shrink (u, v) to the radius sqrt(1 - 2e-12)" without the operations; a radial scaling
-    // by sqrt(1 - 2e-12) / |(u, v)| is used.
+    // CH06 6.8.3: compute the radial scale with two separate square roots.
     const double f = std::sqrt(kUvShrinkArg) / std::sqrt(r2);
     u = u * f;
     v = v * f;
@@ -80,7 +79,7 @@ AngleOut axis_to_be(const AntennaPattern& pat, const AxisPoint& xm, double sigma
   const double j01 = jg.m[0][1] * cv;
   const double j10 = jg.m[1][0] * cu;
   const double j11 = jg.m[1][1] * cv;
-  // SPEC-GAP: the order of the 2x2 product J diag(su^2, sv^2) J^T is not written; sums over the inner index ascending.
+  // EQ-06-053: propagate the two independent axis variances to bearing and elevation.
   const double a = sigma_axis_b * sigma_axis_b;  // axis u is the bearing-like axis (EQ-06-026: x^b = asin u)
   const double c = sigma_axis_e * sigma_axis_e;
   const double c11 = j00 * a * j00 + j01 * c * j01;
@@ -125,8 +124,7 @@ MonoMeas measure_dwell_compare(const AntennaPattern& pat, const AxisPoint& xp, c
   m.r_b = km_b * (xm.b - xp.b) / f;
   m.eta_e = f * m.r_e;
   m.eta_b = f * m.r_b;
-  // SPEC-GAP: 6.8.4 does not say how the GAUSS-249 axis-space measurement reaches BE under UV-EXACT; the EQ-06-053
-  // conversion of the signal path is applied to x_m and the reported axis standard deviations.
+  // GAUSS-249 uses the same axis conversion as the signal path (CH06 6.8.3, 6.8.4).
   m.angles = axis_to_be(pat, xm, sg_b, sg_e);
   m.warn = mono_domain_warn(m.eta_e, m.eta_b) || m.angles.shrunk;
   return m;
@@ -186,7 +184,7 @@ CalPoint cal_axis(const AntennaPattern& pat, double x_p, double eta_hat, double 
     r = CalPoint{x_p, k.slope, true};
   } else {
     const double sg = t > e0.eta ? 1.0 : -1.0;
-    // SPEC-GAP: the squint step reads radar.pattern.squint0_deg as EQ-06-019 does (deg_to_rad, then / cos x_p).
+    // CH06 6.8.1: convert the configured squint to radians before dividing by cos(x_p).
     const double step = kCalStepOfSquint * (geo::deg_to_rad(pat.params().squint0_deg) / std::cos(x_p));
     double prev = x_p;
     double eprev = e0.eta;

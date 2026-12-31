@@ -33,19 +33,24 @@ bool known_path(const cfg::Schema& schema, std::string_view path) {
   }
 }
 
-void append_key_path(std::string& out, std::string_view dotted) {
-  std::size_t start = 0;
-  while (true) {
-    const auto dot = dotted.find('.', start);
-    serial::append_toml_key(out, dotted.substr(start, dot == std::string_view::npos ? std::string_view::npos : dot - start));
-    if (dot == std::string_view::npos) return;
-    out.push_back('.');
-    start = dot + 1;
+struct KeyPath {
+  std::string raw;   // Byte order and the unknown-key list use the unquoted path.
+  std::string toml;
+};
+
+KeyPath key_path(std::string_view key, const KeyPath& parent = {}) {
+  KeyPath path = parent;
+  if (!path.toml.empty()) {
+    path.raw.push_back('.');
+    path.toml.push_back('.');
   }
+  path.raw.append(key);
+  serial::append_toml_key(path.toml, key);
+  return path;
 }
 
-void append_line(std::string& out, std::string_view key, const TomlValue& v) {
-  append_key_path(out, key);
+void append_line(std::string& out, const KeyPath& key, const TomlValue& v) {
+  out.append(key.toml);
   out.append(" = ");
   if (!serial::append_toml_value(out, v)) out.append("nan");  // unreachable: S0 refuses non-finite reals
   out.push_back('\n');
@@ -62,19 +67,19 @@ class Writer {
     for (const serial::TomlMember& m : root.as_table()) {
       if (m.value.is_table() || (m.value.is_array() && (m.key == "target" || m.key == "target_group"))) continue;
       note_unknown(m.key);
-      if (out_ != nullptr) append_line(*out_, m.key, m.value);
+      if (out_ != nullptr) append_line(*out_, key_path(m.key), m.value);
     }
     for (std::string_view s : kTableSections) {
-      if (const TomlValue* v = root.find(s); v != nullptr && v->is_table()) table(std::string(s), *v);
+      if (const TomlValue* v = root.find(s); v != nullptr && v->is_table()) table(key_path(s), *v);
     }
     for (const serial::TomlMember& m : root.as_table()) {  // unknown sections, name (byte) order
-      if (m.value.is_table() && !known_section(m.key)) table(m.key, m.value);
+      if (m.value.is_table() && !known_section(m.key)) table(key_path(m.key), m.value);
     }
     for (std::string_view s : {std::string_view("target_group"), std::string_view("target")}) {
       const TomlValue* v = root.find(s);
       if (v == nullptr) continue;
       if (v->is_array()) elements(s, *v);
-      else if (v->is_table()) table(std::string(s), *v);
+      else if (v->is_table()) table(key_path(s), *v);
     }
   }
 
@@ -87,37 +92,37 @@ class Writer {
 
   // Rule 2 with the 13.3.3 placement of unknown keys: header and direct values (known, then unknown, each in byte
   // order), then the sub-tables depth first (known, then unknown).
-  void table(const std::string& path, const TomlValue& t) {
+  void table(const KeyPath& path, const TomlValue& t) {
     std::vector<const serial::TomlMember*> known_values, unknown_values, known_tables, unknown_tables;
     for (const serial::TomlMember& m : t.as_table()) {
-      if (path == "meta" && m.key == "resolution") continue;  // 13.3.3: meta.resolution is not written
-      const std::string p = path + "." + m.key;
-      const bool known = known_path(schema_, p);
+      if (path.raw == "meta" && m.key == "resolution") continue;  // 13.3.3: meta.resolution is not written
+      const bool known = known_path(schema_, key_path(m.key, path).toml);
       if (m.value.is_table() && !m.value.as_table().empty()) (known ? known_tables : unknown_tables).push_back(&m);
       else (known ? known_values : unknown_values).push_back(&m);
     }
     if (!known_values.empty() || !unknown_values.empty()) {
       if (out_ != nullptr) {
         out_->append("\n[");
-        append_key_path(*out_, path);
+        out_->append(path.toml);
         out_->append("]\n");
       }
       for (const serial::TomlMember* m : known_values) {
-        if (out_ != nullptr) append_line(*out_, m->key, m->value);
+        if (out_ != nullptr) append_line(*out_, key_path(m->key), m->value);
       }
       for (const serial::TomlMember* m : unknown_values) {
-        note_unknown(path + "." + m->key);
-        if (out_ != nullptr) append_line(*out_, m->key, m->value);
+        note_unknown(path.raw + "." + m->key);
+        if (out_ != nullptr) append_line(*out_, key_path(m->key), m->value);
       }
     }
-    for (const serial::TomlMember* m : known_tables) table(path + "." + m->key, m->value);
-    for (const serial::TomlMember* m : unknown_tables) table(path + "." + m->key, m->value);
+    for (const serial::TomlMember* m : known_tables) table(key_path(m->key, path), m->value);
+    for (const serial::TomlMember* m : unknown_tables) table(key_path(m->key, path), m->value);
   }
 
-  static void leaves(const TomlValue& t, const std::string& prefix,
-                     std::vector<std::pair<std::string, const TomlValue*>>& out) {
+  using Leaf = std::pair<KeyPath, const TomlValue*>;
+
+  static void leaves(const TomlValue& t, const KeyPath& prefix, std::vector<Leaf>& out) {
     for (const serial::TomlMember& m : t.as_table()) {
-      const std::string key = prefix.empty() ? m.key : prefix + "." + m.key;
+      const KeyPath key = key_path(m.key, prefix);
       if (m.value.is_table() && !m.value.as_table().empty()) leaves(m.value, key, out);
       else out.emplace_back(key, &m.value);
     }
@@ -143,23 +148,23 @@ class Writer {
       const TomlValue& el = arr.as_array()[i];
       if (out_ != nullptr) {
         out_->append("\n[[");
-        out_->append(section);
+        serial::append_toml_key(*out_, section);
         out_->append("]]\n");
       }
       if (!el.is_table()) continue;
-      std::vector<std::pair<std::string, const TomlValue*>> all;
+      std::vector<Leaf> all;
       leaves(el, {}, all);
-      std::sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
-      std::vector<const std::pair<std::string, const TomlValue*>*> unknown;
+      std::sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.first.raw < b.first.raw; });
+      std::vector<const Leaf*> unknown;
       for (const auto& kv : all) {
-        if (!known_path(schema_, std::string(section) + "." + kv.first)) {
+        if (!known_path(schema_, std::string(section) + "." + kv.first.toml)) {
           unknown.push_back(&kv);
           continue;
         }
         if (out_ != nullptr) append_line(*out_, kv.first, *kv.second);
       }
       for (const auto* kv : unknown) {
-        note_unknown(std::string(section) + "[" + std::to_string(i) + "]." + kv->first);
+        note_unknown(std::string(section) + "[" + std::to_string(i) + "]." + kv->first.raw);
         if (out_ != nullptr) append_line(*out_, kv->first, *kv->second);
       }
     }

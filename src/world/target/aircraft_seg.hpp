@@ -45,6 +45,9 @@ struct AircraftModelParams {
 
 // EQ-05-016: lateral acceleration of an 'n-g turn' under the run's MDL-TGT-AIRSEG-v1 variant.
 double ng_accel(AirsegVariant variant, double n);
+// The rule on the load factor of a scenario turn (5.2.6): a(n) must be positive, so n > 0 (LATERAL) or n > 1
+// (LOADFACTOR). nullptr if n meets it, else the end of the message "n_g = <n> is ...".
+const char* ng_fault(AirsegVariant variant, double n);
 
 // ---------------------------------------------------------------------------------------------------------------
 // Control channels (EQ-05-011) and their composition (CH10 EQ-10-007)
@@ -103,10 +106,18 @@ struct ExpandedChannels {
   Channel a_t, a_h, q;
 };
 
-// Scenario interpretation of the segments of one aircraft (CH05 5.2.2, 5.2.7; CH10 10.3.3): checks the explicit
-// breakpoint lists, resolves LEVEL (EQ-05-019, t0 ascending), expands every macro,
-// checks the macro conditions and composes each channel by EQ-10-007. Violations are E-CFG SCN_MACRO findings; the
-// return value is false if any was found. gamma0_rad is the declared initial path angle.
+// The time rules of the breakpoint lists and macros of one aircraft (CH05 5.2.2, CH10 10.3.3). The times of a list are
+// nonnegative and strictly increasing, the times of a macro nonnegative (expand_macros checks their order). Each time
+// stays in the time range (CH03 3.1.1) when t_spawn_us is added, a turn's t_on also with its rise and overshoot times
+// and its t_off with its fall time. Each list and each macro that breaks a rule gives one E-CFG SCN_MACRO finding, for
+// its first bad time; the return value is false if there was any.
+bool check_maneuver_times(const AircraftModelParams& prm, Time t_spawn_us, const Channel& a_t, const Channel& a_h,
+                          const Channel& q, const std::vector<Macro>& macros, Findings& findings, TargetId tid);
+
+// Scenario interpretation of the segments of one aircraft (CH05 5.2.2, 5.2.7; CH10 10.3.3): checks the times
+// (check_maneuver_times relative to spawn; after a fault nothing is expanded), resolves LEVEL (EQ-05-019, t0
+// ascending), expands every macro, checks the macro conditions and composes each channel by EQ-10-007. Violations are
+// E-CFG SCN_MACRO findings; the return value is false if any was found. gamma0_rad is the declared initial path angle.
 bool expand_macros(const AircraftModelParams& prm, double gamma0_rad, const Channel& a_t,
                    const Channel& a_h, const Channel& q, const std::vector<Macro>& macros, ExpandedChannels& out,
                    Findings& findings, TargetId tid);
@@ -149,19 +160,22 @@ struct Controls {
   double q;
 };
 
-// Scenario checks over the start state of closed segments and every grid node (5.2.3, 5.2.8, 5.10).
+// Scenario checks over every grid node, the start of closed segments and the end of FLAT straight lines (5.2.3, 5.2.8,
+// 5.10).
 struct AircraftChecks {
   double min_alt_m;
   double min_speed_mps;
   double max_abs_gamma_rad;
   double max_an_mps2;           // a_n = sqrt(a_h^2 + (v q)^2) (EQ-05-021)
   double max_abs_at_mps2;
-  // The first checked time (a grid node, or the start or end of a closed segment) with altitude < 0 (SCN_ALT_NEG).
-  // For a FLAT straight-line segment that is its end, which can be later than the ground crossing.
+  // The first checked time (a grid node, the start of a closed segment or the end of a FLAT straight line) with an
+  // altitude below 0 by more than its margin (SCN_ALT_NEG). On a FLAT straight line it can be later than the ground
+  // crossing.
   Time first_alt_neg_us = -1;
   Time first_domain_us = -1;    // first time with v < v_min, |gamma| > 80 deg or a non-finite state (SCN_AIRCRAFT_DOMAIN)
+  Time first_limit_us = -1;     // first time with v < v_min or |gamma| > 80 deg (part of SCN_AIRCRAFT_DOMAIN)
   Time first_airlim_us = -1;    // first time with a class-limit violation (W-AIRLIM)
-  Time first_nonfinite_us = -1; // first grid node whose position or velocity is not finite (part of SCN_AIRCRAFT_DOMAIN)
+  Time first_nonfinite_us = -1; // first checked time with a position, velocity or acceleration that is not finite (same)
 };
 
 enum class SegmentForm : std::uint8_t { RK4 = 0, FLAT_LINE = 1, FLAT_TURN = 2, SPHERE_ROTATION = 3 };
@@ -221,7 +235,7 @@ class AircraftTruth final : public ISegmentModel {
   Frame frame(const State6& y) const;
   double interp(double c0, double c1, double tau_s, double len_s) const;
   void make_closed(Seg& s, const State6& y_start) const;
-  void check_state(Time t_us, const Vec<3>& p, const Vec<3>& v, double a_t, double a_h, double q, bool check_gamma);
+  void check_state(Time t_us, const Kin& k, double a_t, double a_h, double q, bool check_gamma);
 
   class Sink;
 

@@ -7,8 +7,6 @@
 //     real registrations; the four built-in items whose code is in the unit policies_l1 (MWMR, TB, VKB, WB) with
 //     stand-ins of this test program (S2 needs only their registration; their factories are never called). Their
 //     real registrations go through the same S2 call in the policies_l1 tests (test_s2.cpp).
-//     SPEC-GAP: REQ-ALG-003 allows stand-in registrations for items "without code yet"; these four have code that is
-//     not linked into this program, which is read as the same case.
 // (2) Every built L1 item with every built L2 item that CH09 9.1.2 allows, in both list orders, on the plug-in host:
 //     plug-in index order, policy name, L2 mode, init with the run's ParamSet and the post-init metadata checks, and
 //     one dispatch call routed through the host's L2 entry points.
@@ -212,7 +210,8 @@ TEST_CASE("TST-ALG-003: policy lists of the nine built-in items through stage S2
       REQUIRE(r.has("CFG_PLUGIN"));
       CHECK(r.first("CFG_PLUGIN")->path == "policy.plugins");
       const std::string why = r.first("CFG_PLUGIN")->text;
-      CHECK((why.rfind("layer L", 0) == 0 || why == "no plugin takes layer L1. Select one L1 owner, for example ALG-EDF-v1 with this L2 policy."));
+      CHECK((why.rfind("layer L", 0) == 0 ||
+             why == "no plugin takes layer L1. Add one L1 owner, for example ALG-EDF-v1."));
     }
   }
   CHECK(pass1 == 4);    // 3 L1-only + 1 composite

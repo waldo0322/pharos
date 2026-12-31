@@ -64,7 +64,7 @@ void Scene::new_run() {
 }
 
 void Scene::look(const LookSpec& s) {
-  constexpr std::size_t n = 125;
+  constexpr std::size_t n = 126;
   static_assert(kRingColumns[ring_index(Ring::LOOK)] == static_cast<int>(n));
   std::array<Cell, n> c{};
   for (std::size_t i = 0; i < n; ++i) c[i] = empty_cell_for(kRingColumnTypes[ring_index(Ring::LOOK)][i]);
@@ -77,7 +77,7 @@ void Scene::look(const LookSpec& s) {
   if (s.track != 0) at("track_id") = cell_int(s.track);
   at("job_state") = intern(to_token(s.state));
   if (!s.end_cause.empty()) at("end_cause") = intern(s.end_cause);
-  at("t_req_us") = cell_int(s.release);
+  at("t_req_us") = cell_int(s.t_req >= 0 ? s.t_req : s.release);
   at("release_req_us") = cell_int(s.release_req >= 0 ? s.release_req : s.release);
   at("release_us") = cell_int(s.release);
   at("deadline_us") = cell_int(s.deadline);
@@ -95,6 +95,7 @@ void Scene::look(const LookSpec& s) {
   at("k") = cell_int(s.k);
   at("clamped") = cell_bool(s.clamped);
   at("n_decisions") = cell_int(0);
+  at("dwell_us") = cell_int(s.dwell >= 0 ? s.dwell : rs.t_d_us);
   stores[Ring::LOOK].append(++look_seq, c.data());
 }
 
@@ -260,6 +261,7 @@ void make_demo_scene(Scene& s, Time t_end_us, Time t_disp_us) {
   run.deadline_us = run.release_us + kPeriodUs;
   run.start_us = run_start;
   run.k = 2;
+  run.exec_us = t_sw + run.k * t_d;
   s.beam.has_running = true;
   s.beam.state = BeamStateCode::LOOK;
   s.beam.running.job = run;
@@ -281,6 +283,7 @@ void make_demo_scene(Scene& s, Time t_end_us, Time t_disp_us) {
     j.deadline_us = j.release_us + (j.kind == JobKindCode::TRACK ? kPeriodUs : kInitPeriodUs);
     j.state = j.release_us <= t_disp_us ? JobStateCode::RELEASED : JobStateCode::PENDING;
     j.k = j.kind == JobKindCode::TRACK ? 2 : 1;
+    j.exec_us = t_sw + j.k * t_d;
     s.unstarted.push_back(j);
   }
   for (int i = 0; i < 2; ++i) {
@@ -290,6 +293,7 @@ void make_demo_scene(Scene& s, Time t_end_us, Time t_disp_us) {
     j.release_req_us = j.release_us = t_disp_us + 30'000 + 25'000 * i;
     j.deadline_us = j.release_us + 200'000;
     j.state = JobStateCode::PENDING;
+    j.exec_us = t_sw + j.k * t_d;
     s.unstarted.push_back(j);
   }
   JobRow late;
@@ -300,6 +304,7 @@ void make_demo_scene(Scene& s, Time t_end_us, Time t_disp_us) {
   late.deadline_us = t_disp_us - 10'000;
   late.state = JobStateCode::RELEASED;
   late.k = 2;
+  late.exec_us = t_sw + late.k * t_d;
   s.unstarted.push_back(late);
   std::sort(s.unstarted.begin(), s.unstarted.end(), [](const JobRow& a, const JobRow& b) { return a.id < b.id; });
 }

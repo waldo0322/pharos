@@ -65,7 +65,7 @@ TypeCheckResult scalar(K kind, std::string_view values, const TypeSpec* spec, To
   switch (kind) {
     case K::kInt:
       if (v.is_int()) return {};
-      return issue(TypeIssue::kType, "int64 key holds a " + std::string(kind_name(v)) + " value");
+      return issue(TypeIssue::kType, "int64 key holds " + std::string(kind_name(v)) + " value");
     case K::kFloat:
       if (v.is_float()) return {};
       if (v.is_int()) {
@@ -76,16 +76,16 @@ TypeCheckResult scalar(K kind, std::string_view values, const TypeSpec* spec, To
         }
         return issue(TypeIssue::kType, "float64 key holds an integer beyond 2^53");
       }
-      return issue(TypeIssue::kType, "float64 key holds a " + std::string(kind_name(v)) + " value");
+      return issue(TypeIssue::kType, "float64 key holds " + std::string(kind_name(v)) + " value");
     case K::kBool:
       if (v.is_bool()) return {};
-      return issue(TypeIssue::kType, "bool key holds a " + std::string(kind_name(v)) + " value");
+      return issue(TypeIssue::kType, "bool key holds " + std::string(kind_name(v)) + " value");
     case K::kString:
       if (v.is_string()) return {};
-      return issue(TypeIssue::kType, "string key holds a " + std::string(kind_name(v)) + " value");
+      return issue(TypeIssue::kType, "string key holds " + std::string(kind_name(v)) + " value");
     case K::kEnum:
       if (!v.is_string()) {
-        return issue(TypeIssue::kType, "enumeration key holds a " + std::string(kind_name(v)) + " value");
+        return issue(TypeIssue::kType, "enumeration key holds " + std::string(kind_name(v)) + " value");
       }
       if (spec != nullptr ? spec->has_value(v.as_string()) : in_values(values, v.as_string())) return {};
       return issue(TypeIssue::kEnum, "value is not in the enumeration");
@@ -98,7 +98,7 @@ TypeCheckResult scalar(K kind, std::string_view values, const TypeSpec* spec, To
 // (E-CFG with --allow-unknown-keys too). Which fields an element needs is S3 (SCN_MACRO, SCN_TEMPLATE).
 TypeCheckResult fields(std::span<const FieldType> table, std::string_view what, TomlValue& v) {
   if (!v.is_array()) {
-    return issue(TypeIssue::kType, std::string(what) + " key holds a " + std::string(kind_name(v)) + " value");
+    return issue(TypeIssue::kType, std::string(what) + " key holds " + std::string(kind_name(v)) + " value");
   }
   std::size_t index = 0;
   for (TomlValue& el : v.as_array()) {
@@ -139,7 +139,7 @@ TypeCheckResult check_type(const TypeSpec& t, TomlValue& v) {
       return scalar(K::kEnum, {}, &t, v);
     case K::kArray: {
       if (!v.is_array()) {
-        return issue(TypeIssue::kType, t.text + " key holds a " + std::string(kind_name(v)) + " value");
+        return issue(TypeIssue::kType, t.text + " key holds " + std::string(kind_name(v)) + " value");
       }
       std::size_t index = 0;
       for (TomlValue& el : v.as_array()) {
@@ -154,10 +154,10 @@ TypeCheckResult check_type(const TypeSpec& t, TomlValue& v) {
     }
     case K::kTable:
       if (v.is_table()) return {};
-      return issue(TypeIssue::kType, "table key holds a " + std::string(kind_name(v)) + " value");
+      return issue(TypeIssue::kType, "table key holds " + std::string(kind_name(v)) + " value");
     case K::kBreakpoints: {
       if (!v.is_array()) {
-        return issue(TypeIssue::kType, "breakpoints key holds a " + std::string(kind_name(v)) + " value");
+        return issue(TypeIssue::kType, "breakpoints key holds " + std::string(kind_name(v)) + " value");
       }
       std::size_t index = 0;
       for (TomlValue& el : v.as_array()) {
@@ -180,7 +180,7 @@ TypeCheckResult check_type(const TypeSpec& t, TomlValue& v) {
       return fields(kMacroFields, "macro-list", v);
     case K::kSetList:
       if (v.is_array()) return {};
-      return issue(TypeIssue::kType, "set-list key holds a " + std::string(kind_name(v)) + " value");
+      return issue(TypeIssue::kType, "set-list key holds " + std::string(kind_name(v)) + " value");
     case K::kAny:
       return {};
   }
@@ -195,14 +195,14 @@ std::string value_text(const TomlValue& v) {
 
 std::string_view kind_name(const TomlValue& v) noexcept {
   switch (v.kind()) {
-    case serial::TomlKind::kInt: return "integer";
-    case serial::TomlKind::kFloat: return "float";
-    case serial::TomlKind::kString: return "string";
-    case serial::TomlKind::kBool: return "boolean";
-    case serial::TomlKind::kArray: return "array";
-    case serial::TomlKind::kTable: return "table";
+    case serial::TomlKind::kInt: return "an integer";
+    case serial::TomlKind::kFloat: return "a float";
+    case serial::TomlKind::kString: return "a string";
+    case serial::TomlKind::kBool: return "a boolean";
+    case serial::TomlKind::kArray: return "an array";
+    case serial::TomlKind::kTable: return "a table";
   }
-  return "value";
+  return "a value";
 }
 
 bool value_matches(const TomlValue& v, std::string_view text) {

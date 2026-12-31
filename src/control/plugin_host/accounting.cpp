@@ -23,7 +23,7 @@ plugin::ApiStatus PluginHost::act_count(plugin::CounterId counter, double value)
   if (counter >= s.meta.counters.size()) return fail("count", plugin::ApiStatus::ERR_OUT_OF_RANGE);
   if (!std::isfinite(value)) {   // E-NUM in both modes (8.6b)
     core::abort_run_from(core::Source::PLUGIN, core::ErrorClass::NUM, now_, "NONFINITE",
-                         "{} count({}) value is not finite", std::string_view(s.meta.alg_id), counter);
+                         "{} count({}) value is not finite", core::plugin_id(s.meta.alg_id).view(), counter);
   }
   if (s.meta.counters[counter].integer && (value != std::trunc(value) || std::fabs(value) > 9007199254740992.0))
     return fail("count", plugin::ApiStatus::ERR_OUT_OF_RANGE);   // integer counter: integer value, |v| <= 2^53

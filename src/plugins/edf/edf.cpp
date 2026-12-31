@@ -79,7 +79,7 @@ void EdfPlugin::init(plugin::InitContext& ctx, const plugin::ParamSet& params) {
 
 std::size_t EdfPlugin::band_of(const std::vector<double>& edges, double range_m) {
   // EQ-09-004: j(R) = max{ j : e_j <= R }; band j is [e_j, e_{j+1}).
-  // SPEC-GAP: for R < e_0 = 0 or R = NaN the set is empty; band 0 is used.
+  // A negative range or NaN leaves band 0 selected (CH09 9.2).
   std::size_t j = 0;
   for (std::size_t i = 0; i < edges.size(); ++i)
     if (edges[i] <= range_m) j = i;
@@ -90,7 +90,7 @@ const EdfPlugin::ClassTable& EdfPlugin::table_of(std::string_view cls) const {
   const auto it = classes_.find(cls);
   // A class without a table is rejected before the run (CFG_REQUIRED, CH10 10.2.4); reaching this is a defect, which
   // the host turns into E-PLG.
-  if (it == classes_.end()) throw std::out_of_range("ALG-EDF-v1: no band table for the class of the track");
+  if (it == classes_.end()) throw std::out_of_range("no band table for the class of the track");
   return it->second;
 }
 
@@ -101,10 +101,9 @@ void EdfPlugin::on_track_confirmed(plugin::L1Context& ctx, const TrackView& v) {
   tracks_[v.id] = TrackState{cls, v.k_decl};
   const Time period = t.period_us[b];
   // EQ-09-001: r_1 = s_ref + T_1, s_ref = TrackView.t_last_look_us.
-  // SPEC-GAP: t_last_look_us is -1 before the first look; a confirmed track has had its host looks, so this does not
-  // happen in a run; the request time is used as s_ref then.
+  // Use the request time if there is no previous look (CH09 EQ-09-001).
   const Time s_ref = v.t_last_look_us >= 0 ? v.t_last_look_us : ctx.now();
-  // Past the end of the time domain time_add gives -1, which the host refuses as ERR_OUT_OF_RANGE (J4, J7).
+  // Past the end of the time domain time_add gives -1, which the host refuses as ERR_OUT_OF_RANGE (J4).
   Time r = core::time_add(s_ref, period);
   Time d = core::time_add(r, period);
   // A hook that comes after the confirmation microsecond (the admission of the track was deferred): when the window
@@ -119,20 +118,12 @@ void EdfPlugin::on_track_confirmed(plugin::L1Context& ctx, const TrackView& v) {
   req.release_us = r;
   req.deadline_us = d;
   req.k = kq(t.k[b], v.k_decl);
-  // x_1 = d_1 under SKIP (J7): latest_start = r + T - 1 = d - 1 (9.2.2, ADR-0092).
-  req.latest_start_us = ctx.radar().overload_variant() == 1 ? (d >= 0 ? d - 1 : d) : plugin::kNoTime;
   (void)ctx.request_look(req);   // a non-OK status is handled by the host (8.6b)
 }
 
 void EdfPlugin::on_look_complete(plugin::L1Context& ctx, const LookOutcome& o, const plugin::JobView& /*job*/) {
   if (o.deleted) return;   // the track ended at this LOOK_END
   request_next(ctx, o.track_id, o.view_after.range_upd_m);
-}
-
-void EdfPlugin::on_job_discarded(plugin::L1Context& ctx, const plugin::JobView& job) {   // An unstarted tracking job expires.
-  const TrackView* v = ctx.track(job.track);
-  if (v == nullptr) return;   // the host calls this hook only for visible tracks
-  request_next(ctx, job.track, v->range_upd_m);
 }
 
 void EdfPlugin::on_track_deleted(plugin::L1Context& /*ctx*/, TrackId id, EndReason /*reason*/) { tracks_.erase(id); }

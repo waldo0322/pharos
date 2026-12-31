@@ -8,7 +8,7 @@ tag = "D"
 
 [meta.generator]
 script = "tools/python/ch02/tv_arc_cfg.py"
-script_sha256 = "f60d8589eb5ef741412dfd1385f63c8eada8ae996c83a519d488c6fcb480a02e"
+script_sha256 = "fbe9a99cf8c4d3ff81d6520ff6984fbeff52024faffb016d013a02c24c263f48"
 env = { python = "3.12.7" }
 
 [[case]]

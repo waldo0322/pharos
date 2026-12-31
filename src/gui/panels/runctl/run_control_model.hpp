@@ -122,12 +122,12 @@ BoxCommit commit_run_index(std::string_view text);
 BoxCommit commit_out_root(std::string_view text);
 
 // Speed list (13.2.4): index of s_pm among the twelve steps, or nullopt; the label "×0.1" ... "×1000" or the word for
-// the maximum. An off-list value (gui.pacing.speed_permille = 750) is shown as its own factor.
+// the maximum. An off-list value (GuiParams::pacing_speed_permille = 750) is shown as its own factor.
 std::optional<std::size_t> speed_index(std::int64_t s_pm) noexcept;
 std::string speed_label(std::int64_t s_pm, const Strings& str);
 
 // Per-run memory of the screen: the engine-rate samples and the wall clock of the first snapshot of the run.
-// SPEC-GAP: the snapshot header has no run-start wall time; elapsed wall time counts from the first header the screen saw.
+// Measure elapsed wall time from the first snapshot header observed for this run.
 class RunClock {
  public:
   // Feeds the frame's header. A different RunStatic or a lower seq starts a new run.

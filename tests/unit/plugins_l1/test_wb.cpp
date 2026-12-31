@@ -3,6 +3,7 @@
 // EQ-09-052, the measurement record of 9.7.2, the metadata against the registry entry (CH02 2.7a.2) and the request
 // rules of 9.7.4.
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cmath>
@@ -86,14 +87,20 @@ TEST_CASE("ALG-WB-v1 metadata equals its registry entry (CH02 2.7a.2 conditions 
   CHECK(p.meta().requires_may_change == 0);
   CHECK(make_wb([](Params& ps) { ps.set_int("wcet_revisit_us", 77); })->meta().decision_kinds[0].wcet_us == 77);
   CHECK(meta_citations(p.meta()) == canonical_citations("ALG-WB-v1"));   // CH08 8.6.4
-  CHECK(meta_citations(p.meta()) == std::vector<std::string>{"watson1994tracking", "watson1993revisit"});
+  CHECK(meta_citations(p.meta()) == std::vector<std::string>{"watson1994tracking"});
   // IMM-TRACE is standard; only the keys of the experimental decision overhead are experimental (CH09 9.1.6).
   CHECK(non_standard_classes("ALG-WB-v1") ==
         std::vector<std::string>{"alg.wb.wcet_basis EXPERIMENTAL", "alg.wb.wcet_revisit_us EXPERIMENTAL",
                                  "alg.wb.wcet_source EXPERIMENTAL"});
   sim::plugins::wb::WbPlugin q;
   FakeInit other("COVARIANCE");
-  CHECK_THROWS(q.init(other, *default_params("ALG-WB-v1")));   // not a variant of the entry
+  // Not a variant of the entry. The host puts the policy ID before the text.
+  CHECK_THROWS_WITH(q.init(other, *default_params("ALG-WB-v1")), "unknown variant COVARIANCE");
+  const auto swapped = default_params("ALG-WB-v1");
+  swapped->set_int("t_min_us", 200'000);
+  swapped->set_int("t_max_us", 199'999);
+  FakeInit own("IMM-TRACE");
+  CHECK_THROWS_WITH(q.init(own, *swapped), "t_min_us > t_max_us");
 }
 
 TEST_CASE("TV-ALG-010 WB threshold and integer roots (EQ-09-050, EQ-09-051, EQ-09-046)", "[wb][tv]") {
@@ -152,7 +159,7 @@ TEST_CASE("ALG-WB-v1 interval ends and measurement record (9.7.2, EQ-09-046)", "
   SECTION("a confirmed track without a measurement record is a defect (E-PLG)") {
     sim::TrackView v = tv010_view(1, kSq);
     v.meas_last.reset();
-    CHECK_THROWS(p->on_track_confirmed(ctx, v));
+    CHECK_THROWS_WITH(p->on_track_confirmed(ctx, v), "the track has no measurement record (TrackView.meas_last)");
   }
   SECTION("confirmation: s_ref = t_last_look_us; mu of the confirmation view") {
     p->on_track_confirmed(ctx, tv010_view(4, kSq));

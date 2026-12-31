@@ -48,8 +48,8 @@ std::string policy_part(Policy p) {
       return R"("policy":{"plugins":["ALG-EDF-v1"]},"alg":{"edf":{"aircraft":{"band_edges_m":[0,60000],"period_us":)" +
              period + R"(,"k":["2","2"]},"band_eval":"PREDICTED"}})";
     }
-    case Policy::VKB: return R"("policy":{"plugins":["ALG-VKB-v1"]},"alg":{"vkb":{"k_select":"ON","alpha":0.25}})";
-    case Policy::WB: return R"("policy":{"plugins":["ALG-WB-v1"]},"alg":{"wb":{"hold":"DECLARED","beta":2}})";
+    case Policy::VKB: return R"("policy":{"plugins":["ALG-VKB-v1"]},"alg":{"vkb":{"snr_control":"K-SELECT","v0":0.25}})";
+    case Policy::WB: return R"("policy":{"plugins":["ALG-WB-v1"]},"alg":{"wb":{"lambda_rule":"CONSTANT","lambda":2.0}})";
     case Policy::QRAM: return R"("policy":{"plugins":["ALG-QRAM-v1"]},"alg":{"qram":{"k_set":["1","2","3"],"eps":0.01}})";
   }
   return {};

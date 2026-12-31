@@ -2,8 +2,6 @@
 // src/core/linalg/dynmat.hpp (sim_base, internal). Run-time sized row-major matrix (CH02 2.4a), for
 // example the assignment cost matrix of INF-NUM-v1 N10. Operation order follows the same N1 rules as
 // the fixed-size types. Capacity is kept across resize() so that a run can reuse it.
-// SPEC-GAP: CH02 2.4a names DynMat, its storage (row-major std::vector<double>) and its row and
-// column counts, but gives no member names or operations. The interface below is this tree's.
 #pragma once
 
 #include <cstddef>

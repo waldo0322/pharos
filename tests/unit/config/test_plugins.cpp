@@ -93,7 +93,7 @@ TEST_CASE("TV-SCN-017: layer rules of policy.plugins", "[config][plugins][TV-SCN
       {R"(["ALG-EXT-TL1-v1", "ALG-EXT-TL2-v1", "ALG-EXT-TL3-v1"])", "", 0, ""},
       {R"(["ALG-QRAM-v1", "ALG-EXT-TL3-v1"])", "\n[alg.qram.aircraft]\ngamma = 1.0\nkt_s = 1.0\nkr_m = 0.0\n", 1,
        "layer L3 is taken by ALG-QRAM-v1 and ALG-EXT-TL3-v1. Keep one of these two IDs in policy.plugins."},
-      {R"(["ALG-EXT-TL3-v1"])", "", 1, "no plugin takes layer L1. Select one L1 owner, for example ALG-EDF-v1 with this L2 policy."},
+      {R"(["ALG-EXT-TL3-v1"])", "", 1, "no plugin takes layer L1. Add one L1 owner, for example ALG-EDF-v1."},
       {R"(["ALG-EDF-v1", "ALG-WB-v1"])", "", 1, "layer L1 is taken by ALG-EDF-v1 and ALG-WB-v1. Keep one of these two IDs in policy.plugins."},
       {R"(["ALG-EDF-v1", "ALG-WMDD-v1", "ALG-DM-v1"])", "", 1, "layer L2 is taken by ALG-WMDD-v1 and ALG-DM-v1. Keep one of these two IDs in policy.plugins."},
   };
@@ -157,6 +157,17 @@ TEST_CASE("registration and API version checks of policy.plugins", "[config][plu
     CHECK(r.first("CFG_PLUGIN")->text == "ALG-EDF-v1: not registered. Check --list plugins. If this is a local policy, register it and rebuild.");
   }
   {
+    // The missing plug-in may be the L1 owner, so its registration is the only finding. An empty list has no owner.
+    const Run typo = resolve(plugin_case(R"(["ALG-EDF-v2", "ALG-EXT-TL3-v1"])"));
+    INFO(typo.lines());
+    REQUIRE(typo.count("CFG_PLUGIN") == 1);
+    CHECK(typo.first("CFG_PLUGIN")->text.starts_with("ALG-EDF-v2: not registered. "));
+    const Run empty = resolve(plugin_case("[]"));
+    INFO(empty.lines());
+    REQUIRE(empty.count("CFG_PLUGIN") == 1);
+    CHECK(empty.first("CFG_PLUGIN")->text == "no plugin takes layer L1. Add one L1 owner, for example ALG-EDF-v1.");
+  }
+  {
     static const Registration newer{"ALG-EDF-v1", {SIM_PLUGIN_API_MAJOR, SIM_PLUGIN_API_MINOR + 1}, &no_object, &none,
                                     &sim::plugin::detail::validate_none};
     static const Registration* const table[] = {&newer};
@@ -164,20 +175,53 @@ TEST_CASE("registration and API version checks of policy.plugins", "[config][plu
     c.plugins = table;
     const Run r = resolve(c);
     REQUIRE(r.has("CFG_PLUGIN"));
-    CHECK(r.first("CFG_PLUGIN")->text == "ALG-EDF-v1: requires plugin API 1.1, host is 1.0");
+    CHECK(r.first("CFG_PLUGIN")->text == "ALG-EDF-v1: requires plugin API 1.2, host is 1.1");
+  }
+  {
+    // A policy built for an earlier minor version of the host's API.
+    static const Registration earlier{"ALG-EDF-v1", {SIM_PLUGIN_API_MAJOR, SIM_PLUGIN_API_MINOR - 1}, &no_object, &none,
+                                      &sim::plugin::detail::validate_none};
+    static const Registration* const table[] = {&earlier};
+    Case c;
+    c.plugins = table;
+    const Run r = resolve(c);
+    INFO(r.lines());
+    CHECK(errors(r) == 0);
   }
 }
 
 namespace {
 
-MayChangeMask throws(const ParamSet&) { throw std::runtime_error("x"); }
+MayChangeMask throws(const ParamSet&) { throw std::runtime_error("k = 7,\n5 is the maximum"); }
+MayChangeMask throws_without_text(const ParamSet&) { throw 7; }
 MayChangeMask changes_mxcsr(const ParamSet&) {
   _mm_setcsr(_mm_getcsr() ^ 0x6000u);  // rounding control bits
   return 0;
 }
-MayChangeMask reads_undeclared(const ParamSet& p) { return static_cast<MayChangeMask>(p.get_int("no_such_key")); }
+MayChangeMask changes_mxcsr_and_throws(const ParamSet& p) {
+  (void)changes_mxcsr(p);
+  throw std::runtime_error("bad table");
+}
+MayChangeMask changes_mxcsr_and_throws_int(const ParamSet& p) {
+  (void)changes_mxcsr(p);
+  throw 7;
+}
+MayChangeMask reads_undeclared(const ParamSet& p) {
+  (void)p.get_int(std::string("no_such") + "_key");   // the key is a temporary string
+  return static_cast<MayChangeMask>(p.get_int("second_key"));
+}
+MayChangeMask reads_undeclared_of_class(const ParamSet& p) {
+  return static_cast<MayChangeMask>(p.get_int("no_such_key", "aircraft"));
+}
+MayChangeMask reads_unknown_class(const ParamSet& p) { return static_cast<MayChangeMask>(p.class_dwells("no_class")); }
+MayChangeMask reads_long_key(const ParamSet& p) {
+  return static_cast<MayChangeMask>(p.get_int("\xC3\xA9" + std::string(200, 'k')));
+}
 sim::plugin::PluginCheck bad_message(const ParamSet&, const sim::plugin::ResolvedConfigView&) {
   return {{std::string("non-ASCII \xC3\xA9")}, {}};
+}
+sim::plugin::PluginCheck long_message(const ParamSet&, const sim::plugin::ResolvedConfigView&) {
+  return {{std::string(200, 'e'), std::string(201, 'e')}, {}};
 }
 sim::plugin::PluginCheck messages(const ParamSet&, const sim::plugin::ResolvedConfigView& v) {
   sim::plugin::PluginCheck c;
@@ -186,6 +230,20 @@ sim::plugin::PluginCheck messages(const ParamSet&, const sim::plugin::ResolvedCo
   return c;
 }
 sim::plugin::PluginCheck reads_unreadable(const ParamSet&, const sim::plugin::ResolvedConfigView& v) {
+  (void)v.get_int("run.end_us");
+  return {};
+}
+sim::plugin::PluginCheck reads_optional(const ParamSet&, const sim::plugin::ResolvedConfigView& v) {
+  (void)v.get_int("policy.admission_defer_max_us");   // readable, without a default
+  return {};
+}
+sim::plugin::PluginCheck reads_view_first(const ParamSet& p, const sim::plugin::ResolvedConfigView& v) {
+  (void)v.get_int("run.end_us");
+  (void)p.get_int("no_such_key");
+  return {};
+}
+sim::plugin::PluginCheck reads_params_first(const ParamSet& p, const sim::plugin::ResolvedConfigView& v) {
+  (void)p.get_int("no_such_key");
   (void)v.get_int("run.end_us");
   return {};
 }
@@ -202,19 +260,42 @@ Run with_edf(const Registration& r) {
 
 TEST_CASE("S2_CALL turns exceptions, MXCSR changes and access violations into CFG_PLUGIN", "[config][plugins]") {
   const auto v0 = &sim::plugin::detail::validate_none;
-  const unsigned before = _mm_getcsr();
+  // The control bits. The flags of earlier calculations in the other bits are not part of the rule.
+  constexpr unsigned kControl = 0xFFC0u;
+  const unsigned before = _mm_getcsr() & kControl;
   CHECK(with_edf({"ALG-EDF-v1", {1, 0}, &no_object, &throws, v0}).first("CFG_PLUGIN")->text ==
+        "ALG-EDF-v1: requires_may_change_of threw: k = 7,?5 is the maximum");
+  CHECK(with_edf({"ALG-EDF-v1", {1, 0}, &no_object, &throws_without_text, v0}).first("CFG_PLUGIN")->text ==
         "ALG-EDF-v1: requires_may_change_of threw");
   CHECK(with_edf({"ALG-EDF-v1", {1, 0}, &no_object, &changes_mxcsr, v0}).first("CFG_PLUGIN")->text ==
         "ALG-EDF-v1: requires_may_change_of changed MXCSR");
-  CHECK(_mm_getcsr() == before);  // restored
+  CHECK((_mm_getcsr() & kControl) == before);  // restored
   CHECK(with_edf({"ALG-EDF-v1", {1, 0}, &no_object, &reads_undeclared, v0}).first("CFG_PLUGIN")->text ==
-        "ALG-EDF-v1: requires_may_change_of access");
+        "ALG-EDF-v1: requires_may_change_of access: no_such_key is absent, not readable or has another type");
+  CHECK(with_edf({"ALG-EDF-v1", {1, 0}, &no_object, &reads_undeclared_of_class, v0}).first("CFG_PLUGIN")->text ==
+        "ALG-EDF-v1: requires_may_change_of access: aircraft.no_such_key is absent, not readable or has another type");
+  CHECK(with_edf({"ALG-EDF-v1", {1, 0}, &no_object, &reads_unknown_class, v0}).first("CFG_PLUGIN")->text ==
+        "ALG-EDF-v1: requires_may_change_of access: track_class.no_class.dwells is absent, not readable or has another "
+        "type");
+  // The two bytes of U+00E9 become '?', and the key is cut to 120 characters that end with "...".
+  CHECK(with_edf({"ALG-EDF-v1", {1, 0}, &no_object, &reads_long_key, v0}).first("CFG_PLUGIN")->text ==
+        "ALG-EDF-v1: requires_may_change_of access: ??" + std::string(115, 'k') +
+            "... is absent, not readable or has another type");
   const Run r = with_edf({"ALG-EDF-v1", {1, 0}, &no_object, &none, &reads_unreadable});
-  CHECK(r.first("CFG_PLUGIN")->text == "ALG-EDF-v1: validate_of access");
+  CHECK(r.first("CFG_PLUGIN")->text ==
+        "ALG-EDF-v1: validate_of access: run.end_us is absent, not readable or has another type");
   CHECK(r.first("CFG_PLUGIN")->path == "alg.edf");
+  // The scenario leaves this setting out.
+  CHECK(with_edf({"ALG-EDF-v1", {1, 0}, &no_object, &none, &reads_optional}).first("CFG_PLUGIN")->text ==
+        "ALG-EDF-v1: validate_of access: policy.admission_defer_max_us is absent, not readable or has another type");
+  CHECK(with_edf({"ALG-EDF-v1", {1, 0}, &no_object, &none, &reads_view_first}).first("CFG_PLUGIN")->text ==
+        "ALG-EDF-v1: validate_of access: run.end_us is absent, not readable or has another type");
+  CHECK(with_edf({"ALG-EDF-v1", {1, 0}, &no_object, &none, &reads_params_first}).first("CFG_PLUGIN")->text ==
+        "ALG-EDF-v1: validate_of access: no_such_key is absent, not readable or has another type");
   CHECK(with_edf({"ALG-EDF-v1", {1, 0}, &no_object, &none, &bad_message}).first("CFG_PLUGIN")->text ==
-        "ALG-EDF-v1: validate_of message");
+        "ALG-EDF-v1: validate_of message has a character outside printable ASCII");
+  CHECK(with_edf({"ALG-EDF-v1", {1, 0}, &no_object, &none, &long_message}).first("CFG_PLUGIN")->text ==
+        "ALG-EDF-v1: validate_of message is longer than 200 bytes");
   const Run m = with_edf({"ALG-EDF-v1", {1, 0}, &no_object, &none, &messages});
   INFO(m.lines());
   REQUIRE(m.result.log.messages().size() == 3);
@@ -224,9 +305,28 @@ TEST_CASE("S2_CALL turns exceptions, MXCSR changes and access violations into CF
   CHECK(m.result.log.messages()[2].line() == "E-CFG CFG_PLUGIN_RULE registry alg.edf = -: ALG-EDF-v1: e1");
 }
 
+TEST_CASE("S2_CALL restores MXCSR after an exception of any type", "[config][plugins]") {
+  const auto v0 = &sim::plugin::detail::validate_none;
+  const unsigned before = _mm_getcsr();
+  const Run a = with_edf({"ALG-EDF-v1", {1, 0}, &no_object, &changes_mxcsr_and_throws, v0});
+  const unsigned after_exception = _mm_getcsr();
+  _mm_setcsr(before);
+  const Run b = with_edf({"ALG-EDF-v1", {1, 0}, &no_object, &changes_mxcsr_and_throws_int, v0});
+  const unsigned after_int = _mm_getcsr();
+  _mm_setcsr(before);
+  // The control bits. The flags of earlier calculations in the other bits are not part of the rule.
+  CHECK((after_exception & 0xFFC0u) == (before & 0xFFC0u));
+  CHECK((after_int & 0xFFC0u) == (before & 0xFFC0u));
+  CHECK(a.first("CFG_PLUGIN")->text == "ALG-EDF-v1: requires_may_change_of threw: bad table");
+  CHECK(b.first("CFG_PLUGIN")->text == "ALG-EDF-v1: requires_may_change_of threw");
+}
+
 TEST_CASE("rule 11: requires_may_change_of outside radar_control.policy_may_change", "[config][plugins]") {
   Case c;
-  c.edit = [](std::string& s) { replace(s, "dwells = 2 ", "dwells = 1 "); };
+  c.edit = [](std::string& s) {
+    replace(s, "dwells = 2 ", "dwells = 1 ");
+    s += "\n[radar_control]\npolicy_may_change = []\n";
+  };
   const Run r = resolve(c);
   INFO(r.lines());
   REQUIRE(r.count("CFG_COMBINATION") == 1);

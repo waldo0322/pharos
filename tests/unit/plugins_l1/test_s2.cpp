@@ -83,5 +83,6 @@ TEST_CASE("Policy lists with the plug-ins of this unit (CH09 9.1.2 layer table)"
         Msgs{{"CFG_PLUGIN", "layer L2 is taken by ALG-MWMR-v1 and ALG-TB-v1. Keep one of these two IDs in policy.plugins."}});
   CHECK(s2("[\"ALG-MWMR-v1\", \"ALG-EDF-v1\"]", body) ==
         Msgs{{"CFG_PLUGIN", "layer L1 is taken by ALG-MWMR-v1 and ALG-EDF-v1. Keep one of these two IDs in policy.plugins."}});
-  CHECK(s2("[\"ALG-TB-v1\"]", body) == Msgs{{"CFG_PLUGIN", "no plugin takes layer L1. Select one L1 owner, for example ALG-EDF-v1 with this L2 policy."}});
+  CHECK(s2("[\"ALG-TB-v1\"]", body) ==
+        Msgs{{"CFG_PLUGIN", "no plugin takes layer L1. Add one L1 owner, for example ALG-EDF-v1."}});
 }

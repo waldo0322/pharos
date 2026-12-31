@@ -90,7 +90,7 @@ adr = ["ADR-1407"]
 default_variant = "TRUTH-POINT"
 used_if = "always"
 chapter = "CH14"
-domain = "FIXED-BE points must lie inside the field of view, the line of sight and the receive window; otherwise the test configuration is in error."
+domain = "TRUTH-POINT and TRUTH-OFFSET exist only in the test code (tests/unit/app/test_harness_vv.cpp). ENGINE-LOOP is not implemented. No run can select these variants. FIXED-BE points must lie inside the field of view, the line of sight and the receive window; otherwise the test configuration is in error."
 numeric = ["NONE"]
 rng = []
 validation = { tv = [], tst = ["TST-VV-012", "TST-VV-014", "TST-VV-015"] }

@@ -44,7 +44,7 @@ struct Blob {
 };
 Blob registry_blob(const std::vector<ParsedFile>& files);
 
-// The field rules of CH02 2.8.1 (REGISTRY files), of appendix E E.1.3 (registry/deviations.toml) and the MODEL-DATA
+// The field rules of CH02 2.8.1 (REGISTRY files), of registry/deviations.toml and the MODEL-DATA
 // header, and the cross checks of Algorithm 2.7. files: every registry file of the build. config_schema: the
 // committed schemas/config.schema.toml (its elements must repeat type, unit, default and range of every param key);
 // nullptr skips that check. plugin_ids: the ALG IDs of SIM_PLUGIN_LIST.

@@ -23,9 +23,14 @@ constexpr std::array<ParamDecl, 3> kParams{{
     {"level_track", "int64", "", "\"1\"", "[0, 9]", ParamScope::PLUGIN},
 }};
 
-// CH08 8.6.4 PluginMeta::citations: the bibliography key of each registry citation, registry order, each once (the
-// entry cites cayir2018performance twice).
-constexpr std::array<std::string_view, 2> kCitations{{"cayir2018performance", "stafford1990multifunction"}};
+// CH08 8.6.4 PluginMeta::citations: the bibliography key of each registry citation, registry order, each once.
+constexpr std::array<std::string_view, 1> kCitations{{"cayir2018performance"}};
+
+// EQ-09-054: a due time moved on by an interval. One that would leave the time range stays (-1 would rank before all).
+Time moved_on(Time due, Time interval) {
+  const Time next = core::time_add(due, interval);
+  return next == core::kTimeOverflow ? due : next;
+}
 
 }  // namespace
 
@@ -49,7 +54,7 @@ TbPlugin::TbPlugin()
 
 void TbPlugin::init(plugin::InitContext& ctx, const plugin::ParamSet& params) {
   variant_ = std::string(ctx.alg_variant());   // valid only during init: keep a copy
-  if (variant_ != "CAYIR2018") throw std::invalid_argument("ALG-TB-v1: unknown variant " + variant_);
+  if (variant_ != "CAYIR2018") throw std::invalid_argument("unknown variant " + variant_);
   meta_.variant = variant_;
   // Keys with a registry default are always present: stage S2 fills them (CH10 10.1.4).
   level_host_ = params.get_int("level_host");
@@ -69,21 +74,29 @@ std::int64_t TbPlugin::level_of(const plugin::JobView& j) const {
 
 std::optional<JobId> TbPlugin::select_next(plugin::L2SelectContext& ctx, std::span<const plugin::JobView> eligible,
                                            Time /*now*/) {
-  // Deferred commit (9.1.5, ADR-0099): the job chosen by the previous call adds its revisit time to tau_due only if it
-  // started; a pick that did not start (it lost its eligibility before the beam took it) does not count.
+  // The dispatcher starts the chosen job immediately. Guard the deferred update by checking the recorded start
+  // (CH09 9.1.5).
   if (last_) {
     const std::optional<plugin::JobView> jl = ctx.job(*last_);
     if (jl && jl->start_us != plugin::kNoTime && jl->kind == plugin::JobKind::TRACK) {
-      const auto it = tau_due_.find(jl->track);
-      if (it != tau_due_.end())   // EQ-09-054
-        it->second = core::time_add(it->second, jl->deadline_us - jl->release_us);
+      const auto it = due_.find(jl->track);
+      if (it != due_.end()) {
+        const Time interval = jl->deadline_us - jl->release_req_us;
+        it->second = Due{.tau = moved_on(it->second.tau, interval), .base = it->second.tau, .interval = interval};
+      }
     }
     last_.reset();
     last_track_ = 0;
   }
-  // First sight of a track: tau_due = r of its first job (EQ-09-054).
-  for (const plugin::JobView& j : eligible)
-    if (j.kind == plugin::JobKind::TRACK) tau_due_.try_emplace(j.track, j.release_us);
+  // EQ-09-054: tau_due = r at first sight of a track. After a start it is the due time of the look that started plus the
+  // interval from that look to this job, taken anew at every call, because a policy can still move the job.
+  for (const plugin::JobView& j : eligible) {
+    if (j.kind != plugin::JobKind::TRACK) continue;
+    const auto [it, first] = due_.try_emplace(j.track, Due{.tau = j.release_us});
+    Due& due = it->second;
+    if (first || !due.interval) continue;
+    due.tau = moved_on(due.base, j.mode == plugin::ReleaseMode::EXPLICIT ? j.deadline_us - j.release_req_us : *due.interval);
+  }
   if (eligible.empty()) return std::nullopt;
   // EQ-09-055: argmin of (-level, tau_due, r, JobId); tau_due of a host or search job is its release. The largest
   // time balance t - tau_due (EQ-09-053) is the smallest tau_due, so the time of the call is not needed.
@@ -92,7 +105,7 @@ std::optional<JobId> TbPlugin::select_next(plugin::L2SelectContext& ctx, std::sp
   Time best_tau = 0;
   for (const plugin::JobView& j : eligible) {
     const std::int64_t neg_level = -level_of(j);
-    const Time tau = j.kind == plugin::JobKind::TRACK ? tau_due_.at(j.track) : j.release_us;
+    const Time tau = j.kind == plugin::JobKind::TRACK ? due_.at(j.track).tau : j.release_us;
     if (best == nullptr || std::tie(neg_level, tau, j.release_us, j.id) <
                                std::tie(best_neg_level, best_tau, best->release_us, best->id)) {
       best = &j;
@@ -106,7 +119,7 @@ std::optional<JobId> TbPlugin::select_next(plugin::L2SelectContext& ctx, std::sp
 }
 
 void TbPlugin::on_track_deleted(plugin::L2Context& /*ctx*/, TrackId id, EndReason /*reason*/) {
-  tau_due_.erase(id);
+  due_.erase(id);
   if (last_ && last_track_ == id) {
     last_.reset();
     last_track_ = 0;
@@ -114,9 +127,9 @@ void TbPlugin::on_track_deleted(plugin::L2Context& /*ctx*/, TrackId id, EndReaso
 }
 
 std::optional<Time> TbPlugin::due_of(TrackId id) const {
-  const auto it = tau_due_.find(id);
-  if (it == tau_due_.end()) return std::nullopt;
-  return it->second;
+  const auto it = due_.find(id);
+  if (it == due_.end()) return std::nullopt;
+  return it->second.tau;
 }
 
 std::unique_ptr<TbPlugin> make() { return std::make_unique<TbPlugin>(); }

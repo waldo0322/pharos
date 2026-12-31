@@ -31,7 +31,7 @@
 #include "core/geo/geo_internal.hpp"
 #include "core/num/pd_series.hpp"
 #include "core/num/stat_bounds.hpp"
-#include "unit/radar/radar_test_util.hpp"   // EQ-14-008 multicell_p of the radar unit's tests
+#include "vvstat/vvstat.hpp"
 #include "unit/tracker/exist_calc.hpp"      // misses_to_delete (EQ-07-041, EQ-07-042, EQ-07-045)
 #include "world/radar/link.hpp"
 #include "world/radar/pattern.hpp"
@@ -40,6 +40,7 @@
 #include "world/target/rcs_fluct.hpp"
 
 using sim::Time;
+namespace vv = sim::test::vvstat;
 namespace wr = sim::world::radar;
 namespace wt = sim::world::target;
 
@@ -51,8 +52,7 @@ constexpr std::uint64_t kMv = 20261023;   // vv.seed.master (CH14 14.7.6)
 constexpr std::uint64_t master_vv(std::uint64_t n) { return (std::uint64_t{14000} + n) * 4294967296ull + kMv; }
 
 // The site of the harness: the registry default face (azimuth 0, tilt e_b = 15 deg) at (0, 0, 0 m), FLAT, LOS NONE.
-// SPEC-GAP: 14.5.1 reads the geometry from "the scenario file of the test", which the spec does not print for
-// TST-VV-012 / -015; the benchmark geometry (presets/blair96_geometry.toml) is used.
+// Use a flat Earth and a 15-degree face tilt for the fixed-target checks.
 sim::geo::GeoConfig harness_geo() {
   const sim::geo::Site s = sim::geo::make_site(sim::geo::Lla{0.0, 0.0, 0.0}, 0.0, sim::geo::deg_to_rad(15.0));
   return sim::geo::make_geo_config(s, sim::geo::EarthVariant::Flat, sim::geo::LosVariant::None, -3.9e-8, 1e-3);
@@ -163,12 +163,13 @@ std::vector<LookOut> harness_run(const HarnessCase& c) {
     const Time s_j = j * c.revisit_us;
     // Step 4: (R, B, E) from query_enu and the CH04 BE conversion at dwell 0's truth time (SEQUENTIAL: its start).
     const sim::geo::Rbe z = sim::geo::enu_to_rbe(g.site, truth.query_enu(0, s_j).p_enu_m);
-    sensor.begin_look(s_j, static_cast<std::uint8_t>(c.k));
+    sensor.begin_look(s_j, static_cast<std::uint8_t>(c.k), wr::kDwellTimeUs, sim::world::kNoTarget);
     for (int i = 0; i < c.k; ++i) {
       sim::core::DwellCommand d{};
       d.key = sim::DwellKey{s_j + i * wr::kDwellTimeUs, static_cast<std::uint8_t>(i)};
       d.look_start_us = s_j;
       d.look_k = static_cast<std::uint8_t>(c.k);
+      d.dwell_us = wr::kDwellTimeUs;
       d.kind = sim::core::DwellKind::TRACK;
       d.b_hat_rad = z.b_rad + c.off_b;
       d.e_hat_rad = z.e_rad + c.off_e;
@@ -259,8 +260,8 @@ struct VvCell {
 };
 
 // TST-VV-012 cells in the order of 14.7.6: OR-SW3 (25 + 2 offset cells), OR-SW4, NCI-SW3, NCI-SW4 (25 each).
-// SPEC-GAP: 14.7.6 says "the 14.5.2 table order", but the table is printed range-major while the cell list is
-// arm-major; within an arm the order range ascending, then k ascending is used, the offset cells last in OR-SW3.
+// Within each arm, visit ranges in ascending order, then dwell counts within a range.
+// Append the offset cases at the end of OR-SW3.
 std::vector<VvCell> vv_cells() {
   std::vector<VvCell> v;
   std::int64_t c = 0;
@@ -284,8 +285,7 @@ HarnessCase case_of(const VvCell& cell, std::int64_t looks, const wr::AntennaPat
     h.range_m = kRanges[cell.ri];
   } else {
     // Target at bearing delta, beam at delta_b = -delta (broadside), 50 km, k = 1.
-    // SPEC-GAP: 14.5.2 gives theta_1w(0) = 2.224139 deg (printed); the binary64 node T[0] of the run's one-way table
-    // (CH06 6.4.5, TV-RAD-008) is used for delta.
+    // Use the binary64 broadside entry of the one-way table for the offset (CH06 6.4.5).
     const double th = pat.one_way()[0];
     const double delta = cell.off == 0 ? th / 2.0 : th;
     h.range_m = 50000.0;
@@ -295,23 +295,7 @@ HarnessCase case_of(const VvCell& cell, std::int64_t looks, const wr::AntennaPat
   return h;
 }
 
-// EQ-14-008 with EQ-14-009 (radar unit's multicell_p), plus its rule for expected probabilities of exactly 0 or 1:
-// a cell that differs from them gives p = 0, one that agrees adds nothing (it is left out of the sum and the count).
-double multicell(const std::vector<radartest::Cell>& cells) {
-  std::vector<radartest::Cell> rest;
-  for (const radartest::Cell& c : cells) {
-    if (c.p <= 0.0 || c.p >= 1.0) {
-      if (static_cast<double>(c.x) != static_cast<double>(c.n) * c.p) return 0.0;
-      continue;
-    }
-    rest.push_back(c);
-  }
-  return rest.empty() ? 1.0 : radartest::multicell_p(rest);
-}
-
-// SPEC-GAP: the expected value of a cell is the binary64 value of MDL-RAD-PDCALC-v1:EXACT (the TV-VV-005 file is not public; the
-// test "TV-VV-005" shows that these values give the printed table). The printed 1.000000 cannot serve: most of those
-// cells are below 1 in binary64, and EQ-14-008 treats an expected value of exactly 1 as "no miss allowed".
+// Use the binary64 EXACT probability. Rounding a value below one to 1.000000 would rule out every miss.
 double cell_expected(const VvCell& cell, const wr::AntennaPattern& pat) {
   if (cell.ri >= 0) return pd_exact(cell.arm, cell.k, s_h(kRanges[cell.ri], pat));
   const double th = pat.one_way()[0];
@@ -324,7 +308,7 @@ double cell_expected(const VvCell& cell, const wr::AntennaPattern& pat) {
 std::vector<double> run_vv012(std::int64_t looks_per_cell, bool print) {
   const wr::AntennaPattern pat(wr::PatternVariant::BLAIR_PI, wr::AngleArg::BE_SEPARABLE, wr::PatternNorm::PUBLISHED,
                                harness_geo().site);
-  std::vector<std::vector<radartest::Cell>> arms(4);
+  std::vector<std::vector<vv::BinCell>> arms(4);
   for (const VvCell& cell : vv_cells()) {
     const std::vector<LookOut> o = harness_run(case_of(cell, looks_per_cell, pat));
     std::int64_t x = 0;
@@ -343,7 +327,7 @@ std::vector<double> run_vv012(std::int64_t looks_per_cell, bool print) {
     }
   }
   std::vector<double> p;
-  for (const auto& cells : arms) p.push_back(multicell(cells));
+  for (const auto& cells : arms) p.push_back(vv::multicell(cells).p);
   return p;
 }
 
@@ -365,7 +349,7 @@ double independence_p(const std::vector<LookOut>& o, std::int64_t pairs) {
         if (e > 0.0) x2 += (n[u][w] - e) * (n[u][w] - e) / e;
       }
   }
-  return radartest::chi2_sf(x2, 3.0);
+  return vv::chi2_upper(x2, 3.0);
 }
 
 }  // namespace

@@ -8,7 +8,7 @@ tag = "D"
 
 [meta.generator]
 script = "tools/python/ch04/tv_geo_extra.py"
-script_sha256 = "bbdbf5dbb851da6ffaadc25f3ee523d189e4af51a48ae8efd6886488aac19701"
+script_sha256 = "08d87e8d31e87b882bb6dca8b9c2e2a3af3318679814c8d603e707b73d5d707c"
 env = { python = "3.12.7" }
 
 [[case]]

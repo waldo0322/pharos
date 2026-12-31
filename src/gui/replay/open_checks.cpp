@@ -230,8 +230,16 @@ OpenError check_run_folder(const fs::path& dir, const serial::JsonSchema& manife
   }
 
   // (4) schema MAJOR of every CSV log the folder holds
-  const Value* csv_versions = member(m, "schemas", "csv");
-  for (const Value& f : files.as_array()) {
+  if (std::optional<OpenError> e = csv_versions_check(m, out)) return *e;
+
+  // (5) the resolved configuration and scenario exist and match their config.files SHA-256 values.
+  if (std::optional<OpenError> e = resolved_files_check(out.dir, m, out)) return *e;
+  return OpenError{};
+}
+
+std::optional<OpenError> csv_versions_check(const Value& manifest, RunFolder& out) {
+  const Value* csv_versions = member(manifest, "schemas", "csv");
+  for (const Value& f : member(manifest, "log", "files")->as_array()) {
     const std::string& path = f.find("path")->as_string();
     const std::optional<core::FileId> id = csv_log_of(path);
     if (!id) continue;
@@ -244,11 +252,9 @@ OpenError check_run_folder(const fs::path& dir, const serial::JsonSchema& manife
         return fail(OpenFailure::SCHEMA_MAJOR, path, v != nullptr ? *v : std::string());
       }
     }
+    if (*id == core::file_id::kLooks) out.looks_1_0 = *in_schemas == "1.0" && *in_entry == "1.0";
   }
-
-  // (5) the resolved configuration and scenario exist and match their config.files SHA-256 values.
-  if (std::optional<OpenError> e = resolved_files_check(out.dir, m, out)) return *e;
-  return OpenError{};
+  return std::nullopt;
 }
 
 std::optional<OpenError> resolved_files_check(const fs::path& dir, const Value& manifest, RunFolder& out) {

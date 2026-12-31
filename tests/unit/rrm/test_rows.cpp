@@ -10,10 +10,12 @@
 
 #include <bit>
 #include <charconv>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <map>
 #include <string>
+#include <thread>
 #include <variant>
 #include <vector>
 
@@ -55,8 +57,8 @@ class RecordingBus final : public core::IRecordSink {
   struct LookRow {
     JobId job = 0;
     TrackId track = 0;
-    std::vector<std::string> col = std::vector<std::string>(126, "?");   // col[n] = looks.csv column n; "?" unset
-    std::vector<double> real = std::vector<double>(126, 0.0);            // double cells
+    std::vector<std::string> col = std::vector<std::string>(127, "?");   // col[n] = looks.csv column n; "?" unset
+    std::vector<double> real = std::vector<double>(127, 0.0);            // double cells
   };
   std::vector<std::string> log;                 // every call in order: "row E", "part J F", "close J", "hash R", "warn W"
   std::vector<Texts> events;                    // events.csv rows, 17 cells as text
@@ -88,7 +90,7 @@ class RecordingBus final : public core::IRecordSink {
     row.track = key.track;
     for (std::size_t i = 0; i < part.cells.size(); ++i) {
       const std::size_t no = part.first_col + i;
-      REQUIRE(no <= 125);
+      REQUIRE(no <= 126);
       CHECK(row.col[no] == "?");   // no column twice
       row.col[no] = text(part.cells[i]);
       if (const double* d = std::get_if<double>(&part.cells[i])) row.real[no] = *d;
@@ -257,22 +259,23 @@ TEST_CASE("Row parts of a started look, a late job, a discarded job, a stop and 
                          "row JOB_RELEASE", "row LOOK_START",
                          // 102 500: LOOK_END, its JOB record; the row waits for the hook; then the decision stop
                          "row LOOK_END", "hash 2", "row HOOK_LOOK_COMPLETE", "row DECISION_REPORT",
-                         "row CLAMP_MIN_REVISIT", "row JOB_REQUEST", "part 1 2", "close 1", "row STOP_START", "hash 3",
+                         "row CLAMP_MIN_REVISIT", "row JOB_REQUEST", "part 1 2", "part 1 126", "close 1",
+                         "row STOP_START", "hash 3",
                          // 105 500
                          "row STOP_END",
                          // 200 000, 201 500
                          "row JOB_RELEASE", "row LOOK_START", "row LOOK_END", "hash 2", "row DEADLINE_MISS",
-                         "row HOOK_LOOK_COMPLETE", "row JOB_REQUEST", "part 2 2", "close 2",
+                         "row HOOK_LOOK_COMPLETE", "row JOB_REQUEST", "part 2 2", "part 2 126", "close 2",
                          // 300 000: timer, its decision report, the release, the stop
                          "row PLUGIN_TIMER", "row DECISION_REPORT", "row JOB_RELEASE", "row STOP_START", "hash 3",
                          // 300 001: the discard closes its row at the end of JOB_EXPIRE, before the hook item
-                         "row JOB_DISCARD", "hash 2", "part 3 2", "part 3 38", "close 3", "row HOOK_JOB_DISCARDED",
-                         "row JOB_REQUEST",
+                         "row JOB_DISCARD", "hash 2", "part 3 2", "part 3 38", "part 3 126", "close 3",
+                         "row HOOK_JOB_DISCARDED", "row JOB_REQUEST",
                          // 303 000
                          "row STOP_END",
                          // T_end: the job left PENDING, then the counters after finalize
-                         "row JOB_UNSERVED", "hash 2", "part 4 2", "part 4 38", "close 4", "row PLUGIN_COUNT",
-                         "hash 5"});
+                         "row JOB_UNSERVED", "hash 2", "part 4 2", "part 4 38", "part 4 126", "close 4",
+                         "row PLUGIN_COUNT", "hash 5"});
   }
 
   SECTION("events.csv cells (CH12 12.3.2, 12.3.3)") {
@@ -285,13 +288,16 @@ TEST_CASE("Row parts of a started look, a late job, a discarded job, a stop and 
                                                               "1", "3u", "-", "-", "-", "-", "-", "-", "-", "-", "-"});
     CHECK(bus.event_at("PLUGIN_TIMER", 300000) == Texts{"-", "300000", "PLUGIN_TIMER", "6", "PLUGIN", "-", "-", "-",
                                                         "-", "-", "-", "0", "42", "-", "-", "-", "-"});
-    // the started look: k = 2, first dwell s + t_sw = 100 500; LOOK_END i1 = s, i2 = f - d = 102 500 - 200 000
+    // the started look: k = 2, first dwell s + t_sw = 100 500; LOOK_END i1 = s, i2 = f - d = 102 500 - 200 000;
+    // f1 of the request and of the start is the length of its dwells
     CHECK(bus.event_at("JOB_REQUEST", 0) == Texts{"-", "0", "JOB_REQUEST", "-", "DISPATCHER", "-", "1", "1u", "-",
-                                                  "EXPLICIT", "-", "100000", "200000", "-", "-", "-", "TRACK"});
+                                                  "EXPLICIT", "-", "100000", "200000", real_text(1000.0), "-", "-",
+                                                  "TRACK"});
     CHECK(bus.event_at("JOB_RELEASE", 100000) == Texts{"-", "100000", "JOB_RELEASE", "7", "DISPATCHER", "-", "1",
                                                        "1u", "-", "-", "-", "200000", "2", "-", "-", "-", "TRACK"});
     CHECK(bus.event_at("LOOK_START", 100000) == Texts{"-", "100000", "LOOK_START", "-", "DISPATCHER", "-", "1", "1u",
-                                                      "-", "-", "-", "2", "100500", "-", "-", "-", "TRACK"});
+                                                      "-", "-", "-", "2", "100500", real_text(1000.0), "-", "-",
+                                                      "TRACK"});
     CHECK(bus.event_at("LOOK_END", 102500) == Texts{"-", "102500", "LOOK_END", "2", "DISPATCHER", "-", "1", "1u", "-",
                                                     "-", "-", "100000", "-97500", "-", "-", "-", "-"});
     // the late job: clamped at its request, released at 200 000, L = 201 500 - 200 800 = 700
@@ -299,8 +305,8 @@ TEST_CASE("Row parts of a started look, a late job, a discarded job, a stop and 
                                                              "-", "1", "2u", "-", "-", "-", "150000", "200000", "-",
                                                              "-", "-", "-"});
     CHECK(bus.event_at("JOB_REQUEST", 102500) == Texts{"-", "102500", "JOB_REQUEST", "-", "DISPATCHER", "-", "1",
-                                                       "2u", "-", "EXPLICIT", "-", "200000", "200800", "-", "-", "-",
-                                                       "TRACK"});
+                                                       "2u", "-", "EXPLICIT", "-", "200000", "200800",
+                                                       real_text(1000.0), "-", "-", "TRACK"});
     CHECK(bus.event_at("LOOK_END", 201500) == Texts{"-", "201500", "LOOK_END", "2", "DISPATCHER", "-", "1", "2u", "-",
                                                     "-", "-", "200000", "700", "-", "-", "-", "-"});
     CHECK(bus.event_at("DEADLINE_MISS", 201500) == Texts{"-", "201500", "DEADLINE_MISS", "-", "DISPATCHER", "-", "1",
@@ -324,7 +330,7 @@ TEST_CASE("Row parts of a started look, a late job, a discarded job, a stop and 
                                                          "-", "-", "-", "0", "-", "3.5", "-", "-", "hits"});
   }
 
-  SECTION("looks.csv columns 2 - 37 and 38 - 97 (CH12 12.5.2)") {
+  SECTION("looks.csv columns 2 - 37, 38 - 97 and 126 (CH12 12.5.2)") {
     REQUIRE(bus.closed.size() == 4);
     const auto& r1 = bus.closed[0];
     const auto& r2 = bus.closed[1];
@@ -343,6 +349,7 @@ TEST_CASE("Row parts of a started look, a late job, a discarded job, a stop and 
     check_aim(r1);
     CHECK(r1.col[37] == real_text(kEta));
     CHECK(cols(r1, 38, 125) == repeat("?", 88));   // 38 - 97: track management's LookOutcome; 98 - 125: evaluator
+    for (const auto& r : bus.closed) CHECK(r.col[126] == "1000");   // the length of a dwell, of every job
     // job 2, DONE and late: clamped (r_req 150 000 -> 200 000), lateness 700, interval 200 000 - 100 000 since the
     // track's previous look; next = job 3 of its hook; no decision report in its own terminal processing.
     CHECK(cols(r2, 2, 32) == Texts{"2u",     "TRACK",  "1",      "2",      "DONE",   "-",    "102500", "150000",
@@ -412,10 +419,12 @@ TEST_CASE("Row parts of a started look, a late job, a discarded job, a stop and 
     CHECK(tap.clamps == 1);
     REQUIRE(tap.jobs.size() == 4);
     CHECK(tap.jobs[3].t_state_us == 1000000);
+    for (const core::JobRecordView& v : tap.jobs) CHECK(v.dwell_us == 1000);
     // before_pointing: once per started look of the track, at its dispatch time, with the aim of dwell 0
     REQUIRE(tap.pointings.size() == 2);
     CHECK((tap.pointings[0].track == 1 && tap.pointings[0].t0 == 100000));
     CHECK((tap.pointings[1].track == 1 && tap.pointings[1].t0 == 200000));
+    CHECK(tap.pointings[0].aim.dwell_us == 1000);
     CHECK_THAT(tap.pointings[0].aim.r_hat_m, WithinRel(50000.0, 1e-12));
     CHECK_THAT(tap.pointings[0].aim.e_hat_rad, WithinRel(sim::geo::deg_to_rad(15.0), 1e-12));
   }
@@ -470,6 +479,42 @@ TEST_CASE("looks.csv look_no, interval and next of host looks; HOOK_TRACK_DELETE
 }
 
 // ------------------------------------------------------------------------------------------------ search manager
+
+TEST_CASE("Wall time in the L2 key leaves the encoded timeline unchanged", "[rrm][rows][TST-RRM-019]") {
+  const auto run = [](bool delay) {
+    RecordingBus bus;
+    RunSpec s = default_spec(25000);
+    s.plugins = {"ALG-EXT-TL1-v1", "ALG-EXT-TL2-v1"};
+    s.rrm.search = {.variant = rrm::SearchVariant::SCHEDULED, .frame_us = 10000, .dwells_per_frame = 2};
+    s.bus = &bus;
+    int calls = 0;
+    s.script.l2_key = [&](const pl::ReadContext&, const pl::JobView&, Time) {
+      ++calls;
+      if (delay) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+      return pl::DispatchKey{0.0, 0.0};
+    };
+    Harness h(s);
+    h.run();
+    CHECK(calls == 5);
+    // Each of the two cells requests its next look before the run ends.
+    int done = 0;
+    for (const auto& row : bus.closed) {
+      CHECK(row.col[3] == "SEARCH");
+      if (row.col[6] == "DONE") {
+        CHECK(row.col[12] == std::to_string(5000 * done));
+        ++done;
+      } else {
+        CHECK(row.col[7] == "SCENARIO_END");
+      }
+    }
+    CHECK(done == 5);
+    REQUIRE_FALSE(bus.timeline.empty());
+    return bus.timeline;
+  };
+  const auto baseline = run(false);
+  const auto delayed = run(true);
+  CHECK(delayed == baseline);
+}
 
 TEST_CASE("FRAME_BOUNDARY rows and the looks.csv row of a SEARCH job (CH12 12.3.2, 12.5.2)", "[rrm][rows]") {
   // SCHEDULED search: T_f 100 000, n_s 4, phi_s 7; a search look makes no dwell command. Cell 0's first job: r = 7,

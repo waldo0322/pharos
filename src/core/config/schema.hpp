@@ -144,6 +144,8 @@ struct Element {
   // Default and range of a CLASS key for class cls: the predefined class's class_values, else the element's own
   // (the "other class" rule of CH07 7.3.7).
   const std::optional<serial::TomlValue>& class_default(std::string_view cls) const noexcept;
+  // Comparison only (CH10 10.1.6): a track class without its own value uses the aircraft reference.
+  const std::optional<serial::TomlValue>& class_reference(std::string_view cls) const noexcept;
   const RangeSpec& class_range(std::string_view cls) const noexcept;
   // The last segment of the path ("dwells" of track_class.*.dwells).
   std::string_view name() const noexcept;
@@ -171,14 +173,15 @@ class Schema {
   // a group field without a group row falls back to the target field it passes to members (CH10 10.3.7).
   SchemaMatch match(std::string_view path) const;
   // True when path is an inner table of some element path (class segments compared as "*").
-  bool is_table(std::string_view path) const;
+  // A nonzero file bit restricts the search to keys allowed in that layer.
+  bool is_table(std::string_view path, std::uint8_t file_bit = 0) const;
   // True when path is an inner table of some element path as written (no class substitution).
   bool is_exact_table(std::string_view path) const;
-  // True when s is the short name of some plugin key prefix alg.<s>. of the schema.
+  // True when s is the configuration prefix of some plugin, so that the schema has keys alg.<s>.
   bool is_plugin_section(std::string_view s) const;
   // True when alg.<s>.<name> is a PLUGIN-scope element (CFG_PATH when a class table has that name, 10.2.4).
   bool is_plugin_key(std::string_view s, std::string_view name) const;
-  // The elements of plugin short name s: alg.<s>.<key> and alg.<s>.*.<key>.
+  // The elements of configuration prefix s: alg.<s>.<key> and alg.<s>.*.<key>.
   std::vector<const Element*> plugin_elements(std::string_view s) const;
 
  private:

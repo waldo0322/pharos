@@ -15,14 +15,14 @@ namespace sim::num {
 struct IntBisectResult {
   Status status;  // Ok, or a precondition failure below (t and found are then not valid)
   Time t;         // smallest true point, or T_hi when found is false
-  bool found;     // false: no true point in the interval; the caller records W-NUMBOUND
+  bool found;     // false: no true point in the interval
 };
 
 // Precondition: 0 <= T_lo <= T_hi < 2^62 (the EQ-03-002 range and "Time values, Tlo <= Thi" of
 // 3.10.8). Additions go through time_add (CH03 3.7.1 rule 13); inside the precondition
 // mid = lo + floor((hi - lo) / 2) never leaves [lo, hi], so the helper cannot fail.
-// SPEC-GAP: 3.10.8 does not name the failure outside the precondition. An end outside [0, 2^62) is
-// TimeOverflow (the status of time_add), T_lo > T_hi is OutOfDomain; g is not called in either case.
+// CH03 3.10.8: check endpoints for TimeOverflow before testing for reversed bounds (OutOfDomain).
+// Neither failure calls g.
 template <class G>
 [[nodiscard]] IntBisectResult int_bisect(G&& g, Time t_lo_in, Time t_hi_in) {
   if (!sim::core::time_in_range(t_lo_in) || !sim::core::time_in_range(t_hi_in))

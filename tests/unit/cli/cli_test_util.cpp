@@ -9,10 +9,13 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <winioctl.h>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <atomic>
+#include <cstddef>
+#include <cstring>
 #include <fstream>
 #include <iterator>
 #include <system_error>
@@ -24,6 +27,7 @@
 #include "support/temporary_directory.hpp"
 #include "core/registry/embedded.hpp"
 #include "core/serial/jcs.hpp"
+#include "core/utf8_path.hpp"
 #include "generated/build_info.hpp"
 
 namespace clitest {
@@ -131,8 +135,35 @@ const sim::core::registry::Registry& other_registry() {
   return r;
 }
 
+bool make_junction(const fs::path& link, const fs::path& target) {
+  if (!CreateDirectoryW(link.wstring().c_str(), nullptr)) return false;
+  const HANDLE h = CreateFileW(link.wstring().c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+                               FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+  if (h == INVALID_HANDLE_VALUE) return false;
+  const std::wstring print = fs::absolute(target).make_preferred().wstring();
+  const std::wstring sub = L"\\??\\" + print;
+  const auto sub_bytes = static_cast<WORD>(sub.size() * sizeof(wchar_t));
+  const auto print_bytes = static_cast<WORD>(print.size() * sizeof(wchar_t));
+  // The mount-point REPARSE_DATA_BUFFER: tag (4 bytes), data length, reserved, then the substitute name's offset and
+  // length and the print name's offset and length (2 bytes each), then both names, each followed by a NUL.
+  const auto path_bytes = static_cast<WORD>(sub_bytes + sizeof(wchar_t) + print_bytes + sizeof(wchar_t));
+  std::vector<std::byte> buf(16 + static_cast<std::size_t>(path_bytes));
+  const DWORD tag = IO_REPARSE_TAG_MOUNT_POINT;
+  const WORD fields[6] = {static_cast<WORD>(8 + path_bytes), 0, 0, sub_bytes,
+                          static_cast<WORD>(sub_bytes + sizeof(wchar_t)), print_bytes};
+  std::memcpy(buf.data(), &tag, sizeof(tag));
+  std::memcpy(buf.data() + 4, fields, sizeof(fields));
+  std::memcpy(buf.data() + 16, sub.data(), sub_bytes);
+  std::memcpy(buf.data() + 16 + sub_bytes + sizeof(wchar_t), print.data(), print_bytes);
+  DWORD returned = 0;
+  const BOOL ok = DeviceIoControl(h, FSCTL_SET_REPARSE_POINT, buf.data(), static_cast<DWORD>(buf.size()), nullptr, 0,
+                                  &returned, nullptr);
+  CloseHandle(h);
+  return ok != FALSE;
+}
+
 fs::path fresh_dir(std::string_view name) {
-  const fs::path p = out_root() / u8path(name);
+  const fs::path p = out_root() / sim::core::path_from_utf8(name);
   std::error_code ec;
   fs::remove_all(p, ec);
   fs::create_directories(p, ec);
@@ -159,10 +190,6 @@ std::vector<std::string> lines_of(std::string_view text) {
     from = nl + 1;
   }
   return out;
-}
-
-fs::path u8path(std::string_view utf8) {
-  return fs::path(std::u8string(reinterpret_cast<const char8_t*>(utf8.data()), utf8.size()));
 }
 
 std::string u8string(const fs::path& p) {

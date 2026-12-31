@@ -202,15 +202,6 @@ TEST_CASE("TV-SCN-002 row 123456789012345680000: JCS column", "[serial][TV-SCN-0
   CHECK(format_jcs_number(123456789012345680000.0).view() == "123456789012345680000");
 }
 
-// Spec defect: the value is the binary64 0x441ac53a7e04bcda, whose std::to_chars text is the
-// exact integer 123456789012345683968 (CH12 12.2.2 and TV-LOG-001 row 441ac53a7e04bcda). The TV-SCN-002 "to_chars"
-// and "TOML" cells print D*10^q instead. These checks keep the printed spec values and are expected to fail.
-TEST_CASE("TV-SCN-002 row 123456789012345680000: to_chars and TOML columns as printed", "[serial][TV-SCN-002][!shouldfail]") {
-  const double x = 123456789012345680000.0;
-  CHECK(raw_to_chars(x) == "123456789012345680000");
-  CHECK(format_toml_float(x).view() == "123456789012345680000.0");
-}
-
 TEST_CASE("TV-SCN-002 row 123456789012345680000: to_chars and TOML columns per EQ-12-001 and CH10 10.1.8",
           "[serial][TV-SCN-002]") {
   const double x = 123456789012345680000.0;
@@ -231,7 +222,7 @@ TEST_CASE("RFC 8785 number examples quoted in CH10 10.1.9", "[serial]") {
 TEST_CASE("TST-LOG-007 (REQ-LOG-007): 10^6 random binary64 equal the EQ-12-001 boundary form", "[serial][TST-LOG-007]") {
   // CH12 REQ-LOG-007: raw next() outputs of the stream (M, r, purpose, entity, index) = (99, 0, 99 TEST, 0, 0) read as
   // binary64 bit patterns, NaN and +-inf skipped.
-  // SPEC-GAP: "10^6 values" is read as 10^6 draws, of which the non-finite patterns are skipped.
+  // Draw a million bit patterns and skip the nonfinite ones.
   sim::rng::Stream s(sim::rng::derive_key(99, 0, sim::rng::Purpose::Test, 0, 0));
   std::size_t checked = 0;
   std::size_t mismatches = 0;

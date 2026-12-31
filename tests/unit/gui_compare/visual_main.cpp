@@ -30,6 +30,7 @@
 #include <pharos/geo.hpp>
 
 #include "compare_fixtures.hpp"
+#include "core/utf8_path.hpp"
 #include "gui/app/d3d_host.hpp"
 #include "gui/app/gui_fonts.hpp"
 #include "gui/app/png_writer.hpp"
@@ -428,7 +429,7 @@ void workspace_frames(Harness& h, const std::string& prefix, const std::string& 
     shot("");
     if (!service.pair().report()) { check(false, "native Explorer fixture opens"); return; }
     service.pair().wait_ready();
-    std::ofstream(std::filesystem::u8path(prefix + "_explorer_path.txt")) << directory;
+    std::ofstream(sim::core::path_from_utf8(prefix + "_explorer_path.txt")) << directory;
     service.pair().request(Side::A, CardAction::ShowFolder);
     shot("native_explorer_action");
     return;
@@ -724,7 +725,7 @@ void workspace_frames(Harness& h, const std::string& prefix, const std::string& 
         }
       };
       for (auto speed : kSpeedSteps) {
-        const auto label = speed == 0 ? std::string(strings.tr("compare.time.speed_max")) : speed_factor_text(speed);
+        const auto label = speed == 0 ? std::string(strings.tr("replay.controls.speed_max")) : speed_factor_text(speed);
         choose("##playback_speed", label.c_str());
         check(service.pair().clock().speed_pm() == speed, "selected playback speed " + label);
         if (speed == 2000) shot("linked_speed");

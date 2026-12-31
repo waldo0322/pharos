@@ -22,7 +22,7 @@ struct FminResult {
 };
 
 // Minimises f on [a, b] with tolerance tol. All operations in the order of the 3.10.7 pseudocode.
-// SPEC-GAP: the domain is not stated; a < b (finite) and tol > 0 are assumed, as in every use.
+// CH03 3.10.7 requires finite bounds a < b and positive tol.
 template <class F>
 [[nodiscard]] FminResult fmin(F&& f, double a, double b, double tol, std::int64_t max_eval = kFminMaxIter) {
   const double c = sim::constants::GOLDEN_C;
@@ -106,9 +106,7 @@ struct BisectResult {
 // Real bisection of 3.10.7: mid = lo + 0.5 * (hi - lo); pred(mid) true -> hi = mid, else lo = mid;
 // returns hi when hi - lo <= tol or after max_iter midpoints. pred must be false at lo's side and
 // true at hi's side (it is not evaluated at the ends).
-// SPEC-GAP: the spec does not say which test comes first when both stop conditions hold, nor
-// whether max_iter counts midpoints; here the tolerance test comes first (no warning) and max_iter
-// counts predicate evaluations at midpoints.
+// The tolerance check precedes the midpoint limit, so meeting both leaves the limit flag clear.
 template <class Pred>
 [[nodiscard]] BisectResult bisect_real(Pred&& pred, double lo, double hi, double tol,
                                        std::int64_t max_iter = kBisectMaxIter) {

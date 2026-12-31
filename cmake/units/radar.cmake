@@ -3,8 +3,7 @@
 # CH06 names them): link and STC (6.2), waveforms, dwell timing and energy (6.3, 6.12), antenna pattern and beamwidth
 # tables (6.4), scan loss and Doppler (6.4a, 6.6b), I/Q channel samples (6.5), range gate and SNR-GAUSS range (6.6),
 # several targets in a dwell (6.6a), detection and false alarms (6.7), monopulse (6.8), look combining (6.9) and the
-# sensor procedure of 6.13.3. The analytic Pd oracle of 6.10 is test code (tests/unit/radar/pdcalc_oracle.*, CH06
-# says tests/oracle/pdcalc.cpp).
+# sensor procedure of 6.13.3. The analytic Pd oracle of 6.10 is test code (tests/unit/radar/pdcalc_oracle.*).
 # Allowed dependencies of sim_world: sim_core (unit kernel), sim_base (units base, num, geo), sim_api, and the target
 # models of the same library (unit targets: ITargetSim, RcsSampler). core/services.hpp (IRecordSink) and
 # core/failure.hpp are header-only.
@@ -12,8 +11,8 @@
 #   pu_radar                 the product copy of the library (no test hooks)
 #   pu_radar_th              the same sources with PHAROS_TEST_HOOKS defined: the test-build copy of CH02 2.10.2 /
 #                            CH14 14.1.2 (sensor hooks: zero noise, the amplitude cut of CH14 14.5.1)
-#   pu_radar_tests           Catch2 tests of CH06 against pu_radar_th; the Monte Carlo vectors run as the
-#                            separate ctest entry pu_radar_tests_mc
+#   pu_radar_tests           Catch2 tests of CH06 against pu_radar_th. Include the eval_stats unit for the
+#                            shared statistical tests. The Monte Carlo vectors run separately as pu_radar_tests_mc.
 #   pu_radar_alloc_tests     steady-state allocation check of the sensor (CH02 2.2.2) against pu_radar: an own
 #                            executable because it replaces the global operator new
 set(_radar_sources
@@ -39,8 +38,7 @@ pilot_unit(radar SOURCES ${_radar_sources} DEPS ${_radar_deps})
 
 # Test-build copy (same sources, PHAROS_TEST_HOOKS). The macro is PUBLIC so that every translation unit that sees
 # RadarSensorSetup through this copy sees the same layout.
-# SPEC-GAP: CH14 14.1.2 links one PHAROS_TEST_HOOKS copy of the engine library into pharos_tests.exe; this tree builds
-# per-unit test executables, so the radar unit makes its own copy. No target links both pu_radar and pu_radar_th.
+# Radar tests use a separate library with PHAROS_TEST_HOOKS. No target links both pu_radar and pu_radar_th.
 set(_radar_dep_targets "")
 foreach(d IN LISTS _radar_deps)
   if(TARGET pu_${d})
@@ -64,9 +62,10 @@ add_executable(pu_radar_tests
   tests/unit/radar/test_monopulse_cal.cpp
   tests/unit/radar/test_sensor.cpp
   tests/unit/radar/test_sensor_cases.cpp
+  tests/unit/radar/test_look_window.cpp
   tests/unit/radar/test_matlab_oracle.cpp
   tests/unit/radar/test_mc.cpp)
-target_link_libraries(pu_radar_tests PRIVATE pu_radar_th pilot_test_main)
+target_link_libraries(pu_radar_tests PRIVATE pu_radar_th pu_eval_stats_vvstat pilot_test_main)
 target_include_directories(pu_radar_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests")
 add_test(NAME pu_radar_tests COMMAND pu_radar_tests)
 # Monte Carlo test vectors (TV-RAD-023, 025 - 028, 035) at the CH14 sample sizes are hidden Catch2 tests ("[.mc]") so

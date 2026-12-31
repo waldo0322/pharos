@@ -139,6 +139,12 @@ std::vector<TrackTableRow> build_track_rows(const TrackBuildInput& in) {
   const auto last_look = [&](TrackId id) -> const Cell* {
     return looks != nullptr ? in.looks.last_done(*looks, id, t) : nullptr;
   };
+  std::vector<const JobRow*> waiting;  // the waiting jobs of tracks, by track
+  for (const JobRow& j : vm.unstarted) {
+    if (j.track != 0) waiting.push_back(&j);
+  }
+  const auto track_of = [](const JobRow* j) { return j->track; };
+  std::ranges::stable_sort(waiting, {}, track_of);
 
   for (const TrackRow& k : vm.tracks) {
     TrackTableRow r;
@@ -159,14 +165,10 @@ std::vector<TrackTableRow> build_track_rows(const TrackBuildInput& in) {
     std::optional<Time> remaining;
     if (k.has_pending && k.pending.deadline_us >= 0) {
       r.next_deadline_us = k.pending.deadline_us;
-      if (vm.rs && k.pending.k > 0 && vm.rs->t_d_us > 0 && vm.rs->t_sw_us >= 0)
-        remaining = vm.rs->t_sw_us + k.pending.k * vm.rs->t_d_us;
-      else {
-        const auto same_job = [&](const JobRow& j) {
-          return j.track == k.id && j.release_us == k.pending.release_us && j.deadline_us == k.pending.deadline_us;
-        };
-        const auto job = std::find_if(vm.unstarted.begin(), vm.unstarted.end(), same_job);
-        if (job != vm.unstarted.end() && job->exec_us > 0) remaining = job->exec_us;
+      for (const JobRow* j : std::ranges::equal_range(waiting, k.id, {}, track_of)) {
+        if (j->release_us != k.pending.release_us || j->deadline_us != k.pending.deadline_us) continue;
+        if (j->exec_us > 0) remaining = j->exec_us;
+        break;
       }
     } else if (running && running->deadline_us >= 0) {
       r.next_deadline_us = running->deadline_us;
@@ -368,7 +370,7 @@ std::string track_cell_text(const TrackTableRow& r, TrackCol c) {
     }
     case TrackCol::SLACK: return slack_seconds(*r.slack_us);
     case TrackCol::REL_DEADLINE: {
-      const auto time = time_readout(cell_as_int(r.rel_deadline));
+      const auto time = duration_readout(cell_as_int(r.rel_deadline));
       return time.substr(0, time.size() - 2);
     }
     case TrackCol::NIS: return display::fixed_text(cell_value(r.nis), 2);
@@ -415,12 +417,14 @@ display::CellText track_cell_copy(const TrackTableRow& r, TrackCol c, const Stri
 }
 
 bool TrackTableModel::refresh(const ViewModel& vm, bool force) {
-  if (vm.rs != rs_ || vm.source != source_) {  // another run or view source: start again
+  const std::uint64_t generation = vm.stores != nullptr ? (*vm.stores)[Ring::LOOK].generation() : 0;
+  if (vm.rs != rs_ || vm.source != source_ || generation != generation_) {  // another run or view source: start again
     looks_.clear();
     known_classes_.clear();
     clock_.reset();
     rs_ = vm.rs;
     source_ = vm.source;
+    generation_ = generation;
   }
   if (vm.truth_shown != truth_) {  // analyst columns appear or go (13.3.2)
     truth_ = vm.truth_shown;

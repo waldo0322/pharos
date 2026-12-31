@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // CH04 MDL-GEO-LOS-v1 and MDL-GEO-FOV-v1: line of sight, horizon, angular field of view, range window,
-// coverage, second echo and the empty-window predicate. Test vectors TV-GEO-011 - 014, 023, 024, 026
+// coverage and the empty-window predicate. Test vectors TV-GEO-011 - 014 and 023
 // (CH04 4.7.2) and the unit part of REQ-GEO-015.
 #include <cmath>
 #include <cstring>

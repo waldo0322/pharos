@@ -332,7 +332,6 @@ void ShellUi::browse(W w) {
   }
 }
 void ShellUi::focus_screen(I id) {
-  if (id == I::CAMPAIGN) return;
   const bool setup = id == I::SCENARIO || id == I::POLICY || id == I::SETTINGS ||
       (id == I::EVENTS && can_edit_scenario(core_.state())) ||
       (id == I::RUN_CONTROL && default_workspace(core_.state()) == W::Setup);

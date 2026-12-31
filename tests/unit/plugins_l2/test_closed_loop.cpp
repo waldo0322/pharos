@@ -3,16 +3,13 @@
 // (tests/unit/rrm/harness.*, the CH08 8.16.1 harness on the kernel engine): the dispatch order of the run is the one
 // the plug-in's equation gives at every dispatch.
 //
-// SPEC-GAP (test only): the rrm harness hosts only the plug-ins of its own registration table. The plug-in under test
-// is therefore an object of its own registration (made by its factory and initialised with its ParamSet), and the
-// harness's generic L2 test plug-in of the same L2 mode (ALG-EXT-TL2-v1 KEY, ALG-EXT-TL2S-v1 SELECT) forwards the
-// host's key / select_next calls to it, with the host's own ReadContext / L2SelectContext. The host-side path is the
-// product one: the resource manager calls the key for every eligible job and appends (d, r, JobId) (CH08 EQ-08-013),
-// or calls select_next once per dispatch with the eligible set in ascending JobId (CH08 Algorithm 8.4).
+// The RRM harness registers its own L2 plug-ins. They forward key or select_next to the plug-in under test
+// with the host's context. The resource manager calls key for each eligible job and appends (d, r, JobId)
+// (CH08 EQ-08-013), or calls select_next once with the eligible jobs in JobId order (CH08 Algorithm 8.4).
 //
 // Every check recomputes the expectation from the run's job records, independently of the plug-in: the eligible set
 // at each dispatch, the key of EQ-09-005, EQ-09-006 / EQ-09-008 or EQ-09-060, and the HPEDF ranks of EQ-09-061 -
-// EQ-09-064 by pairwise counting (as vf_hpedf_dm.py does), with N^H counted from the started picks.
+// EQ-09-064 by pairwise counting, with N^H counted from the started picks.
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -126,13 +123,18 @@ LoopStats check_key_loop(const Harness& h, const std::vector<KeyCall>& calls, Ka
   return st;
 }
 
-// CATCHUP (CH08 Algorithm 8.2): a late periodic job does not push the next release, so the overload builds a
-// backlog and eligible jobs past their deadline occur (under DEFER-MINREV the deferral keeps every wait below T).
+// Explicit releases on the requested grid let overdue jobs accumulate under load.
 RunSpec key_spec(Time t_end) {
   RunSpec s = rrmtest::default_spec(t_end);
-  s.rrm.overload = sim::control::rrm::OverloadVariant::CATCHUP;
   s.plugins = {"ALG-EXT-TL1-v1", "ALG-EXT-TL2-v1"};
   s.tracks = loaded_tracks(64);
+  s.script.l1_complete = [](pl::L1Context& ctx, const sim::LookOutcome& o, const pl::JobView& j) {
+    if (o.deleted) return;
+    const Time period = j.deadline_us - j.release_req_us;
+    pl::LookRequest r{.track = o.track_id, .mode = pl::ReleaseMode::EXPLICIT, .release_us = j.deadline_us,
+                      .deadline_us = j.deadline_us + period, .k = j.k};
+    REQUIRE(ctx.request_look(r).status == pl::ApiStatus::OK);
+  };
   return s;
 }
 

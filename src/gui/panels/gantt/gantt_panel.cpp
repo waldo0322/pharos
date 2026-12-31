@@ -69,7 +69,34 @@ InspectionField inspection_field(std::string_view name, const ReadoutRow& row, c
                                          "This look has no value for this field.");
     return {std::string(name), missing.value, {}, std::nullopt, false, false, {}, {}, missing.hint};
   }
+  if (name == "k" && row.text.empty())
+    return {std::string(name), "Unavailable", {}, std::nullopt, false, false, {}, {}, str.tr("panel.gantt.count_unrecorded")};
+  if (row.is_final)
+    return {std::string(name), str.fmt("panel.gantt.count_final", {{"n", row.text}}), {}, row.text, false, false, {}, {},
+            {}, str.tr("panel.gantt.count_final_tip")};
   return {std::string(name), row.copyable ? row.text : "—", std::string(row.unit)};
+}
+
+// The sentence below the details of a running or waiting job whose values are not those of the display time.
+std::string job_note(const PanelContext& ctx, const JobRow& job) {
+  if (const auto t = last_update(ctx.vm)) return ctx.str.fmt("panel.gantt.job_last_update", {{"t", time_readout(*t)}});
+  if (job.k_final && ctx.vm.rs->log_level != "L3") return ctx.str.tr("panel.gantt.final_reservation");
+  return {};
+}
+
+// The caption of the waiting jobs. It names the time of the number if the run ended after the last update.
+std::string queue_caption(const PanelContext& ctx, bool at_end) {
+  const auto count = waiting_count(ctx.vm, at_end);
+  if (const auto t = last_update(ctx.vm))
+    return "Jobs waiting at " + last_update_text(*t, ctx.str) + " (" + count + ")";
+  return at_end ? "Jobs waiting at end (" + count + ")" : ctx.str.fmt("panel.gantt.lane.queue", {{"n", count}});
+}
+
+std::string queue_tip(const PanelContext& ctx) {
+  std::string tip = ctx.str.tr("panel.gantt.lane.queue_tip");
+  if (!ctx.vm.waiting_recorded)
+    tip += " " + ctx.str.fmt("panel.gantt.queue_unrecorded", {{"level", ctx.vm.rs->log_level}});
+  return tip;
 }
 
 std::string label(const Strings& str, const Lane& l) {
@@ -89,8 +116,7 @@ std::string label(const Strings& str, const Lane& l) {
 
 // A filled kind area of an aggregated column: solid for the look kinds, a faint fill with the 13.4.2 pattern for the
 // stops, the block and the beam switch (a 1 px outline as on single bars would hide the pattern).
-// SPEC-GAP: 13.4.2 gives patterns for bars, not for 1 px columns; the hatch lines lie on the absolute pixel grid, so
-// neighbouring columns join them. The LIGHT outline of rule 2 is left out on columns for the same reason.
+// Align hatching to the pixel grid so it joins across adjacent columns. Omit individual column outlines.
 void draw_column_part(ImDrawList* dl, ImVec2 a, ImVec2 b, TimelineMark k, Theme theme) {
   const dsp::TimelineStyle& st = dsp::timeline_style(k);
   switch (st.pattern) {
@@ -158,6 +184,9 @@ class GanttPanel final : public panels::TimelinePanel {
   void time_axis(const Geometry& g, ImVec2 top, float h);
   void lanes(PanelContext& ctx, const Geometry& g);
   std::optional<JobId> job_id(const ItemRef& ref, const ViewModel& vm) const;
+  bool requested_later(const ItemRef& ref) const {
+    return ref.source == ItemRef::Source::LOOK && index_.looks()[ref.index].t_req > frame_.t_disp;
+  }
   std::optional<ItemRef> adjacent_job(const ViewModel& vm, bool forward) const;
   std::optional<JobId> selected_job_;
   void lane(PanelContext& ctx, const Geometry& g, ImDrawList* dl, ImVec2 o, const LaneGeom& lg, std::size_t i,
@@ -180,6 +209,7 @@ class GanttPanel final : public panels::TimelinePanel {
   Frame frame_;
   FrameScratch scratch_;
   LanePlan plan_;
+  std::vector<Time> edges_;
   std::vector<MarkerDraw> marks_;
   Readout readout_;
   std::string readout_title_;
@@ -323,9 +353,8 @@ void GanttPanel::draw(PanelContext& ctx) {
   ImGui::Dummy(ImVec2(avail_w, axis_h));
   lanes(ctx, g);
   if (ctx.full_timeline) {
-    const bool at_end = queue_at_end(vm);
-    ImGui::Text("%s (%s)", at_end ? "Jobs waiting at end" : "Queued jobs", grouped_integer(vm.unstarted.size()).c_str());
-    ImGui::SetItemTooltip("%s", ctx.str.tr("panel.gantt.lane.queue_tip"));
+    ImGui::TextWrapped("%s", queue_caption(ctx, queue_at_end(vm)).c_str());
+    ImGui::SetItemTooltip("%s", queue_tip(ctx).c_str());
     draw_queue(ctx);
   }
   if (!linked_time_) ImGui::PopID();
@@ -396,7 +425,7 @@ void GanttPanel::tool_line(PanelContext& ctx, const GuiParams& gui, Time t_disp)
   ImGui::EndGroup();
   if (queue_open_ && !ctx.full_timeline) ui::hover_reason("Close the queue to use Beam timeline controls.");
   if (!ctx.full_timeline) {
-    const auto caption = str.fmt("panel.gantt.lane.queue", {{"n", std::to_string(ctx.vm.unstarted.size())}});
+    const auto caption = queue_caption(ctx, queue_at_end(ctx.vm));
     beside(ImGui::CalcTextSize(caption.c_str()).x + ImGui::GetFrameHeight() + 12 * ctx.scale);
     queue_toggle(ctx, t_disp);
   }
@@ -404,7 +433,7 @@ void GanttPanel::tool_line(PanelContext& ctx, const GuiParams& gui, Time t_disp)
 }
 
 void GanttPanel::header_text(PanelContext& ctx, const Geometry& g) {
-  // Number text changes at most gui.text_refresh_hz (13.3b.7, REQ-GUI-017); a changed mode shows at once.
+  // Number text changes at most GuiParams::text_refresh_hz (13.3b.7, REQ-GUI-017); a changed mode shows at once.
   const ViewModel& vm = ctx.vm;
   const Strings& str = ctx.str;
   const double hz = vm.gui != nullptr && vm.gui->text_refresh_hz > 0.0 ? vm.gui->text_refresh_hz : 4.0;
@@ -473,6 +502,8 @@ std::optional<ItemRef> GanttPanel::adjacent_job(const ViewModel& vm, bool forwar
   const auto consider = [&](ItemRef ref) {
     const auto id = job_id(ref, vm);
     if (!id || (selected_job_ && (forward ? *id <= *selected_job_ : *id >= *selected_job_))) return;
+    // A recording also draws the looks of jobs that are requested only after the display time.
+    if (requested_later(ref)) return;
     if (!best || (forward ? *id < *best : *id > *best)) {
       best = id;
       next = ref;
@@ -480,6 +511,7 @@ std::optional<ItemRef> GanttPanel::adjacent_job(const ViewModel& vm, bool forwar
   };
   for (const auto& ref : frame_.refs) consider(ref);
   for (const auto& row : frame_.queue) consider({ItemRef::Source::QUEUE, row.job});
+  if (next) next = present_ref(vm, *best, *next);
   return next;
 }
 
@@ -579,6 +611,12 @@ void GanttPanel::lanes(PanelContext& ctx, const Geometry& g) {
       key_pick = true;
     }
   }
+  if (hit.any && hit.column) {
+    // The pointer is on the sum of an interval. The job named beside it is shown as it is at the display time.
+    ItemRef& ref = frame_.refs[hit.ref];
+    if (requested_later(ref)) hit.any = false;  // keep the column and its totals
+    else if (const auto id = job_id(ref, vm)) ref = present_ref(vm, *id, ref);
+  }
   readout_of(vm, hit);
   if (hovered && (!readout_.empty() || hit.column)) tooltip(ctx, hit);
   if (ImGui::IsItemActivated()) {
@@ -631,6 +669,8 @@ void GanttPanel::lanes(PanelContext& ctx, const Geometry& g) {
       else if (source == ItemRef::Source::QUEUE)
         record.outcome = vm.unstarted[index].release_us > record.inspected ? "Not released yet" : "Waiting";
       else if (job) record.outcome = "Running";
+      if (source == ItemRef::Source::QUEUE) record.note = job_note(ctx, vm.unstarted[index]);
+      else if (source == ItemRef::Source::RUNNING) record.note = job_note(ctx, vm.beam->running.job);
       for (const auto& row : readout_.rows) {
         const std::string name = row.name == "end_us" && source == ItemRef::Source::RUNNING ?
                                      "planned_end_us" : std::string(row.name);
@@ -659,14 +699,16 @@ void GanttPanel::lanes(PanelContext& ctx, const Geometry& g) {
         // Round adjacent boundaries together so the displayed row durations sum to the heading.
         const auto before = (cumulative + 500) / 1000;
         cumulative += us;
-        const auto shown = span < 1000000 ? us : ((cumulative + 500) / 1000 - before) * 1000;
+        const auto shown = span < 1000000 || us < 1000 ? us : ((cumulative + 500) / 1000 - before) * 1000;
         interval.fields.push_back({std::move(name), interval_duration(shown, span), "", std::to_string(us), false, false, {}, "µs"});
       };
       for (std::size_t i = 0; i < kKindLanes.size(); ++i)
         add_lane(std::string(lane_token(kKindLanes[i])), totals.lanes[i]);
       if (totals.idle) add_lane("Idle", *totals.idle);
       else {
-        auto missing = missing_readout("Idle requires a fully elapsed interval with non-overlapping beam activity.");
+        auto missing = missing_readout(totals.beyond_record ?
+            ctx.str.tr("panel.gantt.idle_unrecorded") :
+            "Idle requires a fully elapsed interval with non-overlapping recorded antenna activity.");
         interval.fields.push_back({"Idle", missing.value, {}, std::nullopt, false, false, {}, {}, missing.hint});
       }
       investigation->select(std::move(interval));
@@ -678,7 +720,7 @@ void GanttPanel::lanes(PanelContext& ctx, const Geometry& g) {
     if (const TrackId t = track_of(vm, hit.ref); t != 0) {
       std::vector<TrackId> sel = vm.selection != nullptr ? vm.selection->tracks : std::vector<TrackId>{};
       const auto it = std::find(sel.begin(), sel.end(), t);
-      // SPEC-GAP: 13.2.0 says a click selects a track; Ctrl+click adding or removing one is this screen's choice.
+      // Ctrl+click toggles membership in the selection.
       if (io.KeyCtrl) {
         if (it == sel.end()) {
           sel.push_back(t);
@@ -714,7 +756,7 @@ void GanttPanel::lane(PanelContext& ctx, const Geometry& g, ImDrawList* dl, ImVe
   // is read by position as well as by colour (13.2.7, G6). The row mode shows that it is the beam lane.
   // The two stop categories share one visual band. Switching stays distinct from a stop.
   constexpr std::array<int, kBarKindCount> band_of{3, 1, 2, 0, 4, 5, 6};
-  constexpr std::array band_names{"Search", "Start tracks", "Confirm tracks", "Track", "Beam stops", "Reserved", "Switching"};
+  constexpr std::array band_names{"Search", "Start tracks", "Confirm tracks", "Track", "Decision holds", "Reserved", "Switching"};
   const float band_height = (lg.bar_y1 - lg.bar_y0) / static_cast<float>(band_names.size());
   if (beam_bands) {
     for (std::size_t band = 0; band < band_names.size(); ++band) {
@@ -778,8 +820,7 @@ void GanttPanel::lane(PanelContext& ctx, const Geometry& g, ImDrawList* dl, ImVe
       if (r.source != ItemRef::Source::LOOK || sg.kind == TimelineMark::SWITCH) continue;
       const LookRec& lr = looks[r.index];
       if (lr.late()) dsp::draw_timeline_bar(dl, a, z, TimelineMark::LATE, g.theme);  // 2 px VERMILLION outline
-      // SPEC-GAP: 13.4.2 marks a selected track with a 2 px outer ring on map symbols only; on the timeline the bars
-      // of a selected track get a 2 px line underneath (the white outline already means the running look).
+      // Underline selected tracks so the outline can still indicate a running look.
       if (sel != nullptr && lr.track != 0 && sel->has_track(lr.track)) {
         dl->AddRectFilled(ImVec2(a.x, by1 + 0.5f), ImVec2(z.x, by1 + 0.5f + 2.0f * g.s), im(mark_color(g.theme)));
       }
@@ -799,14 +840,11 @@ void GanttPanel::lane(PanelContext& ctx, const Geometry& g, ImDrawList* dl, ImVe
       float xb = fx(x_of(g.axis, std::min(e, g.axis.t_r)));
       if (xb - xa < 3.0f * g.s) xb = xa + 3.0f * g.s;
       dl->AddRect(ImVec2(xa, by0), ImVec2(xb, by1), im(mark_color(g.theme)), 0.0f, ImDrawFlags_None, 2.0f * g.s);
-      const Time t_d = vm.rs->t_d_us;
-      for (const DwellAim& d : vm.beam->running.dwells) {
-        for (const Time t : {d.start_us, d.start_us + t_d}) {
-          if (t == d.start_us + t_d && t > frame_.t_disp) continue;  // only finished dwells have their end edge
-          if (t <= g.axis.t_l || t >= g.axis.t_r) continue;
-          const float x = fx(x_of(g.axis, t));
-          dl->AddLine(ImVec2(x, by0), ImVec2(x, by1), im(mark_color(g.theme)));
-        }
+      dwell_edges(vm.beam->running, vm.rs->t_sw_us, frame_.t_disp, edges_);
+      for (const Time t : edges_) {
+        if (t <= g.axis.t_l || t >= g.axis.t_r) continue;
+        const float x = fx(x_of(g.axis, t));
+        dl->AddLine(ImVec2(x, by0), ImVec2(x, by1), im(mark_color(g.theme)));
       }
     }
   }
@@ -883,8 +921,7 @@ void GanttPanel::markers(PanelContext& ctx, const Geometry& g, ImDrawList* dl, c
     std::string lbl;
     switch (m.mark) {
       case TimelineMark::LATE: {  // "!" in a 2 px VERMILLION box (the letter in a text colour, 13.4.3 rule 1)
-        // SPEC-GAP: 13.2.7 puts "!" on the bar; a bar is often narrower than the letter, so the letter goes in the
-        // marker band above it and the bar keeps the 2 px outline.
+        // Draw the late marker above the bar so it remains visible even on a narrow bar.
         dsp::draw_timeline_marker(dl, c, m.mark, r, g.theme);
         right = c.x + r;
         if (track_rows && m.count == 1 && ref.source == ItemRef::Source::LOOK) {  // lateness L_J in ms (TRACK rows)
@@ -893,12 +930,20 @@ void GanttPanel::markers(PanelContext& ctx, const Geometry& g, ImDrawList* dl, c
         break;
       }
       case TimelineMark::CLAMP: {
-        if (ref.source == ItemRef::Source::LOOK) {  // dotted line from r^req_J to r_J
-          const LookRec& lr = looks[ref.index];
-          if (lr.release_req != kNoTimeUs && lr.release_req != lr.release) {
-            const ImVec2 from(fx(x_of(g.axis, lr.release_req)), c.y);
-            dsp::draw_dotted_line(dl, from, c, im(Color::REDDISH_PURPLE), 1.0f);
-          }
+        // Dotted line from r^req_J to r_J.
+        Time requested = kNoTimeUs;
+        Time release = kNoTimeUs;
+        if (ref.source == ItemRef::Source::LOOK) {
+          requested = looks[ref.index].release_req;
+          release = looks[ref.index].release;
+        } else if (ref.source == ItemRef::Source::QUEUE || ref.source == ItemRef::Source::RUNNING) {
+          const JobRow& job = ref.source == ItemRef::Source::QUEUE ? vm.unstarted[ref.index] : vm.beam->running.job;
+          requested = job.release_req_us;
+          release = job.release_us;
+        }
+        if (requested != kNoTimeUs && requested != release) {
+          const ImVec2 from(fx(x_of(g.axis, requested)), c.y);
+          dsp::draw_dotted_line(dl, from, c, im(Color::REDDISH_PURPLE), 1.0f);
         }
         dsp::draw_timeline_marker(dl, c, m.mark, r, g.theme);
         break;
@@ -909,7 +954,7 @@ void GanttPanel::markers(PanelContext& ctx, const Geometry& g, ImDrawList* dl, c
           const Cell cause = looks[ref.index].end_cause;
           if (!cell_empty(cause)) {
             const auto token = vm.stores->strings.text(cause);
-            const auto described = variant_text(token);
+            const auto described = outcome_text(token);
             if (token != "TRACK_END") lbl = described.recognized ? described.name : readable_token(token);
           }
         }
@@ -942,12 +987,11 @@ void GanttPanel::markers(PanelContext& ctx, const Geometry& g, ImDrawList* dl, c
 }
 
 void GanttPanel::queue_toggle(const PanelContext& ctx, Time now) {
-  const bool at_end = ctx.final_timeline || queue_at_end(ctx.vm);
-  const auto caption = std::string(at_end ? "Jobs waiting at end (" : "Queued jobs (") + grouped_integer(ctx.vm.unstarted.size()) + ")###queue";
+  const auto caption = queue_caption(ctx, ctx.final_timeline || queue_at_end(ctx.vm)) + "###queue";
   const bool was_open = queue_open_;
   ImGui::SetNextItemOpen(was_open, ImGuiCond_Always);
   queue_open_ = ImGui::TreeNodeEx(caption.c_str(), ImGuiTreeNodeFlags_NoTreePushOnOpen);
-  ImGui::SetItemTooltip("%s", ctx.str.tr("panel.gantt.lane.queue_tip"));
+  ImGui::SetItemTooltip("%s", queue_tip(ctx).c_str());
   if (queue_open_ && !was_open) {
     queue_window_ = window_of(view_, now);
     copy_.clear();
@@ -973,7 +1017,12 @@ void GanttPanel::draw_queue(PanelContext& ctx) {
   ImGui::SetItemTooltip("Choose how waiting jobs are listed. Display order does not affect dispatch.");
   sort_queue(vm.unstarted, view_.order, scratch_.order);
   const auto available = scratch_.order.size();
-  if (!available) { ImGui::TextUnformatted("None"); return; }
+  if (!vm.waiting_recorded)
+    ImGui::TextWrapped("%s", ctx.str.fmt("panel.gantt.queue_unrecorded", {{"level", vm.rs->log_level}}).c_str());
+  if (!available) {
+    if (vm.waiting_recorded) ImGui::TextUnformatted("None");
+    return;
+  }
   if (!ImGui::BeginTable("queue_jobs", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_ScrollY,
                          {0, ui::table_height(static_cast<int>(available))})) return;
   ImGui::TableSetupScrollFreeze(0,1);
@@ -994,7 +1043,7 @@ void GanttPanel::draw_queue(PanelContext& ctx) {
     if (ImGui::Selectable(id.c_str(), selected_job_ == job.id, ImGuiSelectableFlags_SpanAllColumns)) {
       if (ctx.navigation) ctx.navigation->remember_location();
       selected_job_ = job.id;
-      job_readout(job, readout_);
+      job_readout(job, vm.rs->t_sw_us, readout_);
       copy_ = readout_copy_text(readout_);
       copy_analyst_ = false;
       if (investigation) {
@@ -1002,7 +1051,8 @@ void GanttPanel::draw_queue(PanelContext& ctx) {
         record.title = "Job details"; record.job = job.id; record.track = job.track;
         record.slot = run_slot; record.inspected = vm.t_disp_us;
         record.outcome = job.release_us > record.inspected ? "Not released yet" : "Waiting";
-        for (const auto& row : readout_.rows) record.fields.push_back({std::string(row.name), row.text, std::string(row.unit)});
+        record.note = job_note(ctx, job);
+        for (const auto& row : readout_.rows) record.fields.push_back(inspection_field(row.name, row, nullptr, ctx.str));
         investigation->select(std::move(record));
       }
       ctx.actions.set_selection(job.track ? std::vector<TrackId>{job.track} : std::vector<TrackId>{}, {});
@@ -1049,10 +1099,10 @@ void GanttPanel::readout_of(const ViewModel& vm, const Hit& hit) {
       readout_title_ = "looks.csv";
       break;
     case ItemRef::Source::RUNNING:
-      if (vm.beam != nullptr) job_readout(vm.beam->running.job, readout_);
+      if (vm.beam != nullptr) job_readout(vm.beam->running.job, vm.rs->t_sw_us, readout_);
       break;
     case ItemRef::Source::QUEUE:
-      if (r.index < vm.unstarted.size()) job_readout(vm.unstarted[r.index], readout_);
+      if (r.index < vm.unstarted.size()) job_readout(vm.unstarted[r.index], vm.rs->t_sw_us, readout_);
       break;
     case ItemRef::Source::STOP:
       event_readout(index_.stops()[r.index].row, strings,
@@ -1089,7 +1139,7 @@ void GanttPanel::tooltip(PanelContext& ctx, const Hit& hit) {
       const auto& look = index_.looks()[ref.index];
       ImGui::TextUnformatted(str.tr(look.dropped() ? dropped_job_key(look) : deadline_outcome(look)));
       if (look.dropped() && !cell_empty(look.end_cause))
-        ImGui::TextUnformatted(variant_cell(ctx.vm.stores->strings.text(look.end_cause)).c_str());
+        ImGui::TextUnformatted(outcome_cell(ctx.vm.stores->strings.text(look.end_cause)).c_str());
     } else if (src == ItemRef::Source::RUNNING || src == ItemRef::Source::QUEUE) {
       ImGui::TextUnformatted(str.tr("panel.gantt.pending"));
     }
@@ -1129,7 +1179,7 @@ void GanttPanel::tooltip(PanelContext& ctx, const Hit& hit) {
         ImGui::TableSetColumnIndex(0);
         ImGui::TextDisabled("%s", record_label(kKindNames[k]).label.data());
         ImGui::TableSetColumnIndex(1);
-        ImGui::TextUnformatted(time_readout(hit.col.occ[k]).c_str());
+        ImGui::TextUnformatted(duration_readout(hit.col.occ[k]).c_str());
         ImGui::TableSetColumnIndex(2);
         ImGui::TextUnformatted(share_text(static_cast<double>(hit.col.occ[k]) / hit.col.q).c_str());
       }

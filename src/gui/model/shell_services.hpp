@@ -61,7 +61,7 @@ struct StartRequest {
   std::optional<std::string> policy_assignment;
   bool overwrite = false;
   std::int64_t speed_pm = 1000;    // the status-bar speed
-  GuiParams gui;                   // resolved gui.* values of the validated configuration
+  GuiParams gui;                   // display values for the validated scenario
   // H_cfg recorded with H_in, from which Algorithm 13.4 step 1 forms <out> (13.3.4): 64 lower-case hex digits; empty
   // when unknown (demo editor).
   std::string config_hash;
@@ -116,7 +116,11 @@ class IEditorService {
   virtual std::optional<ScreenId> field_screen(std::string_view) const { return {}; }
   virtual std::unique_ptr<IEditorService> candidate_editor() const { return {}; }
   virtual editor::EditorService* panel_editor() { return nullptr; }
-  virtual bool verified_source(const TrialBaseline&, const std::string&) const { return false; }
+  // Whether the file and its presets are A's inputs and resolve to A's settings. *other_settings becomes true when
+  // the inputs are A's but this program resolves them to other settings.
+  virtual bool verified_source(const TrialBaseline&, const std::string&, bool* /*other_settings*/ = nullptr) const {
+    return false;
+  }
   virtual std::vector<std::string> effective_components() const { return {}; }
   virtual std::string copy_candidate(const TrialBaseline&, const UserEventArgs&) { return "No scenario is open."; }
   virtual bool has_policy_override() const { return false; }
@@ -134,7 +138,7 @@ class IEditorService {
   virtual void next_run() = 0;                                  // row 31
   // Validation worker results and the file watch, as system events (VALIDATION_DONE, FILES_CHANGED).
   virtual void poll(std::int64_t wall_us, std::vector<SystemEvent>& out) = 0;
-  virtual const GuiParams* validated_gui() const = 0;           // gui.* of the last passed validation, or nullptr
+  virtual const GuiParams* validated_gui() const = 0;           // GuiParams of the last passed validation, or nullptr
   virtual ScenarioIdentity identity() const = 0;
   virtual std::string file_path() const = 0;  // UTF-8 path of the open scenario file; empty when never saved
   virtual StartRequest start_request(const UserEventArgs::StartChoice choice, const std::string& other_root) const = 0;
@@ -175,7 +179,7 @@ class IReplayService {
   virtual void close() = 0;                                                     // row 35: drop the index
   // REPLAY / COMPARE: fills the view model at the replay clock (13.2.15 view-model source table).
   virtual void fill(ViewModel& vm, std::int64_t wall_us) = 0;
-  // gui.* of the opened run (run A of a pair) to apply at OPEN_RUN / OPEN_PAIR (13.3.1); nullptr until it is indexed.
+  // GuiParams of the opened run (run A of a pair) to apply at OPEN_RUN / OPEN_PAIR (13.3.1); nullptr until it is indexed.
   virtual const GuiParams* run_gui() const { return nullptr; }
   // The replay clock (13.2.15): the status-bar speed and keys (13.3.6), and seek_time() of a screen (13.2.10).
   virtual void set_speed(std::int64_t /*s_pm*/, std::int64_t /*wall_us*/) {}

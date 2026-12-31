@@ -78,10 +78,9 @@ class GuiObserver final : public IRunObserver, private gui::ISnapshotContent {
   gui::PerfEntries perf_;
 };
 
-// The GUI display copy of the run constants (13.3b.4): every member of app::RunStatic, with the resolved [gui] table
-// read into the 40 typed gui.* values (a key that is missing keeps the 13.6.1 default).
+// The GUI display copy of the run constants (13.3b.4), with display values in GuiParams.
 gui::RunStatic gui_run_static(const RunStatic& rs);
-// The 40 gui.* keys of a resolved [gui] table (the "gui" member of app::RunStatic).
+// Read optional display values from app::RunStatic::gui.
 gui::GuiParams gui_params_of_table(const serial::TomlValue& gui_table);
 
 }  // namespace sim::app

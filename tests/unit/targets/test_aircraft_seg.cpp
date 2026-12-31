@@ -5,6 +5,9 @@
 
 #include <cmath>
 #include <cstdio>
+#include <limits>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "core/constants.hpp"
@@ -62,6 +65,21 @@ TEST_CASE("TV-TGT-010 n-g turn interpretation (EQ-05-016)", "[targets][airseg][T
   // 5.2.6: LATERAL exceeds LOADFACTOR by 15.5 % at n = 2 and 1.0 % at n = 7
   CHECK(std::fabs(19.6133 / 16.98561605204533 - 1.155) < 5e-4);
   CHECK(std::fabs(68.64655 / 67.94246420818132 - 1.010) < 5e-4);
+}
+
+TEST_CASE("The load factor of a turn needs a positive lateral acceleration (5.2.6)", "[targets][airseg]") {
+  const double above_1 = std::nextafter(1.0, 2.0);
+  CHECK(ng_fault(AirsegVariant::LATERAL, 0.01) == nullptr);
+  CHECK(ng_fault(AirsegVariant::LOADFACTOR, above_1) == nullptr);
+  CHECK(ng_accel(AirsegVariant::LOADFACTOR, above_1) > 0.0);
+  for (const double n : {0.0, -3.0, std::numeric_limits<double>::quiet_NaN()}) {
+    REQUIRE(ng_fault(AirsegVariant::LATERAL, n) != nullptr);
+    CHECK(std::string(ng_fault(AirsegVariant::LATERAL, n)) == "not positive");
+  }
+  for (const double n : {1.0, 0.5, 0.0, -1.0, -3.0, std::numeric_limits<double>::quiet_NaN()}) {
+    REQUIRE(ng_fault(AirsegVariant::LOADFACTOR, n) != nullptr);
+    CHECK(std::string(ng_fault(AirsegVariant::LOADFACTOR, n)) == "not above 1 (LOADFACTOR)");
+  }
 }
 
 TEST_CASE("TV-TGT-005 FLAT closed-form turn", "[targets][airseg][TV-TGT-005]") {
@@ -217,6 +235,46 @@ TEST_CASE("SCN_MACRO rules of 5.2.2 and 5.2.7", "[targets][airseg][macro]") {
   }
 }
 
+TEST_CASE("Maneuver times stay in the time range after spawn and the ramps of a turn (CH03 3.1.1)",
+          "[targets][airseg][macro]") {
+  const AircraftModelParams prm;  // tau_r = 1.9 s, tau_o = 1.5 s, tau_f = 3.5 s
+  const Time spawn = 7000000;
+  const Time last = 4611686018427387903 - spawn;  // the last relative time: 2^62 - 1 us after the spawn time is added
+  // Each input at the last time that fits, and 1 us later.
+  for (const Time late : {Time{0}, Time{1}}) {
+    INFO(late << " us after the last time");
+    const std::vector<Macro> macros = {make_turn(last - 1900000 + late, 0, +1, 20.0),
+                                       make_turn_peak(last - 3400000 + late, 0, +1, 20.0, 25.0),
+                                       make_turn(0, last - 3500000 + late, +1, 20.0),
+                                       make_pitch_tri(0, 1, last + late, 0.1),
+                                       make_pitch_trap(0, 1, last + late, 2, 0.1)};
+    for (const Macro& m : macros) {
+      Findings f;
+      CHECK(check_maneuver_times(prm, spawn, {}, {}, {}, {m}, f, 3) == (late == 0));
+      CHECK(count_rule(f, kRuleScnMacro) == static_cast<std::size_t>(late));
+    }
+    for (std::size_t i = 0; i < 3; ++i) {
+      std::vector<Channel> lists(3);
+      lists[i] = {{0, 1.0}, {last + late, 0.0}};
+      Findings f;
+      CHECK(check_maneuver_times(prm, spawn, lists[0], lists[1], lists[2], {}, f, 3) == (late == 0));
+      CHECK(count_rule(f, kRuleScnMacro) == static_cast<std::size_t>(late));
+    }
+  }
+  // Every list and every macro with a bad time has its own finding, and nothing is expanded.
+  ExpandedChannels out;
+  Findings f;
+  CHECK_FALSE(expand_macros(prm, 0.0, Channel{{-1, 1.0}, {-2, 1.0}}, Channel{{0, 1.0}}, Channel{{5, 0.1}, {5, 0.1}},
+                            {make_turn(-1, -2, 1, 20.0), make_turn(1000000, 9000000, 1, 20.0),
+                             make_pitch_tri(1, 2, 4611686018427387904, 0.1)},
+                            out, f, 3));
+  CHECK(f.size() == 4);
+  CHECK(count_rule(f, kRuleScnMacro) == 4);
+  CHECK(out.a_t.empty());
+  CHECK(out.a_h.empty());
+  CHECK(out.q.empty());
+}
+
 TEST_CASE("W-AIRLIM, SCN_ALT_NEG and SCN_AIRCRAFT_DOMAIN (5.2.3, 5.2.8, 5.10)", "[targets][airseg][checks]") {
   const AircraftModelParams prm;
   const geo::Site site = tt::site_deg(37.0, 127.0, 0.0);
@@ -332,6 +390,78 @@ TEST_CASE("Boundaries of the checks: margin, |a_t|, |gamma|, level tolerance (5.
   }
 }
 
+TEST_CASE("A target at the minimum speed of 50 m/s passes on every course and in a turn (5.2.3)",
+          "[targets][airseg][checks]") {
+  // The checked speed is the norm of the velocity components, which can round to a value just below 50 m/s.
+  const AircraftModelParams prm;
+  const geo::Site site = tt::site_deg(0.0, 0.0, 0.0);
+  const auto domain_findings = [&](geo::EarthVariant earth, double speed_mps, double course_deg, Channel a_t = {},
+                                   Channel a_h = {}, Time t_end_us = 10000000) {
+    AircraftMotion m;
+    m.init = AircraftInit{0.0, 60000.0, 3000.0, speed_mps, geo::deg_to_rad(course_deg), 0.0};
+    m.a_t = std::move(a_t);
+    m.a_h = std::move(a_h);
+    const AircraftTruth t(prm, site, earth, m, 0, t_end_us);
+    Findings f;
+    t.report(f, 1);
+    return count_rule(f, kRuleScnAircraftDomain);
+  };
+  for (const geo::EarthVariant earth : {geo::EarthVariant::Flat, geo::EarthVariant::CurvedSphere}) {
+    for (int i = 0; i < 24; ++i) {
+      INFO((earth == geo::EarthVariant::Flat ? "FLAT" : "CURVED-SPHERE") << ", course " << 15 * i << " deg");
+      CHECK(domain_findings(earth, 50.0, 15.0 * i) == 0);
+      // The declared speed is compared exactly.
+      CHECK(domain_findings(earth, std::nextafter(50.0, 0.0), 15.0 * i) == 1);
+    }
+    // The integration of a 7 g turn at 50 m/s loses about 1e-7 of the speed.
+    const double a = 7.0 * kG0;
+    CHECK(domain_findings(earth, 50.0, 0.0, {}, Channel{{0, 0.0}, {500000, a}, {5000000, a}, {5500000, 0.0}}) == 0);
+  }
+  // The margin of a calculated speed is 1e-5 of 50 m/s. A deceleration for 1 s from 60 m/s ends inside or outside it.
+  const auto after_braking = [&](double shortfall) {
+    return domain_findings(geo::EarthVariant::Flat, 60.0, 0.0, Channel{{0, -(10.0 + 50.0 * shortfall)}}, {}, 1000000);
+  };
+  CHECK(after_braking(5e-6) == 0);
+  CHECK(after_braking(2e-5) == 1);
+}
+
+TEST_CASE("A target that starts at 0 m passes at every distance (5.1a.4)", "[targets][airseg][checks]") {
+  // On the sphere the checked altitude is a difference of two lengths of about 6,000 km.
+  const AircraftModelParams prm;
+  const geo::Site site = tt::site_deg(37.0, 127.0, 0.0);
+  const auto altitude_findings = [&](geo::EarthVariant earth, double y_m, double alt_m) {
+    AircraftMotion m;
+    m.init = AircraftInit{0.0, y_m, alt_m, 250.0, geo::deg_to_rad(70.0), 0.0};
+    m.a_h = Channel{{0, 0.0}, {20000000, 60.0}, {60000000, -60.0}};
+    const AircraftTruth t(prm, site, earth, m, 0, 60000000);
+    Findings f;
+    t.report(f, 1);
+    return count_rule(f, kRuleScnAltNeg);
+  };
+  for (const geo::EarthVariant earth : {geo::EarthVariant::Flat, geo::EarthVariant::CurvedSphere}) {
+    for (int km = 5; km <= 100; km += 5) {
+      INFO((earth == geo::EarthVariant::Flat ? "FLAT" : "CURVED-SPHERE") << ", " << km << " km");
+      CHECK(altitude_findings(earth, 1000.0 * km, 0.0) == 0);
+      CHECK(altitude_findings(earth, 1000.0 * km, -1.0e-5) == 1);
+    }
+  }
+}
+
+TEST_CASE("A level turn whose acceleration overflows is SCN_AIRCRAFT_DOMAIN at its start (5.1a.4, 5.2.3)",
+          "[targets][airseg][checks]") {
+  // a_h = 1.7e308 m/s^2 is finite, but the magnitude of the acceleration is not.
+  const AircraftTruth t(AircraftModelParams{}, tt::site_deg(37.0, 127.0, 0.0), geo::EarthVariant::Flat,
+                        level_motion(3000.0, 50.0, 0.0, 1.7e308), 0, 180000000);
+  REQUIRE(t.segment_form(0) == SegmentForm::FLAT_TURN);
+  CHECK(t.checks().first_nonfinite_us == 0);
+  CHECK(t.checks().first_limit_us == -1);
+  Findings f;
+  t.report(f, 1);
+  REQUIRE(f.size() == 1);
+  CHECK(f[0].rule == std::string(kRuleScnAircraftDomain));
+  CHECK(f[0].severity == Severity::Error);
+}
+
 TEST_CASE("A grid node that is not finite is SCN_AIRCRAFT_DOMAIN (5.2.3, CH03 3.7.1 #16)", "[targets][airseg][checks]") {
   // v_0 = v_min = 50 m/s and a_t = -1000 m/s^2: the fourth RK4 stage of the first step has speed exactly 0, EQ-05-010
   // divides by it, and the node at 50 ms has a velocity of NaN. The explicit a_t value is legal (W-AIRLIM only).
@@ -347,10 +477,27 @@ TEST_CASE("A grid node that is not finite is SCN_AIRCRAFT_DOMAIN (5.2.3, CH03 3.
   CHECK(count_rule(f, kRuleScnAircraftDomain) == 1);
   CHECK(t.checks().first_domain_us == 50000);
   CHECK(t.checks().first_nonfinite_us == 50000);
+  CHECK(t.checks().first_limit_us == -1);  // no finite node breaks the speed or angle limit
   CHECK(count_rule(f, kRuleScnAltNeg) == 0);  // the later all-NaN nodes add no altitude finding
   CHECK(count_rule(f, kRuleScnAirlim) == 1);
   CHECK(t.checks().first_airlim_us == 0);
   CHECK(has_error(f));
+}
+
+TEST_CASE("A grid node with a nonfinite acceleration keeps its speed check (5.2.3)", "[targets][airseg][checks]") {
+  // 58 m/s and a_t = -1600 m/s^2: the only RK4 step, 36.25 ms long, ends with a speed of exactly 0. EQ-05-010 divides
+  // by the speed, so the acceleration of this node is NaN.
+  AircraftMotion m;
+  m.init = AircraftInit{0.0, 50000.0, 3000.0, 58.0, 0.0, 0.0};
+  m.a_t = {Breakpoint{0, -1600.0}};
+  const AircraftTruth t(AircraftModelParams{}, tt::site_deg(37.0, 127.0, 0.0), geo::EarthVariant::Flat, m, 25000, 61250);
+  CHECK(t.checks().min_speed_mps == 0.0);
+  CHECK(t.checks().first_limit_us == 61250);
+  CHECK(t.checks().first_domain_us == 61250);
+  CHECK(t.checks().first_nonfinite_us == 61250);
+  Findings f;
+  t.report(f, 1);
+  CHECK(count_rule(f, kRuleScnAircraftDomain) == 1);
 }
 
 TEST_CASE("query clamps to the lifetime and closed segments chain their end states (5.1.3, 5.2.5)", "[targets][airseg]") {

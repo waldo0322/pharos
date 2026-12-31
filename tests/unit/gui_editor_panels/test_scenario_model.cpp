@@ -77,14 +77,14 @@ TEST_CASE("preset list order (13.2.1): moved() and the revalidation it causes", 
 
 TEST_CASE("new from template: templates of CH10 10.6.1, the new meta.id rule, NEW through the screen (13.2.1)",
           "[gui_editor_panels][scenario]") {
-  CHECK(standard_templates().size() == 10);
+  CHECK(standard_templates().size() == 11);
   const std::vector<fs::path> found = available_templates(repo_root() / "scenarios");
   std::size_t on_disk = 0;  // the tree may lack some standard files
   for (std::string_view stem : standard_templates()) {
     on_disk += fs::is_regular_file(repo_root() / "scenarios" / (std::string(stem) + ".toml")) ? 1 : 0;
   }
   CHECK(found.size() == on_disk);
-  CHECK(found.size() == 10);
+  CHECK(found.size() == 11);
   CHECK(found.front().filename() == "scn_blair_t1.toml");
   CHECK(available_templates({}).empty());
   const auto partial = own_root("template-catalog") / "scenarios";
@@ -92,7 +92,8 @@ TEST_CASE("new from template: templates of CH10 10.6.1, the new meta.id rule, NE
   std::ofstream(partial / "scn_arc_single.toml") << "[meta\n";
   std::ofstream(partial / "scn_blair_t3.toml") << "[meta]\n";
   CHECK(available_templates(partial) ==
-        std::vector<fs::path>{partial / "scn_blair_t3.toml", partial / "scn_arc_single.toml"});
+        std::vector<fs::path>{partial / "scn_blair_t3.toml", partial / "scn_arc_single.toml",
+                              partial / "scn_demo_50ac.toml"});
   CHECK(template_name(partial / "scn_blair_t3.toml") == "Benchmark flight 3 of 6 (Blair et al.)");
   CHECK(template_description(partial / "scn_arc_single.toml").find("Follow one target") != std::string_view::npos);
   CHECK(template_name(partial / "scn_demo_50ac.toml") == "50 maneuvering targets");

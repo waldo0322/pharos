@@ -246,8 +246,7 @@ void LogSink::emit_run_metrics(std::span<const rec::EvalMetricRec> rows) {
   const rec::FileSchema& s = *rec::log_schema(fid::kSummary);
   require_begun(s);
   if (metrics_emitted_) internal(last_t_, s.file, "emit_run_metrics called twice");
-  // SPEC-GAP: every multi-producer row is closed by now (tracks.csv rows close right after IEvaluator::finish,
-  // CH12 Algorithm 12.1b step 6); an open one is a producer defect.
+  // Producers must close all rows before emitting run metrics (CH12 Algorithm 12.1b, steps 4 and 6).
   if (assembler_.open_rows() != 0) internal(last_t_, s.file, "multi-producer rows still open at the run end");
   if (const std::optional<std::size_t> i = first_row_set_mismatch(rows)) {
     core::abort_run(core::ErrorClass::RES, last_t_, "INTERNAL", "{} row {} differs from the fixed row set", s.file,
@@ -366,8 +365,7 @@ FinalResult LogSink::finalize(RunStatus status, const RunStop* stop_in,
   }
   begun_ = true;
 
-  // SPEC-GAP: an OK run whose summary rows never came (no emit_run_metrics) is a caller defect that FINALIZE cannot
-  // repair; it is recorded as ABORT_RESOURCE INTERNAL so that DONE shows it and the rows take the ABORT form.
+  // A missing summary on an otherwise successful run gives ABORT_RESOURCE INTERNAL.
   if (status == RunStatus::OK && !metrics_emitted_) {
     stop_with(internal_stop(setup_.t_end_us, "summary rows missing (emit_run_metrics)"));
   }
@@ -402,8 +400,8 @@ FinalResult LogSink::finalize(RunStatus status, const RunStop* stop_in,
     }
   }
 
-  // 4. Close the CSV writers in file-name order (= FileId order); open multi-producer rows are dropped. A close
-  // failure makes the status ABORT_IO whatever it was, with run.stop of the first file that failed (Algorithm 12.1).
+  // 4. Drop open rows and close writers in file name order. Keep an earlier ABORT_IO stop.
+  // Otherwise the first failed close sets ABORT_IO and identifies its file (CH12 Algorithm 12.1).
   // Rows a stop inside the run-end stage has already written and hashed are kept as written (12.1.2): the records
   // cannot be taken back, and the files then match the stream hashes.
   assembler_.clear();
@@ -426,7 +424,9 @@ FinalResult LogSink::finalize(RunStatus status, const RunStop* stop_in,
     if (!m.schema_ok) {
       // The builder switched the manifest to ABORT_IO / MANIFEST_SCHEMA (Algorithm 12.1); t_us as CH02 2.8.7.
       const Time t = stop ? stop->t_us : (status == RunStatus::OK ? setup_.t_end_us : Time{-1});
-      stop = core::StopRecord{"ABORT_IO", t, "E-IO", "MANIFEST_SCHEMA", core::StopText("MANIFEST_SCHEMA")};
+      core::StopText message("MANIFEST_SCHEMA: ");
+      message.append(m.failure_path);
+      stop = core::StopRecord{"ABORT_IO", t, "E-IO", "MANIFEST_SCHEMA", message};
       status = RunStatus::ABORT_IO;
     }
     fin.status = status;
@@ -458,7 +458,11 @@ FinalResult LogSink::finalize(RunStatus status, const RunStop* stop_in,
   } catch (...) {
     done = false;
   }
-  if (done) fin.renamed = publish_run_folder(setup_.run_dir, setup_.overwrite).renamed;
+  if (done) {
+    const RenameOutcome publication = publish_run_folder(setup_.run_dir, setup_.overwrite);
+    fin.renamed = publication.renamed;
+    fin.restore_failed = publication.restore && !publication.restore->ok();
+  }
   if (!fin.renamed) fin.status = RunStatus::ABORT_IO;
   if (fin.status != RunStatus::REJECTED) fin.result_hash = results.result.bytes;
   final_ = fin;

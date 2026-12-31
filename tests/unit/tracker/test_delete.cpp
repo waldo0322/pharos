@@ -54,7 +54,7 @@ TEST_CASE("TV-TRK-019 covariance guard", "[tracker][TV-TRK-019][TST-TRK-022]") {
     CHECK(near_printed(g.sigma_e_rad, r.se, 1e-6));
     CHECK(near_printed(g.sigma_ang, r.sang, 1e-6));
     CHECK(g.del == r.del);
-    // Full precision from the CH07 reference formulas (trk_ref.py f_cv, q_cv, H_rbe, numpy eigvalsh): the table
+    // Full precision from the CH07 reference formulas (Python f_cv, q_cv, H_rbe, numpy eigvalsh): the table
     // prints 3-6 decimals, coarser than rel 1e-6 for the angle columns.
     const int i = r.dt == 1.0 ? 0 : (r.dt == 10.0 ? 1 : (r.dt == 20.0 ? 2 : 3));
     const double full[4][4] = {{117.3639590910922, 0.0016937710114618204, 0.0008897522061176836, 0.06104059852949058},

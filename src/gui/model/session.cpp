@@ -10,6 +10,7 @@
 #include <thread>
 
 #include "core/serial/toml_tree.hpp"
+#include "core/utf8_path.hpp"
 
 namespace sim::gui {
 
@@ -121,10 +122,10 @@ static void remember(std::vector<std::string>& v, const std::string& path_utf8) 
 void add_recent_file(Session& s, const std::string& path) { remember(s.recent_files, path); }
 void add_recent_result(Session& s, const std::string& path) {
   if (path.empty()) return;
-  const auto folder = std::filesystem::u8path(path);
+  const auto folder = core::path_from_utf8(path);
   std::erase_if(s.recent_results, [&](const std::string& other) {
     std::error_code ec;
-    return other == path || std::filesystem::equivalent(folder, std::filesystem::u8path(other), ec);
+    return other == path || std::filesystem::equivalent(folder, core::path_from_utf8(other), ec);
   });
   remember(s.recent_results, path);
 }

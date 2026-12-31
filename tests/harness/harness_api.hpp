@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
-// tests/harness/harness_api.hpp. The test hook interfaces of CH14 14.5.1 (MDL-VV-HARNESS-v1) and the per-run seam
-// object that carries them into a run. Test executables
-// only (CH14 14.2.4 rule S6, REQ-VV-009): nothing under src/ includes this header; the run assembler holds a
-// `const sim::test::Seams*` only when PHAROS_TEST_HOOKS is defined.
+// Test interfaces exercised by test_harness_api.cpp. Neither Seams nor RrmSeamContext is passed into a run.
+// PHAROS_TEST_HOOKS exposes TrackerHooks::gate_bypass in core/test_hooks.hpp and SensorTestHooks
+// with an IAmplitudeCut in world/radar/radar_sensor.hpp. Tests supply these hooks directly.
 #pragma once
 
 #include <cstdint>
@@ -44,8 +43,7 @@ class ITrackInjector {            // TRUTH-POINT / TRUTH-OFFSET with a tracker: 
   virtual TrackId inject_confirmed(TargetId, Time t0_us, const Vec<6>& x_enu, const Mat<6, 6>& P, double p_exist) = 0;
 };
 
-// What the run assembler hands to a test resource manager in place of member 9 (CH02 2.4.6): the references the
-// product ResourceManager receives, minus its configuration (a test double reads its own inputs, CH14 14.6.4).
+// References accepted by the test factory in Seams.
 struct RrmSeamContext {
   core::IEventSink& events;
   control::ITracker& tracker;
@@ -54,28 +52,23 @@ struct RrmSeamContext {
   core::IRecordSink& bus;
 };
 
-// The per-run seams of CH14 MDL-VV-HARNESS-v1: the test fills this object and passes it to the test-only run_one
-// overload, and RunContext keeps a const pointer to it. Null pointers and false flags are the release behaviour. The
-// replay resource manager of TST-VV-027 enters through make_rrm (empty: the product ResourceManager) with a
-// RrmSeamContext, ownership passed to the run.
+// Standalone test settings. The run assembler does not read this object.
 struct Seams {
-  ITruthOverride* truth = nullptr;        // hook 1 of Algorithm 14.7: RunContext member 3 is a TruthOverrideSim
-  IAmplitudeGate* amplitude = nullptr;    // hook 2 of Algorithm 14.7: the sensor sets alpha_n = 0 after the draws
-  ITrackInjector* injector = nullptr;     // set by the run assembler to track management for TRUTH-POINT runs
-  bool gate_bypass = false;               // gate = BYPASS (14.5.7)
-  bool imm_mode_dump = false;             // per-mode posterior dump imm_modes.csv (14.5.9)
+  ITruthOverride* truth = nullptr;
+  IAmplitudeGate* amplitude = nullptr;
+  ITrackInjector* injector = nullptr;
+  bool gate_bypass = false;
+  bool imm_mode_dump = false;
   std::function<std::unique_ptr<control::IResourceManager>(const RrmSeamContext&)> make_rrm;
 };
 
-inline void set_gate_bypass(Seams& s, bool on) noexcept { s.gate_bypass = on; }      // gate = BYPASS (14.5.7)
-inline void set_imm_mode_dump(Seams& s, bool on) noexcept { s.imm_mode_dump = on; }  // imm_modes.csv (14.5.9)
+inline void set_gate_bypass(Seams& s, bool on) noexcept { s.gate_bypass = on; }
+inline void set_imm_mode_dump(Seams& s, bool on) noexcept { s.imm_mode_dump = on; }
 
-// The decorator of hook 1: the target simulation as the sensor, the evaluator and the oracle see it. Targets that
+// TruthOverrideSim decorates a target simulation in the harness test. Targets that
 // the override lists get its truth; every other call goes to the scenario's target simulation unchanged. Lifetimes
-// and cues stay those of the scenario (the harness changes the truth position only, CH14 14.5.1).
-// Base is world::ITargetSim in a run; the template parameter only keeps target_ids() compiling while
-// ITargetSim does not declare it yet: the member is instantiated when it is
-// called, and once ITargetSim declares it, it overrides it.
+// and cues stay those of the scenario.
+// Target IDs also come from the underlying simulation.
 template <class Base = world::ITargetSim>
 class TruthOverrideSim final : public world::ITargetSim {
  public:

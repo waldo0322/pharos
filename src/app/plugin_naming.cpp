@@ -5,8 +5,11 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <utility>
 
 #include <pharos/plugin_api.hpp>
+
+#include "app/platform/platform.hpp"
 
 namespace sim::app {
 
@@ -41,7 +44,12 @@ std::optional<RegisteredNaming> registered_naming(const plugin::detail::Registra
   NamingStore& s = naming_store();
   const std::lock_guard<std::mutex> lock(s.mutex);
   auto it = s.by_reg.find(&reg);
-  if (it == s.by_reg.end()) it = s.by_reg.emplace(&reg, read_naming(reg)).first;
+  if (it == s.by_reg.end()) {
+    const auto mxcsr = platform::read_mxcsr();
+    auto naming = read_naming(reg);
+    platform::restore_mxcsr(mxcsr);
+    it = s.by_reg.emplace(&reg, std::move(naming)).first;
+  }
   return it->second;
 }
 

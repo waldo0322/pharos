@@ -51,7 +51,7 @@ class ReplayService final : public IReplayService {
 
   // IReplayService
   bool open_run(const std::string& folder) override;   // UTF-8 folder name
-  // SPEC-GAP: the pair checks of 13.2.13 belong to COMPARE; this service refuses every pair.
+  // This service opens single runs. CompareService handles pairs.
   bool open_pair(const std::string& a, const std::string& b) override;
   std::string last_error() const override;
   std::string index_failure() const;
@@ -66,7 +66,7 @@ class ReplayService final : public IReplayService {
   const std::string& failed_folder() const noexcept { return failed_folder_; }
   bool retry();
   const ReplayIndex* index() const noexcept { return ready_ ? index_.get() : nullptr; }
-  // gui.* of the run's configuration, applied by the shell at OPEN_RUN (13.3.1); nullptr until the index is ready.
+  // GuiParams for the run, applied by the shell at OPEN_RUN (13.3.1); nullptr until the index is ready.
   const GuiParams* run_gui() const noexcept override { return ready_ ? &index_->run_static().gui : nullptr; }
   // Blocks until the index worker has finished (tests, the script runner). True when the index is ready.
   bool wait_ready();
@@ -109,6 +109,7 @@ class ReplayService final : public IReplayService {
     std::uint64_t bytes_total = 0;
     std::optional<Time> initial_time;
     bool ok = false;
+    bool setting_refused = false;
     std::string error;
     std::thread thread;
   };
@@ -123,6 +124,7 @@ class ReplayService final : public IReplayService {
   std::string schema_error_;
   OpenError open_error_;
   std::string index_error_;
+  bool setting_refused_ = false;   // index_error_ names a setting that this version refuses
   std::string time_feedback_;
   std::string folder_, failed_folder_;
   std::optional<std::size_t> event_cursor_;

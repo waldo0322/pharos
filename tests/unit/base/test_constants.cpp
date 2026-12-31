@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
-// INF-CONST-v1 (CH00 0.8a) and the binary64 constants of CH03 3.7.2. The spec's own test of
-// INF-CONST-v1 is CH04 TV-GEO-002 (geo unit); these cases check the table values and the stated
-// properties of the hexadecimal constants.
+// The four physical constants of CH00 0.8a and the binary64 constants of CH03 3.7.2.
+// TST-GEO-002 runs TV-GEO-001 in the geo unit.
 #include "core/constants.hpp"  // first: the header must be self-contained
 
 #include <bit>

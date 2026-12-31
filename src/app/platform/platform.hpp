@@ -11,6 +11,7 @@
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -22,7 +23,6 @@ namespace sim::platform {
 
 // UTF-16 (wchar_t on Windows) to UTF-8. Returns nullopt when s is not well-formed UTF-16 (an unpaired
 // surrogate), because such a string has no UTF-8 form. Embedded NUL characters are kept.
-// SPEC-GAP: the spec does not say what happens to ill-formed UTF-16 command-line arguments.
 [[nodiscard]] std::optional<std::string> utf16_to_utf8(std::wstring_view s);
 
 // The argument vector of wmain, element by element (argv[0] included). Returns nullopt when any element is
@@ -43,11 +43,36 @@ struct IoResult {
   [[nodiscard]] constexpr bool ok() const noexcept { return status == IoStatus::ok; }
 };
 
+// Exclusive ownership of an empty file until the handle closes. A nonempty file is left intact.
+class FileLock {
+ public:
+  enum class Status { held, busy, failed };
+
+  FileLock() = default;
+  explicit FileLock(const std::filesystem::path& file) noexcept;
+  [[nodiscard]] Status status() const noexcept { return handle_ ? Status::held : failure_; }
+
+ private:
+  struct Close {
+    void operator()(void* handle) const noexcept;
+  };
+  std::unique_ptr<void, Close> handle_;
+  Status failure_ = Status::failed;
+};
+
 // Renames the file or directory `from` to `to` on the same volume and returns after the change is on disk
 // (Win32: MoveFileExW with MOVEFILE_WRITE_THROUGH, CH12 Algorithm 12.1). Never replaces an existing `to` and
 // never copies across volumes; both give IoStatus::failed (CH02 2.4.6).
 [[nodiscard]] IoResult rename_write_through(const std::filesystem::path& from,
                                             const std::filesystem::path& to) noexcept;
+
+// Like rename_write_through, but replaces an existing destination file in the same move.
+[[nodiscard]] IoResult replace_write_through(const std::filesystem::path& from,
+                                             const std::filesystem::path& to) noexcept;
+
+// Exclusively creates a sibling of target and writes bytes. On success the caller owns temporary.
+[[nodiscard]] IoResult write_temporary_file(const std::filesystem::path& target, std::string_view bytes,
+                                           std::filesystem::path& temporary);
 
 // Writes the cached data and metadata of the closed file `file` to the device (Win32: FlushFileBuffers on a
 // handle opened for this call). Call it after the writer has closed the file. Files only, not directories.
@@ -61,8 +86,7 @@ struct IoResult {
 // copies the data folders (CH02 2.10.2 build-tree layout, target sim_stage); a deployed folder has the layout of
 // CH02 2.10.9. Every product executable (pharos.exe and the development programs pharos_gui.exe,
 // pharos_gui_engine.exe) finds its root here and nowhere else: no executable holds a path of the build machine.
-// SPEC-GAP: CH02 2.4.6 does not list this function; CH10 10.1.2, CH13 13.1.5 and CH02 2.5.5 each define the root as
-// "the parent of bin/" in their own words, and both sim_app and sim_gui need it, so the one definition is here.
+// The command line and GUI share the parent of bin/ as the deployment root (CH10 10.1.2).
 [[nodiscard]] inline std::filesystem::path deploy_root_of(const std::filesystem::path& exe) {
   const std::filesystem::path bin = exe.parent_path();
   if (bin.empty() || !bin.has_relative_path()) return {};
@@ -124,9 +148,9 @@ inline constexpr std::uint32_t kMxcsrControlMask = 0xFFC0;
 // MXCSR of the calling thread (_mm_getcsr), status flags included.
 [[nodiscard]] std::uint32_t read_mxcsr() noexcept;
 
-// Writes MXCSR of the calling thread (_mm_setcsr). Only for the two restore points of CH03 3.7.2: the end of a
-// run (value kMxcsrStandard, Algorithm 2.3) and S2_CALL after a plug-in static function changed the control
-// bits (value read before the call, Algorithm 2.6).
+// Writes MXCSR of the calling thread (_mm_setcsr). Only for the three restore points: the end of a run (value
+// kMxcsrStandard, Algorithm 2.3), SELF_CHECK after each plug-in (value read before it, Algorithm 2.4) and the reading
+// of a policy's name (value read before it, plugin_naming.cpp).
 void restore_mxcsr(std::uint32_t value) noexcept;
 
 }  // namespace sim::platform

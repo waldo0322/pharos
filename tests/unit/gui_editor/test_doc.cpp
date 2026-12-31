@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -12,6 +13,7 @@
 #include "gui/editor/atomic_save.hpp"
 #include "gui/editor/doc_writer.hpp"
 #include "gui/editor/scenario_doc.hpp"
+#include "gui/model/strings.hpp"
 #include "unit/gui_editor/editor_test_util.hpp"
 
 using namespace edtest;
@@ -56,6 +58,39 @@ TEST_CASE("Supplied example changes identify the settings a copy would save", "[
   CHECK(doc.find("meta.description")->as_string() == description);
 }
 
+TEST_CASE("every supplied scenario has a display title and description", "[gui_editor][doc]") {
+  const sim::gui::Strings strings;
+  std::size_t count = 0;
+  for (const auto& file : fs::directory_iterator(repo_root() / "scenarios")) {
+    if (file.path().extension() != ".toml") continue;
+    const auto stem = file.path().stem().string();
+    INFO(stem);
+    ++count;
+    auto doc = open_file(stem);
+    REQUIRE(doc.standard_origin());
+    const auto id = doc.meta_id();
+    const auto key = "template." + stem;
+    const auto* title = strings.find(key + ".title");
+    const auto* description = strings.find(key + ".description");
+    REQUIRE(title);
+    REQUIRE(description);
+    REQUIRE(sim::gui::supplied_template_text(id));
+    REQUIRE(sim::gui::supplied_template_text(id, true));
+    CHECK(std::string_view(sim::gui::supplied_template_text(id)) == title->en);
+    CHECK(std::string_view(sim::gui::supplied_template_text(id, true)) == description->en);
+    REQUIRE(sim::gui::supplied_example_title(strings, id));
+    if (id == "SCN-ARC-SINGLE" || id == "SCN-LOAD-BASE") continue;
+    CHECK(std::string_view(sim::gui::supplied_example_title(strings, id)) == title->en);
+    const auto created = ScenarioDoc::from_template(doc, "SCN-NEW");
+    CHECK(created.find("meta.title")->as_string() == title->en);
+    doc.identify_copy("SCN-COPY");
+    CHECK(doc.find("meta.title")->as_string() == std::string(title->en) + " (copy)");
+    REQUIRE(doc.find("meta.description"));
+    CHECK(doc.find("meta.description")->as_string() == description->en);
+  }
+  CHECK(count == 11);
+}
+
 TEST_CASE("comment scan ignores # inside every TOML string form", "[gui_editor][doc]") {
   CHECK(ed::has_toml_comment("a = 1 # c\n"));
   CHECK(ed::has_toml_comment("# head\na = 1\n"));
@@ -70,7 +105,8 @@ TEST_CASE("comment scan ignores # inside every TOML string form", "[gui_editor][
 
 TEST_CASE("standard scenario IDs of CH10 10.6.1 are reserved", "[gui_editor][doc]") {
   for (std::string_view id : {"SCN-BLAIR-T1", "SCN-BLAIR-T6", "SCN-BLAIR-ALL", "SCN-ARC-SINGLE", "SCN-LOAD-BASE",
-                              "SCN-LOAD-300", "SCN-LOAD-W2-BASE", "SCN-LOAD-W2-100", "SCN-OVERLOAD-DEMO"}) {
+                              "SCN-LOAD-300", "SCN-LOAD-W2-BASE", "SCN-LOAD-W2-100", "SCN-OVERLOAD-DEMO",
+                              "SCN-DEMO-50AC"}) {
     INFO(id);
     CHECK(ed::is_standard_scenario_id(id));
   }
@@ -188,6 +224,57 @@ TEST_CASE("13.3.3 serializer: first line, canonical rules 1 - 4, no meta.resolut
   CHECK(ed::save_text(r.tree(), schema(), kVersion).find("resolution") == std::string::npos);
 }
 
+TEST_CASE("A resolved file without a dwell rule keeps one length of all dwells after an edit", "[gui_editor][doc]") {
+  const std::string head = "[meta]\nkind = \"SCENARIO\"\nformat_version = \"1.0\"\nid = \"SCN-OLD\"\ntitle = \"old\"\n";
+  const std::string radar = "[radar]\ndwell_time_us = 1200\n";
+  const auto rule = [](const ScenarioDoc& d) {
+    const TomlValue* v = d.find("models.MDL-RAD-DWELL-v1");
+    return v ? v->as_string() : std::string();
+  };
+  for (const std::string kind : {"CONFIG", "FULL"}) {
+    CAPTURE(kind);
+    const std::string mark = "resolution = \"" + kind + "\"\n";
+    ScenarioDoc d = from_text(head + mark + "[models]\nMDL-RRM-SEARCH-v1 = \"NONE\"\n" + radar);
+    CHECK(rule(d) == "BLAIR");
+    CHECK(d.changed_settings().empty());
+    REQUIRE(d.set_value("meta.title", "\"new\"").ok());
+    const std::string text = ed::save_text(d.tree(), schema(), kVersion);
+    CHECK(text.find("MDL-RAD-DWELL-v1 = \"BLAIR\"\nMDL-RRM-SEARCH-v1 = \"NONE\"\n") != std::string::npos);
+    CHECK(text.find("resolution") == std::string::npos);
+    CHECK(rule(from_text(text)) == "BLAIR");
+    CHECK(rule(from_text(head + mark + radar)) == "BLAIR");  // without a [models] section
+    CHECK(rule(from_text(head + mark + "[models]\nMDL-RAD-DWELL-v1 = \"BY-RANGE\"\n" + radar)) == "BY-RANGE");
+  }
+  // An ordinary scenario gets nothing: the default applies to it.
+  CHECK(rule(from_text(head + radar)).empty());
+}
+
+TEST_CASE("The document of a resolved file has no records that only a resolved file may hold", "[gui_editor][doc]") {
+  const std::string head = "[meta]\nkind = \"SCENARIO\"\nformat_version = \"1.0\"\nid = \"SCN-OLD\"\ntitle = \"old\"\n";
+  const std::string targets =
+      "[[target]]\nderived.spawn_range_m = 50000.0\nid = 65536\nkind = \"AIRCRAFT-SEGMENTS\"\nname = \"ac-0\"\n"
+      "origin.group = \"ac\"\norigin.kind = \"GROUP\"\norigin.member = 0\nspawn_us = 5\n"
+      "[[target]]\nid = 65537\nkind = \"AIRCRAFT-ARC\"\nname = \"t1\"\norigin.kind = \"AIRCRAFT-ARC\"\n";
+  for (const std::string kind : {"CONFIG", "FULL"}) {
+    CAPTURE(kind);
+    ScenarioDoc d = from_text(head + "resolution = \"" + kind + "\"\n" + targets);
+    CHECK(d.changed_settings().empty());
+    REQUIRE(d.element_count(Section::TARGET) == 2);
+    CHECK(d.element(Section::TARGET, 0)->as_table().size() == 4);
+    CHECK(d.element(Section::TARGET, 1)->as_table().size() == 3);
+    REQUIRE(d.set_value("meta.title", "\"new\"").ok());
+    CHECK(d.changed_settings() == std::vector<std::string>{"meta.title"});
+    const std::string text = ed::save_text(d.tree(), schema(), kVersion);
+    INFO(text);
+    CHECK(text.ends_with("[[target]]\nid = 65536\nkind = \"AIRCRAFT-SEGMENTS\"\nname = \"ac-0\"\nspawn_us = 5\n\n"
+                         "[[target]]\nid = 65537\nkind = \"AIRCRAFT-ARC\"\nname = \"t1\"\n"));
+  }
+  // An ordinary scenario keeps what its author wrote, and the input checks refuse it.
+  const ScenarioDoc d = from_text(head + targets);
+  REQUIRE(d.element(Section::TARGET, 0)->find_path("origin.group") != nullptr);
+  CHECK(d.element(Section::TARGET, 0)->find_path("derived.spawn_range_m") != nullptr);
+}
+
 TEST_CASE("13.3.3 unknown keys: after the known keys of their table; unknown sections after the known ones",
           "[gui_editor][doc]") {
   const ScenarioDoc d = from_text(
@@ -226,11 +313,38 @@ TEST_CASE("atomic save through sim_platform: new file, replaced file, failure le
   const fs::path f = dir / "s.toml";
   REQUIRE(ed::save_file_atomic(f, "a = 1\n").ok());
   CHECK(read_text(f) == "a = 1\n");
+  write_text(dir / "s.toml.tmp", "scratch");
+  write_text(dir / "s.toml.old", "backup");
+  fs::create_directory(dir / "s.toml.new");
   REQUIRE(ed::save_file_atomic(f, "a = 2\n").ok());
   CHECK(read_text(f) == "a = 2\n");
-  CHECK_FALSE(fs::exists(dir / "s.toml.tmp"));
-  CHECK_FALSE(fs::exists(dir / "s.toml.old"));
+  CHECK(read_text(dir / "s.toml.tmp") == "scratch");
+  CHECK(read_text(dir / "s.toml.old") == "backup");
+  {
+    std::ifstream hold(f);
+    REQUIRE(hold.is_open());
+    const auto blocked = ed::save_file_atomic(f, "blocked");
+    CHECK(blocked.error == ed::SaveError::RENAME);
+    CHECK(blocked.os_error != 0);
+  }
+  CHECK(read_text(f) == "a = 2\n");
+  const auto permissions = fs::status(f).permissions();
+  fs::permissions(f, fs::perms::owner_read);
+  const auto denied = ed::save_file_atomic(f, "denied");
+  fs::permissions(f, permissions);
+  CHECK(denied.error == ed::SaveError::RENAME);
+  CHECK(denied.os_error != 0);
+  CHECK(read_text(f) == "a = 2\n");
+  CHECK(ed::save_file_atomic(f, "collision", false).error == ed::SaveError::CREATE);
   const ed::SaveOutcome bad = ed::save_file_atomic(dir / "no_such_folder" / "x.toml", "a = 3\n");
   CHECK(bad.error == ed::SaveError::WRITE);
+  CHECK(bad.os_error != 0);
   CHECK(read_text(f) == "a = 2\n");
+  fs::remove(f);
+  REQUIRE(ed::save_file_atomic(f, "copy", false).ok());
+  CHECK(read_text(f) == "copy");
+  CHECK(read_text(dir / "s.toml.tmp") == "scratch");
+  CHECK(read_text(dir / "s.toml.old") == "backup");
+  CHECK(fs::is_directory(dir / "s.toml.new"));
+  CHECK(std::distance(fs::directory_iterator(dir), fs::directory_iterator{}) == 4);
 }

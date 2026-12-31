@@ -381,7 +381,9 @@ LoadResult load_tv(const std::filesystem::path& vectors_dir, std::string_view id
     if (const std::string* s = string_at(*gen, "script")) tv.generator_script = *s;
     else err.push_back("meta.generator.script missing");
     const std::string* sha = string_at(*gen, "script_sha256");
-    if (sha == nullptr || sha->size() != 64) err.push_back("meta.generator.script_sha256 missing or not 64 hex digits");
+    if (sha == nullptr || sha->size() != 64 || sha->find_first_not_of("0123456789abcdef") != std::string::npos)
+      err.push_back("meta.generator.script_sha256: expected 64 lowercase hex digits, got " +
+                    (sha == nullptr ? std::string("no string") : *sha));
     const TomlValue* env = gen->find("env");
     if (env == nullptr || !env->is_table() || env->find("python") == nullptr) {
       err.push_back("meta.generator.env must be a table with python");

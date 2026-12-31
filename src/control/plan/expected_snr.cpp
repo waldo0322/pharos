@@ -7,8 +7,7 @@
 namespace sim::control {
 
 double snr_scale(const RadarInfo& radar, int waveform, double r_hat_m, double b_hat_rad, double e_hat_rad) {
-  // SPEC-GAP: EQ-07-048 gives no operation order. Chosen: the factors left to right as printed, with
-  // (R_ref/r)^4 = q2 * q2, q2 = q * q, and c_s^2 = c_s * c_s.
+  // EQ-07-048: multiply the factors from left to right, squaring the range ratio twice.
   const double q = kPdestRefRangeM / r_hat_m;
   const double q2 = q * q;
   const double cs = radar.scan_loss_amp_lin(b_hat_rad, e_hat_rad);

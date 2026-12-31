@@ -99,7 +99,7 @@ bool CsvFileWriter::flush_disk() {
     os_.flush();   // the stream's own buffer too, so that a failed write shows here and not at close
     written = static_cast<bool>(os_);
   }
-  // log.files bytes and sha256 describe the bytes that reached the file (CH12 12.7.1 "bytes on disk").
+  // Count and hash only complete, flushed writes. The file may contain more bytes after a failure.
   if (written) {
     sha_disk_.update(disk_buf_);
     disk_bytes_ += disk_buf_.size();

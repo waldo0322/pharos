@@ -186,7 +186,7 @@ void GuiTap::on_truth(std::span<const core::Cell> c) {
   for (std::size_t i = 0; i < last.size(); ++i) {
     last[i] = i < c.size() && !std::holds_alternative<std::monostate>(c[i]) ? encode(c[i]) : gui::empty_cell_for(types[i]);
   }
-  // TRUTH ring: grid index m = t / 50 000 a multiple of gui.truth_trail_every.
+  // TRUTH ring: grid index m = t / 50 000 a multiple of GuiParams::truth_trail_every.
   const std::int64_t every = std::max<std::int64_t>(p_.truth_trail_every, 1);
   if (*t % kTruthGridUs == 0 && (*t / kTruthGridUs) % every == 0) {
     std::copy(last.begin(), last.end(), ring_of(gui::Ring::TRUTH).append());

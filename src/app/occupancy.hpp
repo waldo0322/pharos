@@ -74,7 +74,7 @@ class OccupancyBins {
  public:
   OccupancyBins() = default;
   OccupancyBins(Time bin_us, Time t_end_us, Time t_sw_us) { reset(bin_us, t_end_us, t_sw_us); }
-  // bin_us = gui.util_bin_us (> 0), t_end_us = T_end, t_sw_us = t_sw of the run.
+  // bin_us = GuiParams::util_bin_us (> 0), t_end_us = T_end, t_sw_us = t_sw of the run.
   void reset(Time bin_us, Time t_end_us, Time t_sw_us);
 
   // [s, e) as kind k, cut to [0, T_end). A part that falls in a bin that is already closed is not counted (closed bins
@@ -91,8 +91,7 @@ class OccupancyBins {
   std::size_t close_ready(Time t_last, const std::optional<OccRunningLook>& running, std::vector<OccBinValues>& out);
   // The open bins of a snapshot: from the lowest bin not closed to bin floor(t_c / Delta_u), with B_j cut at t_c and
   // the running look's part [s, t_c) added to these copies only (its row adds the whole interval later). out is
-  // cleared first. SPEC-GAP: 13.2.9 says "up to bin floor(t_c / Delta_u)"; a bin starting at or after T_end is empty
-  // and never closes, so it is left out.
+  // cleared first. Omit bins starting at or after T_end.
   void open_bins(Time t_c, const std::optional<OccRunningLook>& running, std::vector<OccBinValues>& out);
   // Run end: closes every remaining bin with B_j cut at min(T_end, t_c); a running look's interval is inserted up to
   // t_c because its row never comes. Further inserts and closes do nothing. Returns the number closed.

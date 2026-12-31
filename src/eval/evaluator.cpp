@@ -121,9 +121,9 @@ rec::TrackEndReason end_code(TerminationReason r) { return static_cast<rec::Trac
 // Track ends after which Lambda^vis is defined: operational deletion, shed, predicted coverage exit (EQ-11-016).
 bool vis_reason(TerminationReason r) { return r != R::REJECT && r != R::INIT_FAIL; }
 
-// k t_d + t_sw of one look (CH03 EQ-03-010); an overflow ends the run (E-RES TIME_OVERFLOW).
-Time look_time_us(std::int8_t k, const EvaluatorConfig& cfg, Time now) {
-  return core::time_add_or_abort(core::time_mul_or_abort(k, cfg.t_d_us, now), cfg.t_sw_us, now);
+// C_J = k_J t_d,J + t_sw of one look (CH03 EQ-03-010); an overflow ends the run (E-RES TIME_OVERFLOW).
+Time look_time_us(const JobRecordView& j, const EvaluatorConfig& cfg, Time now) {
+  return core::time_add_or_abort(core::time_mul_or_abort(j.k, j.dwell_us, now), cfg.t_sw_us, now);
 }
 
 }  // namespace
@@ -252,11 +252,18 @@ std::array<bool, kMaxManeuverThresholds> Evaluator::maneuver(TargetRt& g, Time t
 bool Evaluator::close_target(world::TargetId bound, Time t_s, const DwellAim& aim) const {
   const LookCell cell =
       look_cell(cfg_.geo.site, aim.r_hat_m, aim.b_hat_rad, aim.e_hat_rad, lost_params_.vis_range_m, law_);
+  geo::GeoConfig look_geo = cfg_.geo;
+  look_geo.td_s = to_seconds(aim.dwell_us);   // the receive window of this look
   for (const std::unique_ptr<TargetRt>& g : tg_) {
     if (g->info.id == bound) continue;
     const std::optional<world::TruthStateEnu> s = truth(*g, t_s);
-    // chi_j(t_s) first: a truth within 1 m of the site is outside the coverage and has no direction (CH04 4.5.3).
-    if (s && coverage(s->p_enu_m).inside && in_look_cell(cfg_.geo.site, s->p_enu_m, cell)) return true;
+    if (!s) continue;
+    // The range condition of the cell alone excludes most targets.
+    if (std::fabs(slant_range(s->p_enu_m) - cell.r_hat_m) > cell.gate_half_m) continue;
+    // chi_j(t_s) before the angles: a truth within 1 m of the site is outside the coverage and has no direction
+    // (CH04 4.5.3).
+    if (geo::coverage(look_geo, s->p_enu_m, cfg_.tau_e_s, 0.0).inside && in_look_cell(cfg_.geo.site, s->p_enu_m, cell))
+      return true;
   }
   return false;
 }
@@ -281,11 +288,10 @@ void Evaluator::enter(Time now, bool apply_same_us) {
 }
 
 void Evaluator::apply_prepoints(Time limit, bool inclusive) {
-  // CH11 11.3 application order: a judgement at t_s is applied after the class <= 3 processing of us t_s and before
-  // any later evaluator processing. With t_sw = 0 it is applied inside check_before_pointing. A call carries no event
-  // class, so with t_sw > 0 entries with t_s < now are applied at the entry of every call and entries with t_s = now at
-  // the end of on_eval_tick(now) and at check_before_pointing(now); on_scenario_end drops the entries with t_s >= T_end
-  // (EQ-11-006: the only judgement at T_end is END).
+  // CH11 11.3: calls that advance evaluation apply overdue checks on entry. TRACK_UPDATE leaves other
+  // tracks' pending updates in place. on_sidecar, on_clamp, DEFER and ADMIT do not advance evaluation.
+  // Apply checks due at the current instant after the grid tick or at dispatch in check_before_pointing.
+  // With t_sw = 0 this includes the new look. At T_end only END is judged (EQ-11-006).
   std::size_t k = 0;
   while (k < prepoints_.size()) {
     const PendingPrepoint p = prepoints_[k];
@@ -397,7 +403,7 @@ void Evaluator::close_exposure(TargetRt& g, Time t, rec::OutReason why) {
 
 void Evaluator::on_eval_tick(Time t) {
   enter(t, false);
-  if (t >= cfg_.t_end_us) return;   // the T_end tick does nothing in the evaluator (Algorithm 11.5)
+  if (t >= cfg_.t_end_us) return;   // T_end flushes updates and applies overdue checks but takes no grid sample (11.3)
   ++n_grid_ticks_;
   // (1) target loop in TargetId order: coverage entry, GRID instant, coverage end, GRACE hold decision.
   for (const std::unique_ptr<TargetRt>& gp : tg_) {
@@ -437,15 +443,28 @@ void Evaluator::on_eval_tick(Time t) {
   std::vector<TargetRt*> y;
   for (const std::unique_ptr<TargetRt>& g : tg_)
     if (g->judge.t_in() >= 0 && !g->judge.exposure_ended() && g->tick_alive) y.push_back(g.get());
-  // (2) swap counting (Algorithm 11.2), tracks in TrackId order.
+  // (2) swap counting (Algorithm 11.2), tracks in TrackId order. d_N is never below its range term (EQ-11-013), and a
+  // track is assigned only to a target with d_N < A_th, so a target whose range term reaches A_th is left out. Two
+  // targets are always compared: the assigned one, because its d_N decides divergence, and the first of Y(t), because
+  // the comparison also gives the once-per-track warnings of the estimate.
+  std::vector<double> y_range;
+  y_range.reserve(y.size());
+  for (const TargetRt* g : y) y_range.push_back(slant_range(g->tick_truth.p_enu_m));
   std::vector<SwapCandidate> cand;
   for (const TrackId c : confirmed_live_) {
     const PredictResult* x = predicted(c, t);
     if (x == nullptr) continue;
     TrackRt& tr = *track(c);
+    const Vec<3> est_p = pos_of(x->x_pred);
+    const double r_hat = slant_range(est_p);
     cand.clear();
-    for (const TargetRt* g : y)
-      cand.push_back(SwapCandidate{g->info.id, judge_lost(tr, t, g->tick_truth.p_enu_m, pos_of(x->x_pred)).dn});
+    for (std::size_t k = 0; k < y.size(); ++k) {
+      const TargetRt& g = *y[k];
+      if (k > 0 && g.info.id != tr.swap.a &&
+          std::fabs(y_range[k] - r_hat) / lost_params_.range_crit_m >= cfg_.assign_thr)
+        continue;
+      cand.push_back(SwapCandidate{g.info.id, judge_lost(tr, t, g.tick_truth.p_enu_m, est_p).dn});
+    }
     const SwapStep st = tam_swap_step(tr.swap, cand, cfg_.assign_thr, cfg_.diverge_thr);
     if (st.swapped) {
       rec::EvalEventRec ev{};
@@ -684,8 +703,8 @@ void Evaluator::on_job_record(const JobRecordView& j) {
   enter(j.t_state_us, false);
   job_index_[j.job_id] = jobs_.size();
   jobs_.push_back(j);
-  // CH11 11.10.10 metric 88: an executed TRACK look counts with the test made at its dispatch (the track's look that
-  // started at start_us).
+  // Metric 88 counts a completed TRACK look if another target was in its beam and range gate. The test at dispatch
+  // uses truth at the start of the first dwell, t0 + t_sw (CH11 11.10.10).
   if (j.kind == JobKind::TRACK && j.state == JobState::DONE) {
     const TrackRt* tr = track(j.track_id);
     if (tr != nullptr && tr->look && tr->look->t0 == j.start_us && tr->look->close) ++n_close_looks_;
@@ -783,8 +802,8 @@ void Evaluator::fill_look_row(JobId job, TrackId c, Time now) {
       cells.aim_err_e_bw = pe.nu_e;
     }
     if (look != nullptr) cells.f1_pre_ok = look->pre_ok;
-    // The IMM initial state reaches the evaluator in no record; such a look is compared at s_J + t_sw like a look
-    // without update (CH11 11.0.3, CH12 12.5.1).
+    // A look that starts the filter retains the least-squares fix of the same job. Compare at the fix time,
+    // as for an own update. Without either, compare at the first dwell start (CH12 12.5.3).
     const bool post = tr->own && tr->own->job == job;
     const Time t_e = post ? tr->own->t_post : aim_t;
     std::optional<Vec<3>> est_p, est_v;
@@ -898,7 +917,7 @@ void Evaluator::build_results() {
       if (const auto it = done.find(j.primary()); it != done.end()) {
         for (const JobRecordView* jr : it->second) {
           if (jr->start_us < r.t_f1_us || jr->start_us >= w_end) continue;
-          r.waste_time_us = core::time_add_or_abort(r.waste_time_us, look_time_us(jr->k, cfg_, now_), now_);
+          r.waste_time_us = core::time_add_or_abort(r.waste_time_us, look_time_us(*jr, cfg_, now_), now_);
           r.waste_energy_j = r.waste_energy_j + static_cast<double>(jr->k) * e_dwell;
         }
       }
@@ -924,7 +943,7 @@ void Evaluator::build_results() {
       for (const JobRecordView* jr : cost_looks) {
         ++r.n_looks;
         r.energy_j = r.energy_j + static_cast<double>(jr->k) * e_dwell;
-        dwell_us = core::time_add_or_abort(dwell_us, core::time_mul_or_abort(jr->k, cfg_.t_d_us, now_), now_);
+        dwell_us = core::time_add_or_abort(dwell_us, core::time_mul_or_abort(jr->k, jr->dwell_us, now_), now_);
       }
       r.radar_time_s = to_seconds(dwell_us);
       r.cost = cost_terms(j.t_out() - j.t_in(), r.n_looks, r.energy_j, r.radar_time_s, cfg_.c1_time_weight_w,
@@ -1030,7 +1049,7 @@ RunEvalSummary Evaluator::finish() {
     spans.push_back(TrackSpan{tp->id, tp->t_conf, tp->l3_rejected || tp->deferred,
                               tp->t_end >= 0 ? std::optional<Time>(tp->t_end) : std::nullopt, tp->post});
   }
-  const RtParams prm{cfg_.t_d_us, cfg_.t_sw_us, cfg_.rho_s, cfg_.rt_quantiles};
+  const RtParams prm{cfg_.t_sw_us, cfg_.rho_s, cfg_.rt_quantiles};
   rt_ = rt_metrics(jobs, stops, blocks, clamps_, spans, prm, t_end);
   summary_ = build_summary(results_, rt_, run, cfg_);
 

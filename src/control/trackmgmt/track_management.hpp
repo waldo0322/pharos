@@ -64,7 +64,7 @@ class TrackManagement final : public ITrackManager, public ITracker, public core
   std::optional<PredictResult> predict(TrackId id, Time t_us) const override;
   std::optional<Vec<3>> accel(TrackId id, Time t_us) const override;
 
-  // The concrete manager: the gate threshold gamma3, set_k_decl, tests.
+  // The concrete manager: the gate threshold gamma3 and tests.
   [[nodiscard]] TrackManager& manager() noexcept { return tm_; }
   [[nodiscard]] const TrackManager& manager() const noexcept { return tm_; }
 

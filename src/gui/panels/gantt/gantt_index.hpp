@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 // What the beam timeline reads from the record stores (CH13 13.2.7 data column), indexed once when rows arrive
-// and not every frame (gui_shell advice): the LOOK rows (executed, discarded and cancelled jobs, with the 14 read-out
-// cells of 13.2.7), the stops and reserved blocks of the EVENT rows (STOP_START / STOP_END, BLOCK_START / BLOCK_END
-// pairs) and the decision reports. Rows the store has dropped by its cap (13.3b.6) are dropped here too. Live and
-// replay fill the same store type, so the index serves both; it starts over when the stores belong to a new run.
+// and not every frame (gui_shell advice): the LOOK rows (executed, discarded and cancelled jobs, with the 15 read-out
+// cells of 13.2.7) and the finished look that a stopped recording has no row of (RecordStores::ended_look), the stops
+// and reserved blocks of the EVENT rows (STOP_START / STOP_END, BLOCK_START / BLOCK_END pairs) and the decision
+// reports. Rows the store has dropped by its cap (13.3b.6) are dropped here too. Live and replay fill the same store
+// type, so the index serves both; it starts over when the stores belong to a new run.
 #pragma once
 
 #include <array>
@@ -22,15 +23,16 @@
 namespace sim::gui::gantt {
 
 // The looks.csv columns of the hover read-out (13.2.7), in the order the section lists them.
-inline constexpr std::size_t kReadoutCount = 14;
+inline constexpr std::size_t kReadoutCount = 15;
 inline constexpr std::array<int, kReadoutCount> kReadoutColumns{
     display::column_index(Ring::LOOK, "job_id"),      display::column_index(Ring::LOOK, "task_kind"),
     display::column_index(Ring::LOOK, "track_id"),    display::column_index(Ring::LOOK, "release_req_us"),
     display::column_index(Ring::LOOK, "release_us"),  display::column_index(Ring::LOOK, "deadline_us"),
     display::column_index(Ring::LOOK, "start_us"),    display::column_index(Ring::LOOK, "end_us"),
     display::column_index(Ring::LOOK, "lateness_us"), display::column_index(Ring::LOOK, "k"),
-    display::column_index(Ring::LOOK, "wf0"),         display::column_index(Ring::LOOK, "clamped"),
-    display::column_index(Ring::LOOK, "job_state"),   display::column_index(Ring::LOOK, "end_cause")};
+    display::column_index(Ring::LOOK, "dwell_us"),    display::column_index(Ring::LOOK, "wf0"),
+    display::column_index(Ring::LOOK, "clamped"),     display::column_index(Ring::LOOK, "job_state"),
+    display::column_index(Ring::LOOK, "end_cause")};
 
 constexpr bool readout_columns_found() noexcept {
   for (const int c : kReadoutColumns) {
@@ -47,6 +49,7 @@ struct LookRec {
   JobKindCode kind = JobKindCode::SEARCH;
   TrackId track = 0;                // 0: search job
   JobStateCode state = JobStateCode::DONE;
+  Time t_req = kNoTimeUs;           // when the job was requested
   Time release_req = kNoTimeUs;     // r^req_J
   Time release = kNoTimeUs;         // r_J
   Time deadline = kNoTimeUs;        // d_J
@@ -94,7 +97,7 @@ struct TimeRef {
 class TimelineIndex {
  public:
   // Brings the index up to the rows the stores hold now. run is any pointer that changes with the run (the RunStatic
-  // copy); a different run, other stores, or stores that went back (a new run in the same session) start it over.
+  // copy); a different run or the rows of another run in the same stores start it over.
   // Rows whose string cells have not arrived yet are taken in a later call. Returns true when it started over.
   bool update(const RecordStores& st, const void* run);
   void clear();
@@ -117,6 +120,8 @@ class TimelineIndex {
   void decisions_in(Time from, Time to, std::vector<std::uint32_t>& out) const;
 
   std::size_t live_looks() const noexcept { return looks_.size() - look_head_; }
+  // End of the last executed look, kNoTimeUs without one. The beam runs one look at a time.
+  Time last_look_end() const noexcept { return by_start_.empty() ? kNoTimeUs : looks_[by_start_.back().i].end; }
 
  private:
   bool add_look(const Cell* row, std::uint64_t seq, const StringTable& strings);
@@ -124,16 +129,13 @@ class TimelineIndex {
   void trim_looks(std::uint64_t first_live);
   void trim_events(std::uint64_t first_live);
   void rebuild_look_refs();
-  bool same_run(const RecordStore& looks) const;
 
-  const RecordStores* stores_ = nullptr;
   const void* run_ = nullptr;
+  std::uint64_t look_generation_ = 0;   // of the two stores
+  std::uint64_t event_generation_ = 0;
   std::uint64_t look_seq_ = 0;       // last LOOK row indexed
-  std::uint64_t look_received_ = 0;
   std::uint64_t event_seq_ = 0;      // last EVENT row looked at
-  std::uint64_t event_received_ = 0;
-  std::uint64_t first_look_seq_ = 0; // first LOOK row indexed and its job (run identity check)
-  JobId first_look_job_ = 0;
+  bool ended_look_read_ = false;     // RecordStores::ended_look is in looks_
 
   std::vector<LookRec> looks_;       // ring order; [look_head_, size) are live
   std::size_t look_head_ = 0;

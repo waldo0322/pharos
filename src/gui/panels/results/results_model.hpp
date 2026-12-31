@@ -7,9 +7,6 @@
 // Operator view (13.3.2): the target table and its cause bars are shown in both views (13.3.2 last bullet). The
 // summary.csv rows of the 13.3.2 closed list, the evaluator columns 21 - 31 of tracks.csv and the lifetime bands are
 // analyst elements.
-// SPEC-GAP: 13.2.12 says "the summary.csv rows as they are"; 13.3.2 names only the RESOURCES summary values in its closed
-// list; RESULTS applies the same list (gui/model/truth_filter.hpp), and treats the evaluator columns of tracks.csv
-// (CH12 12.6.1 producer table, rows 21 - 31) and the bands (coverage interval, F1 marks) as truth elements.
 #pragma once
 
 #include <array>
@@ -24,6 +21,7 @@
 #include <pharos/types.hpp>
 
 #include "gui/display/quantity.hpp"
+#include "gui/model/strings.hpp"
 #include "gui/panels/results/csv_text.hpp"
 #include "gui/panels/results/run_files.hpp"
 #include "gui/panels/results/series_export.hpp"
@@ -53,6 +51,9 @@ std::span<const ColumnDef> track_columns() noexcept;
 
 // Screen text of one CSV cell by its column (empty stays empty; text that is not a number is shown as it is).
 std::string cell_screen_text(std::string_view cell, const ColumnDef& col);
+// The name and the tooltip of one CSV cell that holds a code. The end of a track and the detailed reason of a target
+// are recorded outcomes.
+VariantText cell_meaning(std::string_view cell, const ColumnDef& col);
 // Column head: the CSV name with the screen unit, "t_evt_us [s]".
 std::string column_head_text(const ColumnDef& col);
 
@@ -127,8 +128,8 @@ inline constexpr std::array<std::string_view, 6> kCauseBars{"F0", "F1", "F2A", "
 inline constexpr std::size_t kExcludedFilter = kCauseBars.size();
 inline constexpr std::size_t kFailuresFilter = kExcludedFilter + 1;
 inline constexpr std::size_t kEvaluatedFilter = kFailuresFilter + 1;
-inline constexpr std::array outcome_labels{"Never confirmed", "Position-error loss", "Primary track deleted in coverage",
-    "Primary track deleted outside coverage", "Policy rejection or drop", "Ended without scored failure", "Excluded",
+inline constexpr std::array outcome_labels{"Never confirmed", "Position-error loss", "Primary track deleted near target",
+    "Primary track deleted off target", "Policy rejection or drop", "Ended without scored failure", "Excluded",
     "Failures", "Evaluated targets"};
 struct CauseCounts {
   std::array<std::int64_t, kCauseBars.size()> n{};
@@ -149,11 +150,9 @@ struct TimeSpan {
   Time b = 0;
 };
 
-// SPEC-GAP: 13.2.12 names the band parts only (coverage interval, track interval, F1, deletion, censoring). Taken here:
-// One target's band: coverage interval [t_in_us, t_out_g_us) (t_out_g_us empty: T_end), the primary track
-// [t_create_us, t_end_us) from tracks.csv (without tracks.csv: [t_conf_us, t_del_us)), the other tracks bound to the
-// target (tracks.csv bind_target_id, analyst), and the marks: F1 at t_f1_us, delete at t_del_us unless the primary
-// track lived to the scenario end (del_reason SCENARIO_END is no delete), censored at t_evt_us when state = CENSORED.
+// A target band combines coverage, primary and other bound track intervals, F1 at t_f1_us, deletion
+// at t_del_us unless the scenario ended, and censoring at t_evt_us. Without a primary track row,
+// use confirmation and deletion times. A missing interval end defaults to T_end.
 struct LifetimeBand {
   std::size_t row = 0;                 // targets.csv row
   std::int64_t target_id = 0;
@@ -166,8 +165,7 @@ struct LifetimeBand {
 };
 std::vector<LifetimeBand> build_bands(const CsvText& targets, const CsvText* tracks, Time t_end);
 
-// The series of the band figure (13.2.12 export). SPEC-GAP: the tokens are not listed (fixed
-// tokens next to the plot code):
+// Band figure series:
 //   COVERED_TARGETS  number of shown targets inside their coverage interval at t
 //   TRACKED_TARGETS  number of shown targets whose primary track is alive at t
 inline constexpr std::string_view kSeriesCoveredTargets = "COVERED_TARGETS";

@@ -31,12 +31,12 @@ std::string general_text(double x, int precision);
 using sim::gui::txt_ms;
 using sim::gui::txt_s;
 // Clock form h:mm:ss.ffffff by the same integer arithmetic; hours have no digit limit.
-// SPEC-GAP: 13.4.4 shows the clock form only for t >= 0; a negative time gets the sign of txt_s in front.
+// A negative time has a leading minus sign.
 std::string clock_text(std::int64_t t_us);
 
 // EQ-13-021: "0", "1", scientific(p, 2) below 1e-4, fixed(p, 4), and "1-" scientific(1 - p, 2) above 1 - 1e-4. The
 // bounds compare p itself with the binary64 constants 1e-4 and 1.0 - 1e-4 (never 1 - p).
-// SPEC-GAP: a value outside [0, 1] is outside the definition; it is shown as fixed(p, 4).
+// Finite values outside [0, 1] use four decimal places.
 std::string txt_p(double p);
 
 // EQ-13-022: fixed(10 log10 y, 2) for y > 1e-10, "<=-100.00" otherwise (y is a linear power ratio).
@@ -46,7 +46,7 @@ std::string txt_db(double y);
 std::string shortest_text(double x);
 
 // 13.4.4: the copy of a display-only value (13.4.6 prediction, extrapolated truth, aggregated ratio): the EQ-12-001
-// shortest round-trip string and the EQ ID of its formula. SPEC-GAP: "<value><TAB><EQ ID>".
+// shortest round-trip string followed by a tab and the EQ ID of its formula.
 std::string display_copy_text(double x, std::string_view eq_id);
 
 // Screen text of a value of kind q (13.4.4 table). Integer overload: TIME and DURATION use EQ-13-020 exactly, COUNT,

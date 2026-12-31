@@ -96,17 +96,18 @@ SampleRun write_sample_run(const fs::path& dir, const SampleOptions& o) {
     ser::Value w = obj();
     w.set("severity", text("WARNING"));
     w.set("code", text("W-CFGINACTIVE"));
-    w.set("rule", text("CFG_INACTIVE"));
-    w.set("key", text("alg.dm.band_eval"));
-    w.set("message", text("W-CFGINACTIVE CFG_INACTIVE scenarios/scn_blair_t1.toml:12:1 alg.dm.band_eval = \"AT-CONFIRM\": "
-                          "the key is not active and is left out"));
+    w.set("rule", text("CFG_INACTIVE_KEY"));
+    w.set("key", text("search.dwells_per_frame"));
+    w.set("message", text("W-CFGINACTIVE CFG_INACTIVE_KEY scenarios/scn_blair_t1.toml:12:1 search.dwells_per_frame = 300: "
+                          "key is not used by variant NONE of MDL-RRM-SEARCH-v1"));
     validation.push_back(std::move(w));
     ser::Value u = obj();
     u.set("severity", text("WARNING"));
-    u.set("code", text("W-LAMBDA"));
-    u.set("rule", text("CFG_LAMBDA"));
+    u.set("code", text("W-HIGHLOAD"));
+    u.set("rule", text("SCN_HIGHLOAD"));
     u.set("key", ser::Value::null());
-    u.set("message", text("W-LAMBDA CFG_LAMBDA registry - = -: lambda declared by a preset"));
+    u.set("message", text("W-HIGHLOAD SCN_HIGHLOAD scenarios/scn_blair_t1.toml:1:1 - = -: the nominal utilization estimate "
+                          "reaches 1.25 at 10000000 us (CH10 EQ-10-019)"));
     validation.push_back(std::move(u));
   }
   m.set("validation", std::move(validation));

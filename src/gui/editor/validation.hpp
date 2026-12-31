@@ -64,7 +64,7 @@ struct ValidationResult {
   std::vector<InputFileState> files;           // scenario file (when read) and every preset candidate
   std::vector<PresetLayer> presets;
   std::optional<Provenance> provenance;        // with config
-  std::optional<GuiParams> gui;                // gui.* of C when valid
+  std::optional<GuiParams> gui;                // display values when valid
   std::map<std::int64_t, std::string> source_groups;
   std::optional<PreviewData> preview;          // Algorithm 13.7 when S3 passed
 };

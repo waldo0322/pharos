@@ -24,7 +24,8 @@ struct FakeRunConfig {
   std::uint32_t run_index = 0;
   int n_targets = 16;
   Time t_end_us = 120'000'000;
-  Time t_d_us = 1000;              // dwell length; one instant per dwell boundary
+  Time t_d_us = 1000;              // shortest dwell; one instant per t_d_us
+  bool dwell_by_range = false;     // dwells of one, two or three t_d_us: target below 50 km, below 100 km, farther
   Time track_period_us = 1'000'000;
   int k_track = 2;                 // dwells per track look
   GuiParams gui;                   // ring sizes, P_snap, L_max, start_paused, Delta_u, ended fade

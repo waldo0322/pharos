@@ -135,7 +135,7 @@ CostTerms cost_terms(Time h_us, std::int64_t n_looks, double energy_j, double ra
   CostTerms c{false, 0.0, 0.0, 0.0, 0.0, false, 0.0};
   if (h_us <= 0) return c;
   // EQ-11-034 operation order: E-bar = E / H and T-bar = T / H with H in seconds, one division each.
-  // SPEC-GAP: EQ-11-037 gives no operation order for T^samp; it is H / n in seconds, one division.
+  // EQ-11-037 divides the same exposure in seconds by the number of looks.
   const double h = to_seconds(h_us);
   c.has_cost = true;
   c.e_bar_jps = energy_j / h;
@@ -147,16 +147,6 @@ CostTerms cost_terms(Time h_us, std::int64_t n_looks, double energy_j, double ra
     c.t_samp_s = h / static_cast<double>(n_looks);
   }
   return c;
-}
-
-double weighted_target_mean(std::span<const double> c, std::span<const double> v) noexcept {
-  double num = 0.0;
-  double den = 0.0;
-  for (std::size_t i = 0; i < c.size() && i < v.size(); ++i) {
-    num = num + v[i] * c[i];
-    den = den + v[i];
-  }
-  return num / den;
 }
 
 }  // namespace sim::eval

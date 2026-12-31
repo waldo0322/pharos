@@ -9,7 +9,7 @@
 using namespace sim::gui;
 using namespace sim::gui::tables;
 
-TEST_CASE("refresh clock: strings change at most gui.text_refresh_hz (13.3b.7, REQ-GUI-017)", "[gui_tables]") {
+TEST_CASE("refresh clock: strings change at most text_refresh_hz (13.3b.7, REQ-GUI-017)", "[gui_tables]") {
   CHECK(refresh_period_us(4.0) == 250'000);
   CHECK(refresh_period_us(1.0) == 1'000'000);
   CHECK(refresh_period_us(60.0) == 16'667);  // ceil(10^6 / 60): never faster than the limit

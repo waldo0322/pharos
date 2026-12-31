@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Tests of tests/harness/harness_api.hpp: the truth-override decorator of hook 1 (CH14 Algorithm 14.7 line 11) and
-// the per-run seam object.
+// Standalone tests of the truth override and settings in tests/harness/harness_api.hpp.
 #include "harness_api.hpp"  // first: the header must be self-contained
 
 #include <array>
@@ -102,7 +101,7 @@ TEST_CASE("TruthOverrideSim without an override is the scenario's target simulat
   CHECK(scenario.n_queries == 2);
 }
 
-TEST_CASE("Seams: defaults are the release behaviour; the set functions change one run's object only",
+TEST_CASE("Seams: hooks default to null or disabled and setters affect only one object",
           "[harness][seams]") {
   sim::test::Seams a;
   const sim::test::Seams b;
@@ -122,7 +121,7 @@ TEST_CASE("Seams: defaults are the release behaviour; the set functions change o
   sim::test::set_gate_bypass(a, false);
   CHECK_FALSE(a.gate_bypass);
 
-  // The replay resource manager enters through the factory, which owns nothing until the run calls it.
+  // Assigning a resource manager factory does not invoke it.
   bool called = false;
   a.make_rrm = [&called](const sim::test::RrmSeamContext&) -> std::unique_ptr<sim::control::IResourceManager> {
     called = true;

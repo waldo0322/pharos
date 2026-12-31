@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Which binomial tail rule reproduces TV-VV-007 and TV-VV-008. The published values are SciPy 1.13.1's
-// binom.cdf / binom.sf (vv_stats.py binom_p2), i.e. the exact tails: they agree with a 50-digit outward sum to
+// binom.cdf / binom.sf, i.e. the exact tails: they agree with a 50-digit outward sum to
 // 2e-12. The CH11 11.10.3 recurrence named by the INF-VVSTAT-v1 card, summed from j = 0 with the mirrored upper tail
 // F_Bin(n - x; n, 1 - p0), misses them; the anchored rule meets them.
 #include <catch2/catch_test_macros.hpp>
@@ -42,7 +42,7 @@ long double small_lower(int x, int n, long double p) {
 TEST_CASE("The anchored rule reproduces TV-VV-007 and TV-VV-008 (rel 1e-6)", "[vvstat]") {
   struct R {
     std::int64_t x, n;
-    double p0, scipy;  // vv_stats.py binom_p2 at full precision
+    double p0, scipy;  // two-sided SciPy tails at full precision
   };
   const R rows[] = {{180610, 200000, 0.909518, 1.9521145285286654e-23},
                     {182000, 200000, 0.909518, 0.4550391323688795},

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // tests/unit/eval/test_judge.cpp: TV-EVL-004 (21 cause cases and the MISASSOC cases C12a - C12e), CH11 11.13.1. The
-// harness puts the abstract observations of the table straight into the judgement layer (geometry bypassed), as the
-// reference implementation ch11_fail_ref.py does.
+// harness sends the observations directly to the judgment layer, bypassing geometry.
 
 #include <optional>
 #include <string>
@@ -48,7 +47,7 @@ LostResult as_lost(const Err& e) {   // q_b = |db| / thB, q_e = |de| / thE: beam
   return classify(a, LostParams{});
 }
 
-// The observation kinds of TV-EVL-004 (ch11_fail_ref.py).
+// The observation kinds of TV-EVL-004.
 struct Obs {
   enum Kind { CUE, COV_IN, CONFIRM, UPDATE, CHECK, TERM, EXIT, END } kind;
   Time t;
@@ -104,7 +103,7 @@ struct Result {
   Time t_mis, residual;
 };
 
-// The driver of ch11_fail_ref.py run_case.
+// Apply one sequence of abstract observations.
 Result run(const std::vector<Obs>& obs, const Variant& v = {}) {
   Result res{};
   const JudgeParams p{SampleVariant::GRID_PREDWELL_EVENT, v.rule, v.h_c, 201'000, kTend};

@@ -248,7 +248,7 @@ TEST_CASE("publish_run_folder: a rename blocked for the whole call, with --overw
   auto& s = *r->sink;
   fs::create_directories(r->dir);
   logs_test::write_file(r->dir / "old.txt", "old");
-  fs::create_directories(sim::log::trash_folder(r->dir));   // left by an earlier failed replacement
+  fs::create_directories(sim::log::trash_folder(r->dir));   // leftover from a completed replacement
   logs_test::write_file(sim::log::trash_folder(r->dir) / "stale.txt", "stale");
   s.begin_run(logs_test::view_for(LogLevel::L0));
   s.emit_run_metrics(logs_test::evaluator_rows());
@@ -278,6 +278,50 @@ TEST_CASE("publish_run_folder: a rename blocked for the whole call, with --overw
   CHECK_FALSE(fs::exists(r->dir / "old.txt"));
   CHECK_FALSE(fs::exists(sim::log::trash_folder(r->dir)));
   CHECK_FALSE(fs::exists(sim::log::work_folder(r->dir)));
+}
+
+TEST_CASE("publish_run_folder: failure to restore a displaced run keeps both sets of results", "[logs][finalize]") {
+  const fs::path dir = logs_test::fresh_dir("fin_restore") / "run";
+  const fs::path tmp = sim::log::work_folder(dir);
+  const fs::path trash = sim::log::trash_folder(dir);
+  REQUIRE(sim::log::open_work_folder(dir));
+  fs::create_directory(dir);
+  logs_test::write_file(dir / "old.txt", "old");
+  logs_test::write_file(tmp / "DONE", "new");
+  const sim::log::RenameSteps steps{
+      [&](const fs::path& from, const fs::path& to) {
+        if (from == tmp) fs::create_directory(dir);   // another writer took the destination
+        return sim::platform::rename_write_through(from, to);
+      },
+      [](int) {}};
+  const auto out = sim::log::publish_run_folder(dir, true, steps);
+  CHECK_FALSE(out.renamed);
+  CHECK_FALSE(out.last.ok());
+  REQUIRE(out.restore);
+  CHECK_FALSE(out.restore->ok());
+  CHECK(read_file(trash / "old.txt") == "old");
+  CHECK(read_file(tmp / "DONE") == "new");
+  CHECK(fs::is_empty(dir));
+}
+
+TEST_CASE("remove_tree: a deletion that stops at an open file leaves no DONE", "[logs][finalize]") {
+  const fs::path dir = logs_test::fresh_dir("fin_remove") / "run";
+  fs::create_directories(dir);
+  logs_test::write_file(dir / "config.resolved.toml", "c");
+  logs_test::write_file(dir / "DONE", "d");
+  {
+    std::ifstream held(dir / "config.resolved.toml");
+    REQUIRE(held.is_open());
+    CHECK(sim::log::remove_tree(dir).status == sim::platform::IoStatus::busy);
+    CHECK_FALSE(fs::exists(dir / "DONE"));
+    CHECK(fs::exists(dir / "config.resolved.toml"));
+  }
+  CHECK(sim::log::remove_tree(dir).ok());
+  CHECK_FALSE(fs::exists(dir));
+  CHECK(sim::log::remove_tree(dir).ok());
+  fs::create_directories(dir / "DONE" / "below");   // a folder of this name does not stop the deletion
+  CHECK(sim::log::remove_tree(dir).ok());
+  CHECK_FALSE(fs::exists(dir));
 }
 
 TEST_CASE("publish_run_folder: an existing target without --overwrite is not retried", "[logs][finalize]") {
@@ -634,7 +678,7 @@ TEST_CASE("finalize: calls that ILogSink forbids are recorded as ABORT_RESOURCE 
     CHECK(events[3] == "7,0,RUN_END,,ENGINE,,,,,ABORT_RESOURCE,,,,,,,");
   }
   {
-    // REJECTED after begin_run: CH12 12.1.2 allows DONE, manifest.json and summary.csv only.
+    // A rejection after begin_run gives ABORT_RESOURCE with rule INTERNAL.
     auto r = make_run("fin_defect_rejected_late", LogLevel::L1);
     r->sink->begin_run(logs_test::view_for(LogLevel::L1));
     const sim::log::FinalResult fin = r->sink->finalize(RunStatus::REJECTED, nullptr, {});

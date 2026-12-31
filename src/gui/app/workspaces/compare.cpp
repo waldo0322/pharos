@@ -2,6 +2,7 @@
 #include "gui/app/widgets.hpp"
 #include "gui/app/shell_ui.hpp"
 #include "gui/app/file_dialogs.hpp"
+#include "core/utf8_path.hpp"
 #include "gui/editor/output_path.hpp"
 #include "imgui.h"
 
@@ -194,7 +195,7 @@ class PairChooser final : public Panel {
       reason = ctx.str.fmt("compare.refuse.identity", {{"fields", fields}, {"a", left}, {"b", right}});
     }
     std::error_code ec;
-    const bool same = a.seed && b.seed && std::filesystem::equivalent(std::filesystem::u8path(a.path), std::filesystem::u8path(b.path), ec);
+    const bool same = a.seed && b.seed && std::filesystem::equivalent(core::path_from_utf8(a.path), core::path_from_utf8(b.path), ec);
     ImGui::Separator();
     ImGui::BeginDisabled(!reason.empty());
     if (ui::primary_action("Open comparison")) {
@@ -254,6 +255,7 @@ class PairChooser final : public Panel {
   std::vector<Completed> completed_;
   std::string list_root_;
   bool listing_ = false;
+  bool listing_failed_ = false;
   std::jthread scanner_;
 
   void stop_listing() {
@@ -263,6 +265,7 @@ class PairChooser final : public Panel {
     }
     completed_.clear();
     listing_ = false;
+    listing_failed_ = false;
     list_root_.clear();
   }
 
@@ -274,56 +277,67 @@ class PairChooser final : public Panel {
       list_root_ = root;
       listing_ = true;
       scanner_ = std::jthread([this, root, baseline = slots_[0]](std::stop_token stop) {
-        namespace fs = std::filesystem;
-        std::error_code ec;
-        const auto schema = replay::embedded_manifest_schema();
         std::vector<Completed> found;
-        const auto directory = fs::u8path(root.empty() ? "out" : root);
-        for (fs::recursive_directory_iterator it(directory, fs::directory_options::skip_permission_denied, ec), end;
-             schema && !stop.stop_requested() && !ec && it != end; it.increment(ec)) {
-          if (it.depth() == 0 && (it->path().filename() == "_deps" || it->path().filename() == "build"))
-            it.disable_recursion_pending();
-          if (it.depth() >= 3) it.disable_recursion_pending();
-          if ((it.depth() != 2 && it.depth() != 3) || it->path().filename() != "DONE") continue;
-          const auto folder = it->path().parent_path();
-          std::error_code same_error;
-          if (fs::equivalent(folder, fs::u8path(baseline.path), same_error)) continue;
-          replay::RunFolder run;
-          std::string digest;
-          if (!compare::read_compare_manifest(folder, *schema, run, digest).ok() || run.done_status != "OK") continue;
-          const auto h = compare::run_head(run);
-          const auto label = h.scenario_id + " · " + h.policy_name + " · Seed " + h.master_seed +
-                             " · Run number " + std::to_string(h.run_index) + " · " + h.saved;
-          Completed entry{h.folder_path, label, h.saved, h.identity + "\n" + h.folder_path,
-                          h.scenario_id == baseline.scenario && baseline.seed == h.master_seed && baseline.run == h.run_index};
-          found.push_back(std::move(entry));
+        bool failed = false;
+        try {
+          namespace fs = std::filesystem;
+          std::error_code ec;
+          const auto schema = replay::embedded_manifest_schema();
+          const auto directory = core::path_from_utf8(root.empty() ? "out" : root);
+          for (fs::recursive_directory_iterator it(directory, fs::directory_options::skip_permission_denied, ec), end;
+               schema && !stop.stop_requested() && !ec && it != end; it.increment(ec)) {
+            if (it.depth() == 0 && (it->path().filename() == "_deps" || it->path().filename() == "build"))
+              it.disable_recursion_pending();
+            if (it.depth() >= 3) it.disable_recursion_pending();
+            if ((it.depth() != 2 && it.depth() != 3) || it->path().filename() != "DONE") continue;
+            const auto folder = it->path().parent_path();
+            std::error_code same_error;
+            if (fs::equivalent(folder, core::path_from_utf8(baseline.path), same_error)) continue;
+            replay::RunFolder run;
+            std::string digest;
+            if (!compare::read_compare_manifest(folder, *schema, run, digest).ok() || run.done_status != "OK") continue;
+            const auto h = compare::run_head(run);
+            const auto label = h.scenario_id + " · " + h.policy_name + " · Seed " + h.master_seed +
+                               " · Run number " + std::to_string(h.run_index) + " · " + h.saved;
+            Completed entry{h.folder_path, label, h.saved, h.identity + "\n" + h.folder_path,
+                            h.scenario_id == baseline.scenario && baseline.seed == h.master_seed && baseline.run == h.run_index};
+            found.push_back(std::move(entry));
+          }
+          std::stable_sort(found.begin(), found.end(), [](const auto& a, const auto& b) {
+            if (a.matching != b.matching) return a.matching;
+            if (a.saved != b.saved) return a.saved > b.saved;
+            return a.path < b.path;
+          });
+        } catch (...) {
+          failed = true;
         }
-        if (stop.stop_requested()) return;
-        std::stable_sort(found.begin(), found.end(), [](const auto& a, const auto& b) {
-          if (a.matching != b.matching) return a.matching;
-          if (a.saved != b.saved) return a.saved > b.saved;
-          return a.path < b.path;
-        });
         std::lock_guard lock(list_mutex_);
-        completed_ = std::move(found);
+        listing_failed_ = failed;
+        if (!failed) completed_ = std::move(found);
         listing_ = false;
       });
     }
     std::vector<Completed> entries;
-    bool searching;
+    bool searching, failed;
     {
       std::lock_guard lock(list_mutex_);
       entries = completed_;
       searching = listing_;
+      failed = listing_failed_;
     }
     ImGui::TextUnformatted("Completed runs in the output destination");
+    if (failed) {
+      ui::warning_text("Could not list completed runs in the output folder.");
+      if (ui::link("Try again")) stop_listing();
+      return;
+    }
     if (entries.empty()) {
       if (searching) ImGui::TextUnformatted("Looking for completed runs…");
       else {
-        const auto directory = std::filesystem::u8path(root);
+        const auto directory = core::path_from_utf8(root);
         const auto parent = directory.parent_path();
         const auto abbreviated = (parent == directory.root_path() || parent == directory ? directory :
-            directory.root_path() / std::filesystem::u8path("…") / parent.filename() / directory.filename()).u8string();
+            directory.root_path() / core::path_from_utf8("…") / parent.filename() / directory.filename()).u8string();
         const std::string display(abbreviated.begin(), abbreviated.end());
         ImGui::TextWrapped("No completed run %s was found under output folder %s. Choose a candidate folder%s.",
                            current_b.empty() ? "other than Baseline A" : "to replace the current B", display.c_str(),
@@ -395,7 +409,7 @@ class PairChooser final : public Panel {
     static const auto schema = replay::embedded_manifest_schema();
     compare::CompareFolder checked;
     std::error_code path_error;
-    const auto folder = std::filesystem::u8path(slot.path);
+    const auto folder = core::path_from_utf8(slot.path);
     if (!schema)
       slot.error = "Run schema unavailable.";
     else if (slot.path.empty())
@@ -560,7 +574,7 @@ void ShellUi::compare_workspace() {
       raise(GuiEvent::OPEN_RUN, args);
     } else if (request->action == compare::CardAction::ShowOutcomesFile) {
       select_side(side);
-      const auto path = std::filesystem::u8path(side_folder(side)) / "targets.csv";
+      const auto path = core::path_from_utf8(side_folder(side)) / "targets.csv";
       const auto name = path.u8string();
       const std::string file(name.begin(), name.end());
       if (script_mode_) record_text("Explorer file   " + file);
@@ -579,7 +593,7 @@ void ShellUi::compare_workspace() {
         record_text("Explorer folder   " + path);
         if (!script_explorer) return;
       }
-      const auto dir = std::filesystem::u8path(path);
+      const auto dir = core::path_from_utf8(path);
       std::error_code ec;
       if (!std::filesystem::is_directory(dir, ec) ||
           reinterpret_cast<std::intptr_t>(

@@ -3,21 +3,16 @@
 
 One file per test vector, `tests/vectors/<TV ID>.toml`, in the format of spec CH14 14.1.6. Bulky arrays and other
 data a TV reads go to `tests/vectors/data/` and are listed in the TV's `[[data]]` table. This file fixes the
-conventions the spec leaves open. Code that follows them:
-`tools/vv/tvlib.py` (writer, schema check, freeze hash, spot check) and `tests/harness/tv/` (C++ loader, comparison,
-binding type). Public checkouts can validate the committed vectors and compute their freeze hashes.
-Regeneration reads the chapter tables. The document checks require the full maintainer specification.
+conventions the spec leaves open. The Python tools in `tools/vv/tvlib.py` write and validate the files and compute
+their freeze hashes. The C++ loader, comparison and binding type are in `tests/harness/tv/`.
 
 ## Current coverage
 
-`tests/vectors/TV-*.toml` contains 67 files. The CH03 and CH04 indexes have all 16 execution and 21 geometry files. The directory also contains four CH02 files, 15 CH10 files, ten CH12 files and one CH14 file. The emitted IDs for each chapter are listed below. The release command `pharos.exe --verify vectors` reports `rows=67 pass=62 fail=0 not_run=5 skip=0`. TV-ARC-005, TV-EXE-005, TV-SCN-009, TV-SCN-017 and TV-VV-001 run in test executables.
+`tests/vectors/TV-*.toml` contains 67 files. These include 16 CH03 execution files and 21 CH04 geometry files. The directory also contains four CH02 files, 15 CH10 files, ten CH12 files and one CH14 file. The emitted IDs for each chapter are listed below. The release command `pharos.exe --verify vectors` reports `rows=67 pass=62 fail=0 not_run=5 skip=0`. TV-ARC-005, TV-EXE-005, TV-SCN-009, TV-SCN-017 and TV-VV-001 run in test executables.
 
-With the full maintainer specification and `PILOT_REGISTRY_DOCS=ON`, the coverage test in `tests/unit/tv/test_tv_vectors.cpp` reads the two indexes in CH10 §10.9.1 and CH12 §12.12.1. Every indexed vector has a file and a binding, except `TV-SCN-007` while its CH10 §10.9.1 row gives the status "regeneration pending U-14". No other row is exempt, whatever its text says.
+`tests/unit/tv/test_tv_vectors.cpp` compares vector files with bindings. A chapter can also cite a C++ test that needs no vector file.
 
-| Index | Indexed | Files with bindings | Awaiting regeneration: neither file nor binding |
-|---|---:|---:|---|
-| CH10 §10.9.1 | 16 | 15 | `TV-SCN-007` |
-| CH12 §12.12.1 | 10 | 10 | — |
+TV-LOG-003, TV-LOG-004 and TV-LOG-006 to TV-LOG-011 test file formats with synthetic rows, manifests, folder names and model cards. Their values need not describe a single consistent run.
 
 The `BLAIR-CAL` default conversion comparison runs in `tests/unit/radar/test_monopulse_cal.cpp`. Its 80 reference conversions at eight pointings are in `tests/unit/radar/tv_rad_cal_data.hpp`, with `tools/python/ch06/mono_cal_ref.py` as the independent reference. CH06 §6.15.1 records the tolerances. These cases have no TV identifier, TOML vector or harness binding and do not enter the coverage counts above.
 
@@ -29,42 +24,34 @@ For the calculation behind CH06’s pattern, angular-error and detected-sample c
 
 ## Who writes the files
 
-- Never by hand. Each chapter has an emitter `tools/python/<chapter>/tv_emit.py` that runs or imports the generator
-  scripts the spec names (kept in `tools/python/<chapter>/`) and formats their output with `tvlib`. The emitter
-  computes no expected value; where a generator only prints rounded tables, the emitter evaluates the generator's
-  own functions on the generator's own inputs and names the generator line.
-- By default, `tvlib` reads the flat chapters in `docs/` when `docs/B_glossary.md` exists.
-  Pass `--spec DIR` to read a chapter from another folder. An emitter requires each English table to have the number
-  of rows it writes, so a changed table stops it instead of being skipped. Every table row must have the header's
-  number of cells, and every printed row, cell or record that an emitter compares field by field must have exactly
-  the number of fields it is compared with (`tvlib.paired`), so a lost field stops the emitter too.
-- Inputs a generator keeps in local code are taken from the spec text. Expected values the spec derives by hand or by
-  rule (domain-error tokens, verdicts of a stated rule) are literals in the emitter with their section.
+- Generate each file with its chapter's `tools/python/<chapter>/tv_emit.py`. The emitter runs or imports the
+  reference scripts in the same directory and formats their output with `tvlib`. For rounded output, the emitter
+  calls the reference functions to retain the full binary64 values.
+- The scripts supply the inputs, including literal cases and files from the repository. Regeneration is independent
+  of the chapter text. The emitter records expectations derived directly from rules, such as domain errors.
 - `meta.generator.script` is the spec-named generator; `meta.generator.env` holds `python` and, only when the script
   or a sibling module it imports uses them, `numpy`, `scipy`, `mpmath` (versions of the running interpreter; the
   emitter warns when they differ from CH14 14.1.6: Python 3.12.7, NumPy 1.26.4, SciPy 1.13.1, mpmath 1.3.0).
-- Every number the spec prints for a TV is spot-checked against the emitted value: hex reals bit for bit, 16-digit
-  hex as uint64, integers exactly, decimals within half a unit of the last printed digit. An emitter stops when the
-  spec and the generator disagree.
 
 Run `python -I -B tools/vv/tvlib.py check` to validate the committed files (REQ-VV-001).
 Run `python -I -B tools/vv/tvlib.py freeze` to print their freeze hashes (CH14 14.1.4).
 
-The commands below read the indicated chapter from `DIR` using the Python environment of CH14 14.1.6.
+Run the emitters from the repository root with the Python environment of CH14 14.1.6.
 
 ```text
-python -I tools/python/ch02/tv_emit.py --spec DIR  # TV-ARC-001, 002, 003, 005
-python -I tools/python/ch03/tv_emit.py --spec DIR  # TV-EXE-001 .. 016
-python -I tools/python/ch04/tv_emit.py --spec DIR  # TV-GEO-001 .. 015, 017, 018, 020 .. 023
-python -I tools/python/ch10/tv_emit.py --spec DIR  # TV-SCN-001 .. 006, 008 .. 012, 015 .. 018
-python -I tools/python/ch12/tv_emit.py --spec DIR  # TV-LOG-001 .. 004, 006 .. 011
-python -I tools/python/ch14/tv_emit.py --spec DIR  # TV-VV-001
+python -I tools/python/ch02/tv_emit.py  # TV-ARC-001, 002, 003, 005
+python -I tools/python/ch03/tv_emit.py  # TV-EXE-001 .. 016
+python -I tools/python/ch04/tv_emit.py  # TV-GEO-001 .. 015, 017, 018, 020 .. 023
+python -I tools/python/ch10/tv_emit.py  # TV-SCN-001 .. 006, 008 .. 012, 015 .. 018
+python -I tools/python/ch12/tv_emit.py  # TV-LOG-001 .. 004, 006 .. 011
+python -I tools/python/ch14/tv_emit.py  # TV-VV-001
 ```
 
-With the full maintainer specification, `python -I -B tools/vv/test_tvlib.py` checks the emitters' field counts.
+`python -I -B tools/vv/test_tvlib.py` checks case counts and field names for selected vectors from each emitter and tests time rounding and `--only` selection.
 
 Generators run with `python -I -X utf8` from `out/tools/<chapter>/<script>.<sha256[:16]>/`, which caches their
-output by script hash; `--only TV-...` limits an emitter to some TVs. Generators whose `main()` writes next to the
+output by script hash. With `--only TV-EXE-008,TV-EXE-009`, the CH03 emitter writes only the two named vectors,
+even when other vectors share the calculation. Generators whose `main()` writes next to the
 script (`tv_cfg.py`, `tv_validate.py`, `tv_arc.py`) or whose import reads `sys.argv` (`tv_arc_set2.py`) are imported
 with their output discarded and without arguments, never run, so that the tree stays unchanged. TVs whose
 expectations the chapter defines by rule (TV-SCN-016, 017, 018) name the chapter's `tv_emit.py` as their generator
@@ -81,7 +68,7 @@ expectations the chapter defines by rule (TV-SCN-016, 017, 018) name the chapter
 | text, tokens, hashes | TOML string; enumerations as their spec tokens. A byte string (an encoded record) is its lower-case hex text. A U+FEFF inside a text input is written as the escape `\uFEFF` |
 | vector, matrix | array; matrix = array of rows |
 | typed cell (a CSV row cell, TV-LOG-004, TV-LOG-009) | the TOML value of its type (integer, real, boolean, token string); the empty inline table `{}` is an absent value (empty cell) |
-| JSON or TOML document as input | a TOML string holding the exact text (CRLF and escapes as the case needs them); a document the spec prints byte for byte (a manifest) is a `[[data]]` file written with exactly those bytes |
+| JSON or TOML document as input | A TOML string holds the exact text, including any CRLF line endings and escapes the case needs. For a longer document such as a sample manifest, the chapter links to the `[[data]]` file. |
 | edit of a JSON document | array of `{op, path, json}`: `op` = `set`, `erase` or `append`, `path` a JSON Pointer without `~` escapes, `json` the JSON text of the value (absent for `erase`) |
 
 ## Keys
@@ -98,11 +85,10 @@ expectations the chapter defines by rule (TV-SCN-016, 017, 018) name the chapter
   `north_south`, `stages`, `probe`), never by looking at the expected keys.
 - A binding may read product files of the tree that the code under test reads in a run (`schemas/`, `presets/`)
   through `TvFile::repo_file`; an expected value never comes from such a file.
-- Rule-derived expectations are literals in the emitter, checked against the spec cell they come from (the
-  TV-SCN-012 rule tokens, the TV-LOG-006 schema verdicts). Multisets of messages are written in byte order.
-- A generator output that the spec prints corrected is replaced in the emitter, next to a comment naming the cell,
-  and then compared with the printed cell (TV-SCN-002 row 12: `tv_cfg.py` pads the shortest digits with zeros, CH10
-  prints the exact integer of `std::to_chars`).
+- The emitter records rule-derived expectations such as TV-SCN-012 rule tokens and TV-LOG-006 schema verdicts.
+  Multisets of messages are written in byte order.
+- In TV-SCN-002 row 12, the emitter supplies the exact integer from `std::to_chars` for the C++ and resolved
+  TOML forms. The `tv_cfg.py` formatter pads the shortest digits with zeros for that input.
 
 ## Tolerance
 
@@ -130,10 +116,7 @@ expectations the chapter defines by rule (TV-SCN-016, 017, 018) name the chapter
   `pu_scenario_th`. `pu_tv_pipeline_th_tests` runs these bindings (tag `[TV][<family>][hooks]`); in
   `pu_tv_pipeline_tests` and `pharos.exe` the entry has no evaluation function, and `--verify vectors` reports the
   vector `NOT-RUN`.
-- Every TV file requires a binding and every binding requires a file. With the full maintainer specification and
-  `PILOT_REGISTRY_DOCS=ON`, the coverage test also checks the CH10 and CH12 vector indexes (§10.9.1 and §12.12.1). `TV-SCN-007`, whose CH10 10.9.1 row
-  gives the status "regeneration pending U-14", has neither file nor binding; its emitter writes none and stops once
-  the chapter drops the mark. A row without that ID and status is never exempt.
+- Every TV file requires a binding and every binding requires a file.
 - Run one TV: `pu_tv_pipeline_tests TV-GEO-004`; one case: add `-c "<case name>"`; all engine and ordinary test bindings: `pu_tv_pipeline_tests "[TV]"`. Run the S3 candidate checks with `pu_tv_pipeline_th_tests TV-SCN-009`.
 
 ## Campaign fixtures
@@ -151,7 +134,7 @@ with `--out DIR` to write the E2, E3, E4, E6 and E9 tables.
 ## Adding a TV
 
 1. Put the generator the chapter names into `tools/python/<chapter>/` if it is not there.
-2. Add the TV to the chapter's `tv_emit.py` (keys in the docstring, spot checks of every printed number) and run it.
+2. Add the TV to the chapter's `tv_emit.py` (list the input and expected keys in its docstring) and run it.
 3. Add a binding to the `tests/harness/bindings/bind_*.cpp` table of its family and answering unit
    (`bindings.hpp` names them) and run the tests. The TV file is written before the binding and the binding is coded
    against it.

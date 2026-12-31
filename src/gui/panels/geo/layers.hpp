@@ -17,13 +17,13 @@ enum class GeoScreen : std::uint8_t { PPI, B_SCOPE, C_SCOPE };
 
 enum class Layer : std::uint8_t {
   FOV,             // field-of-view edges alpha_f +- B_max (C-scope: the B, E frame and the tilt line e_b)
-  RANGE_RINGS,     // rings every gui.ppi.ring_step_m with km text
+  RANGE_RINGS,     // rings every GuiParams::ppi_ring_step_m with km text
   RECEIVE_WINDOW,  // R_min, R_max dotted rings of the waveform (CH04 EQ-04-037)
-  WEDGES,          // the last gui.ppi.wedge_count dwell wedges (C-scope: beam footprints, EQ-13-017)
+  WEDGES,          // the last GuiParams::ppi_wedge_count dwell wedges (C-scope: beam footprints, EQ-13-017)
   GATE,            // range-gate ring piece of the running look (EQ-13-017)
   TRACKS,          // state symbols (13.4.2) and TrackId text
-  VELOCITY,        // velocity leader of gui.ppi.vel_leader_s
-  TRAIL,           // posterior positions of the last gui.ppi.trail_us (LOOK records)
+  VELOCITY,        // velocity leader of GuiParams::ppi_vel_leader_s
+  TRAIL,           // posterior positions of the last GuiParams::ppi_trail_us (LOOK records)
   ELLIPSE,         // error ellipse (EQ-13-024 - 027, 030) with the 13.4.6 legend
   TRUTH,           // target symbol, TargetId, trail, track-truth link, F1 mark (analyst view only)
   DETECTIONS,      // C-scope: detections of the last 5 s with the +-1 sigma cross (13.5.2)
@@ -40,10 +40,8 @@ struct LayerInfo {
   bool truth;                   // hidden in the operator view (13.2.5 column "Operator view")
 };
 
-// Table order = drawing order of the toggles. SPEC-GAP: 13.2.6 says the B-scope has the PPI layers; for the C-scope
-// it names only the tilt line, the footprint, the detections and the ellipse. Range rings, the receive window and the
-// gate are ranges and have no place on the B, E axes, so the C-scope does not have them; its wedge layer draws the
-// footprints and its FOV layer the B, E limits with the tilt line.
+// The table orders the toggles. The C-scope has angular axes, so it omits range rings, the receive
+// window and the range gate. Its wedge layer shows beam footprints.
 inline constexpr std::array<LayerInfo, kLayerCount> kLayers{{
     {Layer::FOV, K("geo.layer.fov"), true, true, true, false},
     {Layer::RANGE_RINGS, K("geo.layer.range_rings"), true, true, false, false},

@@ -144,7 +144,8 @@ CellDecision decide_cell(std::int64_t e, std::span<const DecisionRun> runs_in, d
     }
   }
   if (n_ok_targets > 0) out.estimate = static_cast<double>(x_ok) / static_cast<double>(n_ok_targets);
-  // 11.10.4 table: a single-target cell has N_rho <= 1 in every run and at least one OK run.
+  // CH11 11.10.6, step 2 below EQ-11-045: CP requires at least one OK run in the group and at most
+  // one target per run, including the imputed counts for stopped runs.
   out.single_target =
       out.n_ok > 0 && std::all_of(d_plus.begin(), d_plus.end(), [](const CountRun& c) { return c.n <= 1; });
   out.n_runs = static_cast<std::int64_t>(d_plus.size());

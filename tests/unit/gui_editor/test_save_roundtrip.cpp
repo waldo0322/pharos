@@ -128,6 +128,49 @@ TEST_CASE("REQ-GUI-024: a file opened and saved without an edit resolves to the 
   }
 }
 
+TEST_CASE("Save preserves literal dots in test keys and table names", "[gui_editor][save]") {
+  const auto dir = scratch("quoted_keys");
+  const auto source = dir / "source.toml";
+  const auto saved = dir / "saved.toml";
+  auto bytes = read_text(scenario_file("scn_arc_single"));
+  replace(bytes, "purpose = \"EXPERIMENT\"", "purpose = \"TEST\"");
+  bytes += "\n[test]\n\"a.b\" = 1\nc.d = 2\n[test.\"c.d\"]\n\"x.y\" = 3\n";
+  write_text(source, bytes);
+  const auto original = batch_resolve(source);
+  ed::EditorService editor(editor_config());
+  REQUIRE(editor.open(utf8(source)));
+  editor.save(save_args(saved));
+  REQUIRE(editor.last_save().ok());
+  const auto text = read_text(saved);
+  CHECK(text.find("\n\"a.b\" = 1\n") != std::string::npos);
+  CHECK(text.find("\n[test.c]\nd = 2\n") != std::string::npos);
+  CHECK(text.find("\n[test.\"c.d\"]\n\"x.y\" = 3\n") != std::string::npos);
+  const auto after = batch_resolve(saved);
+  CHECK(after.h_cfg == original.h_cfg);
+  CHECK(after.h_full == original.h_full);
+  CHECK(after.resolved == original.resolved);
+}
+
+TEST_CASE("Save keeps quoted unknown names distinct from dotted target fields", "[gui_editor][save]") {
+  const auto dir = scratch("quoted_fields");
+  const auto source = dir / "source.toml";
+  const auto saved = dir / "saved.toml";
+  write_text(source, "\"top.key\" = 1\n[meta]\nkind = \"SCENARIO\"\nformat_version = \"1.0\"\nid = \"SCN-X\"\n"
+                     "[\"extra.table\"]\n\"a.b\" = 2\n[[target_group]]\nname = \"g\"\n\"x.y\".z = 3\n"
+                     "[[target]]\nname = \"t\"\narc.alt_m = 5000.0\n\"arc.alt_m\" = 4\n");
+  ed::EditorService editor(editor_config());
+  REQUIRE(editor.open(utf8(source)));
+  editor.save(save_args(saved));
+  REQUIRE(editor.last_save().ok());
+  const auto text = read_text(saved);
+  CHECK(text.find("\n\"top.key\" = 1\n") != std::string::npos);
+  CHECK(text.find("\n[\"extra.table\"]\n\"a.b\" = 2\n") != std::string::npos);
+  CHECK(text.find("\n\"x.y\".z = 3\n") != std::string::npos);
+  CHECK(text.find("\narc.alt_m = 5000.0\n") != std::string::npos);
+  CHECK(text.find("\n\"arc.alt_m\" = 4\n") != std::string::npos);
+  CHECK(sim::serial::parse_toml(text).ok());
+}
+
 TEST_CASE("Save protects an unedited supplied example at its own path", "[gui_editor][save]") {
   ed::EditorService editor(editor_config());
   const auto source = scenario_file("scn_arc_single");
@@ -138,6 +181,70 @@ TEST_CASE("Save protects an unedited supplied example at its own path", "[gui_ed
   const auto check = editor.check_save(save_args(source));
   CHECK_FALSE(check.same_bytes);
   CHECK(read_text(source) == bytes);
+}
+
+TEST_CASE("The file of a run stays as it is, and its copy is an ordinary scenario without the presets",
+          "[gui_editor][save]") {
+  const fs::path dir = scratch("run_file_copy");
+  // A scenario of the user that names a preset. The file of its run holds the values of that preset.
+  std::string own = read_text(scenario_file("scn_load_base"));
+  replace(own, "id = \"SCN-LOAD-BASE\"", "id = \"SCN-OWN-LOAD\"");
+  write_text(dir / "own.toml", own);
+  const Resolved run = batch_resolve(dir / "own.toml");
+  REQUIRE(run.resolved.find("presets = [") != std::string::npos);
+  REQUIRE(run.resolved.find("resolution = \"CONFIG\"") != std::string::npos);
+  const fs::path file = dir / "config.resolved.toml";
+  write_text(file, run.resolved);
+
+  ed::EditorService e(editor_config());
+  REQUIRE(e.open(utf8(file)));
+  REQUIRE(e.doc() != nullptr);
+  CHECK(e.doc()->from_run());
+  CHECK_FALSE(e.doc()->standard_origin());
+  CHECK(e.save_requires_copy());
+  CHECK_FALSE(e.needs_new_id());
+  const std::string title = e.doc()->tree().find_path("meta.title")->as_string();
+  // In place the save is refused under every spelling of the path, with or without a new ID.
+  for (const fs::path& target : {file, dir / "." / "config.resolved.toml", dir / "CONFIG.RESOLVED.TOML"}) {
+    INFO(utf8(target));
+    for (const char* id : {"", "SCN-RUN-COPY"}) {
+      e.save(save_args(target, id));
+      CHECK(e.last_save().error == ed::SaveError::STANDARD_FILE);
+    }
+  }
+  CHECK(read_text(file) == run.resolved);
+  CHECK(e.doc()->from_run());
+  // Under another name: no mark of a run, no presets, the recorded title and the new ID.
+  const fs::path copy = dir / "copy.toml";
+  e.save(save_args(copy, "SCN-RUN-COPY"));
+  REQUIRE(e.last_save().ok());
+  CHECK(read_text(file) == run.resolved);
+  CHECK_FALSE(e.doc()->from_run());
+  CHECK_FALSE(e.save_requires_copy());
+  const std::string text = read_text(copy);
+  CHECK(text.find("presets") == std::string::npos);
+  CHECK(text.find("resolution") == std::string::npos);
+  ed::EditorService again(editor_config());
+  REQUIRE(again.open(utf8(copy)));
+  CHECK_FALSE(again.doc()->from_run());
+  CHECK(again.doc()->meta_id() == "SCN-RUN-COPY");
+  CHECK(again.doc()->tree().find_path("meta.title")->as_string() == title);
+  // The copy passes the input checks on its own, and it may be saved in place.
+  batch_resolve(copy);
+  again.save(save_args(copy));
+  CHECK(again.last_save().ok());
+  // A run file can take the place of an ordinary document after the save check.
+  again.edit(edit_args("meta.title", "\"Unsaved changes\""));
+  std::int64_t wall = 0;
+  validated(again, wall, false);
+  REQUIRE(again.check_save({}).valid);
+  write_text(copy, run.resolved);
+  again.save({});
+  CHECK(again.last_save().error == ed::SaveError::STANDARD_FILE);
+  CHECK(again.save_error().find("If you changed a supplied example, also choose a new scenario ID.") != std::string::npos);
+  CHECK(again.has_unsaved_edits());
+  CHECK_FALSE(again.check_save({}).valid);
+  CHECK(read_text(copy) == run.resolved);
 }
 
 TEST_CASE("An unreadable or reserved template preserves the active draft and its validation", "[gui_editor][template]") {
@@ -257,7 +364,7 @@ TEST_CASE("TST-GUI-002 at model level: NEW from template, one EDIT_VALUE, SAVE; 
     CHECK(run.h_cfg == gui.h_cfg);
     // The saved file starts with the 13.3.3 line and has logging.level = "L3" (CH12 12.1a).
     const std::string text = read_text(out);
-    CHECK(text.rfind("# saved by PHAROS 0.0.0-pilot\n", 0) == 0);
+    CHECK(text.rfind("# saved by PHAROS v1.2.3\n", 0) == 0);
     CHECK(text.find("[logging]\nlevel = \"L3\"\n") != std::string::npos);
   }
 }

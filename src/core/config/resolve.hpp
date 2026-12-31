@@ -90,6 +90,9 @@ struct ResolveResult {
   ValidationLog log;                     // sorted by the key of 10.5.1
 };
 
+// A FULL scenario or the resolved configuration of a run on one (CH10 10.1.8).
+bool has_expanded_targets(Resolution resolution, const serial::TomlValue& tree);
+
 ResolveResult resolve_config(const ScenarioInput& input, const ResolveOptions& opt, const Schema& schema,
                              const registry::Registry& reg, const FileSource& files);
 

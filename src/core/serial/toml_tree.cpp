@@ -344,9 +344,8 @@ TomlValue convert_root(const toml::table& t, const PosMap& pos, std::vector<Toml
   return convert_table(t, path, SourcePos{}, ctx);
 }
 
-// SPEC-GAP: bound on the parse-and-patch rounds of parse_toml (CH10 10.1.5 asks for every message of S0): one parse
-// per overflowing real would be quadratic in a file made of them. Past the bound, the literals found are reported
-// without a key path and the rest of the file is not read.
+// Bound the number of reparses for overflowing reals in S0 (CH10 10.1.5). At the limit, report the
+// literals found without key paths and stop reading the file.
 constexpr std::size_t kMaxOverflowLiterals = 64;
 
 }  // namespace
@@ -484,8 +483,7 @@ void append_toml_key(std::string& out, std::string_view key) {
   for (const char c : key) {
     bare &= (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
   }
-  // SPEC-GAP: CH10 10.1.8 writes keys but does not say how a key with other characters is written; such keys are
-  // unknown keys (CH10 10.1.1) and should not reach a resolved file, so a basic string is the smallest choice.
+  // Quote keys outside the bare-key alphabet as TOML basic strings.
   if (bare) {
     out.append(key);
   } else {

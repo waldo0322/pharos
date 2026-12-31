@@ -69,6 +69,7 @@ struct KeyRow {
   bool inactive_policy = false;
   bool error = false;                     // one of those messages is E-CFG
   bool locked = false;                    // a REFERENCE-layer field of the SETTINGS default view (13.2.2): read only
+  bool inactive = false;                  // the selected variant does not use it: read only, its input can be removed
 
   bool highlighted() const noexcept { return !rules.empty(); }
   bool left_at_default() const noexcept {
@@ -96,6 +97,8 @@ const TomlValue* inherited_value(const KeyRow& row, const ed::ValidationResult* 
 std::optional<TomlValue> run_override_value(const ed::EditorService& editor, std::string_view path);
 // The registry item of a [models] key ("models.MDL-RAD-LOOKCOMB-v1" -> "MDL-RAD-LOOKCOMB-v1"), else empty.
 std::string_view models_item(const KeyRow& r) noexcept;
+// Option text is scoped by model ID or setting path.
+std::string_view variant_owner(const KeyRow& r) noexcept;
 
 // Track classes the forms show (13.2.2 class tables): the predefined classes, the classes the document declares and
 // the classes of C; predefined first, then byte order.
@@ -114,8 +117,6 @@ std::string copy_text(const TomlValue& v);
 // "inherited" mark of a class key received from the parent class, and the presets the scenario value replaced.
 std::string layer_text(const KeyRow& r, std::span<const std::string> shadowed, const Strings& str);
 // The presets of the scenario layer's meta.presets that set the same key (13.2.1: "the scenario value wins").
-// SPEC-GAP: the validation result does not keep the preset trees (a request to the
-// editor model); the screens pass the trees once the result holds them, an empty span until then.
 std::vector<std::string> shadowed_presets(const KeyRow& r, std::span<const ed::PresetLayer> presets);
 // The marks next to a field (13.2.2): unit, range, extension range, default, defining chapter; one per line.
 std::string field_label(const KeyRow& row, const Strings& str);

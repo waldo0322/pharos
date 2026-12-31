@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The beam timeline's own display choices (CH13 13.2.7): the time window [t_disp - W_p, t_disp + W_f] with
-// "follow" on, or a fixed window that the user drags; zoom; the row mode (gui.gantt.rows) and the queue order. They are
-// seeded from the applied gui.* values at every apply moment of 13.3.1 (ViewModel::gui_epoch) and otherwise belong
+// "follow" on, or a fixed window that the user drags; zoom; the row mode (GuiParams::gantt_rows) and the queue order. They are
+// seeded from the applied GuiParams values at every apply moment of 13.3.1 (ViewModel::gui_epoch) and otherwise belong
 // to the screen. Pure functions over a small struct, so the window rules are tested without a window.
 #pragma once
 
@@ -38,7 +38,7 @@ struct ViewState {
   bool recording = false;             // a recording's earliest visible instant is zero
 };
 
-// Seeds rows, window and follow from the applied gui.* values (13.3.1 apply moment); the queue order goes back to
+// Seeds rows, window and follow from the applied GuiParams values (13.3.1 apply moment); the queue order goes back to
 // release time. Returns true when it seeded (epoch differs from the last seed).
 bool seed(ViewState& v, const GuiParams& gui, std::uint64_t epoch);
 // The window at display time t_disp (screens use max(0, t_disp)). Follow: [t_disp - W_p, t_disp + W_f]; fixed:
@@ -50,7 +50,7 @@ void pan(ViewState& v, Time t_disp, Time delta_us) noexcept;
 // Zoom by steps of 5/4 (steps > 0 narrows the window) keeping anchor at the same place in the window; follow keeps
 // t_disp as its anchor. The ratio W_p : W_f is kept.
 void zoom(ViewState& v, Time t_disp, Time anchor, int steps) noexcept;
-// Home (13.3.6 fit the whole view): the gui.* window again, follow on.
+// Home (13.3.6 fit the whole view): the GuiParams window again, follow on.
 void fit(ViewState& v, const GuiParams& gui) noexcept;
 // F (13.3.6): follow on, keeping the zoom.
 void follow(ViewState& v) noexcept;

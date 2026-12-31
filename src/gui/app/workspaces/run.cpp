@@ -6,6 +6,7 @@
 #include "imgui.h"
 #include "gui/app/shell_parts.hpp"
 #include "gui/app/file_dialogs.hpp"
+#include "core/utf8_path.hpp"
 #ifdef PHAROS_SETUP_EDITORS
 #include "gui/editor/editor_service.hpp"
 #endif
@@ -107,7 +108,7 @@ struct SelectionPane final : Panel {
     outcome_source = index;
     recorded_failures.clear();
     if (!index) return;
-    auto bytes = replay::read_whole_file(std::filesystem::u8path(vm.run_folder) / "targets.csv");
+    auto bytes = replay::read_whole_file(core::path_from_utf8(vm.run_folder) / "targets.csv");
     if (!bytes) return;
     const auto targets = results::CsvText::parse(std::move(*bytes));
     if (!targets) return;
@@ -132,7 +133,13 @@ SelectionPane& inspection(std::map<std::string, std::unique_ptr<Panel>>& panels,
   auto& entry = panels["Investigation/" + address + "/" + std::to_string(static_cast<int>(owner.side))];
   if (!entry) entry = std::make_unique<SelectionPane>();
   auto& pane = static_cast<SelectionPane&>(*entry);
-  if (pane.state.source != source || (!replay && pane.state.epoch != vm.gui_epoch) || vm.state == GuiState::STARTING) {
+  std::string recording;
+#ifdef PHAROS_RECORDING_SERVICE
+  if (const auto* index = replay && vm.replay ? vm.replay->index() : nullptr)
+    recording = RunInspection::recording_id(index->folder());
+#endif
+  // A new run can have replaced the recording in the same folder.
+  if (pane.state.outdated(source, recording, vm.gui_epoch, !replay) || vm.state == GuiState::STARTING) {
     pane.state = {};
 #ifdef PHAROS_SETUP_EDITORS
     pane.checked_start_warnings = false;
@@ -151,6 +158,7 @@ SelectionPane& inspection(std::map<std::string, std::unique_ptr<Panel>>& panels,
     pane.state.source = source;
     pane.state.epoch = vm.gui_epoch;
   }
+  if (!recording.empty()) pane.state.recording = recording;
   if (!vm.truth_shown) pane.state.restrict_viewpoint();
   return pane;
 }
@@ -219,8 +227,10 @@ void SelectionPane::draw(PanelContext& ctx) {
     if (!ctx.final_timeline && decision_time_suffix.empty())
       stamp = fine_release ? txt_s(r.inspected) + " s" : time_readout(r.inspected);
     if (ctx.final_timeline && !r.interval) {
+      // The run ended before the release of this job: the time is the one planned for it.
+      const char* release = r.outcome == "Not released yet" ? "release at" : "released at";
       for (const auto& [key, label] : {std::pair{"end_us","finished at"}, {"t_term_us","ended at"},
-           {"t_evt_us","at"}, {"t_us","at"}, {"start_us","started at"}, {"release_us","released at"}}) {
+           {"t_evt_us","at"}, {"t_us","at"}, {"start_us","started at"}, {"release_us",release}}) {
         const auto field = std::find_if(r.fields.begin(), r.fields.end(), [&](const auto& f) { return f.name == key; });
         if (field == r.fields.end()) continue;
         const auto& raw = field->exact ? *field->exact : field->value;
@@ -415,9 +425,9 @@ void SelectionPane::draw(PanelContext& ctx) {
           const auto label = record_label(field.name, ctx.vm.rs, dwell, evaluator).label;
           label_width = std::max(label_width, ImGui::CalcTextSize(label.data(), label.data() + label.size()).x);
         }
-        const float room = ImGui::GetContentRegionAvail().x;
+        const float table_width = ImGui::GetContentRegionAvail().x;
         if (ImGui::BeginTable("fields", 2, ImGuiTableFlags_RowBg)) {
-          ImGui::TableSetupColumn("Setting", ImGuiTableColumnFlags_WidthFixed, std::min(room * .65f, label_width + 16.f * ctx.scale));
+          ImGui::TableSetupColumn("Setting", ImGuiTableColumnFlags_WidthFixed, std::min(table_width * .65f, label_width + 16.f * ctx.scale));
           ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
           for (const auto& field : r.fields) {
             if (!visible(field)) continue;
@@ -452,6 +462,7 @@ void SelectionPane::draw(PanelContext& ctx) {
               else if (field.name == "end_cause") value = "—";
             }
             ImGui::PushID(field.name.c_str());
+            const bool cut = ImGui::CalcTextSize(value.c_str()).x > ImGui::GetContentRegionAvail().x;
             const bool active = can_copy && state.selected_field == field.name;
             ImGui::BeginDisabled(!available);
             if (ImGui::Selectable(value.c_str(), active)) {
@@ -469,6 +480,8 @@ void SelectionPane::draw(PanelContext& ctx) {
               else ImGui::SetTooltip("No association evidence is available at this inspection time.");
             } else if (!available && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
               ImGui::SetTooltip("%s", value == "—" ? "This record has no value for this field." : "The job has not reached this point.");
+            else if (cut) ImGui::SetItemTooltip("%s", (value + (field.explanation.empty() ? "" : "\n" + field.explanation)).c_str());
+            else if (!field.explanation.empty()) ImGui::SetItemTooltip("%s", field.explanation.c_str());
             ImGui::PopID();
           }
           ImGui::EndTable();
@@ -477,6 +490,7 @@ void SelectionPane::draw(PanelContext& ctx) {
       }
       if (!event && !r.job && !r.outcome.empty() && r.outcome != subject && r.title != "Look details" && r.title != "Target details")
         ImGui::TextWrapped("%s", r.outcome.c_str());
+      if (!r.note.empty()) ImGui::TextWrapped("%s", r.note.c_str());
       if (ui::exact_values() && ImGui::BeginTable("##exact_record", 2, ImGuiTableFlags_RowBg)) {
         if (!ctx.final_timeline) ui::detail_identity("Inspection time", exact_time(r.inspected));
         if (r.interval) ui::detail_identity("Interval", exact_time(r.interval->first) + "–" + exact_time(r.interval->second));
@@ -721,7 +735,7 @@ void ShellUi::run_view_menu(int slot) {
       const auto* outcome = core_.session().outcome();
       const bool unsaved = !vm.replay && outcome && outcome->result.status == RunStatus::ABORT_IO;
       if (!unsaved && !vm.run_folder.empty() && eligibility(Workspace::Results).enabled &&
-          std::filesystem::is_regular_file(std::filesystem::u8path(vm.run_folder) / "tracks.csv", error)) {
+          std::filesystem::is_regular_file(core::path_from_utf8(vm.run_folder) / "tracks.csv", error)) {
         view->open_recorded_tracks = [this] {
           browse(Workspace::Results);
           if (auto* report = dynamic_cast<results::ResultsPanel*>(&panel_adapter(0, I::RESULTS)))
@@ -831,7 +845,7 @@ void ShellUi::run_actions() {
         acknowledge_replay_cancel(path, false, true);
       };
       const auto failed = vm.replay->failed_folder();
-      if (!failed.empty() && results::has_report_files(std::filesystem::u8path(failed)))
+      if (!failed.empty() && results::has_report_files(core::path_from_utf8(failed)))
         actions.open_results = [this](const std::string& path) { open_results(path); };
       actions.retry_open = [this](const std::string& path) {
         UserEventArgs args; args.path = path; raise(GuiEvent::OPEN_RUN, args);
@@ -849,7 +863,7 @@ void ShellUi::run_actions() {
     auto& started = inspection(panels_, vm, source()).started_at;
     if (started < 0) started = vm.wall_us;
     ImGui::TextUnformatted("Waiting for first data");
-    ImGui::Text("Elapsed %s", time_readout(vm.wall_us - started).c_str());
+    ImGui::Text("Elapsed %s", duration_readout(vm.wall_us - started).c_str());
     ImGui::TextWrapped("Requested speed  %s", runctl::speed_label(core_.display().speed_pm, str).c_str());
     return;
   }
@@ -865,7 +879,7 @@ void ShellUi::run_actions() {
       auto& status = evidence.partial_save_status;
       if (!status) {
         const auto& path = outcome->run_folder.empty() ? vm.run_folder : outcome->run_folder;
-        const auto folder = std::filesystem::u8path(path);
+        const auto folder = core::path_from_utf8(path);
         std::error_code ec;
         const bool has_marker = !path.empty() && std::filesystem::is_regular_file(folder / "DONE", ec);
         auto staging = folder;
@@ -925,6 +939,7 @@ void ShellUi::run_actions() {
   };
   simulation_time();
   if (vm.display_failed) ImGui::TextWrapped("Display stopped at %s. Terminal results will be available when saving finishes.", time_readout(now).c_str());
+  else if (last_update(vm)) ImGui::TextWrapped("%s", str.tr("scene.last_update_note"));
 
   if (terminal) {
     const auto& baseline = core_.baseline_folder();
@@ -1122,7 +1137,7 @@ void ShellUi::run_workspace() {
       end_pane();
     }
     if (show(0)) {
-      if (begin_pane(0, "Beam timeline")) { ui::subheading("Beam timeline"); waiting(2, "Beam jobs appear"); }
+      if (begin_pane(0, "Beam timeline")) { ui::subheading("Beam timeline"); waiting(2, "Jobs appear"); }
       end_pane();
     }
     return;

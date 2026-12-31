@@ -245,7 +245,7 @@ std::unique_ptr<lg::ManifestInputs> tv006_inputs() {
 
   // Unsorted on purpose: the builder orders models[] by ID bytes and params by UTF-16 key order.
   r.models = {std::move(pfa), std::move(edf), std::move(comb), std::move(link)};
-  // deviations_run by appendix E Algorithm E.2 over the sample's PRM records.
+  // deviations_run from the sample's PRM records.
   std::vector<std::pair<std::string, std::string>> used;
   for (const lg::ModelRecord& m : r.models) used.emplace_back(m.id, m.variant);
   for (const auto& [id, list] : lg::run_prm(deviations, used, r.config)) {

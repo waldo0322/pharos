@@ -10,7 +10,8 @@
 // Checks: the interval each L1 chooses follows its equation decision by decision as the covariance grows (VKB:
 // EQ-09-045, EQ-09-046; WB: EQ-09-050 - EQ-09-052, EQ-09-046), including the upper clamp, crossings and the lower
 // clamp; MWMR follows EQ-09-056 through a manoeuvre and its select_next decides which of two jobs released in the
-// same microsecond starts (EQ-09-057); TB's due times advance by d - r once per started job (EQ-09-054).
+// same microsecond starts (EQ-09-057); TB's due times advance once per started job by d - r_req of that job before a
+// PERIODIC one and of the next job if it is EXPLICIT (EQ-09-054).
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
@@ -283,8 +284,8 @@ TEST_CASE("ALG-MWMR-v1 on the rrm harness: EQ-09-056 through a manoeuvre, EQ-09-
   CHECK(started_at(2, 2'249'000) == 2'250'000);
 }
 
-TEST_CASE("ALG-TB-v1 on the rrm harness: tau_due advances by d - r once per started job (EQ-09-054)", "[tb][harness]") {
-  // L1: the harness's periodic test L1 (PERIODIC, DEFER-MINREV, d - r = T); L2: ALG-TB-v1 through ALG-EXT-TL2S-v1.
+TEST_CASE("ALG-TB-v1 on the rrm harness: tau_due advances by d - r_req once per started job (EQ-09-054)", "[tb][harness]") {
+  // L1: the harness's periodic test L1 (PERIODIC, DEFER-MINREV, d - r_req = T); L2: ALG-TB-v1 through ALG-EXT-TL2S-v1.
   // After every select_next call, the deferred commit has counted exactly the looks of each track that started
   // before the call: tau_due = r of its first job + T x (looks completed).
   sim::plugins::tb::TbPlugin tb;
@@ -324,4 +325,61 @@ TEST_CASE("ALG-TB-v1 on the rrm harness: tau_due advances by d - r once per star
   CHECK(calls > 30);
   CHECK(checked > 30);
   for (const auto& [id, t] : period) CHECK(completed[id] >= 4000000 / t);
+}
+
+TEST_CASE("ALG-TB-v1 on the rrm harness: tau_due follows the interval that the policy plans next (EQ-09-054)",
+          "[tb][harness]") {
+  // L1 requests every look EXPLICIT for the start of the last one plus T with a deadline T later (EQ-09-002). T changes
+  // from look to look, so the interval of the look that starts is not the one until the next look.
+  sim::plugins::tb::TbPlugin tb;
+  const auto params = l1test::default_params("ALG-TB-v1");
+  const std::map<TrackId, std::vector<Time>> intervals = {
+      {1, {200'000, 900'000, 100'000}}, {2, {300'000, 150'000}}, {3, {1'000'000, 100'000, 100'000, 400'000}}};
+  std::map<TrackId, Time> first_release;
+  std::map<TrackId, Time> planned;        // sum of the intervals requested after the looks of a track
+  std::map<TrackId, std::size_t> looks;
+  int checked = 0;
+
+  rrmtest::RunSpec s = rrmtest::default_spec(8'000'000);
+  s.plugins = {"ALG-EXT-TL1-v1", "ALG-EXT-TL2S-v1"};
+  for (const auto& [id, t] : intervals)
+    s.tracks.push_back({.id = id, .t_conf = 1'000'000, .period_us = t.front(), .s_prev = 999'000});
+  s.script.l2_init = [&](pl::InitContext& ctx) {
+    l1test::InitOver init(ctx, "CAYIR2018");
+    tb.init(init, *params);
+  };
+  const auto request = [](pl::L1Context& ctx, TrackId id, Time from, Time t) {
+    pl::LookRequest r;
+    r.track = id;
+    r.mode = pl::ReleaseMode::EXPLICIT;
+    r.release_us = from + t;
+    r.deadline_us = from + 2 * t;
+    CHECK(ctx.request_look(r).status == pl::ApiStatus::OK);
+  };
+  s.script.l1_confirmed = [&](pl::L1Context& ctx, const sim::TrackView& v) {
+    request(ctx, v.id, 999'000, intervals.at(v.id).front());
+  };
+  s.script.l1_complete = [&](pl::L1Context& ctx, const sim::LookOutcome& o, const pl::JobView& j) {
+    if (o.deleted) return;
+    const std::vector<Time>& list = intervals.at(o.track_id);
+    const Time t = list[++looks[o.track_id] % list.size()];
+    planned[o.track_id] += t;
+    request(ctx, o.track_id, j.start_us, t);
+  };
+  s.script.l2_select = [&](pl::L2SelectContext& ctx, std::span<const pl::JobView> e, Time now) {
+    for (const pl::JobView& j : e)
+      if (j.kind == pl::JobKind::TRACK) first_release.try_emplace(j.track, j.release_us);
+    const std::optional<JobId> pick = tb.select_next(ctx, e, now);
+    for (const pl::JobView& j : e) {
+      if (j.kind != pl::JobKind::TRACK) continue;
+      CHECK(tb.due_of(j.track) == first_release.at(j.track) + planned[j.track]);
+      ++checked;
+    }
+    return pick;
+  };
+  rrmtest::Harness h(s);
+  h.run();
+
+  CHECK(checked > 30);
+  for (const auto& [id, t] : intervals) CHECK(looks[id] > 2 * t.size());
 }

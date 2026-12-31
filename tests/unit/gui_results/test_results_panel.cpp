@@ -375,6 +375,158 @@ TEST_CASE("RESULTS shortcuts and reload after the folder was rewritten", "[gui_r
   CHECK(s.panel.model().header().result_hash == std::string(64, '1'));
 }
 
+TEST_CASE("The details of a target tell that the policy refused or dropped its track", "[gui_results][results_panel]") {
+  const struct {
+    const char *sub, *shown, *explanation;
+  } cases[]{{"REJECT", "Refused by the policy", "The policy refused to admit the track."},
+            {"SHED", "Dropped by the policy", "The policy dropped a previously admitted track."}};
+  for (const auto& c : cases) {
+    CAPTURE(c.sub);
+    Screen s(std::string("panel_policy_end_") + c.sub);
+    auto targets = grt::read_file(s.run.dir / "targets.csv");
+    const std::string_view recorded = ",F3,MISASSOC,";   // the first target of this cause gets the end by the policy
+    const auto at = targets.find(recorded);
+    REQUIRE(at != targets.npos);
+    targets.replace(at, recorded.size(), std::string(",F3,") + c.sub + ",");
+    grt::write_file(s.run.dir / "targets.csv", targets);
+    const auto text = [&] {
+      const ViewModel v = s.view(GuiState::FINISHED, false);
+      std::string all;
+      s.ui.frame([&] {
+        PanelContext ctx{v, s.str, s.act, ScreenId::RESULTS, 1.f, false};
+        ImGui::LogToBuffer(0);
+        s.panel.draw(ctx);
+        all = GImGui->LogBuffer.c_str();
+        ImGui::LogFinish();
+      });
+      return all;
+    };
+    s.frames(1);   // loads the run
+    s.panel.show_tab(ResultsTab::TARGETS);
+    s.panel.set_cause_filter(4);   // F3 targets only
+    s.frames(3);
+    const auto list = grt::child_window_pos("##targets");
+    REQUIRE(list);
+    s.ui.mouse_at(list->x + 30, list->y + 30);
+    s.frame();
+    s.ui.mouse_button(true);
+    s.frame();
+    s.ui.mouse_button(false);
+    s.frames(2);
+    s.ui.mouse_at(-100, -100);
+    const auto details = text();
+    INFO(details);
+    const auto label = details.find("Detailed reason");
+    REQUIRE(label != details.npos);
+    CHECK(details.find(c.shown, label) != details.npos);
+    CHECK(details.find(c.explanation) == details.npos);
+    // The mouse rests on the value: third row of the table (class, cause, detailed reason, primary track, time).
+    const ImGuiTable* table = nullptr;
+    for (ImGuiWindow* w : GImGui->Windows)
+      if (const auto* t = ImGui::TableFindByID(w->GetID("##outcome_identity")); t && t->LastFrameActive == GImGui->FrameCount) table = t;
+    REQUIRE(table);
+    s.ui.mouse_at(table->Columns[1].WorkMinX + 3, table->OuterRect.Min.y + 2.5f * table->OuterRect.GetHeight() / 5);
+    s.frames(30);
+    const auto hovered = text();
+    INFO(hovered);
+    CHECK(hovered.find(c.explanation) != hovered.npos);
+  }
+}
+
+TEST_CASE("A policy error names the check that stopped the run", "[gui_results][results_panel][terminal]") {
+  // PHAROS found the error after the policy component had returned: no refused action, no failed function.
+  const std::string diagnosis = "ALG-EDF-v1: metadata after init: variant is not the selected one";
+  const std::string message = "PLUGIN_META: " + diagnosis;
+  const auto check = [&](const std::string& text) {
+    INFO(text);
+    const auto reason = text.find("PHAROS stopped the run after a policy error.");
+    REQUIRE(reason != text.npos);
+    CHECK(text.find(diagnosis, reason) != text.npos);
+    CHECK(text.find("refused an action") == text.npos);
+    CHECK(text.find("PLUGIN_META") == text.npos);   // the rule stands in the closed stop details
+  };
+  const auto draw = [](Screen& s, const ViewModel& v) {
+    std::string text;
+    s.ui.frame([&] {
+      PanelContext ctx{v, s.str, s.act, ScreenId::RESULTS, 1.f, false};
+      ImGui::LogToBuffer(0);
+      s.panel.draw(ctx);
+      text = GImGui->LogBuffer.c_str();
+      ImGui::LogFinish();
+    });
+    return text;
+  };
+  SECTION("Saved run") {
+    Screen s("policy_stop_saved", {.status = "ABORT_PLUGIN"});
+    auto manifest = sim::serial::parse_json(s.run.manifest);
+    REQUIRE(manifest.ok);
+    using sim::serial::Value;
+    Value stop = Value::object();
+    stop.set("t_us", Value::string("0"));
+    stop.set("code", Value::string("E-PLG"));
+    stop.set("rule", Value::string("PLUGIN_META"));
+    stop.set("message", Value::string(message));
+    manifest.value.find("run")->set("stop", std::move(stop));
+    std::string bytes;
+    REQUIRE(sim::serial::write_json(manifest.value, bytes).ok());
+    grt::write_file(s.run.dir / "manifest.json", bytes);
+    grt::write_file(s.run.dir / "DONE", "status=ABORT_PLUGIN\nresult_hash=" + s.run.result_hash +
+                                            "\nmanifest_sha256=" + replay::sha256_hex(bytes) + "\n");
+    s.frames(3);
+    REQUIRE(s.panel.model().header().status == "ABORT_PLUGIN");
+    check(draw(s, s.view(GuiState::FINISHED, false)));
+  }
+  SECTION("Run without a folder") {
+    Screen s("policy_stop_unsaved");
+    s.panel.has_saved_folder = false;
+    RunOutcome outcome;
+    outcome.result.status = RunStatus::ABORT_PLUGIN;
+    outcome.diagnosis.stop = StopInfo{0, "E-PLG", "PLUGIN_META", message};
+    RunInfo info;
+    info.outcome = &outcome;
+    auto view = s.view(GuiState::ABORTED, false);
+    view.run = &info;
+    check(draw(s, view));
+  }
+}
+
+TEST_CASE("The stop details of a saved run give the rule once", "[gui_results][results_panel]") {
+  Screen s("panel_stop_details");
+  sim::serial::JsonParseResult m = sim::serial::parse_json(s.run.manifest);
+  REQUIRE(m.ok);
+  using sim::serial::Value;
+  Value stop = Value::object();
+  stop.set("t_us", Value::string("1000"));
+  stop.set("code", Value::string("E-NUM"));
+  stop.set("rule", Value::string("RAD_MONO_CAL"));
+  stop.set("message", Value::string("RAD_MONO_CAL: bin 0"));
+  m.value.find("run")->set("status", Value::string("ABORT_NUMERIC"));
+  m.value.find("run")->set("stop", std::move(stop));
+  std::string manifest;
+  REQUIRE(sim::serial::write_json(m.value, manifest).ok());
+  grt::write_file(s.run.dir / "manifest.json", manifest);
+  grt::write_file(s.run.dir / "DONE", "status=ABORT_NUMERIC\nresult_hash=" + s.run.result_hash +
+                                          "\nmanifest_sha256=" + replay::sha256_hex(manifest) + "\n");
+  s.frames(3);
+  REQUIRE(s.panel.model().header().status == "ABORT_NUMERIC");
+  ImGui::ActivateItemByID(ImGui::FindWindowByName("screen")->GetID("Stop details"));
+  s.frames(2);
+  const ViewModel v = s.view(GuiState::FINISHED, false);
+  std::string text;
+  s.ui.frame([&] {
+    PanelContext ctx{v, s.str, s.act, ScreenId::RESULTS, 1.f, false};
+    ImGui::LogToBuffer(0);
+    s.panel.draw(ctx);
+    text = GImGui->LogBuffer.c_str();
+    ImGui::LogFinish();
+  });
+  CHECK(text.find("Code   E-NUM") != text.npos);
+  const auto rule = text.find("RAD_MONO_CAL");
+  REQUIRE(rule != text.npos);
+  CHECK(text.substr(rule).starts_with("RAD_MONO_CAL: bin 0"));
+  CHECK(text.find("RAD_MONO_CAL", rule + 1) == text.npos);
+}
+
 TEST_CASE("Saved L0 and L1 reports open in an empty session and stay on their own side", "[gui_results][results_panel]") {
   Screen screen("saved_report_a");
   const auto b = grt::write_sample_run(grt::fresh_dir("saved_report_b"), {.n_targets = 3, .tracks = false});
@@ -528,24 +680,25 @@ TEST_CASE("A terminal failure without a snapshot identifies the known cause and 
   auto view = screen.view(GuiState::ABORTED, false);
   view.run = &info;
   view.run_folder = folder;
-  const char* expected;
+  const auto check = [&](const char* expected) {
+    std::string text;
+    screen.ui.frame([&] {
+      PanelContext ctx{view, screen.str, screen.act, ScreenId::RESULTS, 1.f, false};
+      ImGui::LogToBuffer(0);
+      screen.panel.draw(ctx);
+      text = GImGui->LogBuffer.c_str();
+      ImGui::LogFinish();
+    });
+    CHECK(text.find(expected) != text.npos);
+    CHECK((text.find("Open temporary run folder") != text.npos) == (outcome.result.status == RunStatus::ABORT_IO));
+  };
   SECTION("Resource abort") {
     outcome.result.status = RunStatus::ABORT_RESOURCE;
-    expected = "The engine reached a resource limit.";
+    check("The engine reached a resource limit.");
   }
   SECTION("Final marker collides with a directory") {
     outcome.result.status = RunStatus::ABORT_IO;
     std::filesystem::create_directories(screen.run.dir / "attempt.tmp" / "DONE");
-    expected = "a folder named DONE stands where the completion file is written.";
+    check("a folder named DONE stands where the completion file is written.");
   }
-  std::string text;
-  screen.ui.frame([&] {
-    PanelContext ctx{view, screen.str, screen.act, ScreenId::RESULTS, 1.f, false};
-    ImGui::LogToBuffer(0);
-    screen.panel.draw(ctx);
-    text = GImGui->LogBuffer.c_str();
-    ImGui::LogFinish();
-  });
-  CHECK(text.find(expected) != text.npos);
-  CHECK((text.find("Open temporary run folder") != text.npos) == (outcome.result.status == RunStatus::ABORT_IO));
 }

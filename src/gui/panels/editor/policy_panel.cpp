@@ -276,13 +276,13 @@ void PolicyPanel::draw(PanelContext& ctx) {
   auto groups = policy_groups(f.view, active);
   std::stable_partition(groups.begin(),groups.end(),[](const auto& g) { return !g.plugin.empty(); });
   for (const auto& id : active) {
-    const auto name = core::registry::short_name(id);
+    const auto name = core::registry::config_prefix(id);
     if (std::none_of(groups.begin(),groups.end(),[&](const auto& g) { return g.plugin == name; }))
       if (const auto* item = m.item(id)) ImGui::TextWrapped("%s has no parameters.",item_label(*item).c_str());
   }
   auto rows_for = [&](const RowGroup& g) {
     const bool inactive = !g.plugin.empty() && std::none_of(active.begin(),active.end(),[&](const auto& id) {
-      return core::registry::short_name(id) == g.plugin;
+      return core::registry::config_prefix(id) == g.plugin;
     });
     if (inactive && f.screens.editor->baseline_components) return std::vector<KeyRow>{};
     std::vector<KeyRow> rows = build_rows(f.view, g);
@@ -315,7 +315,7 @@ void PolicyPanel::draw(PanelContext& ctx) {
     auto& rows = page_rows[i];
     if (!show_reference_) std::erase_if(rows,hidden);
     const bool inactive = !g.plugin.empty() && std::none_of(active.begin(),active.end(),[&](const auto& id) {
-      return core::registry::short_name(id) == g.plugin;
+      return core::registry::config_prefix(id) == g.plugin;
     });
     for (auto& row : rows) {
       row.inactive_policy = inactive;
@@ -389,7 +389,7 @@ void PolicyPanel::draw(PanelContext& ctx) {
         if (env.navigation && env.navigation->pending && env.navigation->to.path == "radar_control.policy_may_change" &&
             &fix == &fixes.front())
           reveal_last_item(*env.navigation);
-        tooltip_last_item("Allow the selected policy to change the settings required by this component.");
+        tooltip_last_item("Add the missing permissions for this component to the scenario.");
         ImGui::PopID();
       }
     }

@@ -3,6 +3,7 @@
 // (K-SELECT), the metadata against the registry entry (CH02 2.7a.2, CH08 8.6.4 citations, registry classes),
 // requires_may_change_of (CH09 9.1.3) and the request rules of 9.6.5.
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cmath>
@@ -81,7 +82,7 @@ TEST_CASE("ALG-VKB-v1 metadata equals its registry entry (CH02 2.7a.2 conditions
   CHECK_FALSE(p.meta().reads_class_meta);                     // CH09 9.1.3
   CHECK_FALSE(p.meta().uses_rng);
   CHECK(meta_citations(p.meta()) == canonical_citations("ALG-VKB-v1"));   // CH08 8.6.4
-  CHECK(meta_citations(p.meta()) == std::vector<std::string>{"vankeuk1993phased", "cox2025split"});
+  CHECK(meta_citations(p.meta()) == std::vector<std::string>{"vankeuk1993phased"});
   // CH09 9.6: COVARIANCE and snr_control = OFF are the standard reading; the ANALYTIC variant, the K-SELECT value and
   // the keys only they and the experimental decision overhead read are experimental (registry classes).
   CHECK(non_standard_classes("ALG-VKB-v1") ==
@@ -108,13 +109,18 @@ TEST_CASE("ALG-VKB-v1 requires_may_change_of and init (CH09 9.1.3, 9.1.6)", "[vk
           ps.set_float("analytic.theta_s", 60.0);
         })->meta().variant == "ANALYTIC");
   CHECK(make_vkb("COVARIANCE")->meta().decision_kinds[0].wcet_us == 0);   // ZERO without the key (ADR-0031)
-  // ANALYTIC without its declared constants, and an unknown variant, are refused in init.
+  // ANALYTIC without its declared constants, and an unknown variant, are refused in init. The host puts the policy ID
+  // before the text of an exception, so the text does not repeat it.
   auto bare = default_params("ALG-VKB-v1");
   VkbPlugin q;
   FakeInit analytic("ANALYTIC");
-  CHECK_THROWS(q.init(analytic, *bare));
+  CHECK_THROWS_WITH(q.init(analytic, *bare), "ANALYTIC needs analytic.sigma_mps2 and analytic.theta_s");
   FakeInit other("STANDARD");
-  CHECK_THROWS(q.init(other, *bare));
+  CHECK_THROWS_WITH(q.init(other, *bare), "unknown variant STANDARD");
+  bare->set_int("t_min_us", 200'000);
+  bare->set_int("t_max_us", 199'999);
+  FakeInit covariance("COVARIANCE");
+  CHECK_THROWS_WITH(q.init(covariance, *bare), "t_min_us > t_max_us");
 }
 
 TEST_CASE("TV-ALG-009 VKB COVARIANCE integer root (EQ-09-045, EQ-09-046)", "[vkb][tv]") {
@@ -155,7 +161,8 @@ TEST_CASE("TV-ALG-009 VKB COVARIANCE integer root (EQ-09-045, EQ-09-046)", "[vkb
     REQUIRE(ctx.requests.size() == 1);
     CHECK(ctx.requests[0].release_us == kSq + 100'000);
   }
-  SECTION("V0 = 5: no crossing, T_rev,max (the W-NUMBOUND case of CH03 3.10.8)") {
+  SECTION("V0 = 5: no crossing, T_rev,max") {
+    // Set directly above the allowed range (0, 2]. The plug-in records no W-NUMBOUND.
     const auto p = make_vkb("COVARIANCE", [](Params& ps) { ps.set_float("v0", 5.0); });
     FakeL1 ctx;
     tv009_context(ctx);
@@ -243,6 +250,23 @@ TEST_CASE("TV-ALG-008 VKB ANALYTIC interval (EQ-09-047, EQ-09-048)", "[vkb][tv]"
     p->on_track_confirmed(ctx, make_view(7, 5'000'000));
     REQUIRE(ctx.requests.size() == 1);
     CHECK(ctx.requests[0].release_us == 5'000'000 + 935'912);
+  }
+  SECTION("a range that is not positive, and an interval that is not a number, stop the policy") {
+    const auto p = make_vkb("ANALYTIC", [](Params& ps) {
+      ps.set_float("analytic.sigma_mps2", 10.0);
+      ps.set_float("analytic.theta_s", 60.0);
+    });
+    FakeL1 ctx;
+    ctx.radar_v.bw = [](int, bool, double) { return sim::geo::deg_to_rad(2.0); };
+    CHECK_THROWS_WITH(p->on_track_confirmed(ctx, make_view(7, 5'000'000, 0.0, 2)),
+                      "ANALYTIC needs a positive range estimate");
+    // 4000 dB is an infinite SN_0. The angle error is then 0 and T_A the product of 0 and infinity.
+    ctx.snr = [](TrackId, std::int8_t, std::int8_t, Time) {
+      return sim::SnrPlan{sim::PlanStatus::OK, 4000.0, 4000.0};
+    };
+    CHECK_THROWS_WITH(p->on_track_confirmed(ctx, make_view(7, 5'000'000, 60000.0, 2)),
+                      "ANALYTIC interval is not a number");
+    CHECK(ctx.requests.empty());
   }
 }
 

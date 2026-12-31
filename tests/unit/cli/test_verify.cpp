@@ -118,12 +118,12 @@ std::string wrong_hash(std::string csv, std::string_view stream) {
   return csv;
 }
 
-// A deployment root with the scenarios, presets, registry copy, schemas and test vectors of the tree.
+// A deployment root with the scenarios, presets, registry copy, schemas and test vectors of this build.
 fs::path copy_deployment(std::string_view name) {
   const fs::path deploy = clitest::fresh_dir(name);
   fs::create_directories(deploy / "tests");
   for (const char* d : {"scenarios", "presets", "registry", "schemas", "tests/vectors"})
-    fs::copy(clitest::repo_root() / d, deploy / d, fs::copy_options::recursive);
+    fs::copy(clitest::deploy_root() / d, deploy / d, fs::copy_options::recursive);
   return deploy;
 }
 
@@ -193,35 +193,6 @@ class DenyAccess {
   bool applied_ = false;
 };
 
-// A junction (an NTFS mount point) at link that points to target, which need not exist: a name that exists while
-// std::filesystem::exists, which follows it, reports nothing. FSCTL_SET_REPARSE_POINT makes it without privileges.
-bool make_junction(const fs::path& link, const fs::path& target) {
-  if (!CreateDirectoryW(link.wstring().c_str(), nullptr)) return false;
-  const HANDLE h = CreateFileW(link.wstring().c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
-                               FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
-  if (h == INVALID_HANDLE_VALUE) return false;
-  const std::wstring print = fs::absolute(target).make_preferred().wstring();
-  const std::wstring sub = L"\\??\\" + print;
-  const auto sub_bytes = static_cast<WORD>(sub.size() * sizeof(wchar_t));
-  const auto print_bytes = static_cast<WORD>(print.size() * sizeof(wchar_t));
-  // The mount-point REPARSE_DATA_BUFFER: tag (4 bytes), data length, reserved, then the substitute name's offset and
-  // length and the print name's offset and length (2 bytes each), then both names, each followed by a NUL.
-  const auto path_bytes = static_cast<WORD>(sub_bytes + sizeof(wchar_t) + print_bytes + sizeof(wchar_t));
-  std::vector<std::byte> buf(16 + static_cast<std::size_t>(path_bytes));
-  const DWORD tag = IO_REPARSE_TAG_MOUNT_POINT;
-  const WORD fields[6] = {static_cast<WORD>(8 + path_bytes), 0, 0, sub_bytes,
-                          static_cast<WORD>(sub_bytes + sizeof(wchar_t)), print_bytes};
-  std::memcpy(buf.data(), &tag, sizeof(tag));
-  std::memcpy(buf.data() + 4, fields, sizeof(fields));
-  std::memcpy(buf.data() + 16, sub.data(), sub_bytes);
-  std::memcpy(buf.data() + 16 + sub_bytes + sizeof(wchar_t), print.data(), print_bytes);
-  DWORD returned = 0;
-  const BOOL ok = DeviceIoControl(h, FSCTL_SET_REPARSE_POINT, buf.data(), static_cast<DWORD>(buf.size()), nullptr, 0,
-                                  &returned, nullptr);
-  CloseHandle(h);
-  return ok != FALSE;
-}
-
 }  // namespace
 
 TEST_CASE("TV-ARC-008: canonical option string O and valid(O, kappa) of EQ-02-010", "[cli][tv][TV-ARC-008]") {
@@ -267,10 +238,10 @@ TEST_CASE("TV-ARC-008: canonical option string O and valid(O, kappa) of EQ-02-01
             .valid());
 }
 
-TEST_CASE("EQ-02-001 of the deployed copy: the tree and the staged build folder hold the embedded registry",
+TEST_CASE("EQ-02-001 of the deployed copy: the regtool input and the staged build folder hold the embedded registry",
           "[cli][verify]") {
   std::string error;
-  const auto tree = vf::deployed_registry_hash(clitest::repo_root(), &error);
+  const auto tree = vf::deployed_registry_hash(fs::path(PILOT_REGISTRY_ROOT_U8), &error);
   INFO(error);
   REQUIRE(tree.has_value());
   CHECK(*tree == clitest::embedded_registry().hash_hex());
@@ -282,10 +253,10 @@ TEST_CASE("EQ-02-001 of the deployed copy: the tree and the staged build folder 
   CHECK(error == "the deployment has no folder registry");
 }
 
-TEST_CASE("--verify smoke on the tree: vectors, registry copy, options, goldens", "[cli][verify]") {
+TEST_CASE("--verify smoke on the deployment: vectors, registry copy, options, goldens", "[cli][verify]") {
   const fs::path runs = clitest::fresh_dir("smoke_runs") / "runs";
-  Goldens goldens(clitest::repo_root(), runs);
-  const vf::Report r = vf::run_smoke(context(clitest::repo_root()), goldens.runner);
+  Goldens goldens(clitest::deploy_root(), runs);
+  const vf::Report r = vf::run_smoke(context(clitest::deploy_root()), goldens.runner);
   for (const std::string& l : vf::verdict_lines(r)) UNSCOPED_INFO(l);
   CHECK_FALSE(r.failed());
   REQUIRE(std::is_sorted(r.rows.begin(), r.rows.end(), [](const vf::Row& a, const vf::Row& b) { return a.id < b.id; }));
@@ -490,7 +461,7 @@ TEST_CASE("--verify golden and all (CH02 2.5.5, CH14 14.7.1): a golden folder wr
 
   // A verify_tmp that is a junction whose target is gone: std::filesystem::exists follows it and finds nothing, but
   // the name exists. It is OUTPUT_EXISTS as well, and the junction stays.
-  REQUIRE(make_junction(deploy / "verify_tmp", deploy / "no_such_folder"));
+  REQUIRE(clitest::make_junction(deploy / "verify_tmp", deploy / "no_such_folder"));
   REQUIRE_FALSE(fs::exists(deploy / "verify_tmp"));
   const clitest::Result dangling = verify({"golden"});
   INFO(dangling.out << dangling.err);

@@ -107,8 +107,8 @@ TEST_CASE("NaN inputs reach a domain rule (4.4.5)", "[geo][domain]") {
 }
 
 TEST_CASE("EQ-04-016 [D]: pulling (u, v) to radius sqrt(1 - 2e-12) always passes the domain check", "[geo][domain]") {
-  // 4.1.6: the caller rule s = sqrt((1 - 2e-12) / (u u + v v)), u = u s, v = v s gives 0 failures,
-  // while radius sqrt(1 - 1e-12) fails for a share of directions.
+  // Scale the radius as in CH06 6.8.3 and check the domain of CH04 4.1.6.
+  // The smaller margin of 1e-12 fails for some directions.
   const geo::Site s = geotest::site_deg(0, 0, 0);
   sim::rng::Stream st(sim::rng::derive_key(1, 0, sim::rng::Purpose::Test, 4999, 0));
   const double pi = sim::constants::PI;
@@ -119,14 +119,14 @@ TEST_CASE("EQ-04-016 [D]: pulling (u, v) to radius sqrt(1 - 2e-12) always passes
     const double rad = st.uniform(1.0, 1.2);
     const double u0 = rad * std::cos(th);
     const double v0 = rad * std::sin(th);
-    const double sc2 = std::sqrt((1.0 - 2e-12) / (u0 * u0 + v0 * v0));
+    const double sc2 = std::sqrt(1.0 - 2e-12) / std::sqrt(u0 * u0 + v0 * v0);
     const double u2 = u0 * sc2, v2 = v0 * sc2;
     if (!domain_rule([&] { (void)geo::uv_to_be(s, u2, v2); }).empty()) ++fail_2e12;
-    const double sc1 = std::sqrt((1.0 - 1e-12) / (u0 * u0 + v0 * v0));
+    const double sc1 = std::sqrt(1.0 - 1e-12) / std::sqrt(u0 * u0 + v0 * v0);
     const double u1 = u0 * sc1, v1 = v0 * sc1;
     if (!domain_rule([&] { (void)geo::uv_to_be(s, u1, v1); }).empty()) ++fail_1e12;
   }
   INFO("failures: radius^2 1-2e-12: " << fail_2e12 << ", 1-1e-12: " << fail_1e12 << " of " << n);
   CHECK(fail_2e12 == 0);
-  CHECK(fail_1e12 > n / 10);  // spec: 24 - 61 % depending on the start radius
+  CHECK(fail_1e12 > n / 10);  // about 32 % for start radii from 1.0 to 1.2
 }

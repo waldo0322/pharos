@@ -232,6 +232,22 @@ TEST_CASE("A target of 2^48 or more is refused also when the carry gives another
     CHECK(a.error().rule == "INTERNAL");
   }
   CHECK(eng.queue_size() == 0);
+
+  constexpr std::uint64_t high = std::uint64_t{1} << 56;
+  for (const auto target : {high, high + 5}) {
+    CAPTURE(target);
+    const auto bad = kt::item(EventKind::JOB_RELEASE, 0, target);
+    CHECK_FALSE(sim::core::key_matches_kind(bad));
+    try {
+      eng.enqueue(bad);
+      FAIL("no RunAbort");
+    } catch (const sim::core::RunAbort& a) {
+      CHECK(a.error().cls == sim::core::ErrorClass::RES);
+      CHECK(a.error().rule == "INTERNAL");
+      CHECK(a.error().message.view().ends_with("rank 256"));
+    }
+    CHECK(eng.queue_size() == 0);
+  }
 }
 
 TEST_CASE("EQ-03-008 key layout and item size", "[kernel][eventq]") {

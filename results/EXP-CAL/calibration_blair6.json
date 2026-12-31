@@ -2,7 +2,7 @@
   "table_file": "presets/std_edf_cal_blair6.toml",
   "table_sha256": "860898b1e711e264e254e0441e72965d9ddefe7dde6a21ff5983e9d242f5ef89",
   "world_scenario": "scenarios/scn_blair_t1.toml",
-  "world_scenario_sha256": "32157835f51a8c162a5f6e5e83cbba9a3c447cf10805470985f4149f3e1e62c3",
+  "world_scenario_sha256": "297f276975a81f4d0fcdfb38850261af033fc909c2c1acc73e9e84e591e5759d",
   "set": [
     {
       "key": "models.MDL-RAD-LOOKCOMB-v1",
@@ -35,7 +35,7 @@
   "design_rcs_m2": 1,
   "target_period_us": 1000000,
   "tool": {
-    "code_tag": null,
-    "code_commit": "3593e77ade47d26f40da20a1b337d8214ff97a1a"
+    "code_tag": "v1.1.0",
+    "code_commit": null
   }
 }

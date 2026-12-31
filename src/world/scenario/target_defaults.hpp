@@ -5,7 +5,7 @@
 #pragma once
 // src/world/scenario/target_defaults.hpp (sim_world). The defaults that fill (CH10 EQ-10-001) gives an explicit
 // [[target]] element of C, for a target element that stage S3 builds itself: a generated member (10.4.1). A member
-// is an explicit [[target]] of the FULL file on re-reading (10.4.4 item 1), so it must already hold every active
+// is an explicit [[target]] of the FULL file on re-reading (10.4.4), so it must already hold every active
 // per-target key with its default for the re-read file to have the same bytes and H_scn (REQ-SCN-015). Also the value
 // a member gets for a field its group passes but does not write (10.3.7).
 

@@ -20,6 +20,7 @@
 #include "gui/editor/validate_loop.hpp"
 #include "gui/model/demo_services.hpp"
 #include "gui/model/shell_core.hpp"
+#include "gui/model/strings.hpp"
 #include "unit/gui_editor/editor_test_util.hpp"
 
 using namespace edtest;
@@ -148,6 +149,7 @@ TEST_CASE("REQ-GUI-008, 036, 037 on the TV-SCN-012 inputs: S0 rows fail the open
       // #18 is a --set input (not a GUI input); #20 - #22 are S3 rows: they pass S0 - S2 here and are checked with the
       // stage-S3 adapter in test_world_preview.cpp.
       {"20", [](std::string& s) {
+         replace(s, "[models]\n", "[models]\nMDL-RAD-DWELL-v1 = \"BLAIR\"\n");
          replace(s, "arc.slant_range_m = 90_000.0", "arc.slant_range_m = 150_000.0");
          replace(s, "arc.alt_m = 5000.0", "arc.alt_m = 3000.0");
          const auto a = s.find("arc.turns = [");
@@ -389,7 +391,7 @@ TEST_CASE("a run policy with no L1 owner reports the resolver action and clears 
     return m.rule == "CFG_PLUGIN" && m.path == "policy.plugins";
   });
   REQUIRE(missing != messages.end());
-  CHECK(missing->text == "no plugin takes layer L1. Select one L1 owner, for example ALG-EDF-v1 with this L2 policy.");
+  CHECK(missing->text == "no plugin takes layer L1. Add one L1 owner, for example ALG-EDF-v1.");
   CHECK_FALSE(e.has_unsaved_edits());
   selection.policy_plugins.reset();
   e.edit(selection);
@@ -491,6 +493,48 @@ TEST_CASE("the layer of each validated value and no preview without stage S3", "
   CHECK(prov.of("site.lat_deg")->tag() == "preset:blair96_geometry");
   REQUIRE(prov.of("site.lon_deg"));
   CHECK(prov.of("site.lon_deg")->tag() == "scenario");
+}
+
+TEST_CASE("ValidationLoop reports a thrown check once and accepts the next edit", "[gui_editor][validate]") {
+  for (const bool threaded : {false, true}) {
+    INFO(threaded);
+    ed::ValidationLoop loop(
+        [](ed::ValidationInput in, const std::atomic<bool>&) {
+          if (in.job == 1) throw 1;
+          ed::ValidationResult r;
+          r.input = std::move(in);
+          r.valid = true;
+          return r;
+        },
+        [] {
+          ed::ValidationInput in;
+          in.revision = 7;
+          in.path = "s.toml";
+          return in;
+        },
+        {0, threaded});
+    for (std::uint64_t job = 1; job <= 2; ++job) {
+      loop.request();
+      std::shared_ptr<const ed::ValidationResult> r;
+      for (int i = 0; i < 2000 && !r; ++i) {
+        r = loop.poll(i);
+        if (!r) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      }
+      REQUIRE(r);
+      CHECK(r->input.job == job);
+      CHECK(r->input.revision == 7);
+      CHECK(r->input.path == "s.toml");
+      CHECK(r->valid == (job == 2));
+      if (job == 1) {
+        REQUIRE(r->messages.size() == 1);
+        CHECK(r->messages.front().error());
+        CHECK(r->messages.front().rule == "INTERNAL");
+        CHECK(r->messages.front().text == "The input check stopped: E-RES INTERNAL");
+      }
+      CHECK_FALSE(loop.busy());
+      CHECK_FALSE(loop.poll(2001));
+    }
+  }
 }
 
 TEST_CASE("ValidationLoop: debounce from the last request, cancel of the running job, latest result only",
@@ -787,7 +831,7 @@ TEST_CASE("TV-GUI-005 Q1 and Q2 editor rows with the real editor: Start checks H
 }
 
 TEST_CASE("a failed save keeps the edits, records no H_in and raises FILES_CHANGED (13.3.3)", "[gui_editor][validate][save]") {
-  const fs::path dir = scratch("save_fail");
+  const fs::path dir = scratch("save_fail").make_preferred();
   const fs::path file = dir / "s.toml";
   std::string text = read_text(scenario_file("scn_arc_single"));
   replace(text, "id = \"SCN-ARC-SINGLE\"", "id = \"SCN-USER-FAIL\"");
@@ -810,11 +854,60 @@ TEST_CASE("a failed save keeps the edits, records no H_in and raises FILES_CHANG
   e.poll(w += 1000, step);
   REQUIRE_FALSE(step.empty());
   CHECK(step.front().event == GuiEvent::FILES_CHANGED);
-  CHECK(read_text(file) == text);  // the original file is unchanged
+  const std::string reason = sim::gui::Strings{}.tr("editor.save.write_failed");
+  CHECK(e.save_error().find(reason) != std::string::npos);
+  CHECK(e.save_error().find(utf8(dir / "no_such_folder" / "s.toml")) != std::string::npos);
+  CHECK(e.save_error().find("OS error 3") != std::string::npos);  // ERROR_PATH_NOT_FOUND
+  CHECK(read_text(file) == text);
+  SECTION("editing clears the message") {
+    e.edit(edit_args("meta.title", "\"another title\""));
+    CHECK(e.save_error().empty());
+  }
+  SECTION("a successful save clears the message") {
+    e.save(save_args(file));
+    REQUIRE(e.last_save().ok());
+    CHECK(e.save_error().empty());
+  }
+  SECTION("opening a document clears the message") {
+    const auto demo = dir / "demo.toml";
+    write_text(demo, read_text(scenario_file("scn_demo_50ac")));
+    REQUIRE(e.open(utf8(demo)));
+    CHECK(e.save_error().empty());
+    e.save({});
+    CHECK(e.last_save().error == ed::SaveError::STANDARD_FILE);
+  }
+  SECTION("a failed copy includes the same reason and destination") {
+    const auto path = dir / "no_such_folder" / "copy.toml";
+    const auto message = e.copy_scenario(save_args(path, "SCN-COPY"));
+    INFO(message);
+    CHECK(message.find(reason) != std::string::npos);
+    CHECK(message.find(utf8(path)) != std::string::npos);
+    CHECK(message.find("OS error 3") != std::string::npos);
+  }
+}
+
+TEST_CASE("naming the sole variant of a model is a recognized input", "[gui_editor][validate]") {
+  const fs::path root = own_root("sole_variant");
+  const fs::path file = root / "scenarios" / "sole.toml";
+  std::string text = read_text(repo_root() / "scenarios" / "scn_arc_single.toml");
+  const auto at = text.find("[models]\n");
+  REQUIRE(at != std::string::npos);
+  text.insert(at + 9, "MDL-RRM-OVERLOAD-v1 = \"DEFER-MINREV\"\nMDL-RRM-RELOOK-v1 = \"NOMINAL\"\n");
+  write_text(file, text);
+  ed::EditorService editor(config_at(root));
+  REQUIRE(editor.open(utf8(file)));
+  CHECK(editor.unknown_keys().empty());
+  text.replace(text.find("\"NOMINAL\""), 9, "\"OTHER\"");
+  text.insert(at + 9, "MDL-NONE-v1 = \"A\"\n");
+  write_text(file, text);
+  REQUIRE(editor.open(utf8(file)));
+  CHECK(editor.unknown_keys() == std::vector<std::string>{"models.MDL-NONE-v1", "models.MDL-RRM-RELOOK-v1"});
 }
 
 TEST_CASE("registry info: VS level and the common policy variants on the POLICY screen", "[gui_editor][form]") {
   const ed::FormModel form(schema());
+  CHECK(form.find("models.MDL-RRM-OVERLOAD-v1") == nullptr);
+  CHECK(form.find("models.MDL-RRM-RELOOK-v1") == nullptr);
   for (std::string_view id : ed::kCommonPolicyModels) {
     INFO(id);
     const ed::FieldSpec* f = form.find("models." + std::string(id));

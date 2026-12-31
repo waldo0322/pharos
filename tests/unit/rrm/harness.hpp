@@ -49,7 +49,8 @@ struct Row {                      // one record (token of CH08 8.5.2 / CH12 12.3
   JobId job = 0;
   TrackId track = 0;
   std::int64_t i1 = 0, i2 = 0;
-  double f1 = 0, f2 = 0;
+  double f1 = 0;
+  std::optional<double> f2;
   std::string reason, tag;        // CALL: tag = "<layer> <hook>"
 };
 
@@ -129,7 +130,10 @@ struct RunSpec {
   sim::core::IEvalTap* tap = nullptr;          // nullptr: a tap that ignores every call
 };
 
-// Harness defaults of 8.16.1: t_sw 0, T_min 100 000, t_d 1000, policy_may_change [K], init_dwells 1, D_acq 200 000,
+// All permissions of radar_control.policy_may_change, which are also its default.
+pl::MayChangeMask all_changes();
+
+// Harness defaults of 8.16.1: t_sw 0, T_min 100 000, t_d 1000, all permissions, init_dwells 1, D_acq 200 000,
 // search NONE, WORK-CONSERVING, DEFER-MINREV, ZERO; site at the origin, face north, tilt 15 deg.
 RunSpec default_spec(Time t_end);
 sim::geo::GeoConfig test_geo();
@@ -154,6 +158,7 @@ class Harness final : public sim::core::IEngineHandlers,
   std::vector<JobOut> jobs_out;
   std::vector<sim::core::DwellCommand> dwells;   // every DWELL_START command, in order
   std::vector<rrm::Aim> pointing_aims;            // before_pointing aims (TRACK, INIT and CONFIRM looks)
+  std::vector<Time> pointing_dwells;              // and the dwell lengths of these looks
   std::vector<Row> counts;                        // timeline/1 COUNT records (plugin index, counter, value)
   // started_look() after every dispatch() call that was not BEAM_BUSY: (time, result, job of the started look or 0)
   struct DispatchObs { Time t; sim::core::DispatchResult r; JobId look; std::size_t cmds; };
@@ -182,7 +187,8 @@ class Harness final : public sim::core::IEngineHandlers,
   void stop_record(pl::StopKind kind, Time start_us, Time end_us) override;
   void reserved_block(std::uint64_t block, Time start_us, Time end_us) override;
   void decision_record(std::uint16_t plugin_index, std::uint16_t decision_kind, Time t) override;
-  void before_pointing(TrackId track, Time t0, const sim::PredictResult& pred, const rrm::Aim& aim) override;
+  void before_pointing(TrackId track, Time t0, const sim::PredictResult& pred, const rrm::Aim& aim,
+                       Time dwell_us) override;
   void count_record(std::uint16_t plugin_index, std::string_view counter, double value) override;
   void admission(TrackId track, Time t, sim::core::PolicyAction action, std::optional<rrm::AdmissionDetails> details) override;
   // rrm::ITrackSource

@@ -3,7 +3,7 @@
 # H_reg = SHA256(UTF8(JCS({path: J(tree(path))} over every embedded registry file))).
 # Usage: python -I tools/python/ch02/tv_arc_registry.py
 import sys, os
-sys.dont_write_bytecode = True  # no __pycache__ under tools/ (appendix F F.4.6)
+sys.dont_write_bytecode = True  # no __pycache__ under tools/
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tomllib
 from arc_common import J, jcs, sha256_hex

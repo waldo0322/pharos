@@ -116,7 +116,7 @@ void draw_track_symbol(ImDrawList* dl, ImVec2 c, TrackGlyph g, const SymbolStyle
       break;
   }
   if (selected) {
-    // SPEC-GAP: 13.4.2 gives WHITE for DARK only; LIGHT uses BLACK (a LIGHT line colour, rule 2).
+    // Use the truth symbol color for the selection ring in either theme.
     dl->AddCircle(c, r + 2.0f + 0.5f * kSelectedRingPx, im_color(truth_symbol_color(s.theme)), 0, kSelectedRingPx);
   }
 }

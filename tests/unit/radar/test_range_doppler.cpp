@@ -109,7 +109,7 @@ TEST_CASE("TV-RAD-014 Doppler matching factor", "[radar][doppler][TV-RAD-014][RE
         doppler_factor(DopplerVariant::RESIDUAL, 25.0, 0.0, tau, kWavelengthM));
 }
 
-TEST_CASE("TV-RAD-029 expected false alarms per dwell with FA OFF", "[radar][fa][TV-RAD-029]") {
+TEST_CASE("TV-RAD-029 expected false alarms of a full gate, which the OFF variant omits", "[radar][fa][TV-RAD-029]") {
   const double pfa = 1e-6;
   CHECK(rel(gate_bins(RangeVariant::GATE_RELATIVE, 1e5, 775.0, 22.5).bins.count() * pfa, 6.9e-5) <= 1e-12);
   CHECK(rel(gate_bins(RangeVariant::GATE_RELATIVE, 1e5, 775.0, 90.0).bins.count() * pfa, 1.9e-5) <= 1e-12);
@@ -211,7 +211,7 @@ TEST_CASE("TV-RAD-034 radarDataGenerator range standard deviation (spec's MATLAB
   CHECK(rel(sigma_r_m(lin(snr[2]), 90.0, kr, 0.05), 4.5841411792) <= 1e-9);
 }
 
-TEST_CASE("TV-RAD-036 SNR-GAUSS worked example with the CH03 TV-EXE-002 keys", "[radar][range][TV-RAD-036][TST-RAD-017]") {
+TEST_CASE("TV-RAD-036 SNR-GAUSS worked example with the CH03 TV-EXE-002 keys", "[radar][range][TV-RAD-036][TST-RAD-017][REQ-RAD-010]") {
   const std::uint64_t m = 0x0123456789ABCDEFull;
   const std::uint64_t r = 7;
   CHECK(sim::rng::derive_key(m, r, sim::rng::Purpose::RxNoise, 12345000, (1u << 16) * 2 + 9) == 0xed0b4f02e9c788e4ull);

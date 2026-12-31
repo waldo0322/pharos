@@ -2,11 +2,8 @@
 #if defined(SIM_PLUGIN_TU)
 #error "plug-in boundary: a host header was included from a plug-in translation unit (CH02 2.1.3, 2.3.1)"
 #endif
-// src/core/test_hooks.hpp (sim_core). The test-build hooks of the track management (CH14 14.1.2, 14.5.1; CH07 7.6):
-// the run's Seams::gate_bypass in the form the tracker reads, with the detection origin it needs, and the
-// exhaustive-gating comparison of TST-TRK-013. The whole header is inside PHAROS_TEST_HOOKS and is included only
-// under that macro, so that pharos.exe has neither the declarations nor their call sites (CH14 14.2.4 rule S6). A
-// default-constructed TrackerHooks is the release behaviour.
+// Track management tests supply TrackerHooks directly for gate bypass with detection origins
+// and the exhaustive gating comparison of TST-TRK-013. The product build omits these hooks.
 #pragma once
 
 #if defined(PHAROS_TEST_HOOKS)
@@ -42,7 +39,7 @@ struct CandidateCheck {
 };
 
 struct TrackerHooks {
-  // Seams::gate_bypass (CH14 14.5.1 gate = BYPASS, CH07 7.6): in each dwell group of a look the look's own track takes
+  // With gate_bypass enabled, in each dwell group of a look the look's own track takes
   // its detections without the gate test d2_g <= gamma_3 and without the EQ-07-033 range condition, before the other
   // tracks are associated: under GNN the detection with the smallest d2_g (the first in bin order on equal values),
   // under IPDA-PDA every detection of the group as its gate set. The gate records hold the computed statistics.

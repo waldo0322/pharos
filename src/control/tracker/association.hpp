@@ -57,7 +57,7 @@ struct GnnWork {
 // keep their capacity.
 void gnn_assign(const GateMatrix& g, double gamma3, AssocCost cost, double fc, GnnWork& work, GnnResult& out);
 
-// ln(|S_c| / |R|) from the two Cholesky factors: |X| = prod_i L_ii^2 (i ascending) (7.6.2).
+// ln(|S_g| / |R|) from the two Cholesky factors: |X| = prod_i L_ii^2 (i ascending) (7.6.2).
 [[nodiscard]] double logdet_ratio(const Mat<3, 3>& l_s, const Mat<3, 3>& l_r) noexcept;
 
 // EQ-07-036. k_st, eta_st: decision statistic dimension and threshold; dr: range bin; db, de: angle offsets of the

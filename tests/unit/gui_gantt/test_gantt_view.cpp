@@ -42,7 +42,7 @@ TEST_CASE("A recording starts at zero and can pan later immediately after reachi
   CHECK(window_of(view, 0).t_l == 100'000);
 }
 
-TEST_CASE("seed takes gui.gantt.* at the apply moment of 13.3.1 and resets the user's choices", "[gui_gantt]") {
+TEST_CASE("seed takes the gantt_* constants at the apply moment of 13.3.1 and resets the user's choices", "[gui_gantt]") {
   GuiParams p;
   p.gantt_rows = GanttRows::TRACK;
   p.gantt_window_past_us = 2'000'000;

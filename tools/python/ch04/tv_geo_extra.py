@@ -2,7 +2,7 @@
 # tv_geo_extra.py -- extra [D] numbers for CH04 (effective-earth elevation offset and horizon, tilt,
 # deg->rad, local-basis domain).
 import sys, os, math
-sys.dont_write_bytecode = True  # no __pycache__ under tools/ (appendix F F.4.6)
+sys.dont_write_bytecode = True  # no __pycache__ under tools/
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import geo_lib as g
 M, N, RG = g.radii(0.0)

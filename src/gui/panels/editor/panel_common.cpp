@@ -89,7 +89,8 @@ void reveal_header(const ScreenFrame& f, const RowGroup& group) {
 
 void submit_edits(PanelContext& ctx, ed::EditorService& e, std::span<const KeyRow> rows, const RowTableOut& out) {
   for (const auto& [i, edit] : out.edits) {
-    if (i < rows.size() && !rows[i].locked) submit(ctx, e, edit_of(rows[i], edit));   // 13.2.2 REFERENCE lock
+    if (i < rows.size() && (!rows[i].locked || rows[i].inactive))   // 13.2.2 REFERENCE lock
+      submit(ctx, e, edit_of(rows[i], edit));
   }
 }
 

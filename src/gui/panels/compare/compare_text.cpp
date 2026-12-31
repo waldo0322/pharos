@@ -6,6 +6,7 @@
 #include <charconv>
 #include <cmath>
 #include <cstdio>
+#include <utility>
 
 namespace sim::gui::compare {
 
@@ -28,6 +29,23 @@ std::string input_value_text(const std::optional<std::string>& raw, Side) {
   if (!v.is_array() && !v.is_object()) return *raw;
   const auto size = v.is_array() ? v.as_array().size() : v.as_object().size();
   return std::to_string(size) + (v.is_array() ? (size == 1 ? " entry" : " entries") : (size == 1 ? " field" : " fields"));
+}
+
+std::string with_setting_unit(std::string_view path, std::string shown) {
+  constexpr std::pair<std::string_view, std::string_view> units[]{
+      {"_rad2ps2", "rad²/s²"}, {"_m2ps4", "m²/s⁴"}, {"_mps2", "m/s²"}, {"_mps", "m/s"}, {"_radps", "rad/s"},
+      {"_perm", "m⁻¹"}, {"_prad", "rad⁻¹"}, {"_us", "µs"}, {"_deg", "°"}, {"_rad", "rad"}, {"_hz", "Hz"},
+      {"_db", "dB"}, {"_m2", "m²"}, {"_km", "km"}, {"_m", "m"}, {"_s", "s"}, {"_w", "W"}, {".t0_k", "K"}};
+  double number = 0.0;
+  const auto [end, error] = std::from_chars(shown.data(), shown.data() + shown.size(), number);
+  // lambda_per_s is the unitless probability of disappearance in one second.
+  if (error != std::errc{} || end != shown.data() + shown.size() || path.ends_with("_per_s")) return shown;
+  for (const auto& [suffix, unit] : units) {
+    if (!path.ends_with(suffix)) continue;
+    if (unit != "°") shown += ' ';
+    return shown.append(unit);
+  }
+  return shown;
 }
 
 std::string metric_key(std::string_view prefix, const SummaryLine& row) {

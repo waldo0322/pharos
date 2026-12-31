@@ -6,9 +6,7 @@
 namespace sim::constants {
 
 // INF-CONST-v1 (CH00 0.8a), variant STANDARD: internal constants (layer INTERNAL), not configuration keys.
-// SPEC-GAP: CH00 0.8a calls the names "const.*" the code names of the constants but gives no C++ spelling
-// ("const" is a keyword and "." is not an identifier character). Mapping used here: const.<a>.<b> ->
-// sim::constants::<a>::<b>.
+// CH00 0.8a maps const.<a>.<b> to sim::constants::<a>::<b>.
 inline constexpr double c_mps = 299792458.0;   // const.c_mps, c, m/s (SI defining value)
 inline constexpr double g0_mps2 = 9.80665;     // const.g0_mps2, g0, m/s^2 (defining value)
 
@@ -37,7 +35,6 @@ inline constexpr double OMEGA0_PUBLISHED = 0x1.7ccb513534a81p+85;
 // CH06 6.4.6 (EQ-06-087): K_GAUSS = 40 ln2 / ln10 = 12.041199826559248, the binary64 value nearest to it.
 inline constexpr double K_GAUSS = 0x1.8151824c7587fp+3;
 // ln 2 correctly rounded (0.6931471805599453), the exponent factor of CH06 EQ-06-024.
-// SPEC-GAP: CH06 6.4.6 gives no literal for it.
 inline constexpr double LN_2 = 0x1.62e42fefa39efp-1;
 // CH07 7.9.3 (EQ-07-050): ln 10^-18 correctly rounded (-41.44653167389282; also the binary64 of ln(fl(1e-18))), the
 // log of the stop ratio of the mixture series, compared in the log domain (CH03 3.7.2 table).

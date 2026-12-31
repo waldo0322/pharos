@@ -99,6 +99,12 @@ CampaignFileResult read_campaign_file(const std::filesystem::path& file, const c
                                       const core::config::FileSource& files,
                                       const std::filesystem::path& deploy_root);
 
+// CFG_CAMPAIGN_CONFLICT for each --set argument that sets a key of an axis or of an arm, or renames an element that one of
+// them names (CH10 10.8.1): it would reach every cell, while the tables name each cell by its axis entry and arm. An
+// element that an axis or arm renames counts under each of its names. For arguments that every cell has accepted.
+void check_command_line(const CampaignFile& f, std::span<const std::string> set_list, const core::config::Schema& schema,
+                        core::config::ValidationLog& log);
+
 // --- cells (EQ-10-020) ----------------------------------------------------------------------------------------------
 
 // Above this many cells a campaign is refused (CH10 10.8.1: N_c of EQ-10-020 at most 1 000 000, CFG_CAMPAIGN).

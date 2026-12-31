@@ -6,10 +6,12 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <map>
 #include <string>
 #include <vector>
 
 #include "compare_fixtures.hpp"
+#include "core/config/schema.hpp"
 #include "gui/display/policy_identity.hpp"
 #include "gui/panels/compare/compare_logic.hpp"
 #include "gui/panels/compare/compare_report.hpp"
@@ -41,30 +43,233 @@ TEST_CASE("Compare retains target names from string-valued counts and qualifies 
   CHECK(dumped.find("role_owners")->find("L1")->find("change")->as_string() == "Interface changed");
 }
 
-TEST_CASE("Deadline qualification uses both request policies and all three recorded gates", "[gui_compare]") {
-  const auto edf = ct::manifest_of(RunSpec{});
-  std::vector<SummaryLine> gates;
-  for (const auto* metric : {"DEADLINE_POSTPONED_FRAC", "CANCEL_BEFORE_DEADLINE_FRAC", "DEADLINE_NONIMPLICIT_FRAC"})
-    gates.push_back(SummaryLine{.metric = metric, .group = "ALL", .a = "0", .b = "0"});
-  CHECK(deadline_check(edf, edf, gates) == DeadlineCheck::Comparable);
-  CHECK(deadline_check(edf, ct::manifest_of(RunSpec{.policy = Policy::EDF_OTHER_TABLE}), gates) == DeadlineCheck::Different);
-  gates[0].a = "0.2";
-  CHECK(deadline_check(edf, edf, gates, 83) == DeadlineCheck::Comparable);
-  auto changed_interface = edf;
-  changed_interface.find("plugins")->as_array().front().set("interface", Value::string("NEW"));
-  CHECK(deadline_check(edf, changed_interface, gates, 83) == DeadlineCheck::Different);
-  CHECK(deadline_check(edf, edf, gates) == DeadlineCheck::Different);
-  gates[2].b.reset();
-  std::string reason;
-  CHECK(deadline_check(edf, edf, gates, 7, &reason) == DeadlineCheck::Unknown);
-  CHECK(reason.find("B did not record") == 0);
-  CHECK(reason.find("requested relative deadline differed from their revisit spacing") != std::string::npos);
-  CHECK(reason.ends_with("the deadline-miss ratios may not count the same deadlines."));
-  CHECK(deadline_check(edf, changed_interface, {}, 7, &reason) == DeadlineCheck::Different);
-  CHECK(reason.find("Observation requests (L1)") != std::string::npos);
-  CHECK(deadline_check(edf, edf, {}, 7, &reason) == DeadlineCheck::Unknown);
-  CHECK(reason.find("A and B did not record") == 0);
-  CHECK(deadline_check(edf, edf, {}) == DeadlineCheck::Unknown);
+TEST_CASE("Comparison checks and directions follow recorded search service and tracking requests", "[gui_compare]") {
+  const auto folder = [](const char* model, std::string search, std::string reserved) {
+    CompareFolder f;
+    f.folder.manifest = ct::manifest_of(RunSpec{});
+    auto& c = *f.folder.manifest.find("config")->find("resolved");
+    c.find("models")->set("MDL-RRM-SEARCH-v1", Value::string(model));
+    c.set("search", json(R"({"frame_us":"10000","dwells_per_frame":"2","block_us":500,"block_period_us":1000})"));
+    c.set("radar", json(R"({"dwell_time_us":"900","beam_switch_us":"100"})"));
+    std::string csv = "run,status,result_hash16,e,metric,group,form,a,b,y,value,n\n";
+    for (const auto& row : std::vector<std::string>{
+             "6,FAIL_F3_FRAC,ALL,RATIO,0,100,,0,100",
+             "38,OCC_SEARCH_FRAC,ALL,MEAN,,," + search + "," + search + ",1",
+             "39,OCC_RESERVED_FRAC,ALL,MEAN,,," + reserved + "," + reserved + ",1",
+             "84,DEADLINE_POSTPONED_FRAC,ALL,RATIO,0,10,,0,10",
+             "85,CANCEL_BEFORE_DEADLINE_FRAC,ALL,RATIO,0,10,,0,10",
+             "86,DEADLINE_NONIMPLICIT_FRAC,ALL,RATIO,0,10,,0,10",
+             ",N_JOBS_DISCARDED,KIND_TRACK,COUNT,,,,0,0",
+             ",N_JOBS_DISCARDED,KIND_SEARCH,COUNT,,,,2,2"})
+      csv += "0,OK,0123456789abcdef," + row + "\n";
+    f.folder.csv[sim::core::file_id::kSummary] = csv;
+    return f;
+  };
+  const auto a = folder("SCHEDULED", "0.198", "0");
+  auto b = a;
+  const auto report = [&] { return make_report(a, b, ct::k0()); };
+  const auto edit = [&](std::string_view from, std::string_view to) {
+    auto& csv = *b.folder.csv[sim::core::file_id::kSummary];
+    csv.replace(csv.find(from), from.size(), to);
+  };
+  const auto ok = report();
+  REQUIRE(ok.summary_error.empty());
+  for (int e : {1, 7, 27, 28, 29, 30, 31, 42, 43, 69, 70, 83, 87}) CHECK(ok.check_for(e).status == "Comparable");
+  const SummaryLine loss{.e = 1, .metric = "FAIL_FRAC"};
+  CHECK(metric_direction(loss, ok.search) == "Lower is better");
+  SECTION("a search shortfall blocks every direction, including loss") {
+    b = folder("SCHEDULED", "0.197999", "0");
+    const auto r = report();
+    CHECK(r.search.reason.find("Run B gave search 0.197999 of the declared 0.2") != std::string::npos);
+    CHECK(metric_direction(loss, r.search) == "Not comparable");
+    for (int e : {1, 7, 27, 42, 43, 83, 87}) CHECK(r.check_for(e).conclusion() == r.search.conclusion());
+    CHECK(compare_dump(r).find("search_share_reason")->as_string() == r.search.reason);
+    b = folder("RESERVED", "0", "0.495");
+    CHECK(report().deadlines.status == "Comparable");
+    b = folder("RESERVED", "0", "0.494999");
+    CHECK(report().search.status == "Not comparable");
+    b = folder("NONE", "0", "0");
+    CHECK(report().search.status == "Comparable");
+  }
+  SECTION("the L1 owner matters only for tracking deadlines") {
+    b.folder.manifest = ct::manifest_of(RunSpec{.policy = Policy::EDF_OTHER_TABLE});
+    CHECK(report().deadlines.reason.find("L1") != std::string::npos);
+    b = a;
+    b.folder.manifest.find("plugins")->as_array().front().set("interface", Value::string("NEW"));
+    CHECK(report().deadlines.reason.find("L1") != std::string::npos);
+    CHECK(report().utilization.status == "Comparable");
+  }
+  SECTION("policy folder checksums follow the owner of each role") {
+    auto left = a;
+    const std::array rows{TargetRow{1, "CENSORED", "NONE"}};
+    left.folder.csv[sim::core::file_id::kTargets] = ct::targets_csv(rows);
+    auto& m = left.folder.manifest;
+    m.set("plugins", json(R"([{"alg_id":"ALG-EXT-ASK-v1","variant":"BASE","layers":["L1"]},
+                              {"alg_id":"ALG-EXT-RANK-v1","variant":"BASE","layers":["L2"]}])"));
+    m.find("config")->find("resolved")->find("policy")->set("plugins", json(R"(["ALG-EXT-ASK-v1","ALG-EXT-RANK-v1"])"));
+    const auto in_tree = left;
+    auto records = json(R"([
+        {"name":"dispatch","alg_ids":["ALG-EXT-RANK-v1"],"commit":null,"dirty":null},
+        {"name":"requests","alg_ids":["ALG-EXT-OTHER-v1","ALG-EXT-ASK-v1"],"commit":null,"dirty":null}])");
+    records.as_array()[0].set("sha256", Value::string(std::string(64, 'a')));
+    records.as_array()[1].set("sha256", Value::string(std::string(64, 'b')));
+    m.find("tool")->set("policy_folders", std::move(records));
+    b = left;
+    auto& folders = b.folder.manifest.find("tool")->find("policy_folders")->as_array();
+    const auto compare = [&] { return make_report(left, b, ct::k0()); };
+    const auto check_unknown = [](const CompareReport& r) {
+      const std::string reason = "The L1 policy comes from a policy folder that changed between the runs, "
+                                 "so its rule can differ. Use one build for both runs.";
+      CHECK(r.role_changes[0] == "Policy folder changed");
+      for (int e : {7, 27, 28, 29, 30, 31, 69, 70, 83}) {
+        CHECK(r.check_for(e).status == "Unknown");
+        CHECK(r.check_for(e).reason == reason);
+      }
+      CHECK(metric_direction(SummaryLine{.metric = "DEADLINE_MISS_FRAC"}, r.deadlines) == "Unknown");
+      for (int e : {1, 42, 43, 87}) CHECK(r.check_for(e).status == "Comparable");
+      CHECK(r.targets.counts.both_success == 1);
+      const auto dump = compare_dump(r);
+      REQUIRE(dump.find("pairs")->is_object());
+      CHECK(dump.find("pairs")->find("both_success")->as_int() == 1);
+      CHECK(dump.find("role_owners")->find("L1")->find("change")->as_string() == "Policy folder changed");
+      for (const auto* key : {"deadline_success", "deadlines", "requested_deadlines"}) {
+        CHECK(dump.find(key)->as_string() == "Unknown");
+        CHECK(dump.find(std::string(key) + "_reason")->as_string() == reason);
+      }
+    };
+    SECTION("the checksum matches even if the folder name differs") {
+      folders[1].set("name", Value::string("renamed"));
+      const auto r = compare();
+      CHECK(r.role_changes[0] == "Same");
+      for (int e : {7, 27, 83}) CHECK(r.check_for(e).status == "Comparable");
+    }
+    SECTION("only the L1 folder changed") {
+      folders[1].find("sha256")->as_string().back() = 'c';
+      const auto r = compare();
+      check_unknown(r);
+      CHECK(r.role_changes[1] == "Same");
+    }
+    SECTION("only one build takes the L1 policy from a folder") {
+      check_unknown(make_report(in_tree, b, ct::k0()));
+      check_unknown(make_report(b, in_tree, ct::k0()));
+    }
+    SECTION("only the L2 folder changed") {
+      folders[0].find("sha256")->as_string().back() = 'c';
+      const auto r = compare();
+      CHECK(r.role_changes[0] == "Same");
+      CHECK(r.role_changes[1] == "Policy folder changed");
+      for (int e : {7, 27, 83}) CHECK(r.check_for(e).status == "Comparable");
+    }
+    SECTION("two policies from different folders are two owners") {
+      b.folder.manifest.find("plugins")->as_array().front().set("alg_id", Value::string("ALG-EXT-OTHER-v1"));
+      b.folder.manifest.find("config")->find("resolved")->find("policy")->set(
+          "plugins", json(R"(["ALG-EXT-OTHER-v1","ALG-EXT-RANK-v1"])"));
+      folders[1].set("alg_ids", json(R"(["ALG-EXT-ASK-v1"])"));
+      folders.push_back(json(R"({"name":"other","alg_ids":["ALG-EXT-OTHER-v1"],"commit":null,"dirty":null})"));
+      folders.back().set("sha256", Value::string(std::string(64, 'c')));
+      CHECK(compare().role_changes[0] == "Owner changed");
+    }
+    SECTION("the folder of an owner of two roles counts for both") {
+      for (auto* run : {&left, &b})
+        run->folder.manifest.find("plugins")->as_array().front().set("layers", json(R"(["L1","L3"])"));
+      folders[1].find("sha256")->as_string().back() = 'c';
+      const auto r = compare();
+      check_unknown(r);
+      CHECK(r.role_changes[1] == "Same");
+      CHECK(r.role_changes[2] == "Policy folder changed");
+    }
+    SECTION("an admission policy that only one run has is another owner") {
+      b.folder.manifest.find("plugins")->push_back(
+          json(R"({"alg_id":"ALG-EXT-ADMIT-v1","variant":"BASE","layers":["L3"]})"));
+      b.folder.manifest.find("config")->find("resolved")->find("policy")->set(
+          "plugins", json(R"(["ALG-EXT-ASK-v1","ALG-EXT-RANK-v1","ALG-EXT-ADMIT-v1"])"));
+      folders.push_back(json(R"({"name":"admission","alg_ids":["ALG-EXT-ADMIT-v1"],"commit":null,"dirty":null})"));
+      folders.back().set("sha256", Value::string(std::string(64, 'd')));
+      const auto r = compare();
+      CHECK(r.role_changes[0] == "Same");
+      CHECK(r.role_changes[1] == "Same");
+      CHECK(r.role_changes[2] == "Owner changed");
+    }
+    SECTION("each failed check keeps its reason") {
+      edit("F3_FRAC,ALL,RATIO,0,100,,0,", "F3_FRAC,ALL,RATIO,1,100,,0.01,");
+      const auto before = compare();
+      folders[1].find("sha256")->as_string().back() = 'c';
+      const auto r = compare();
+      CHECK(r.success.status == "Unknown");
+      for (int e : {27, 83}) {
+        CHECK(r.check_for(e).status == "Not comparable");
+        CHECK(r.check_for(e).reason == before.check_for(e).reason);
+      }
+      b.folder.manifest.find("plugins")->as_array().front().set("variant", Value::string("OTHER"));
+      const auto changed = compare();
+      CHECK(changed.role_changes[0] == "Variant changed · Policy folder changed");
+      CHECK(changed.success.status == "Not comparable");
+      CHECK(changed.success.reason.starts_with("The observation request rules (L1) or their settings differ."));
+    }
+  }
+  SECTION("class dwell counts affect only L1 even when the owner specifies its own counts") {
+    auto left = a;
+    left.folder.manifest.find("plugins")->push_back(
+        json(R"({"alg_id":"ALG-EXT-TEST-v1","variant":"BASE","layers":["L2","L3"]})"));
+    left.folder.manifest.find("config")->find("resolved")->set("track_class", json(R"({"aircraft":{"dwells":"2"}})"));
+    b = left;
+    auto& config = *b.folder.manifest.find("config")->find("resolved");
+    config.find("track_class")->find("aircraft")->set("dwells", Value::string("3"));
+    const auto r = make_report(left, b, ct::k0());
+    CHECK(r.role_changes[0] == "Class dwell counts changed");
+    CHECK(r.role_changes[1] == "Same");
+    CHECK(r.role_changes[2] == "Same");
+    for (int e : {7, 27, 28, 29, 30, 31, 69, 70, 83}) {
+      CHECK(r.check_for(e).status == "Not comparable");
+      CHECK(r.check_for(e).reason.starts_with("The observation request rules (L1) or their settings differ."));
+    }
+    for (int e : {1, 42, 43, 87}) CHECK(r.check_for(e).status == "Comparable");
+    config.find("alg")->find("edf")->set("band_eval", Value::string("OTHER"));
+    CHECK(make_report(left, b, ct::k0()).role_changes[0] == "Parameters changed · Class dwell counts changed");
+  }
+  SECTION("only requested misses allow postponements") {
+    edit("POSTPONED_FRAC,ALL,RATIO,0,10,,0,", "POSTPONED_FRAC,ALL,RATIO,1,10,,0.1,");
+    CHECK(report().deadlines.status == "Not comparable");
+    CHECK(report().requested_deadlines.status == "Comparable");
+    CHECK(report().utilization.reason.find("postponed deadlines = 0.1") != std::string::npos);
+    edit("CANCEL_BEFORE_DEADLINE_FRAC,ALL,RATIO,0,10,,0,", "CANCEL_BEFORE_DEADLINE_FRAC,ALL,RATIO,1,10,,0.1,");
+    CHECK(report().requested_deadlines.reason.find("canceled by the policy") != std::string::npos);
+    edit("CANCEL_BEFORE_DEADLINE_FRAC,ALL,RATIO,1,10,,0.1,", "CANCEL_BEFORE_DEADLINE_FRAC,ALL,RATIO,0,0,,,");
+    CHECK(report().requested_deadlines.status == "Unknown");
+    CHECK(report().requested_deadlines.reason.find("Run B has no valid value") != std::string::npos);
+  }
+  SECTION("a deadline outside the revisit interval blocks demand and both miss ratios") {
+    edit("NONIMPLICIT_FRAC,ALL,RATIO,0,10,,0,", "NONIMPLICIT_FRAC,ALL,RATIO,1,10,,0.1,");
+    const auto r = report();
+    for (int e : {27, 42, 43, 83}) CHECK(r.check_for(e).reason.find("interval = 0.1") != std::string::npos);
+    CHECK(r.utilization.reason.find("OCC_TRACK_FRAC") != std::string::npos);
+  }
+  SECTION("F3 already counts against target success") {
+    edit("F3_FRAC,ALL,RATIO,0,100,,0,", "F3_FRAC,ALL,RATIO,1,100,,0.01,");
+    CHECK(report().success.status == "Comparable");
+    CHECK(report().deadlines.reason.find("(F3) = 0.01") != std::string::npos);
+    CHECK(report().requested_deadlines.status == "Not comparable");
+  }
+  SECTION("one discarded tracking look blocks all tracking deadline comparisons") {
+    edit("KIND_TRACK,COUNT,,,,0,0", "KIND_TRACK,COUNT,,,,1,1");
+    const auto r = report();
+    for (int e : {7, 27, 28, 29, 30, 31, 69, 70, 83}) {
+      CHECK(r.check_for(e).reason.find("discarded tracking looks per run = 1") != std::string::npos);
+      CHECK(metric_direction(SummaryLine{.metric = "LATENESS_MAX_US"}, r.check_for(e)) == "Not comparable");
+    }
+    CHECK(r.deadlines.reason.find("FAIL_FRAC") != std::string::npos);
+    for (int e : {1, 42, 43, 87}) CHECK(r.check_for(e).status == "Comparable");
+  }
+  SECTION("missing evidence gives no ranking") {
+    edit("NONIMPLICIT_FRAC,ALL,RATIO,0,10,,0,", "NONIMPLICIT_FRAC,ALL,RATIO,0,0,,,");
+    CHECK(report().deadlines.status == "Unknown");
+    CHECK(report().utilization.reason.find("Run B has no valid value") != std::string::npos);
+    b = folder("SCHEDULED", "", "0");
+    CHECK(report().search.status == "Unknown");
+    CHECK(report().deadlines.status == "Unknown");
+    b = folder("UNKNOWN", "0.2", "0");
+    CHECK(report().search.status == "Unknown");
+  }
 }
 
 TEST_CASE("Recorded input values distinguish a missing setting, an unavailable value and an unknown variant", "[gui_compare]") {
@@ -72,6 +277,38 @@ TEST_CASE("Recorded input values distinguish a missing setting, an unavailable v
   CHECK(input_value_text("null", Side::A) == "Unavailable");
   CHECK(input_value_text("\"\"", Side::A) == "Unavailable");
   CHECK(input_value_text("\"custom variant\"", Side::A) == "custom variant");
+}
+
+TEST_CASE("The comparison shows the unit of a setting after its number", "[gui_compare]") {
+  CHECK(with_setting_unit("radar.dwell_margin_m", "5000") == "5000 m");
+  CHECK(with_setting_unit("radar.dwell_margin_m", "5321.5") == "5321.5 m");
+  CHECK(with_setting_unit("site.lat_deg", "-37.5") == "-37.5°");
+  // A missing value, a count of entries and a text with its unit stay as they are.
+  CHECK(with_setting_unit("radar.dwell_margin_m", "Not set") == "Not set");
+  CHECK(with_setting_unit("radar.dwell_margin_m", "Unavailable") == "Unavailable");
+  CHECK(with_setting_unit("radar.waveform.dr_m", "2 entries") == "2 entries");
+  CHECK(with_setting_unit("radar.dwell_max_us", "0.002 s") == "0.002 s");
+  // An ending that names no unit.
+  CHECK(with_setting_unit("track_mgmt.delete.count_k", "3") == "3");
+}
+
+TEST_CASE("The comparison shows the unit that the configuration schema gives a setting", "[gui_compare]") {
+  const std::map<std::string, std::string> shown{
+      {"us", " µs"}, {"s", " s"}, {"m", " m"}, {"deg", "°"}, {"mps", " m/s"}, {"mps2", " m/s²"},
+      {"rad", " rad"}, {"radps", " rad/s"}, {"db", " dB"}, {"w", " W"}, {"m2", " m²"}, {"k", " K"},
+      {"perm", " m⁻¹"}, {"prad", " rad⁻¹"}, {"m2ps4", " m²/s⁴"}, {"rad2ps2", " rad²/s²"}};
+  const auto schema = sim::core::config::Schema::load_embedded();
+  REQUIRE(schema);
+  int with_unit = 0;
+  for (const auto& element : schema->elements()) {
+    INFO(element.path << " [" << element.unit << "]");
+    if (element.unit.find(',') != element.unit.npos) continue;   // pairs of a time and a value, shown as a count
+    const auto unit = shown.find(element.unit);
+    CHECK((unit != shown.end() || element.unit == "-"));
+    CHECK(with_setting_unit(element.path, "7") == "7" + (unit == shown.end() ? std::string() : unit->second));
+    with_unit += unit != shown.end();
+  }
+  CHECK(with_unit > 100);
 }
 
 TEST_CASE("Every comparison metric has a caption, display unit and explanatory tooltip", "[gui_compare]") {
@@ -125,12 +362,14 @@ Pair compare(const RunSpec& ra, const RunSpec& rb) {
 
 TEST_CASE("compare: the policy keys of CH01 REQ-SYS-012 and the shared static period table keys", "[gui_compare][13.2.13]") {
   for (const char* k : {"policy.plugins", "policy.name", "alg.edf.aircraft.period_us", "alg.edf.band_eval",
-                        "alg.qram.k_set", "models.ALG-EDF-v1", "models.ALG-QRAM-v1", "models.MDL-RRM-DECOVH-v1"}) {
+                        "alg.qram.k_set", "models.ALG-EDF-v1", "models.ALG-QRAM-v1", "models.MDL-RRM-DECOVH-v1",
+                        "track_class.aircraft.dwells", "track_class.fast_2.dwells"}) {
     CHECK(is_policy_key(k));
   }
   for (const char* k : {"models.MDL-RRM-OVERLOAD-v1", "models.MDL-RRM-RELOOK-v1", "radar_control.policy_may_change",
                         "radar.pfa", "tracker.assoc.opportunistic", "target_group", "models.MDL-RRM-DECOVH-v2",
-                        "algx.y", "policy", "evaluation.lost.bw_source"}) {
+                        "algx.y", "policy", "evaluation.lost.bw_source", "track_class.aircraft.weight",
+                        "track_class..dwells", "track_class.a.b.dwells", "track_class.a.dwells.extra"}) {
     CHECK_FALSE(is_policy_key(k));
   }
   for (const char* k : {"alg.edf.aircraft.band_edges_m", "alg.edf.aircraft.period_us", "alg.edf.fighter.k"}) {
@@ -187,6 +426,87 @@ TEST_CASE("compare: rule 1, policy keys on both sides and on one side", "[gui_co
   CHECK(find_key(p.keys, "models.MDL-RRM-DECOVH-v1")->cls == KeyClass::POLICY);
   for (const KeyDiff& d : p.keys) CHECK(d.cls == KeyClass::POLICY);
   CHECK(std::is_sorted(p.keys.begin(), p.keys.end(), [](const KeyDiff& x, const KeyDiff& y) { return x.path < y.path; }));
+}
+
+TEST_CASE("compare: only the dwell count of a track class is a policy setting", "[gui_compare][13.2.13]") {
+  const auto a = json(R"({"config":{"resolved":{"track_class":{"fast":{"dwells":"2","weight":1}}}}})");
+  const auto b = json(R"({"config":{"resolved":{"track_class":{"fast":{"dwells":"3","weight":2}}}}})");
+  const auto keys = key_differences(a, b, ct::k0());
+  REQUIRE(keys.size() == 2);
+  CHECK(keys[0].path == "track_class.fast.dwells");
+  CHECK(keys[0].cls == KeyClass::POLICY);
+  CHECK(keys[1].path == "track_class.fast.weight");
+  CHECK(keys[1].cls == KeyClass::NON_POLICY);
+}
+
+TEST_CASE("compare: implicit settings match the sole variants in a saved run", "[gui_compare][13.2.13]") {
+  const auto saved = json(R"({"config":{"resolved":{"models":{"MDL-RRM-OVERLOAD-v1":"DEFER-MINREV",)"
+                          R"("MDL-RRM-RELOOK-v1":"NOMINAL","MDL-RRM-SEARCH-v1":"NONE"}}}})");
+  const auto current = json(R"({"config":{"resolved":{"models":{"MDL-RRM-SEARCH-v1":"NONE"}}}})");
+  CHECK(key_differences(saved, current, ct::k0()).empty());
+  CHECK(key_differences(current, saved, ct::k0()).empty());
+  const auto other = json(R"({"config":{"resolved":{"models":{"MDL-RRM-RELOOK-v1":"OTHER",)"
+                          R"("MDL-RRM-SEARCH-v1":"NONE"}}}})");
+  const auto diff = key_differences(other, current, ct::k0());
+  REQUIRE(diff.size() == 1);
+  CHECK(diff[0].a == R"("OTHER")");
+}
+
+TEST_CASE("compare: an omitted echo selector requires a recorded SUPERPOSE-ALL match", "[gui_compare][13.2.13][echo]") {
+  auto saved = ct::manifest_of(RunSpec{});
+  auto current = ct::manifest_of(RunSpec{});
+  saved.set("models", json(R"([{"id":"MDL-RAD-MULTITGT-v1","variant":"SUPERPOSE-ALL"}])"));
+  auto& models = *current.find("config")->find("resolved")->find("models");
+  models.set("MDL-RAD-MULTITGT-v1", Value::string("SUPERPOSE-ALL"));
+  CHECK(key_differences(saved, current, ct::k0()).empty());
+  CHECK(key_differences(current, saved, ct::k0()).empty());
+
+  SECTION("the echo setting differs") {
+    models.set("MDL-RAD-MULTITGT-v1", Value::string("OWN-ECHO"));
+  }
+  SECTION("no recorded echo model") {
+    saved.set("models", json("[]"));
+  }
+  SECTION("both selectors are explicit") {
+    saved.find("config")->find("resolved")->find("models")->set("MDL-RAD-MULTITGT-v1", Value::string("OWN-ECHO"));
+  }
+  const auto keys = key_differences(saved, current, ct::k0());
+  REQUIRE(keys.size() == 1);
+  CHECK(keys.front().path == "models.MDL-RAD-MULTITGT-v1");
+  CHECK(keys.front().cls == KeyClass::NON_POLICY);
+  CHECK_FALSE(judge(saved, current, keys, {}).bit_exact);
+}
+
+TEST_CASE("compare: an omitted dwell selector matches BLAIR only when the manifest confirms it", "[gui_compare][13.2.13]") {
+  auto saved = ct::manifest_of(RunSpec{});
+  auto current = ct::manifest_of(RunSpec{.build_config = "Debug"});
+  saved.set("models", json(R"([{"id":"MDL-RAD-DWELL-v1","variant":"BLAIR"}])"));
+  current.set("models", *saved.find("models"));
+  auto& models = *current.find("config")->find("resolved")->find("models");
+  models.set("MDL-RAD-DWELL-v1", Value::string("BLAIR"));
+  {
+    const auto keys = key_differences(saved, current, ct::k0());
+    CHECK(keys.empty());
+    CHECK(key_differences(current, saved, ct::k0()).empty());
+    const auto verdict = judge(saved, current, keys, build_differences(saved, current));
+    CHECK(verdict.bit_exact);
+    CHECK(verdict.different_build);
+  }
+  SECTION("a different dwell rule") {
+    models.set("MDL-RAD-DWELL-v1", Value::string("BY-RANGE"));
+    current.set("models", json(R"([{"id":"MDL-RAD-DWELL-v1","variant":"BY-RANGE"}])"));
+  }
+  SECTION("no recorded dwell model") {
+    saved.set("models", json(R"([{"id":"MDL-RAD-OTHER-v1","variant":"BLAIR"}])"));
+  }
+  SECTION("the recorded variant differs") {
+    saved.set("models", json(R"([{"id":"MDL-RAD-DWELL-v1","variant":"BY-RANGE"}])"));
+  }
+  const auto keys = key_differences(saved, current, ct::k0());
+  REQUIRE(keys.size() == 1);
+  CHECK(keys.front().path == "models.MDL-RAD-DWELL-v1");
+  CHECK(keys.front().cls == KeyClass::NON_POLICY);
+  CHECK_FALSE(judge(saved, current, keys, {}).bit_exact);
 }
 
 TEST_CASE("compare: rule 2, other keys on both sides are non-policy differences", "[gui_compare][13.2.13][REQ-GUI-032]") {

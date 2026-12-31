@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The headless shell core with the demo services and the fake run: condition attributes and row actions of 13.3a.2,
-// confirmation dialogs of 13.3.7, the overwrite flow, ignored input, the gui.* apply moment of 13.3.1, the rerun
+// confirmation dialogs of 13.3.7, the overwrite flow, ignored input, the GuiParams apply moment of 13.3.1, the rerun
 // verdict, and the exit rules, all through ShellCore exactly as the window shell drives it.
 #include <catch2/catch_test_macros.hpp>
 
@@ -172,7 +172,7 @@ TEST_CASE("same seed and run index again: START_FOLDER_EXISTS, the overwrite que
           "[gui_shell][shell_core][REQ-GUI-038]") {
   Rig r;
   r.open_ready();
-  r.core->set_speed(0);  // after the open: the apply moment of 13.3.1 seeds the speed from gui.pacing.speed_permille
+  r.core->set_speed(0);  // after the open: the apply moment of 13.3.1 seeds the speed from GuiParams::pacing_speed_permille
   r.raise(GuiEvent::START);
   REQUIRE(r.until_state(GuiState::FINISHED));
   r.raise(GuiEvent::BACK_TO_EDIT);
@@ -194,7 +194,7 @@ TEST_CASE("RERUN_SAME asks overwrite / other root before the event and compares 
           "[gui_shell][shell_core][REQ-GUI-040]") {
   Rig r;
   r.open_ready();
-  r.core->set_speed(0);  // after the open: the apply moment of 13.3.1 seeds the speed from gui.pacing.speed_permille
+  r.core->set_speed(0);  // after the open: the apply moment of 13.3.1 seeds the speed from GuiParams::pacing_speed_permille
   r.raise(GuiEvent::START);
   REQUIRE(r.until_state(GuiState::FINISHED));
   r.raise(GuiEvent::RERUN_SAME);
@@ -214,7 +214,7 @@ TEST_CASE("RERUN_SAME asks overwrite / other root before the event and compares 
   CHECK(r.core->rerun()->same());  // the fake run is deterministic in (M, rho)
 }
 
-TEST_CASE("13.3.1: gui.* values are applied at the first passed validation after an open, once",
+TEST_CASE("13.3.1: display constants are applied at the first passed validation after an open, once",
           "[gui_shell][shell_core]") {
   Rig r;
   r.editor.gui().truth_show = true;

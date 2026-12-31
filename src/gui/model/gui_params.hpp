@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
-// The 40 gui.* keys of CH13 13.6.1 (INF-GUI-v1) as resolved values, with the defaults of the table. The resolver
-// (CH10) checks the ranges; this struct only carries the values. Hash-excluded, result impact NONE.
+// Built-in display values (CH13 13.6.1, INF-GUI-v1). They do not affect simulation results.
 #pragma once
 
 #include <cstdint>
@@ -15,7 +14,7 @@ enum class PpiRangeAxis : std::uint8_t { SLANT, GROUND };
 enum class TrackPredict : std::uint8_t { CV, NONE };
 
 struct GuiParams {
-  std::int64_t pacing_speed_permille = 1000;  // gui.pacing.speed_permille: seeds the status-bar speed only
+  std::int64_t pacing_speed_permille = 1000;  // initial speed before a user selection
   std::int64_t pacing_max_lag_us = 250000;    // L_max
   bool pacing_start_paused = false;
   std::int64_t snapshot_period_us = 4000;     // P_snap; a 60 Hz frame rarely repeats a display time
@@ -75,7 +74,7 @@ constexpr std::int64_t ring_size(const GuiParams& p, Ring r) noexcept {
   return 0;
 }
 
-// Record-store cap of ring r (gui.history.*); 0 = no cap (OCC, 13.3b.6).
+// Record-store cap of ring r (GuiParams history); 0 = no cap (OCC, 13.3b.6).
 constexpr std::int64_t history_cap(const GuiParams& p, Ring r) noexcept {
   switch (r) {
     case Ring::DWELL: return p.history_max_dwells;

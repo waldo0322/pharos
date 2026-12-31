@@ -89,6 +89,24 @@ void scan(const std::string& text, std::set<std::string>& used) {
   }
 }
 
+// Table lookups also use literal keys, keys with a tooltip suffix and prefixes completed at run time.
+void scan_literals(const std::string& text, const Table& en, std::set<std::string>& used) {
+  for (std::size_t i = text.find('"'); i != std::string::npos; i = text.find('"', i + 1)) {
+    const auto end = text.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_.", i + 1);
+    if (end == std::string::npos || end == i + 1 || text[end] != '"') continue;
+    const auto key = text.substr(i + 1, end - i - 1);
+    if (key.ends_with('.')) {
+      // Screen titles have explicit keys. The geo prefix here is a configuration path.
+      if (key == "panel." || key == "geo.") continue;
+      for (auto it = en.lower_bound(key); it != en.end() && it->first.starts_with(key); ++it)
+        used.insert(it->first);
+    } else {
+      if (en.contains(key)) used.insert(key);
+      if (en.contains(key + "_tip")) used.insert(key + "_tip");
+    }
+  }
+}
+
 std::string literal(const std::string& s) {
   std::string o = "\"";
   bool after_octal = false;
@@ -157,7 +175,10 @@ int wmain(int argc, wchar_t** argv) {
   std::set<std::string> used;
   for (const std::string& f : in.src) {
     std::string text;
-    if (read_file(f, &text)) scan(text, used);
+    if (read_file(f, &text)) {
+      scan(text, used);
+      scan_literals(text, en, used);
+    }
   }
   for (const std::string& k : used) {
     if (!en.contains(k)) error("key " + k + " is used in the sources but not in en");
@@ -169,6 +190,7 @@ int wmain(int argc, wchar_t** argv) {
       "#include \"gui/model/strings.hpp\"\n\nnamespace sim::gui {\n\nstd::span<const StringRow> string_rows() noexcept {\n"
       "  static constexpr StringRow kRows[] = {\n";
   for (const auto& [k, v] : en) {
+    if (!used.contains(k)) std::printf("gen_strings: unused key %s\n", k.c_str());
     out += "      {" + literal(k) + ", " + literal(v) + "},\n";
   }
   out += "  };\n  return kRows;\n}\n\n}  // namespace sim::gui\n";

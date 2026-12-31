@@ -43,8 +43,8 @@ bool ends_with(std::string_view s, std::string_view suffix) {
 bool starts_with(std::string_view s, std::string_view prefix) { return s.substr(0, prefix.size()) == prefix; }
 
 // CH10 10.3.4 turn and 10.3.3 macro element fields, set-list {key, value} (10.8.1).
-// SPEC-GAP: the config unit keeps these tables private (core/config/values.cpp); they are repeated here for the
-// column heads of the 13.2.2 table with the element fields as columns.
+// Column headings of the turn and maneuver tables. The field names and types repeat the tables in
+// core/config/values.cpp. Change both together.
 std::vector<Column> turn_columns() {
   return {{"t_on_us", FieldKind::INT, {}, true},
           {"n_g", FieldKind::FLOAT, {}, false},
@@ -207,8 +207,7 @@ bool pattern_ok(const cfg::Element& e, const TomlValue& v) {
   return std::regex_match(v.as_string(), *e.pattern);
 }
 
-// SPEC-GAP: core::config::Element does not keep the doc field of CH10 10.1.7; the defining chapter is read from the
-// embedded schemas/config.schema.toml (the same bytes the schema was parsed from).
+// Read each setting's defining chapter from the embedded schema (CH10 10.1.7).
 std::map<std::string, std::string, std::less<>> embedded_docs() {
   std::map<std::string, std::string, std::less<>> out;
   for (const reg::embedded::EmbeddedFile& f : reg::embedded::schema_files()) {
@@ -286,7 +285,7 @@ FormModel::FormModel(const cfg::Schema& schema) : schema_(&schema) {
     f.declaration_required = e.required();
     if (const auto d = docs.find(e.path); d != docs.end()) f.doc = d->second;
     f.screen = screen_of(e);
-    f.hidden = recorder_key(e.path);
+    f.hidden = recorder_key(e.path) || e.path == "logging.perf_probe";
     f.section_order = section_row(e.path);
     f.layer = e.layer;
     fields_.push_back(std::move(f));
@@ -604,8 +603,8 @@ std::string_view to_token(reg::Status s) noexcept {
 EditResult add_class(ScenarioDoc& doc, std::string_view name, std::string_view parent) {
   if (!cfg::is_class_name(name)) return {EditError::PATH, false};
   const std::string base = "track_class." + std::string(name);
-  // SPEC-GAP: 13.2.2 "a class table can be added" names no first key; a table without a value is not written
-  // (CH10 10.1.8 rule 2), so the new table declares inherit, or dwells = 1 (the "other class" default, CH10 10.2.5).
+  // Give the new table a value so the writer retains it (CH10 10.1.8). Use inherit for a child
+  // or dwells = 1 for a class without a parent (CH10 10.2.5).
   if (!parent.empty()) return doc.set(base + ".inherit", TomlValue::string(std::string(parent)));
   return doc.set(base + ".dwells", TomlValue::integer(1));
 }

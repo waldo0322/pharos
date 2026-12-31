@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: MIT
 // src/control/control_api.hpp  (sim_control; compiled with SIM_CONTROL_TU) -- the interfaces of the radar control
 // software that other components, the run assembler and test doubles use (CH02 2.4.3).
-// The declarations are those of the CH02 2.4.3 block, with one deferred difference: the per-dwell arrays of LookExec
-// still have six entries (CH02: five, k <= 5) because tests/unit/tracker/test_alloc.cpp writes six; they shrink when
-// it writes k entries.
+// The declarations are those of the CH02 2.4.3 block.
 #pragma once
 
 #include <cstdint>
@@ -27,6 +25,7 @@ struct LookExec {                                 // CH07 7.1.1 "look execution 
   Time t0_us;                                     // job start s_J = dispatch time
   Time ts_us;                                     // first dwell start t0 + t_sw (CH03 EQ-03-010)
   std::uint8_t k;
+  Time dwell_us;                                  // length of each dwell of the look (EQ-06-092)
   std::int8_t waveform[5];                        // per dwell, k <= 5 (all equal in this specification, CH08 8.2.1);
                                                   //   same type as plugin::JobView::waveform
   double threshold_lin;                           // eta or eta_k (CH08 8.10)
@@ -142,8 +141,8 @@ class IResourceManager : public IHostJobSink {    // CH08: timeline, dispatcher,
   virtual void search_next(JobId, Time now) = 0;                              // CH08 Algorithm 8.7
   virtual void on_block_or_frame(std::uint16_t kind, std::uint64_t n, Time now) = 0;   // class 6
   virtual void on_scenario_end(Time t_end) = 0;                               // class 9, after track management
-  virtual void fill_look_row(JobId job, Time now) = 0;   // looks.csv 2 - 37 of the JOB record of job, and 38 - 97 empty
-                                                  // for a job that is not a DONE TRACK, INIT or CONFIRM look;
+  virtual void fill_look_row(JobId job, Time now) = 0;   // looks.csv 2 - 37 and 126 of the JOB record of job, and 38 - 97
+                                                  // empty for a job that is not a DONE TRACK, INIT or CONFIRM look;
                                                   // RunContext, once per JOB record at the CH12 12.5.1 row time,
                                                   // right before IEvaluator::fill_look_row and row_close
   virtual std::optional<plugin::JobView> job(JobId) const = 0;                // any job of the run, finished ones too

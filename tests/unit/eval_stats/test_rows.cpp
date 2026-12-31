@@ -303,7 +303,7 @@ TEST_CASE("DESC row intervals against the independent recomputation", "[eval_sta
     CHECK(*r95.ci_hi == 2.57390753524675);
   }
 
-  SECTION("QUANT p = 0.95") {
+  SECTION("QUANT p = 0.5, and p = 0.95 with too few values") {
     const std::vector<std::vector<double>> s{{1, 4, 9}, {2, 2},  {0, 5, 7, 8}, {3},
                                              {6, 6, 10}, {1, 2}, {4, 11},      {0, 3, 3}};
     std::vector<st::RunMetric> runs(8);
@@ -316,14 +316,84 @@ TEST_CASE("DESC row intervals against the independent recomputation", "[eval_sta
     st::RowSpec spec;
     spec.e = 29;
     spec.form = st::Form::kQuant;
-    spec.p = 0.95;
+    spec.p = 0.5;
     const st::MetricRow row = st::desc_row(cell, spec, runs, p, cache);
     REQUIRE(row.method == st::CiMethod::kBootPct);
-    CHECK(*row.estimate == 10.0);
-    CHECK(*row.ci_lo == 8.0);
-    CHECK(*row.ci_hi == 11.0);
+    CHECK(*row.estimate == 3.0);
+    CHECK(*row.ci_lo == 2.0);
+    CHECK(*row.ci_hi == 6.0);
     CHECK(row.n_targets == 24);
     CHECK(row.n_samples == 20);
+    // All 20 values lie below the 0.95 quantile with probability 0.95^20 = 0.36 > 0.025 (EQ-11-058).
+    spec.p = 0.95;
+    const st::MetricRow high = st::desc_row(cell, spec, runs, p, cache);
+    CHECK(*high.estimate == 10.0);
+    CHECK(high.method == st::CiMethod::kNone);
+    CHECK_FALSE(high.ci_lo.has_value());
+    CHECK_FALSE(high.ci_level.has_value());
+    CHECK_FALSE(high.warnings.boot_undef);
+  }
+
+  SECTION("failure shares with few runs, few failures or few targets without one (EQ-11-058, EQ-11-044)") {
+    const auto counts = [&](std::int64_t e, std::int64_t n, const std::vector<std::int64_t>& x, double level = 0.95) {
+      std::vector<st::RunMetric> runs(x.size());
+      for (std::size_t r = 0; r < x.size(); ++r) {
+        runs[r].run = static_cast<std::int64_t>(r);
+        runs[r].a = static_cast<double>(x[r]);
+        runs[r].b = static_cast<double>(n);
+        runs[r].n = n;
+        runs[r].n_targets = n;
+      }
+      st::RowSpec spec;
+      spec.e = e;
+      st::StatParams q = p;
+      q.ci_level = level;
+      return st::desc_row(cell, spec, runs, q, cache);
+    };
+    struct Case {
+      st::MetricRow row;
+      st::CiMethod method;
+      double estimate, lo, hi;
+      double level = 0.95;
+    };
+    std::vector<std::int64_t> three(30, 0);
+    three[4] = three[11] = three[25] = 1;
+    const std::vector<std::int64_t> ten{2, 1, 3, 2, 0, 4, 2, 1, 3, 2};
+    std::vector<std::int64_t> thirty;
+    for (int i = 0; i < 3; ++i) thirty.insert(thirty.end(), ten.begin(), ten.end());
+    std::vector<std::int64_t> one_less(30, 1);
+    one_less[7] = 0;
+    std::vector<std::int64_t> one_more(30, 39);
+    one_more[7] = 40;
+    const Case cases[] = {
+        {counts(1, 100, std::vector<std::int64_t>(30, 0)), st::CiMethod::kDecMax, 0.0, 0.0, 0.0012288708038255115},
+        {counts(1, 100, three), st::CiMethod::kDecMax, 0.001, 0.0, 0.0029196164652532663},
+        // 20 failures, but in three of twelve runs: 3.1 effective failures.
+        {counts(3, 40, {0, 0, 9, 0, 0, 0, 7, 0, 0, 0, 0, 4}), st::CiMethod::kDecMax, 20.0 / 480.0, 0.0,
+         0.1326551412218244},
+        // Two targets of 480 without the counted property.
+        {counts(7, 40, {40, 40, 39, 40, 40, 40, 40, 40, 39, 40, 40, 40}), st::CiMethod::kDecMax, 478.0 / 480.0,
+         0.98503026071225, 1.0},
+        // The bootstrap limits stand alone from 30 runs and 30 effective failures on.
+        {counts(1, 40, ten), st::CiMethod::kDecMax, 0.05, 0.03080524114326594, 0.07616697275514255},
+        {counts(1, 40, thirty), st::CiMethod::kBootPct, 0.05, 49.0 / 1200.0, 72.0 / 1200.0},
+        {counts(1, 40, std::vector<std::int64_t>(30, 1)), st::CiMethod::kBootPct, 0.025, 0.025, 0.025},
+        {counts(1, 40, one_less), st::CiMethod::kDecMax, 29.0 / 1200.0, 0.01624315265982963, 0.034524033115088705},
+        {counts(1, 40, std::vector<std::int64_t>(29, 2)), st::CiMethod::kDecMax, 0.05, 0.03818278041017018,
+         0.06416009262663691},
+        // 30 and 29 effective targets without the counted property.
+        {counts(7, 40, std::vector<std::int64_t>(30, 39)), st::CiMethod::kBootPct, 0.975, 0.975, 0.975},
+        {counts(7, 40, one_more), st::CiMethod::kDecMax, 1171.0 / 1200.0, 0.9654759668849113, 0.9837568473401704},
+        {counts(1, 100, std::vector<std::int64_t>(30, 0), 0.90), st::CiMethod::kDecMax, 0.0, 0.0, 0.0009980790119965867,
+         0.90}};
+    for (const Case& c : cases) {
+      CAPTURE(c.estimate);
+      REQUIRE(c.row.method == c.method);
+      CHECK(*c.row.estimate == c.estimate);
+      CHECK(std::fabs(*c.row.ci_lo - c.lo) <= 1e-10);   // tolerance of REQ-EVL-018
+      CHECK(std::fabs(*c.row.ci_hi - c.hi) <= 1e-10);
+      CHECK(*c.row.ci_level == c.level);
+    }
   }
 
   SECTION("MEAN with a run without y") {

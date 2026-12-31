@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Column table of dwells.csv (CH12 12.4.1). Normative source of the column table once code exists (CH12 12.2.5);
+# Column table of dwells.csv (CH12 12.4.1). Normative source of the column table (CH12 12.2.5);
 # src/core/records/log_schema_table.cpp and log_columns.hpp are generated from this file by
 # tools/schema/log_schema_tool.py.
 
@@ -80,7 +80,7 @@ frame = "-"
 nullable = false
 since = "1.0"
 glossary = ""
-desc = "dwell kind (RESERVED and OVERHEAD do not occur)"
+desc = "Purpose of the job: INIT, CONFIRM or TRACK."
 
 [[column]]
 name = "track_id"
@@ -90,7 +90,7 @@ frame = "-"
 nullable = true
 since = "1.0"
 glossary = ""
-desc = "target track; empty for a search dwell"
+desc = "Track the look was scheduled for."
 
 [[column]]
 name = "job_id"
@@ -250,7 +250,7 @@ frame = "-"
 nullable = true
 since = "1.0"
 glossary = ""
-desc = "1 if the track is associated with this target when the row is written. Zero if there is no track or association."
+desc = "1 for the target linked to the track (truth_target_id in looks.csv), even if the look ends the track. 0 for every other target and in a look without a track."
 
 [[column]]
 name = "truth_in_gate"
@@ -420,7 +420,7 @@ frame = "-"
 nullable = true
 since = "1.0"
 glossary = ""
-desc = "observed SNR of the target's bin (noise included, this dwell); empty if the bin was not computed"
+desc = "Observed SNR of the target's range bin in this dwell, noise included, the same for every target in the bin. Empty when n_rows or truth_in_gate is 0."
 
 [[column]]
 name = "truth_bin_det"

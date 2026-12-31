@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// CH08 8.16.2 vectors of the job rules: TV-RRM-001 (clamp), TV-RRM-007 (relook), TV-RRM-010 (submit_plan check),
+// CH08 8.16.2 vectors of the job rules: TV-RRM-001 (clamp), TV-RRM-010 (submit_plan check),
 // TV-RRM-011 (pointing), TV-RRM-012 (utilisation, EQ-08-021), TV-RRM-019 (a)(b)(c) (execution time, dwell times,
 // waveform), plus the EQ-08-028 thresholds against the CH06 table (REQ-RRM-029) and the 8.16.3 rules of check_config.
 #include <catch2/catch_approx.hpp>
@@ -11,7 +11,6 @@
 #include "control/rrm/accounting.hpp"
 #include "control/rrm/plan.hpp"
 #include "control/rrm/pointing.hpp"
-#include "control/rrm/relook.hpp"
 #include "control/rrm/release_rule.hpp"
 #include "control/rrm/threshold.hpp"
 #include "core/errors.hpp"
@@ -61,55 +60,6 @@ TEST_CASE("TV-RRM-001 minimum revisit clamp (EQ-08-002)", "[rrm][tv]") {
     REQUIRE(rel.size() == 1);
     CHECK(rel[0].t == w.release_event);
   }
-}
-
-TEST_CASE("TV-RRM-007 relook after a miss (EQ-08-029)", "[rrm][tv][TST-RRM-017]") {
-  struct Row { rrm::RelookVariant v; int i; bool pending; Time r, d; rrm::RelookAction act; Time r_out, d_out; };
-  using A = rrm::RelookAction;
-  using V = rrm::RelookVariant;
-  const std::vector<Row> rows = {
-      {V::FAST, 1, true, 2250000, 2500000, A::ADVANCE, 2100000, 2350000},
-      {V::FAST, 3, false, 0, 0, A::CREATE, 2100000, 2200000},
-      {V::NOMINAL, 1, true, 2250000, 2500000, A::NONE, kNoTime, kNoTime},
-  };
-  for (const Row& w : rows) {
-    JobRecord j;
-    j.release_req_us = j.release_us = w.r;
-    j.deadline_us = w.d;
-    const rrm::RelookDecision d = rrm::relook_decide(w.v, w.i, 2000000, w.pending ? &j : nullptr, 100000, 2001000);
-    CHECK(d.action == w.act);
-    CHECK(d.release_us == w.r_out);
-    CHECK(d.deadline_us == w.d_out);
-  }
-  // The four job fields through the resource manager (TV-RRM-029 (a) runs the same advance inside a hook): r_req and
-  // r both t_rl, clamped false, so the EQ-08-039 share stays 1000 / 250 000 (first row with k = 1).
-  RunSpec s = default_spec(3000000);
-  s.rrm.relook = rrm::RelookVariant::FAST;
-  s.tracks = {{.id = 1, .t_conf = 1999000, .period_us = 250000, .s_prev = 1899000}};
-  s.miss_jobs = {1};
-  s.script.l1_confirmed = [](pl::L1Context& ctx, const sim::TrackView& v) {   // look at 2 000 000
-    pl::LookRequest q{.track = v.id, .mode = pl::ReleaseMode::EXPLICIT, .release_us = 2000000, .deadline_us = 2100000};
-    REQUIRE(ctx.request_look(q).status == pl::ApiStatus::OK);
-  };
-  s.script.l1_complete = [](pl::L1Context& ctx, const sim::LookOutcome& o, const pl::JobView&) {
-    if (o.job_id != 1) return;
-    pl::LookRequest q{.track = o.track_id, .mode = pl::ReleaseMode::EXPLICIT, .release_us = 2250000,
-                      .deadline_us = 2500000};
-    REQUIRE(ctx.request_look(q).status == pl::ApiStatus::OK);
-    CHECK(ctx.timeline().nominal_utilization() == Catch::Approx(1000.0 / 250000.0).epsilon(1e-15));
-  };
-  Harness h(s);
-  h.run();
-  const JobRecord& j2 = h.job(2);
-  CHECK(j2.release_req_us == 2100000);
-  CHECK(j2.release_us == 2100000);
-  CHECK(j2.deadline_us == 2350000);
-  CHECK_FALSE(j2.clamped);
-  CHECK(j2.start_us == 2100000);
-  CHECK(sim::control::rrm::utilization_share(j2.exec_us, j2.deadline_us, j2.release_req_us) ==
-        Catch::Approx(0.004).epsilon(1e-15));
-  CHECK(h.count("RELOOK_ADVANCE") == 1);
-  CHECK(h.count("CLAMP_MIN_REVISIT") == 0);
 }
 
 TEST_CASE("TV-RRM-010 submit_plan check (EQ-08-007)", "[rrm][tv]") {
@@ -234,7 +184,7 @@ TEST_CASE("TV-RRM-019 execution time, dwell times and the single waveform", "[rr
       CHECK(h.dwells[static_cast<std::size_t>(i)].waveform == 8);   // (c) DwellCommand.waveform
     }
     CHECK(h.job(1).end_us == 1234000 + w.k * 1000 + w.tsw);
-    CHECK(h.job(1).waveform == 8);                                 // (c) JobView.waveform
+    CHECK(h.job(1).waveform == 8);                                 // (c) JobRecord.waveform
     CHECK(h.host().radar().waveform_id() == 8);                    // (c) RadarView::waveform_id()
     CHECK(h.job(1).exec_us == w.k * 1000 + w.tsw);
   }
@@ -299,4 +249,10 @@ TEST_CASE("8.16.3 configuration rules of this unit (REQ-RRM-037 part)", "[rrm]")
   CHECK(rrm::check_config(c).has_value());   // T_s = C_s
   c.search.dwells_per_frame = 4;
   CHECK_FALSE(rrm::check_config(c).has_value());
+  // One search look of 2^31 us in a frame of 2^32 us: T_s > C_s holds, but time_mul takes no factor from 2^31 on.
+  c.beam_switch_us = 0;
+  c.dwell = {.shortest_us = Time{1} << 31, .longest_us = Time{1} << 31};
+  c.search.frame_us = Time{1} << 32;
+  c.search.dwells_per_frame = 1;
+  CHECK(rrm::check_config(c) == "SCHEDULED: n_s C_s exceeds the time range");
 }

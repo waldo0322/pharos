@@ -13,7 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from campaign_check import AuditError, EXCLUSION_FIELDS, check, deadline_metric, deadline_reasons, equal, rows, sha256, write_csv
-from paper_rehash import LEGACY_POLICIES, paper_policy
+from paper_rehash import LEGACY_POLICIES, STREAMS, paper_policy, stream_prefixes
 
 
 REPO = Path(__file__).resolve().parents[2]
@@ -130,8 +130,11 @@ def run_hash_rows(audits):
     for world, audit in zip(WORLDS, audits):
         for (cell, index), (status, digest) in sorted(audit.run_hashes.items()):
             policy, targets = audit.cells[cell]
-            yield dict(campaign=audit.definition["id"], world=world, targets=targets, policy=paper_policy(policy), cell=cell,
-                       master_seed=audit.definition["master_seed"], run_index=index, status=status, result_hash=digest)
+            campaign = audit.definition["id"]
+            streams = stream_prefixes(audit.run_streams[cell, index], f"{campaign}/c{cell:05d}/r{index:05d}")
+            yield dict(campaign=campaign, world=world, targets=targets, policy=paper_policy(policy), cell=cell,
+                       master_seed=audit.definition["master_seed"], run_index=index, status=status, result_hash=digest,
+                       **streams)
 
 
 def collect(audits):
@@ -184,7 +187,7 @@ def collect(audits):
                     reasons.append(f"{world} ineligible cell")
                 if not row["estimate"]:
                     reasons.append(f"{world} undefined estimate")
-            if deadline_metric(e):
+            if deadline_metric(e) or e in ("42", "43"):
                 reasons.extend(deadline_reasons(off, cell, on, cell, e))
             values = [audit.desc[cell, e]["estimate"] for audit in audits]
             surv = ""
@@ -312,14 +315,20 @@ def write_archive(out, audits, tables, excluded, log_path):
         path = out / f"{name}.csv"
         write_csv(path, fields[name], data)
         files.append(path)
-    path = out / "run_hashes.csv"
-    write_csv(path, RUN_FIELDS, run_hash_rows(audits))
-    files.append(path)
+    hashes = list(run_hash_rows(audits))
+    for name, columns in (("run_hashes", RUN_FIELDS), ("stream_hashes", [*RUN_FIELDS, *STREAMS])):
+        path = out / f"{name}.csv"
+        write_csv(path, columns, hashes)
+        files.append(path)
+    manifest = audits[0].manifest
+    code = manifest["tool"]["code"]
+    # Keep the published wording of the L1 exclusion in the v1.0.0 paper tables.
+    if code["tag"] == "v1.0.0":
+        excluded = [dict(row, reason=row["reason"].replace("different L1 request rule or settings",
+                                                          "different L1 item or parameters")) for row in excluded]
     path = out / "exclusions.csv"
     write_csv(path, EXCLUSION_FIELDS, excluded)
     files.append(path)
-    manifest = audits[0].manifest
-    code = manifest["tool"]["code"]
     provenance = {
         "source_tag": code["tag"] or "absent",
         "source_commit": code["commit"],
@@ -335,6 +344,7 @@ def write_archive(out, audits, tables, excluded, log_path):
         provenance[f"{campaign}.campaign_sha256"] = audit.definition["file_sha256"]
         provenance[f"{campaign}.runs"] = len(audit.run_hashes)
     provenance["run_hashes_sha256"] = sha256(out / "run_hashes.csv")
+    provenance["stream_hashes_sha256"] = sha256(out / "stream_hashes.csv")
     dest = out / "provenance.txt"
     with dest.open("w", encoding="ascii", newline="\n") as stream:
         for key, value in provenance.items():

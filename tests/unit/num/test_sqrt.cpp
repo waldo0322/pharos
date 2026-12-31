@@ -24,7 +24,7 @@ TEST_CASE("TV-EXE-015 std::sqrt correct rounding, bit exact", "[num][TV-EXE-015]
       {0x1.fffffffffffffp-1, 0x1.fffffffffffffp-1},
   };
   for (const Row& row : rows) {
-    // volatile: evaluate at run time with the build's sqrt, not only by compile-time folding (CH03 U-3)
+    // volatile: evaluate at run time with the build's sqrt, not only by compile-time folding
     volatile double vx = row.x;
     const double x = vx;
     INFO("x = " << x);

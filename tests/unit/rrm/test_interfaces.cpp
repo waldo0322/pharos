@@ -381,6 +381,16 @@ TEST_CASE("events.csv cells of the resource manager's records (CH12 12.3.2, 12.3
   CHECK(texts(rrm::event_cells(r)) ==
         V{"-", "7000", "JOB_RELEASE", "7", "DISPATCHER", "-", "-", "12u", "-", "-", "-", "1007000", "1", "-", "-", "-",
           "SEARCH"});
+  // JOB_REQUEST, JOB_UPDATE and LOOK_START: f1 = length of a dwell; f2 = the range it was chosen for, if any
+  r = {.token = "JOB_UPDATE", .t_us = 3, .job_id = 4, .track_id = 2, .i1 = 100, .i2 = 200, .f1 = 1500.0,
+       .f2 = 150000.5};
+  const auto chosen = texts(rrm::event_cells(r));
+  CHECK(chosen[13] == std::to_string(1500.0));
+  CHECK(chosen[14] == std::to_string(150000.5));
+  r.f2 = std::nullopt;
+  const auto kept = texts(rrm::event_cells(r));
+  CHECK(kept[13] == std::to_string(1500.0));
+  CHECK(kept[14] == "-");
   // PLUGIN_ERROR: code E-PLG, plugin index 0 is a value
   r = {.token = "PLUGIN_ERROR", .t_us = 5, .i1 = 0, .reason = "ERR_NO_TRACK", .tag = "on_timer:request_look"};
   CHECK(texts(rrm::event_cells(r)) == V{"-", "5", "PLUGIN_ERROR", "-", "PLUGIN", "-", "-", "-", "-", "ERR_NO_TRACK",
@@ -398,6 +408,11 @@ TEST_CASE("events.csv cells of the resource manager's records (CH12 12.3.2, 12.3
   CHECK_FALSE(rrm::is_warning("LOOK_START"));
   CHECK(texts(rrm::event_cells(r)) == V{"-", "0", "WARNING", "-", "DISPATCHER", "-", "2", "3u", "-", "-", "-", "200000",
                                         "-", "-", "-", "-", "MDL-RRM-POINTING-v1"});
+  // W-PLG: the name of the status in reason and its number in i2
+  r = {.token = "W-PLG", .t_us = 1000, .i1 = 0, .i2 = 4, .reason = "ERR_OUT_OF_RANGE", .tag = "on_timer:request_look"};
+  CHECK(rrm::is_warning("W-PLG"));
+  CHECK(texts(rrm::event_cells(r)) == V{"-", "0", "WARNING", "-", "PLUGIN", "-", "-", "-", "-", "ERR_OUT_OF_RANGE", "-",
+                                        "0", "4", "-", "-", "-", "on_timer:request_look"});
   // queue-event rows of the plug-in host and the search manager (CH12 12.3.2): class 4 and 6
   r = {.token = "HOOK_TRACK_DELETED", .t_us = 40, .job_id = 9, .track_id = 5, .reason = "COVERAGE_EXIT"};
   CHECK(texts(rrm::event_cells(r)) == V{"-", "40", "HOOK_TRACK_DELETED", "4", "PLUGIN", "-", "5", "-", "-",

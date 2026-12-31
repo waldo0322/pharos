@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # 12 Logs, manifests, and model cards
 
-Describes PHAROS v1.0.1.
+Describes PHAROS v1.1.0.
 
 The comma-separated values (CSV) files in a run folder show what happened. The **manifest** (`manifest.json`) identifies the inputs, models and executable. The **result hash** lets you compare two runs even when one saved more detail.
 
@@ -48,7 +48,7 @@ A binary record enters the result hash as soon as the simulator produces it. A t
 
 1. Append each binary record to its stream in [emission order](#1284-record-emission-and-ordering). A corresponding table row can come before or after the record.
 2. Put the run index in the first column, `run`. Check [cells](#1221-csv) on arrival, even for an omitted file. An explicit empty cell counts as supplied.
-3. Before filtering, extend `scenario.truth_envelope` (the range, bearing and elevation limits) with each truth sample and count each runtime warning in `WARN_COUNT` for its class.
+3. Before filtering, extend `scenario.truth_envelope` (the range, bearing and elevation limits) with each truth sample at a range of at least 1 m and count each runtime warning in `WARN_COUNT` for its class.
 4. Append the complete row if the recording level selects its [file](#1212-files-in-a-run-folder) and, in `events.csv`, its [event or warning class](#1232-event-table). Preserve the order of the rows that pass.
 
 At [run end](#alg-12-1b), the last job rows close before PHAROS writes the target and track summaries.
@@ -61,7 +61,7 @@ All times on the run clock are integer microseconds (µs). The [job notation](08
 |---|---|---|
 | $`M,r`$ | Master seed and [run index](03_execution_semantics.md#362-run-indices-and-cells) | — |
 | $`c,r_0,n_{dr}`$ | [Cell index](10_scenarios.md#eq-10-020), [first run index](10_scenarios.md#eq-10-021) and [initial detailed runs per cell](#121a2-effective-level) requested for stage one | — |
-| $`T_{end},t_d,k`$ | Run end (`run.end_us`), dwell duration (`radar.dwell_time_us`, default 1,000 µs) and dwell count of a look | µs, µs, — |
+| $`T_{end},t_{d,J},k`$ | Run end (`run.end_us`), [duration per dwell](06_radar_sensor_model.md#mdl-rad-dwell-v1) in job $`J`$ and dwell count of a look | µs, µs, — |
 | $`\pi(i,j)`$ | [Index of a covariance entry](#eq-12-005) in the upper triangle | — |
 | $`\nu_r,\nu_b,\nu_e`$ | [Innovations](#eq-12-006), the differences between measured and predicted range, bearing and elevation | m, rad, rad |
 | $`\epsilon_p,\epsilon_v`$ | [Position and velocity error magnitudes](#eq-12-010) | m, m/s |
@@ -79,7 +79,7 @@ To compare a run with the tracking benchmark of [Blair and Watson (1996)](C_refe
 | Element | Benchmark quantity [P] | PHAROS counterpart [D] |
 |---|---|---|
 | 1 | Mean sampling period | Metric 50, mean [exposure time per completed look](11_evaluation_metrics.md#eq-11-037) in seconds. |
-| 2 | Mean dwell duration | $`t_d`$ µs for each dwell. |
+| 2 | Mean dwell duration | For the completed looks counted in [EQ-11-034](11_evaluation_metrics.md#eq-11-034), divide the sum of `k * dwell_us` by the sum of `k` in [`looks.csv`](#1252-columns). The mean in µs is undefined with no dwells. |
 | 3 | Mean energy per dwell | Transmit power times pulse duration by [EQ-06-076](06_radar_sensor_model.md#eq-06-076), 93.6 J at the defaults. |
 | 4, 5 | Dwell time and energy per second of trajectory | Metrics 47 (seconds per second) and 46 (J/s), respectively, by [EQ-11-034](11_evaluation_metrics.md#eq-11-034). |
 | 6, 7 | Mean total dwell time and energy per run | For one target, average `radar_time_s` and `energy_j` from [`targets.csv`](#1262-targetscsv) across runs. |
@@ -110,9 +110,19 @@ Cell and run indices are decimal numbers padded on the left with zeros to at lea
 
 A run needs a valid [scenario ID](10_scenarios.md#1022-meta) and a nonnegative integer seed. A campaign run also needs a valid [campaign ID](10_scenarios.md#1081-schema). If [configuration resolution](10_scenarios.md#1015-resolution-stages) returns no configuration for a single run, PHAROS tries the scenario file itself for `meta.id` and uses `--seed` if supplied, otherwise `run.master_seed` from that file.
 
-Without a usable ID and seed PHAROS reports validation messages and returns `REJECTED` without creating a run folder. An existing single-run folder also gives `REJECTED` (`E-CFG OUTPUT_EXISTS`, exit code 2) unless you select overwrite on the command line (`--overwrite`) or in the graphical interface. For campaigns, [resume](#1214-resume) decides which runs to keep.
+Without a usable ID and seed PHAROS reports validation messages and returns `REJECTED` without creating a run folder.
 
-PHAROS writes beside the destination in a working folder with `.tmp` appended to the last component. It removes an old working folder before creating a new one. Failure to prepare the folder or initialize logging returns `ABORT_IO` (`E-IO OUTPUT_CREATE`) before a new `DONE` can be written.
+**One writer per folder.** Before checking a single run or its `.tmp` and `.trash` folders, PHAROS opens an empty file beside the run folder for exclusive use. It appends `.lock` to the folder name, for example `s20261023-r00007.lock`. The file lies beside the folder itself, so a link or a short name that leads to the folder leads to the same lock. A campaign takes one [lock for all its runs](10_scenarios.md#1086-execution-and-resumption). Adding a [model card](#1291-generation-rules) to a finished run takes the lock of the run. For a run of a campaign it takes the lock of the campaign instead: if the manifest names a campaign and the folder lies at its recorded place `c<cell>/r<run>`, the campaign folder is the one two levels above. If PHAROS cannot create this lock file and no writer holds it, it takes the lock of the run. Reading a finished run, replaying it and comparing results require no lock.
+
+Windows removes the lock file when the handle closes, even if the process ends unexpectedly. PHAROS can reuse an empty file left after a power failure. If another writer holds the lock or the file contains data, PHAROS starts no run, reports `E-IO OUTPUT_CREATE` and leaves the folders and file untouched. For a single run this gives `ABORT_IO` (exit code 3).
+
+With the lock held, PHAROS checks for an existing run. If the single-run folder exists, PHAROS returns `REJECTED` (`E-CFG OUTPUT_EXISTS`, exit code 2) unless you select overwrite on the command line (`--overwrite`) or in the graphical interface. For campaigns, [resume](#1214-resume) decides which runs to keep.
+
+An overwrite keeps the previous folder beside the destination, with `.trash` appended to its name, until the new one is in place ([Algorithm 12.1](#alg-12-1)). If the program ends in between, only `.trash` holds the previous run. The next single run of this folder then gives it its name back before it checks for an existing run. A `.trash` folder without `DONE` is the rest of a deletion and holds no run.
+
+PHAROS writes beside the destination in a working folder with `.tmp` appended to the last component. When a run starts, it removes an old working folder before creating a new one. Failure to prepare the folder or initialize logging returns `ABORT_IO` (`E-IO OUTPUT_CREATE`) before a new `DONE` can be written.
+
+A single run does not start and returns `ABORT_IO` if PHAROS cannot check these folders, if it cannot restore the previous run, or if the destination exists while `.trash` and `.tmp` both contain `DONE`. The message names the folders. PHAROS removes none of them, so move or delete the ones you do not need and run again.
 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
@@ -206,9 +216,11 @@ Every run that initialized logging reaches finalization. A finalization error re
 4. Drop unfinished rows and close every CSV file in filename order, collecting [file statistics](#1271-fields). A failed close changes the status to `ABORT_IO` with `E-IO FILE_WRITE` for that file unless the status is already `ABORT_IO`.
 5. Build the [manifest](#1275-write-timing-and-contents-by-status) with its digest. If validation fails, set `ABORT_IO` with `E-IO MANIFEST_SCHEMA` and recompute the digest without a second check. Write `manifest.json`, then `model_card.md` unless the run was rejected or manifest validation failed, then `README.txt`. Force the manifest to storage.
 6. Write `DONE.part` in the three-line format above, force it to storage and rename it to `DONE` once with write-through. Failure to generate, write, flush or rename a file in steps 5 or 6 ends publication and returns `ABORT_IO` without revising files already written.
-7. Publication starts with an attempt to delete any old `.trash` sibling. For overwrite, move the existing destination to `.trash` once and return `ABORT_IO` if that fails. Rename `.tmp` to the destination with write-through and without replacement. After a successful rename, try to delete `.trash`. If the rename fails, try once to restore any displaced folder and return `ABORT_IO`. A failed restoration leaves the displaced folder under `.trash`.
+7. Publication starts with an attempt to delete a `.trash` sibling left by a completed replacement. For overwrite, move the existing destination to `.trash` once and return `ABORT_IO` if that fails. Rename `.tmp` to the destination with write-through and without replacement. After a successful rename, try to delete `.trash`. If the rename fails, try once to restore any displaced folder and return `ABORT_IO`. If restoration fails, PHAROS reports both the previous results in `.trash` and the new results in `.tmp`.
 
-Only the move from `.tmp` to the final name and the two `.trash` deletions retry a busy operation. A sharing, lock or access failure counts as busy, as does a resource-busy error during deletion. A failed cleanup alone does not stop publication. The retry limits have no configuration key.
+The single-run lock stays in force through the final rename, any restoration and cleanup. PHAROS releases it on every return, including a rejection, a user stop or an error.
+
+Only the move from `.tmp` to the final name and the two `.trash` deletions retry a busy operation. A sharing, lock or access failure counts as busy, as does a resource-busy error during deletion. A deletion removes `DONE` first, so the rest of a failed one is never taken for a run. A failed cleanup alone does not stop publication. The retry limits have no configuration key.
 
 | Quantity | Value | Purpose |
 |---|---|---|
@@ -257,7 +269,7 @@ Failure of any required deletion ends the command with `E-IO RESUME_DELETE` and 
 **Optional file verification.** With `--verify-done`, the first failed check invalidates the folder.
 
 1. Read the manifest again, verify its byte hash, parse it and check its status and result against [`DONE`](#1213-completion-and-done).
-2. Visit `log.files` and then `config.files`. Each must be an array. Each entry, including an external input, needs a string `path` and a `sha256` of 64 lowercase hexadecimal digits. Before moving to the next entry, verify the file's bytes against that hash for every log. In `config.files` verify bytes only for `config.resolved.toml` and `scenario.resolved.toml`.
+2. Visit `log.files` and then `config.files`. Each must be an array. Each entry, including an external input, needs a string `path` and a `sha256` of 64 lowercase hexadecimal digits. Verify every log against its hash. In `config.files` verify only the last entry for each of `config.resolved.toml` and `scenario.resolved.toml`, since an input with the same name appears first. Skip `scenario.resolved.toml` when `config.hash_scenario` is the hash of `{}`. In that case the run wrote no scenario file.
 3. For `OK` require both resolved files in the list. The checks cover listed logs only and do not validate the entire manifest against its schema.
 
 For each stop saved by cell and run, PHAROS keeps the status, `run.stop.rule` and `run.stop.t_us` so [aggregation](#alg-12-5) can identify a repeated environment stop.
@@ -266,7 +278,7 @@ For each stop saved by cell and run, PHAROS keeps the status, `run.stop.rule` an
 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
-| <a id="req-log-003"></a>REQ-LOG-003 | Resume shall reuse an `OK` or `REJECTED` run with valid `DONE`, a parseable manifest, matching identity and all requested checks passed. | No rerun for a qualifying folder. Failed verification schedules a replacement. | [test_campaign_run.cpp](../../tests/unit/campaign/test_campaign_run.cpp) `[campaign][run]` checks that `--verify-done` retains a valid `OK` manifest byte for byte and repeats runs with a missing resolved file or an altered result hash in `DONE`. Reuse of `REJECTED` runs is not tested in v1.0.1. |
+| <a id="req-log-003"></a>REQ-LOG-003 | Resume shall reuse an `OK` or `REJECTED` run with valid `DONE`, a parseable manifest, matching identity and all requested checks passed. | No rerun for a qualifying folder. Failed verification schedules a replacement. | [test_campaign_run.cpp](../../tests/unit/campaign/test_campaign_run.cpp) `[campaign][run]` checks that `--verify-done` retains valid `OK` and `REJECTED` manifests byte for byte and repeats runs with a missing or altered resolved file or an altered result hash in `DONE`. |
 
 ### 12.1.5 Output location
 
@@ -287,8 +299,8 @@ The *recording level* (`logging.level`) determines how much detail a run saves. 
 |---|---|---|
 | `L0` | Run metrics, quantile samples and individual target outcomes. | 0.25 MB |
 | `L1` (default) | Events, track histories and scoring decisions. | 0.34 MB |
-| `L2` | Individual jobs, target positions and tracking errors over time. This is the minimum for [replay](#12114-replay). | 148 MB |
-| `L3` | Individual dwells, detections and filter corrections. | 219 MB |
+| `L2` | Individual jobs, target positions and tracking errors over time. This is the minimum for [replay](#12114-replay). | 149 MB |
+| `L3` | Individual dwells, detections and filter corrections. | 221 MB |
 
 Within `events.csv` the [event table](#1232-event-table) sets a minimum for each event and warning class. For example, `logging.level` = `L1` includes `TRACK_ADMISSION`, `logging.level` = `L2` adds `DEADLINE_MISS` and `logging.level` = `L3` adds `JOB_REQUEST`.
 
@@ -308,7 +320,7 @@ For example, take ten stage-one runs numbered 100 through 109 with `logging.leve
 
 ### 12.1a.3 Truth sampling interval
 
-PHAROS samples truth on the fixed [20 Hz grid](05_target_models.md#514-truth-logging) at every `logging.level` because the samples enter the result hash. The level determines whether they also appear in [`truth.csv`](#1263-truthcsv). A range below 1 m at a sample stops the run with `E-NUM GEO_R_MIN` after hashing `SAMPLE` and before writing its row.
+PHAROS samples truth on the fixed [20 Hz grid](05_target_models.md#514-truth-logging) at every `logging.level` because the samples enter the result hash. The level determines whether they also appear in [`truth.csv`](#1263-truthcsv).
 
 **Parameters.**
 
@@ -329,7 +341,7 @@ PHAROS samples truth on the fixed [20 Hz grid](05_target_models.md#514-truth-log
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
 | <a id="req-log-004"></a>REQ-LOG-004 | An `OK` run shall write the [file set](#1212-files-in-a-run-folder) for its effective `logging.level`. | Exact file sets at all four levels and the stated selection in each stage. | [test_status_matrix.cpp](../../tests/unit/logs/test_status_matrix.cpp) `[logs][matrix][TST-LOG-004]` checks all four levels with and without `gospa.csv`. [test_integration.cpp](../../tests/unit/app/test_integration.cpp) `[app][integration][TST-LOG-004][TST-LOG-005]` checks three scenarios with `gospa.csv` disabled. [test_campaign_run.cpp](../../tests/unit/campaign/test_campaign_run.cpp) `[campaign][run][TST-LOG-004]` checks two base indices. [test_level.cpp](../../tests/unit/logs/test_level.cpp) `[logs][level][TST-LOG-004]` checks stage-two selection. |
-| <a id="req-log-005"></a>REQ-LOG-005 | Changing only `logging.level` or `logging.detail_runs_per_cell` shall preserve all five stream digests for `OK` runs. | Identical stream digests and result hash. | [test_integration.cpp](../../tests/unit/app/test_integration.cpp) `[app][integration][TST-LOG-004][TST-LOG-005]` compares all four levels and also checks `config.hash_result_keys`. Digest equality when only `logging.detail_runs_per_cell` changes is not tested in v1.0.1. |
+| <a id="req-log-005"></a>REQ-LOG-005 | Changing only `logging.level` or `logging.detail_runs_per_cell` shall preserve all five stream digests for `OK` runs. | Identical stream digests and result hash. | [test_integration.cpp](../../tests/unit/app/test_integration.cpp) `[app][integration][TST-LOG-004][TST-LOG-005]` compares all four levels and also checks `config.hash_result_keys`. A separate `[TST-LOG-005]` case records the first run of a campaign cell once at `L1` and once in detail at `L3`. |
 
 ## 12.2 File-format rules (INF-SERIAL-v1)
 
@@ -420,14 +432,14 @@ For schema-defined names, use the order in which the applicable `properties` obj
 
 Each of the 13 run CSV files has a machine-readable [schema](../../schemas/) named `<name>.schema.toml`, with `<name>` taken from the filename without `.csv`. For example, [looks.schema.toml](../../schemas/looks.schema.toml) gives the row definition, row order and minimum `logging.level` in `[meta]`. The `[[column]]` entries give the header order and each column's name, type, unit, coordinate frame, nullability, version of introduction and description.
 
-| Format | Version in v1.0.1 | Where to read it |
+| Format | Version | Where to read it |
 |---|---|---|
-| Run CSV | `1.0` for all 13 | `meta.version` in each schema. `meta.format_version` identifies the schema file format. The run manifest lists all versions by name in `schemas.csv`, including omitted files, and repeats each written log's version in `log.files[].schema`. |
+| Run CSV | `1.1` for `looks.csv`, `1.0` for the other 12 | `meta.version` in each schema. `meta.format_version` identifies the schema file format. The run manifest lists all versions by name in `schemas.csv`, including omitted files, and repeats each written log's version in `log.files[].schema`. |
 | Binary records | Major 1 for all five streams | `schemas.streams` and [stream definitions](#1281-streams-and-versions) |
 | Run manifest | `urn:x-pharos:manifest:1.0` | The `$schema` field in `manifest.json`, fixed by the [run schema](../../schemas/manifest.schema.json) |
 | Campaign manifest | `urn:x-pharos:campaign-manifest:1.0` | The `$schema` field in `campaign_manifest.json`, fixed by the [campaign schema](../../schemas/campaign_manifest.schema.json). The five [campaign CSV tables](#12103-batch_runscsv-batch_cellscsv-batch_pairscsv-batch_capacitycsv-batch_timeseriescsv) have no separate schema files. |
 
-**Reading another version.** [Replay](#12114-replay) and comparison check both version entries for each recognized CSV file. The major number must be `1`. A different minor number passes the version check, but an added column breaks the exact header match when reading the table. [Aggregation](#alg-12-5) ignores CSV versions, requires the exact `summary.csv` header and finds fields by name in the other tables it reads. [Resume](#1214-resume) checks neither CSV versions nor headers.
+**Reading another version.** [Replay](#12114-replay) and comparison check both version entries for each recognized CSV file. The major number must be `1`. Minor versions may differ. The reader requires a recognized header and matching row widths. For the 125-column `looks.csv` from v1.0.1 it uses that run's `radar.dwell_time_us` for the missing final column and for missing dwell lengths in its events. Under the current `looks.csv` header, an empty or malformed `dwell_us` cell is an error. [Aggregation](#alg-12-5) ignores CSV versions, requires the exact `summary.csv` header and finds fields by name in the other tables it reads. [Resume](#1214-resume) checks neither CSV versions nor headers.
 
 ### 12.2.7 File writing and failures
 
@@ -448,7 +460,7 @@ Failure to create, write or close a run CSV gives `E-IO FILE_WRITE` with the fil
 | <a id="req-log-006"></a>REQ-LOG-006 | Run CSV logs shall follow the [CSV rules](#1221-csv) in schema column order. | Exact headers and sample bytes, with one cell per column. | [test_schema_table.cpp](../../tests/unit/logs/test_schema_table.cpp) `[logs][schema]` checks all 13 sample headers. [test_csv.cpp](../../tests/unit/serial/test_csv.cpp) `[serial][TV-LOG-004]` checks sample widths and bytes. |
 | <a id="req-log-007"></a>REQ-LOG-007 | CSV and manifest real values shall use [EQ-12-001](#eq-12-001), with the [type marker](#1224-real-numbers-in-toml-output) added as required in TOML. | Exact text for all 31 examples and agreement with the decimal bounds for finite values from 1,000,000 draws. | [test_number.cpp](../../tests/unit/serial/test_number.cpp) `[serial][TV-LOG-001][TST-LOG-007]`, `[serial][TST-LOG-007]` |
 | <a id="req-log-008"></a>REQ-LOG-008 | Reading a real CSV cell as binary64 shall recover the recorded value bit for bit, with either zero read as positive zero. | Exact bits after zero normalization. | [test_number.cpp](../../tests/unit/serial/test_number.cpp) `[serial][TV-LOG-001]` checks the example strings and `[serial][TST-LOG-007]` checks a subset of the draws. |
-| <a id="req-log-009"></a>REQ-LOG-009 | Each run CSV shall have a schema file whose version appears in the manifest's `schemas.csv`. | All 13 schema versions present and equal to the file versions. | [test_schema_table.cpp](../../tests/unit/logs/test_schema_table.cpp) `[logs][schema]` compares the compiled versions with the files. [test_status_rules.cpp](../../tests/unit/manifest/test_status_rules.cpp) `[manifest][status]` checks the entry count on rejection. Comparing each manifest version with its file is not tested in v1.0.1. |
+| <a id="req-log-009"></a>REQ-LOG-009 | Each run CSV shall have a schema file whose version appears in the manifest's `schemas.csv`. | All 13 schema versions present and equal to the file versions. | [test_schema_table.cpp](../../tests/unit/logs/test_schema_table.cpp) `[logs][schema]` compares the compiled versions with the files. [test_status_rules.cpp](../../tests/unit/manifest/test_status_rules.cpp) `[manifest][status]` checks the entry count on rejection. [test_integration.cpp](../../tests/unit/app/test_integration.cpp) `[REQ-LOG-009]` compares each manifest version with its schema file. |
 
 ## 12.3 events.csv
 
@@ -464,7 +476,7 @@ A nonempty `qclass` identifies the class of a [queue item](03_execution_semantic
 
 The tables give the minimum `logging.level`, the queue class (`qclass`) and the reporting component (`source`) for each event. The fields `reason`, `code` and `tag` hold text. `i1` and `i2` hold integers and `f1` through `f3` hold real numbers. A dash means an empty cell. In the last column, **target**, **track**, **job** and **detection** mean the corresponding ID columns. Unlisted optional fields are empty. Times are in µs. The [plug-in index](08_resource_management.md#862-policy-combinations-and-names) counts from zero by lowest owned layer. Setting `policy.order` leaves these indices unchanged.
 
-Of the 47 names, `PLAN_REJECT` (minimum `logging.level` = `L2`), `PLAN_SUBMIT` and `PLAN_UNFIX` (`logging.level` = `L3`) are reserved because [explicit plans](08_resource_management.md#835-planned-explicit-plans-api-11) are unavailable.
+Of the 45 event names, `PLAN_REJECT` (minimum `logging.level` = `L2`), `PLAN_SUBMIT` and `PLAN_UNFIX` (`logging.level` = `L3`) are reserved because [explicit plans](08_resource_management.md#835-planned-explicit-plans-not-offered-in-this-version) are unavailable.
 
 **Run start and targets**
 
@@ -482,20 +494,20 @@ Follow a cue, the first position report for a target, by matching `i1` on `CUE` 
 
 Each row below carries the job ID and, except for `SEARCH`, the track ID. The [job kind](08_resource_management.md#811-task-kinds-and-jobs) is `INIT` for initiation, `CONFIRM` for confirmation, `TRACK` for regular tracking or `SEARCH` for scheduled search. [Job transitions](08_resource_management.md#824-state-machine) determine which rows can follow a request.
 
+For [dwell selection](08_resource_management.md#eq-08-001), the host predicts range at the later of event time and effective release. The range in `f2` can therefore differ from the range commanded at dispatch. Leave `f2` empty when no prediction is needed, including search, a fixed length and an update that retains the effective release. Also leave it empty when the predicted range is unavailable and the job takes the longest dwell. A new prediction can select the same length.
+
 | Event | `qclass` | `source` | `logging.level` | When written | Fields |
 |---|---|---|---|---|---|
 | `CLAMP_MIN_REVISIT` | — | `DISPATCHER` | `L2` | A [minimum revisit clamp](08_resource_management.md#eq-08-002) raises the requested release, before the request or revision row. | `i1` = requested release, `i2` = adjusted release. |
-| `JOB_REQUEST` | — | `DISPATCHER` | `L3` | Host creates a job. | `i1` = effective release, `i2` = original deadline, `reason` = `EXPLICIT` for supplied times or `PERIODIC` for times derived from a period, `tag` = job kind. |
-| `JOB_UPDATE` | — | `DISPATCHER` | `L3` | Policy revises a waiting job. | `i1` = resulting release, `i2` = resulting deadline. |
+| `JOB_REQUEST` | — | `DISPATCHER` | `L3` | Host creates a job. | `i1` = effective release, `i2` = original deadline, `f1` = dwell length, `f2` = range used for selection (m) if applicable, `reason` = `EXPLICIT` for supplied times or `PERIODIC` for times derived from a period, `tag` = job kind. |
+| `JOB_UPDATE` | — | `DISPATCHER` | `L3` | Policy revises a waiting job. | `i1` = resulting release, `i2` = resulting deadline, `f1` = resulting dwell length, `f2` = range used for reselection (m) if applicable. |
 | `JOB_RELEASE` | 7 | `DISPATCHER` | `L3` | Job enters the ready set, possibly after its release time. | `i1` = deadline, `i2` = dwell count, `tag` = job kind. |
-| `LOOK_START` | — | `DISPATCHER` | `L3` | Job starts at dispatch. | `i1` = dwell count, `i2` = first dwell start, `tag` = job kind. |
+| `LOOK_START` | — | `DISPATCHER` | `L3` | Job starts at dispatch. | `i1` = dwell count, `i2` = first dwell start, `f1` = dwell length, `tag` = job kind. |
 | `LOOK_END` | 2 | `DISPATCHER` | `L3` | Job finishes, before its [job report](#1251-row-rules). | `i1` = job start, `i2` = signed lateness. |
 | `DEADLINE_MISS` | — | `DISPATCHER` | `L2` | After the job report for a late completion of any job kind. | `i1` = lateness, `i2` = effective deadline. |
 | `JOB_DISCARD` | — | `DISPATCHER` | `L2` | Waiting job expires. | `i1` = deadline, `reason` = `EXPIRY`. |
 | `JOB_CANCEL` | — | `DISPATCHER` | `L2` | Host cancels a waiting job. | `reason` = `PLUGIN` for policy cancellation or `TRACK_END` for track termination. |
 | `JOB_UNSERVED` | — | `DISPATCHER` | `L2` | Still waiting at $`T_{end}`$, in increasing job ID order. | `reason` = `PENDING` before release or `RELEASED` if ready. |
-| `RELOOK_ADVANCE` | — | `HOST_JOB` | `L2` | A [relook](08_resource_management.md#eq-08-029) advances a waiting job. | `i1` = old release, `i2` = new release. The deadline advances by the same amount. |
-| `RELOOK_CREATE` | — | `HOST_JOB` | `L2` | The host creates a relook, after its `JOB_REQUEST`. | No other fields. |
 
 **Track initiation, updates and termination**
 
@@ -551,7 +563,7 @@ For an unknown stop time (−1), `ERROR` and `RUN_END` use 0.
 | Event | `qclass` | `source` | `logging.level` | When written | Fields |
 |---|---|---|---|---|---|
 | `PLUGIN_ERROR` | — | `PLUGIN` | `L1` | [Plug-in failure](08_resource_management.md#86b-errors). | `code` = `E-PLG`, `i1` = plug-in index. The first failed action per call in `STRICT` mode gives the [status token](08_resource_management.md#864-types-and-c-declarations) in `reason` and `hook:action` in `tag`. A zero-delay chain violation gives `ZERO_TIMER_LIMIT` and `hook:set_timer` once per call in either mode, then stops the run with `E-PLG PLUGIN_ZERO_TIMER_LIMIT`. An exception reported as `E-PLG PLUGIN_EXCEPTION` gives `EXCEPTION` and the hook name alone. |
-| `WARNING` | — | Raising component | `L1` or `L3` by code | A runtime warning occurs. | `code` = [warning class](#warning-fields). `reason` stays empty. |
+| `WARNING` | — | Raising component | `L1` or `L3` by code | A runtime warning occurs. | `code` = [warning class](#warning-fields). Only `W-PLG` fills `reason`. |
 | `SCENARIO_END` | 9 | `ENGINE` | `L1` | At $`T_{end}`$, before closing tracks and reporting unserved jobs. | `i1` = live target count, `i2` = live track count at entry. |
 | `ERROR` | — | Raising component | `L1` | Just before `RUN_END` when the stop has an error code. | `code` = stop error class, `reason` = stop rule. No IDs or `tag`. |
 | `RUN_END` | — | `ENGINE` | `L1` | At $`T_{end}`$ for success or the stop time for an abort. | `reason` = [status](#1213-completion-and-done) at emission (`OK`, `ABORT_PLUGIN`, `ABORT_NUMERIC`, `ABORT_RESOURCE`, `ABORT_IO` or `ABORT_USER`). |
@@ -561,13 +573,13 @@ For an unknown stop time (−1), `ERROR` and `RUN_END` use 0.
 
 | `code` | `logging.level` | `source` | When and additional fields |
 |---|---|---|---|
-| `W-SAMEBIN` | `L3` | `SENSOR` | At look end for each dwell and bin with at least two contributors meeting the [power threshold](06_radar_sensor_model.md#eq-06-077). Job, `i1` = dwell start, `i2` = bin, `tag` = `MDL-RAD-MULTITGT-v1`. |
+| `W-SAMEBIN` | `L3` | `SENSOR` | With [`SUPERPOSE-ALL`](06_radar_sensor_model.md#mdl-rad-multitgt-v1) only, at look end for each dwell and bin with at least two contributors meeting the [power threshold](06_radar_sensor_model.md#eq-06-077). Job, `i1` = dwell start, `i2` = bin, `tag` = `MDL-RAD-MULTITGT-v1`. |
 | `W-MONODOMAIN` | `L3` | `SENSOR` | At look end for a detection with an angle warning. Job, detection, `tag` = `MDL-RAD-MONOPULSE-v1`. |
 | `W-BACKPRED` | `L3` | `TRACKER` | Track, at the operation using a backward prediction. |
 | `W-NUMBOUND`, `W-PDEST` | `L3`, `L1` respectively | `TRACK_MGMT` | Track, when the detection probability fit reports a numerical bound or nonfinite result, respectively. |
 | `W-CUEDUP` | `L1` | `TRACK_MGMT` | A cue passes a live track's gate. Track = the newly created track. |
 | `W-POINTRMIN`, `W-POINTFOV` | `L1` | `DISPATCHER` | At [aim calculation](08_resource_management.md#eq-08-008). Job, track, `tag` = `MDL-RRM-POINTING-v1`. For the near-site substitute, `i1` = prediction time. For clipping, `f1`, `f2` = predicted bearing and elevation in rad before clipping. |
-| `W-PLG` | `L1` | `PLUGIN` | `i1` = plug-in index. Each failed action in `LENIENT` mode sets `i2` to the numeric status and `tag` to `hook:action`. Admission timeout sets `i2` to 9 (`ERR_NOT_ADMITTED`) and `tag` to `admission_timeout:<TrackId>`. |
+| `W-PLG` | `L1` | `PLUGIN` | `i1` = plug-in index, `reason` = [status token](08_resource_management.md#864-types-and-c-declarations), `i2` = its number. Each failed action in `LENIENT` mode gives its status and sets `tag` to `hook:action`. Admission timeout gives `ERR_NOT_ADMITTED` (9) and sets `tag` to `admission_timeout:<TrackId>`. |
 | `W-CUEOUTCOV`, `W-UNCUED` | `L1` | `EVALUATOR` | Target, for a cue outside coverage or exposure ending without a cue, respectively. |
 | `W-EVLRMIN`, `W-EVLBWCLAMP`, `W-NEESPD` | `L1` | `EVALUATOR` | Target and track. The first two warn once each per track, for an estimate below 1 m in range and a beamwidth argument clamp. The third follows the [covariance check](#eq-12-010). |
 
@@ -599,7 +611,7 @@ For an unknown stop time (−1), `ERROR` and `RUN_END` use 0.
 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
-| <a id="req-log-011"></a>REQ-LOG-011 | For the same sequence of events, changing `logging.level` shall preserve the contents and relative order of retained rows. Truth and cue rows shall contain no policy-dependent values. | Zero byte differences after filtering the event file at `logging.level` = `L3` by the event and warning thresholds for `logging.level` = `L1` and `L2`. For completed runs under [REQ-EXE-018](03_execution_semantics.md#req-exe-018), zero differences in truth and cue fields. | [test_status_matrix.cpp](../../tests/unit/logs/test_status_matrix.cpp) `[logs][matrix][TST-LOG-004]` for filtering. The cross-policy comparison is not tested in v1.0.1. |
+| <a id="req-log-011"></a>REQ-LOG-011 | For the same sequence of events, changing `logging.level` shall preserve the contents and relative order of retained rows. Truth and cue rows shall contain no policy-dependent values. | Zero byte differences after filtering the event file at `logging.level` = `L3` by the event and warning thresholds for `logging.level` = `L1` and `L2`. For completed runs under [REQ-EXE-018](03_execution_semantics.md#req-exe-018), zero differences in truth and cue fields. | [test_status_matrix.cpp](../../tests/unit/logs/test_status_matrix.cpp) `[logs][matrix][TST-LOG-004]` for filtering. [test_integration.cpp](../../tests/unit/app/test_integration.cpp) `[TST-LOG-022]` compares `truth.csv` and all `CUE` fields across EDF, VKB and WB. |
 
 ## 12.4 dwells.csv and detections.csv
 
@@ -609,7 +621,7 @@ For an unknown stop time (−1), `ERROR` and `RUN_END` use 0.
 
 A dwell produces one `dwells.csv` row per reported target, or a single row with empty target fields if there are none. The key within a run is (`job_id`, `idx`, `row`). Rows are in increasing order of `start_us`, then `row`. Minimum `logging.level` is `L3` ([schema](../../schemas/dwells.schema.toml)).
 
-The sensor includes [every live target](06_radar_sensor_model.md#eq-06-039) within coverage and the commanded range gate, even one far from the beam center. The evaluator's [binding](11_evaluation_metrics.md#eq-11-003) identifies the target a track is judged against. If the sensor omitted that target from a dwell, PHAROS adds a row for it **unless the look ended the track**. In either case, `truth_target_id` in [`looks.csv`](#1252-columns) identifies the target. For a [pointing sample](11_evaluation_metrics.md#eq-11-020), absence from the first sensor dwell counts toward `n_norow` in [`targets.csv`](#1262-targetscsv) even if the extra row appears.
+The sensor reports [contributors](06_radar_sensor_model.md#eq-06-039). Under `SUPERPOSE-ALL` these are all live targets in coverage and in the commanded range gate, even those far from the beam center. Under `OWN-ECHO` only the intended target can contribute. The evaluator's [binding](11_evaluation_metrics.md#eq-11-003) identifies the target a track is judged against. If the sensor omitted that target from a dwell, PHAROS adds a row for it, including in the look that ends the track. `truth_target_id` in [`looks.csv`](#1252-columns) names the same target. For a [pointing sample](11_evaluation_metrics.md#eq-11-020), absence from the first sensor dwell counts toward `n_norow` in [`targets.csv`](#1262-targetscsv) even if the extra row appears.
 
 **Counting dwells and energy.** Columns 1–20 repeat for every target in the same dwell. Selecting `row` = 0 gives one row per dwell, including a dwell with no target. Count these rows and add `energy_j` over the same selection.
 
@@ -626,8 +638,8 @@ For example, suppose job 42 on a track bound to target 0 uses two dwells at 1,00
 | # | Column | Unit | Meaning |
 |---|---|---|---|
 | 1 | `run` | — | Run index $`r`$. |
-| 2 | `start_us` | µs | Start of this dwell, [EQ-08-003](08_resource_management.md#eq-08-003). |
-| 3 | `end_us` | µs | Exclusive dwell end, `start_us` plus one dwell duration $`t_d`$. |
+| 2 | `start_us` | µs | First dwell start plus $`\mathrm{idx}\,t_{d,J}`$, [EQ-08-003](08_resource_management.md#eq-08-003). |
+| 3 | `end_us` | µs | Exclusive dwell end, `start_us` plus the selected duration $`t_{d,J}`$. |
 | 4 | `idx` | — | Dwell index from zero within the look. |
 | 5 | `k` | — | Number of dwells $`k`$ in the look. |
 | 6 | `look_start_us` | µs | First dwell start $`t_s`$ of the look. |
@@ -662,9 +674,9 @@ For example, suppose job 42 on a track bound to target 0 uses two dwells at 1,00
 | # | Column | Unit | Meaning |
 |---|---|---|---|
 | 23 | `truth_target_id` | — | Target ID for this row. |
-| 24 | `truth_bound` | — | 1 for the target bound to the scheduled track, 0 for other targets. If the look ends the track, every target row has 0. |
+| 24 | `truth_bound` | — | 1 for the target bound to the scheduled track, even if the look ends the track. 0 for every other target and in a look without a track. |
 | 25 | `truth_in_gate` | — | 1 if the sensor included this target, 0 for an added row. |
-| 26 | `truth_gate_reason` | — | Empty for a contributor. Otherwise `NOT_ALIVE` outside the lifetime, then the first [coverage failure](04_coordinates_earth.md#eq-04-038) (`FOV_ANGLE`, `RANGE_WINDOW` or `EARTH_BLOCK`), then `RANGE_GATE` outside the gate. Range below 1 m gives `RANGE_WINDOW` before the angle test. |
+| 26 | `truth_gate_reason` | — | Empty for a contributor. Otherwise `NOT_ALIVE` outside the lifetime, then the first [coverage failure](04_coordinates_earth.md#eq-04-038) for this look (`FOV_ANGLE`, `RANGE_WINDOW` or `EARTH_BLOCK`), then `RANGE_GATE` outside the gate. Range below 1 m gives `RANGE_WINDOW` before the angle test. |
 | 27 | `truth_t_us` | µs | Time of the simulated state, this dwell's start. |
 | 28 | `truth_range_m` | m | True [slant range](04_coordinates_earth.md#eq-04-009). Columns 28–31 require a live target with squared range at least 1 m². |
 | 29–30 | `truth_b_rad`, `truth_e_rad` | rad | True bearing and elevation. |
@@ -735,6 +747,8 @@ Each `detections.csv` row is one sensor measurement, including a sampled false a
 | 24 | `assoc` | — | `OWN` for assignment to the scheduled track, `OPPORTUNISTIC` for another track with a filter and opportunistic updates enabled, `CONSUMED` for another recipient left unchanged, `NONE` for no assignment. |
 | 25 | `assoc_track_id` | — | Track that received the detection. Empty for `NONE`, which also produces an [`UNASSOCIATED_DETECTION`](#1232-event-table) row. |
 
+Under [`OWN-ECHO`](06_radar_sensor_model.md#mdl-rad-multitgt-v1) the only uses are `OWN` and `NONE`. Each detection has one contributor or, for a false alarm, zero. `truth_merged` is always 0.
+
 Assignment alone does not establish a filter correction. During acquisition, only the first `OWN` detection in the look with `domain_warn` = 0 supplies a fix. A `CONSUMED` detection produces no `TRACK_UPDATE`. The [update join](#1254-updatescsv) identifies contributing measurements.
 
 **Origin.** The sensor reports counts and flags for every detection. Only a false alarm lacks a target ID.
@@ -766,6 +780,7 @@ Two groups of columns capture what happened while the row was open.
 - `n_decisions` counts every decision reported in that interval, regardless of track. One decision can count in several rows.
 
 Rows due together close in report order. At [scenario end](#alg-12-1b), unstarted jobs keep their waiting states. A stopped run can lack rows for jobs still in progress or awaiting closure. The [truth comparison](#truth-time) can refer to a different instant than `t_term_us`.
+At `L3`, `LOOK_START` gives the count and dwell length even if a stop interrupts the look before its row closes.
 
 ### 12.5.2 Columns
 
@@ -781,12 +796,12 @@ Rows due together close in report order. At [scenario end](#alg-12-1b), unstarte
 | 6 | `job_state` | — | `DONE` if completed, `DISCARDED` if expired, `CANCELLED` if withdrawn. At run end `PENDING` means still awaiting release and `RELEASED` means ready. `RUNNING` never appears. |
 | 7 | `end_cause` | — | `EXPIRY` for discard, `PLUGIN` or `TRACK_END` for cancellation by the policy or on track termination, `SCENARIO_END` for either waiting state. |
 
-**Request and timing.** A job that never ran keeps its request time, both releases, deadline, report time and dwell count. It has no start, end, lateness, start delay or interval. A completed job reports the settings in force at execution.
+**Request and timing.** A job that never ran keeps its request time, both releases, deadline, report time, dwell count and duration per dwell. It has no start, end, lateness, start delay or interval. A completed job reports the settings in force at execution.
 
 | # | Column | Unit | Meaning |
 |---|---|---|---|
 | 8 | `t_req_us` | µs | Job creation time. A revision preserves this time. |
-| 9 | `release_req_us` | µs | Last requested release $`r^{req}_J`$ before the [minimum revisit clamp](08_resource_management.md#eq-08-002), including any revision or [relook advance](08_resource_management.md#eq-08-029). |
+| 9 | `release_req_us` | µs | Last requested release $`r^{req}_J`$ before the [minimum revisit clamp](08_resource_management.md#eq-08-002), including any revision. |
 | 10 | `release_us` | µs | Effective release $`r_J`$. A release in the past stays here even if the release event occurs later. |
 | 11 | `deadline_us` | µs | Effective absolute deadline $`d_J`$ for completion. The [original deadline](#1201-principles) can differ. |
 | 12 | `start_us` | µs | Start $`s_J`$ at dispatch, when the job takes the antenna. |
@@ -796,7 +811,7 @@ Rows due together close in report order. At [scenario end](#alg-12-1b), unstarte
 | 16 | `start_delay_us` | µs | Start delay $`s_J-r_J`$, measured from effective release. |
 | 17 | `interval_us` | µs | Time between this start and the previous start on the same track, including initiation and confirmation. Empty for the first start or search. |
 | 18 | `rel_deadline_us` | µs | Effective relative deadline $`d_J-r_J`$. A clamp can make this negative. |
-| 19 | `k` | — | Resolved dwell count $`k`$, including edits. |
+| 19 | `k` | — | Resolved dwell count $`k`$, including edits. Multiply by `dwell_us` (column 126) and add one switch to obtain [execution time](08_resource_management.md#eq-08-001). |
 | 20 | `clamped` | — | 1 if $`r_J>r^{req}_J`$ at reporting, otherwise 0. Each clamp has a `CLAMP_MIN_REVISIT` row. |
 
 The [deadline-miss ratios](11_evaluation_metrics.md#eq-11-029) also count unstarted `TRACK` and `SEARCH` jobs reported after their deadlines, even though `lateness_us` is empty. No column stores the requested period. For a [periodic request](08_resource_management.md#851-release-rules) that was neither clamped nor revised, `rel_deadline_us` equals that period.
@@ -901,6 +916,12 @@ The [deadline-miss ratios](11_evaluation_metrics.md#eq-11-029) also count unstar
 | 120 | `f1_pre_ok` | — | [First-dwell check](11_evaluation_metrics.md#first-dwell-checks) on a `TRACK` look for the target's primary track. 1 for a pass, 0 for loss. Empty if no check ran, for example outside coverage or after scoring ended for that target. |
 | 121 | `f1_lost` | — | 1 if the evaluator has recorded `F1` for the bound target by row closure, otherwise 0. Empty for search. |
 | 122–125 | `man0`, `man1`, `man2`, `man3` | — | [Maneuver flags](11_evaluation_metrics.md#eq-11-022) at `truth_t_us` in `evaluation.acc.maneuver_thr_mps2` order, including any configured hold. Empty for unused thresholds or without live truth at that time. |
+
+**Dwell length.** The last column belongs to the job. It remains visible when the display hides target truth.
+
+| # | Column | Unit | Meaning |
+|---|---|---|---|
+| 126 | `dwell_us` | µs | Final integer duration per dwell, required for every job, including canceled, discarded and unserved jobs. Scheduled search uses the shortest duration. |
 
 **Example.** A tracking request can arrive at the same time as the preceding job's completion and still leave that job's successor fields empty. Take [`SCN-ARC-SINGLE`](../../scenarios/scn_arc_single.toml) with master seed $`M=1`$, run index $`r=0`$, `logging.level` = `L3` and the other settings unchanged. The antenna is free at both releases. Track 1's eighth initiation job finishes acquisition and confirms the track. Times in the table are in µs [D].
 
@@ -1023,7 +1044,7 @@ Within each [measurement-time group](07_tracker_track_management.md#765-dwell-gr
 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
-| <a id="req-log-028"></a>REQ-LOG-028 | In an `OK` run at `logging.level` = `L3`, `updates.csv` shall contain exactly one row per `track/1` `UPDATE` record in record order. | In seven single-target runs, the row count plus missed detections plus one each of `INIT`, `INIT_STATE`, `CONFIRM` and `END` equals the track stream count. Keys are unique and no `INIT` detection occurs here. The innovation covariance test checks all six entries and reproduces NIS bit for bit. | [test_integration.cpp](../../tests/unit/app/test_integration.cpp) `[app][integration]` and [test_rows.cpp](../../tests/unit/tracker/test_rows.cpp) `[tracker][rows][MDL-TRK-GATE-v1]`. Full record order is not tested in v1.0.1. |
+| <a id="req-log-028"></a>REQ-LOG-028 | In an `OK` run at `logging.level` = `L3`, `updates.csv` shall contain exactly one row per `track/1` `UPDATE` record in record order. | In seven single-target runs, the row count plus missed detections plus one each of `INIT`, `INIT_STATE`, `CONFIRM` and `END` equals the track stream count. Keys are unique and no `INIT` detection occurs here. The innovation covariance test checks all six entries and reproduces NIS bit for bit. | [test_integration.cpp](../../tests/unit/app/test_integration.cpp) `[app][integration]` and [test_rows.cpp](../../tests/unit/tracker/test_rows.cpp) `[tracker][rows]`. The integration test checks row order against non-acquisition `TRACK_UPDATE` events. The tracker test compares encoded `UPDATE` keys with the row parts of an own-track update, an opportunistic update and two updates with multiple detections. |
 
 ## 12.6 tracks.csv, targets.csv, truth.csv, summary.csv, eval_events.csv, quant.csv, grid_err.csv, gospa.csv
 
@@ -1115,7 +1136,7 @@ This file gives each target's final outcome and its contributions to the run met
 | 11 | `t_cue_us` | µs | Cue time. |
 | 12 | `t_in_us` | µs | First coverage entry time. |
 | 13 | `t_out_g_us` | µs | End of exposure, even when scoring ended earlier. |
-| 14 | `out_reason` | — | `FOV_ANGLE`, `RANGE_WINDOW` or `EARTH_BLOCK` for the first grid exit due to angle, range or Earth blockage. `TRUTH_END` for earlier lifetime end and `SCENARIO_END` for run end. |
+| 14 | `out_reason` | — | `FOV_ANGLE`, `RANGE_WINDOW` or `EARTH_BLOCK` for the first grid exit due to angle, range or Earth blockage. The range check uses the longest dwell. `TRUTH_END` for earlier lifetime end and `SCENARIO_END` for run end. |
 | 67 | `t_ref_us` | µs | Reference time equal to `t_cue_us` for [acquisition delay, metrics 45 and 74](11_evaluation_metrics.md#eq-11-033). |
 | 68 | `covexit_residual_us` | µs | Exposure remaining after censoring for [predicted exit, metric 73](11_evaluation_metrics.md#predicted-exit), `t_out_g_us` minus `t_evt_us`. Empty for other outcomes. |
 | 70 | `n_grid_cov` | — | Exposure grid ticks, the denominator contribution to [metric 81](11_evaluation_metrics.md#eq-11-056). |
@@ -1146,7 +1167,7 @@ The `sub` tokens distinguish the following cases in the [scoring rules](11_evalu
 | `F2A` or `F2B` | Deletion test `EXISTENCE`, `COUNT_K`, `SCORE`, `NO_UPDATE` or `COVARIANCE`, or `COVERAGE_EXIT` under the [grace rule](11_evaluation_metrics.md#predicted-exit), dated at the track's termination. |
 | `F3` | `REJECT` for refusal of admission or `SHED` for removal from service. |
 | `CENSORED` | `COVERAGE` for leaving coverage, `TRUTH_END` for lifetime end, `SCENARIO_END` for run end or `COVEXIT_PRED` for predicted exit. |
-| `EXCLUDED` | `NO_COVERAGE` for no entry, `NO_CUE` for no cue before exposure end or `SHORT` for [too little time for confirmation](11_evaluation_metrics.md#eq-11-002). |
+| `EXCLUDED` | `NO_COVERAGE` for no entry, `NO_CUE` for no cue before exposure end or `SHORT` for [less time than the nominal confirmation lower bound](11_evaluation_metrics.md#eq-11-002). |
 
 **Service and deletion.** Columns 25–28 are empty unless the primary track ended strictly before the target's `t_end_us`. The other columns always have a value. Without `F1`, wasted time and energy are zero.
 
@@ -1173,7 +1194,7 @@ The `sub` tokens distinguish the following cases in the [scoring rules](11_evalu
 | 39–42 | `n_acc_man0`, `n_acc_man1`, `n_acc_man2`, `n_acc_man3` | — | Maneuver sample counts at those thresholds. |
 | 48–49 | `sum_nees3`, `sum_nees6` | — | Sums of [normalized estimation error squared](11_evaluation_metrics.md#eq-11-021) per dimension for position and the full state, metrics 24 and 25. |
 | 50 | `n_nees` | — | Number of terms in each of the two estimation error sums. |
-| 51 | `sum_nis` | — | Sum of [normalized innovation squared](11_evaluation_metrics.md#eq-11-021) per measurement dimension, metric 26. |
+| 51 | `sum_nis` | — | Sum of $`d_u^2/m_u`$ for [metric 26](11_evaluation_metrics.md#eq-11-021). Both the statistic and the divisor refer to the components used in each update. |
 | 52 | `n_nis` | — | Number of innovations contributing to `sum_nis`. |
 | 63–66 | `sse_vel_man0_m2ps2`, `sse_vel_man1_m2ps2`, `sse_vel_man2_m2ps2`, `sse_vel_man3_m2ps2` | m²/s² | Velocity sums for maneuver samples, paired with columns 39–42. Metrics 16–19 use the same split as 12–15. |
 | 72 | `sse_acc_m2ps4` | m²/s⁴ | Sum of squared acceleration errors, [metric 82](11_evaluation_metrics.md#eq-11-019). |
@@ -1198,7 +1219,7 @@ For metric 17, the nonmaneuver sum of squared velocity errors is `sse_vel_m2ps2`
 |---|---|---|---|
 | 53 | `n_looks` | — | Looks in the cost calculation. |
 | 54 | `energy_j` | J | Sum of dwell count times energy per dwell, one product per look in start order. |
-| 55 | `radar_time_s` | s | Total dwell time, converted to seconds after summing in µs. |
+| 55 | `radar_time_s` | s | Sum of `k * dwell_us` for the selected looks, converted to seconds after summing in µs. Excludes switching. |
 | 56 | `e_bar_jps` | J/s | Energy per second of exposure, metric 46. |
 | 57 | `t_bar` | — | Dwell time per second of exposure, metric 47. |
 | 58–59 | `c1`, `c2` | J/s | [Energy and time costs](11_evaluation_metrics.md#eq-11-035), metrics 48 and 49. |
@@ -1228,7 +1249,7 @@ This file gives the target states on the [20 Hz grid](05_target_models.md#514-tr
 | 2 | `t_us` | µs | Grid time from run start. |
 | 3 | `target_id` | — | Live target ID. |
 
-**State and coverage.** The [truth query](05_target_models.md#513-query-api) gives position, velocity and acceleration in east, north, up (ENU) order. All fields are present. At any `logging.level`, a sample at a range below 1 m stops the run with `E-NUM GEO_R_MIN` after PHAROS hashes the [`SAMPLE` record](#truth1) and before it writes the row.
+**State and coverage.** The [truth query](05_target_models.md#513-query-api) gives position, velocity and acceleration in east, north, up (ENU) order. Range, bearing and elevation (columns 13–15) are defined only from a range of 1 m and stay empty for a nearer sample. All other fields are present.
 
 | # | Column | Unit | Meaning |
 |---|---|---|---|
@@ -1236,7 +1257,7 @@ This file gives the target states on the [20 Hz grid](05_target_models.md#514-tr
 | 7–9 | `v_e_mps`, `v_n_mps`, `v_u_mps` | m/s | Velocity. |
 | 10–12 | `a_e_mps2`, `a_n_mps2`, `a_u_mps2` | m/s² | Acceleration. |
 | 13–15 | `range_m`, `b_rad`, `e_rad` | m, rad, rad | [Slant range, bearing and elevation](04_coordinates_earth.md#eq-04-009), in that order. |
-| 16 | `in_cov` | — | [Coverage](11_evaluation_metrics.md#eq-11-001) at this tick, 1 inside or 0 outside. |
+| 16 | `in_cov` | — | [Coverage](11_evaluation_metrics.md#eq-11-001) with the longest dwell at this tick, 1 inside or 0 outside. |
 | 17 | `rcs_mean_m2` | m² | Mean radar cross section at this tick. |
 
 | ID | Requirement | Acceptance | Test |
@@ -1293,7 +1314,7 @@ Here $`Q_p`$ is the [nearest-rank quantile](11_evaluation_metrics.md#eq-11-041) 
 | `QUANT` | — | — | — | Samples before grouping |
 | `COUNT` | — | — | — | Count |
 
-For an undefined metric, `value` is empty and `n` is 0. An undefined `MEAN` also leaves `y` empty. For `RATIO` and `RMS`, a zero `b` makes the result undefined but both sums remain. With fewer than two maneuver thresholds or three quantile probabilities, the rows for the missing ones stay and are undefined. [CH11 11.12](11_evaluation_metrics.md#1112-evaluation-output-types) lists the ratios whose term count can differ from the denominator.
+For an undefined metric, `value` is empty and `n` is 0. An undefined `MEAN` also leaves `y` empty. For `RATIO` and `RMS`, a zero `b` makes the result undefined but both sums remain. With fewer than two maneuver thresholds or three quantile probabilities, the rows for the missing ones stay and are undefined. For `RATIO`, `n` equals `b` except in these metrics: 22–26 and 67 count the targets of the [accuracy set](11_evaluation_metrics.md#mdl-evl-acc-v1), 45, 55, 57, 73 and 81 the evaluated targets and 58 the evaluated targets with F1.
 
 For example, a zero term count can still give a defined value. In a 1,000,000 µs run with no F1 failures, [metric 58](11_evaluation_metrics.md#eq-11-016) has `a` = 0 µs, `b` = 1,000,000 µs and `n` = 0. Dividing 0 by 1,000,000 gives `value` = `0`.
 
@@ -1439,7 +1460,7 @@ Within each object, the fields appear below in the order PHAROS writes them. Has
 | `run` | Run identity and outcome. |
 | `flags` | Permissions, settings and exploratory classification. |
 | `registry` | Registry embedded in the executable. |
-| `plugin_api` | Host plug-in interface version, `1.0`. |
+| `plugin_api` | Host plug-in interface version, `1.1`. |
 | `schemas` | CSV and result-stream format versions. |
 | `config` | Resolved inputs and hashes. |
 | `scenario` | Estimated demand, generation statistics and observed target extent. |
@@ -1461,7 +1482,8 @@ Within each object, the fields appear below in the order PHAROS writes them. Has
 |---|---|
 | `tool.name` | `PHAROS`. |
 | `tool.spec_version` | Specification version selected at build time, default `1.0.0`. |
-| `tool.code` | Source identity recorded at build time. |
+| `tool.code` | PHAROS source identity recorded at build time. |
+| `tool.policy_folders` | Present only for builds with [policy folders](../policy_guide.md#keep-a-policy-in-a-folder-of-its-own). One record per folder in build order, including policies the run did not select. |
 
 | Field | Meaning |
 |---|---|
@@ -1470,6 +1492,16 @@ Within each object, the fields appear below in the order PHAROS writes them. Has
 | `tool.code.dirty` | For a Git build, false only when the status check succeeds and reports no tracked changes. Untracked files are ignored. |
 
 Without Git or a `.git` entry at the source root, a build takes the commit and optional tag from the first two lines of `SOURCE_COMMIT` and records `dirty` as false. A missing or invalid commit gives 40 zeros, a null tag and `dirty` true.
+
+| Field of `tool.policy_folders[]` | Meaning |
+|---|---|
+| `name` | Last component of the folder path. The parent path is omitted. |
+| `alg_ids` | ALG IDs added by the folder, sorted in byte order. |
+| `sha256` | SHA-256 of the file list below, in lowercase hexadecimal. |
+| `commit` | HEAD of the Git repository containing this folder, null without a commit. |
+| `dirty` | True if Git reports a changed or untracked file within the folder, false otherwise. Null outside Git. |
+
+To reproduce the checksum, skip files and directories whose names begin with a dot. Sort the remaining files by the UTF-8 bytes of their paths relative to the folder, with `/` as separator. For each file write its lowercase SHA-256 in hexadecimal, two spaces, the path and one LF. Hash the concatenated UTF-8 lines, including the final LF. Folder records do not enter the result hash.
 
 **Build**
 
@@ -1525,10 +1557,10 @@ Without Git or a `.git` entry at the source root, a build takes the commit and o
 | `flags.oracle` | True when `oracle.enabled` permits the policy to read target acceleration. |
 | `flags.plugin_lenient` | True when `plugins.error_mode` is `LENIENT`. |
 | `flags.allow_unknown_keys` | Permission to ignore eligible unknown keys, even when none occur. |
-| `flags.experimental_marks` | Experimental keys, experimental values of target or group fields as `path=VALUE` and the token `SCN_BLAIRGEO` from [configuration and scenario checks](10_scenarios.md#1016-variant-selection-exploratory-flags-and-purpose). |
-| `flags.reference_marks` | Paths of changed reference fields in target or group elements. |
+| `flags.experimental_marks` | Experimental keys, experimental values of target or group fields as `path=VALUE`, `scenario.minsep.mode=OFF` when selected, and the token `SCN_BLAIRGEO` from [configuration and scenario checks](10_scenarios.md#1016-variant-selection-exploratory-flags-and-purpose). |
+| `flags.reference_marks` | Paths of changed reference fields in targets and groups, plus `scenario.min_elev_deg` and `scenario.minsep.range_bins` when they differ from their defaults. |
 
-Both mark lists omit bracketed element selectors from paths, keep any `=VALUE` suffix and sort distinct strings in ASCII order. A field changed in several targets therefore appears once.
+The `scenario` settings belong to `INF-CONFIG-v1`, which has no parameters in `models[]`. Both mark lists omit bracketed element selectors from paths, keep any `=VALUE` suffix and sort distinct strings in ASCII order. A field changed in several targets therefore appears once.
 
 **Registry**
 
@@ -1558,7 +1590,7 @@ Both mark lists omit bracketed element selectors from paths, keep any `=VALUE` s
 
 | Field | Meaning |
 |---|---|
-| `config.files[].path` | Input path in [message form](10_scenarios.md#1053-message-format), or `config.resolved.toml` or `scenario.resolved.toml` relative to the run folder. |
+| `config.files[].path` | Input path in [message form](10_scenarios.md#1053-message-format), or `config.resolved.toml` or `scenario.resolved.toml` relative to the run folder. The scenario file may have any name. |
 | `config.files[].sha256` | SHA-256 of the file bytes, including formatting. |
 
 **Scenario**
@@ -1567,7 +1599,7 @@ Both mark lists omit bracketed element selectors from paths, keep any `=VALUE` s
 |---|---|
 | `scenario.load` | [Static demand estimate](10_scenarios.md#eq-10-019), null when unavailable. |
 | `scenario.groups` | One entry per generated target group in input order. |
-| `scenario.truth_envelope` | Extent across all truth samples received, null before the first sample. |
+| `scenario.truth_envelope` | Extent across the truth samples received at a range of at least 1 m, null before the first of them. |
 
 **Load**
 
@@ -1589,7 +1621,7 @@ Both mark lists omit bracketed element selectors from paths, keep any `=VALUE` s
 | `scenario.groups[].reject_spawn` | Attempts rejected at the [spawn check](10_scenarios.md#eq-10-015). |
 | `scenario.groups[].reject_minsep` | Attempts rejected for minimum separation under `REDRAW`. |
 
-**Truth envelope.** For each axis take the minimum and maximum over [truth rows](#1263-truthcsv) before recording-level filtering. A stopped run includes just the samples delivered so far.
+**Truth envelope.** For each axis take the minimum and maximum over the [truth rows](#1263-truthcsv) with a range and angles, before recording-level filtering. A stopped run includes just the samples delivered so far.
 
 | Field | Meaning |
 |---|---|
@@ -1678,7 +1710,7 @@ The two hashes agree on a successful write. If a write or flush fails, the affec
 | Field | Meaning |
 |---|---|
 | `results.streams.truth` | Target world. |
-| `results.streams.timeline` | Antenna schedule. |
+| `results.streams.timeline` | Beam timeline. |
 | `results.streams.meas` | Measurements. |
 | `results.streams.track` | Tracking. |
 | `results.streams.eval` | Evaluation. |
@@ -1754,7 +1786,7 @@ The GUI reports the following pacing measurements in µs. It samples wall-clock 
 **Parameter selection and comparison.** Start with the item's registry parameters to derive `params_changed`, `card_params`, `experimental_values`, `validation_values` and `reference_changed`.
 
 1. Keep a shared key only for its first listed owner. Omit target and group fields, expand `<class>` over the run's track classes and keep only keys present in the resolved configuration.
-2. For a class key, use the registry [`class_values`](00_document_guide.md#07-parameter-tables) entry for that class. For any other key, use the first matching [`default_if`](10_scenarios.md#1016a-used-items-and-active-keys). If no entry matches, use `default`. Compare the JSON values. Omit keys without a comparison default, `run.master_seed` and `run.index` from `params_changed`.
+2. For a track class key, use the registry [`class_values`](00_document_guide.md#07-parameter-tables) entry for that class or, if absent, the entry for `aircraft`. Plug-in class keys use their own defaults. For any other key, use the first matching [`default_if`](10_scenarios.md#1016a-used-items-and-active-keys). If no entry matches, use `default`. Compare the JSON values. Omit keys without a comparison default, `run.master_seed` and `run.index` from `params_changed`.
 3. Classify string values and individual strings in arrays even when unchanged. Sort all five lists by ASCII bytes and remove duplicates from the two value lists and `reference_changed`.
 
 **Plug-ins.** The host records the [metadata](../../include/pharos/plugin_api.hpp) of each plug-in that passed the checks after `init`. It stops at the first failure. The host supplies the index, while the resolved settings supply any explicit order and the evidence for decision times.
@@ -1768,10 +1800,10 @@ The GUI reports the following pacing measurements in µs. It samples wall-clock 
 | `plugins[].layers` | Owned layers in order, L1 for requests, L2 for dispatch and L3 for admission and resources. |
 | `plugins[].api_required` | Required interface version, `MAJOR.MINOR`. |
 | `plugins[].l2_mode` | `KEY` supplies ordering keys, `SELECT` chooses the job. Null without L2. |
-| `plugins[].requires_may_change` | Required [permissions](08_resource_management.md#863-prohibited-actions-and-policy_may_change) in order, `K` to change dwell count, `SHED` to drop a track and `REJECT` to refuse admission. |
+| `plugins[].requires_may_change` | The plug-in's required [permissions](08_resource_management.md#863-prohibited-actions-and-policy_may_change) in order, `K` to request a count different from the class count, `SHED` to drop a track and `REJECT` to refuse admission. This list can be empty even when the scenario allows all three. |
 | `plugins[].decision_kinds` | Decisions with declared worst-case execution time (WCET), in declaration order. |
 | `plugins[].counters` | Counter declarations in declaration order. |
-| `plugins[].uses_rng` | Declares use of random numbers. |
+| `plugins[].uses_rng` | True if the plug-in declares use of random numbers or called `rng()` in this run. |
 | `plugins[].reads_class_meta` | Declares use of track-class metadata. |
 | `plugins[].admission_release_rule` | Declared rule for releasing a deleted task's utilization, null for an empty declaration. |
 | `plugins[].interface` | `POLICY` for the combined `IPolicy` interface. Absent for the separate layer interfaces. |
@@ -1786,7 +1818,7 @@ The subscription order in `events` is `TRACK_CONFIRMED` (confirmation), `LOOK_EN
 |---|---|
 | `plugins[].decision_kinds[].name` | Declared decision name. Hyphens separate groups of uppercase letters and digits. The first character must be a letter. |
 | `plugins[].decision_kinds[].wcet_us` | Declared cost in µs as a decimal string. |
-| `plugins[].decision_kinds[].source` | `alg.<s>.wcet_source` entry, `MEASURED` for a measurement, `PUBLISHED` for a source or `DESIGN` for a design value. A missing entry gives `MEASURED`. |
+| `plugins[].decision_kinds[].source` | `alg.<s>.wcet_source` entry, `MEASURED` for a measurement, `PUBLISHED` for a source or `DESIGN` for a design value. A missing or empty entry counts as `DESIGN`. |
 | `plugins[].decision_kinds[].basis` | Corresponding `alg.<s>.wcet_basis` text, empty if absent. |
 
 **Counters**
@@ -1842,7 +1874,7 @@ The [TV-LOG-002 input and canonical bytes](../../tests/vectors/TV-LOG-002.toml) 
 
 ### 12.7.4 Exploratory classification
 
-You can reproduce the ordered reasons from `models`, `flags` and the purpose in `config.resolved` alone. [CH10 10.1.6](10_scenarios.md#1016-variant-selection-exploratory-flags-and-purpose) explains which settings can contribute.
+You can reproduce the ordered reasons from `models`, `flags` and the purpose in `config.resolved` alone. [CH10 10.1.6](10_scenarios.md#1016-variant-selection-exploratory-flags-and-purpose) explains which settings can contribute. A run from `scenario.resolved.toml` [omits the reasons](10_scenarios.md#1018-writing-resolved-files-in-canonical-form) that come only from settings for generating targets.
 
 <a id="alg-12-3"></a>
 **Algorithm 12.3 EXPLORATORY**
@@ -1878,7 +1910,7 @@ PHAROS builds the manifest after closing the CSV logs, using the information ava
 
 The [run schema](../../schemas/manifest.schema.json) defines the required fields, types, ranges and spellings. Before writing, PHAROS checks that all values can be written as JSON, that the object with its digest satisfies the schema and that only items with IDs starting with `ALG-EXT-` use `EXT:` labels in `models[].adr`.
 
-**Diagnostic manifest.** If a check fails, PHAROS writes `run.status` = `ABORT_IO`, `run.stop.code` = `E-IO` and `run.stop.rule` = `MANIFEST_SCHEMA`. `run.stop.message` gives the first failing JSON Pointer, empty for the root. The manifest retains `results` and any earlier stop time. Otherwise the time is $`T_{end}`$ for a completed run or −1 µs for a rejection. PHAROS recomputes the [manifest digest](#eq-12-004) and writes the object without another check or a model card.
+**Diagnostic manifest.** If a check fails, PHAROS writes `run.status` = `ABORT_IO`, `run.stop.code` = `E-IO` and `run.stop.rule` = `MANIFEST_SCHEMA`. `run.stop.message` gives the first failing JSON Pointer, empty for the root. The diagnostic manifest includes `results` even if the run was rejected. In that case the five streams contain no records and their combined result hash matches `DONE`. PHAROS keeps any earlier stop time. Otherwise the time is $`T_{end}`$ for a completed run or −1 µs for a rejection. PHAROS recomputes the [manifest digest](#eq-12-004) and writes the object without another check or a model card.
 
 ### 12.7.7 TV-LOG-006 Sample manifest
 
@@ -1897,7 +1929,7 @@ The [sample manifest](../../tests/vectors/data/tv-log-006_manifest.json) is a sy
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
 | <a id="req-log-016"></a>REQ-LOG-016 | The writer shall check a normal manifest against the [run schema](#1276-json-schema) and report a failed check in a diagnostic manifest. | The sample passes. Adding `run.hostname` or deleting `scenario.load.q10`, `plugin_api`, `models[0].deviations_run` or `models[0].class` gives `ABORT_IO` and the expected pointer. A failed schema check preserves a prior stop time. | [test_tv_log_006.cpp](../../tests/unit/manifest/test_tv_log_006.cpp) `[manifest][TV-LOG-006]` and [test_status_rules.cpp](../../tests/unit/manifest/test_status_rules.cpp) `[manifest][status]` |
-| <a id="req-log-017"></a>REQ-LOG-017 | Generated environment metadata shall omit account, host, output path and network address fields. Compiler options shall omit definitions and include paths. | No such environment fields or `/D`, `/I` or `/external:I` options. | [test_build_info.cpp](../../tests/unit/manifest/test_build_info.cpp) `[manifest][build_info]` checks `/D` and `/I`. [CTest `pu_manifest_build_info_options`](../../cmake/BuildInfo.cmake) also checks `/external:I`. Environment exclusions — Not tested in v1.0.1. |
+| <a id="req-log-017"></a>REQ-LOG-017 | Generated environment metadata shall omit account, host, output path and network address fields. Compiler options shall omit definitions and include paths. | No such environment fields or `/D`, `/I` or `/external:I` options. | [test_build_info.cpp](../../tests/unit/manifest/test_build_info.cpp) `[manifest][build_info]` checks `/D` and `/I`. [CTest `pu_manifest_build_info_options`](../../cmake/BuildInfo.cmake) also checks `/external:I`. [test_integration.cpp](../../tests/unit/app/test_integration.cpp) `[TST-LOG-017]` checks the generated run environment against the declared fields and platform values. |
 | <a id="req-log-018"></a>REQ-LOG-018 | `manifest_digest` shall equal [EQ-12-004](#eq-12-004) for the included fields. | Exact sample digest, unchanged by the environment edits and changed by the run-index edit. | [test_tv_log_006.cpp](../../tests/unit/manifest/test_tv_log_006.cpp) `[manifest][TV-LOG-006]` |
 | <a id="req-log-019"></a>REQ-LOG-019 | `flags.exploratory` and `flags.exploratory_reasons` shall follow [Algorithm 12.3](#alg-12-3). | Exact lists for eight isolated reasons, all eight in order and none. Both a validation class and a validation value respect the `VALIDATION` and `TEST` purposes. | [test_status_rules.cpp](../../tests/unit/manifest/test_status_rules.cpp) `[manifest][explore][TST-LOG-019]` |
 | <a id="req-log-020"></a>REQ-LOG-020 | `config.hash_result_keys` shall equal [EQ-12-013](#eq-12-013). | Exact sample hash, changed by the seed edit. Identical across all four `logging.level` values in each of three scenarios. | [test_tv_log_002.cpp](../../tests/unit/manifest/test_tv_log_002.cpp) `[manifest][TV-LOG-002]` and [test_integration.cpp](../../tests/unit/app/test_integration.cpp) `[app][integration][TST-LOG-004][TST-LOG-005]` |
@@ -1985,7 +2017,7 @@ Each payload starts with the two-byte record number `rec`. The lengths exclude t
 | Order | Field | Type | Meaning |
 |---|---|---|---|
 | 1 | `rec` | `u16` | 1 (`DWELL`). |
-| 2–3 | `start_us`, `end_us` | `i64` | Start of this dwell and start plus dwell duration. |
+| 2–3 | `start_us`, `end_us` | `i64` | Start of this dwell and start plus this job's duration per dwell. |
 | 4 | `task_kind` | `code` | Kind of job. |
 | 5 | `track_id` | `u32` | Track addressed by the command. |
 | 6 | `job_id` | `u64` | Job executing the look. |
@@ -1997,6 +2029,7 @@ Each payload starts with the two-byte record number `rec`. The lengths exclude t
 | 15 | `threshold_lin` | `f64` | Detection threshold in linear units. |
 
 **`JOB` (62 bytes).** Final report for one job, including a job left pending or released at run end.
+The `dwell_us` column and the event arguments are outside the five binary record layouts. The selected duration can still affect the result hash through dwell times, measurements and metrics, including [nominal utilization](11_evaluation_metrics.md#eq-11-032) for a job that never starts.
 
 | Order | Field | Type | Meaning |
 |---|---|---|---|
@@ -2203,7 +2236,7 @@ The [update join](#1254-updatescsv) identifies the other detections. A least-squ
 | 41–42 | `sum_nu`, `sum_ploss_db` | `f64` | Sums of normalized pointing error and pointing loss. |
 | 43–44 | `sum_nees3`, `sum_nees6` | `f64` | Sums of normalized position and full-state estimation errors squared. |
 | 45 | `n_nees` | `i64` | Sample count for each estimation error sum. |
-| 46 | `sum_nis` | `f64` | Sum of normalized innovations squared. |
+| 46 | `sum_nis` | `f64` | Sum of [normalized innovation squared per component used](11_evaluation_metrics.md#eq-11-021) over the retained updates. |
 | 47–48 | `n_nis`, `n_looks` | `i64` | Innovation sample count and look count for cost. |
 | 49–50 | `energy_j`, `radar_time_s` | `f64` | Energy and dwell time. |
 | 51 | `has_cost` | `boolean` | Whether exposure is positive. Zero clears all five following fields. |
@@ -2262,8 +2295,8 @@ The [update join](#1254-updatescsv) identifies the other detections. A least-squ
 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
-| <a id="req-log-021"></a>REQ-LOG-021 | The five streams shall use the [record formats](#1283-record-formats) and [emission order](#1284-record-emission-and-ordering) above. | Exact bytes for all 20 record kinds in the layout test. Exact lengths and bytes for the 20 [sample records](#1285-tv-log-003-sample-records), five stream counts, byte totals and digests, and result hash. All five record counts match for `SCN-BLAIR-T1`. | [test_record_layouts.cpp](../../tests/unit/records/test_record_layouts.cpp) `[records][layout]`, [test_tv_log_003.cpp](../../tests/unit/records/test_tv_log_003.cpp) `[records][TV-LOG-003]` and [test_closed_loop.cpp](../../tests/unit/app/test_closed_loop.cpp) `[app][loop]`. Full emission order — Not tested in v1.0.1. |
-| <a id="req-log-022"></a>REQ-LOG-022 | The truth stream shall emit records only at target spawns, declared ends and the 20 Hz grid. | `SCN-BLAIR-T1` has 3,301 truth records and 3,300 truth rows. | [test_closed_loop.cpp](../../tests/unit/app/test_closed_loop.cpp) `[app][loop]` checks both counts. Record timing — Not tested in v1.0.1. |
+| <a id="req-log-021"></a>REQ-LOG-021 | The five streams shall use the [record formats](#1283-record-formats) and [emission order](#1284-record-emission-and-ordering) above. | Exact bytes for all 20 record kinds in the layout test. Exact lengths and bytes for the 20 [sample records](#1285-tv-log-003-sample-records), five stream counts, byte totals and digests, and result hash. All five record counts match for `SCN-BLAIR-T1`. | [test_record_layouts.cpp](../../tests/unit/records/test_record_layouts.cpp) `[records][layout]`, [test_tv_log_003.cpp](../../tests/unit/records/test_tv_log_003.cpp) `[records][TV-LOG-003]` and [test_closed_loop.cpp](../../tests/unit/app/test_closed_loop.cpp) `[app][loop]`. [test_run_assembly.cpp](../../tests/unit/app/test_run_assembly.cpp) `[REQ-LOG-021]` checks the full truth sequence. No single test observes the complete emission order of all five streams. |
+| <a id="req-log-022"></a>REQ-LOG-022 | The truth stream shall emit records only at target spawns, declared ends and the 20 Hz grid. | `SCN-BLAIR-T1` has 3,301 truth records and 3,300 truth rows. | [test_closed_loop.cpp](../../tests/unit/app/test_closed_loop.cpp) `[app][loop]` checks both counts. [test_run_assembly.cpp](../../tests/unit/app/test_run_assembly.cpp) `[REQ-LOG-022]` reconstructs the digest for two targets with a spawn and a declared end between grid ticks. |
 
 ### 12.8.5 TV-LOG-003 sample records
 
@@ -2287,7 +2320,7 @@ The vector gives the inputs and payload bytes for the other samples. It uses `cl
 <a id="inf-modelcard-v1"></a>
 ### INF-MODELCARD-v1 Generate a model card from a manifest
 
-A model card summarizes the models and policy plug-ins of one run for a paper or report. The Markdown page gives the run identity and outcome above two tables. The LaTeX file contains just the tables. Both use the [entries saved with the run](#1272-model-items-and-plugins), so regeneration needs no registry files.
+A model card summarizes the models and policy plug-ins of one run for a paper or report. The Markdown page gives the run identity and outcome above two tables. The LaTeX file has the same tables without that header. A one-line note in both files explains how to read the model table. Both use the [entries saved with the run](#1272-model-items-and-plugins), so regeneration needs no registry files.
 
 ### 12.9.1 Generation rules
 
@@ -2295,24 +2328,27 @@ The run writes `model_card.md` after writing `manifest.json` if the manifest pas
 
 `--model-card <run_dir>` reads only `manifest.json`. If it passes the embedded [schema](#1276-json-schema) and `run.status` is not `REJECTED`, the command replaces `model_card.md` and then `model_card.tex`. A difference between the saved `registry.hash` and the executable's registry hash produces `W-REGISTRY` on standard error and one extra Markdown bullet. It leaves both tables unchanged.
 
+The results view and the command hold the [output lock](#1211-paths) of the run or its campaign while they write the files. The manifest tells which lock covers the folder, so they read it once to find the lock and again under the lock. They write the cards into the folder that they locked, even if a link to it changes meanwhile. While another writer holds this lock, they write nothing and give the reason. The command gives the same reason for a folder that has no manifest yet because its run is still being written. It looks for such a writer only if the path has the form of a [run folder](#1211-paths).
+
 <a id="alg-12-4"></a>
 **Algorithm 12.4 MODEL_CARD_RUN**
 
-The [Markdown](../../tests/unit/manifest/data/tv_log_008_model_card.md) and [LaTeX](../../tests/unit/manifest/data/tv_log_008_model_card.tex) examples fix the English labels, punctuation, table headings and column formats. Both files use UTF-8 and end every line with LF. Lists preserve manifest order and use a comma and a space unless specified below. Empty table cells display `-`, as do empty permission, premise and class-reader lists in the header.
+The [Markdown](../../tests/unit/manifest/data/tv_log_008_model_card.md) and [LaTeX](../../tests/unit/manifest/data/tv_log_008_model_card.tex) examples fix the English labels, punctuation, table headings and column formats. Both files use UTF-8 and end every line with LF. Lists preserve manifest order and use a comma and a space unless specified below. Empty table cells display `-`, as do empty permission and class-reader lists in the header.
 
 **Markdown header.** The title ends with the scenario ID and `s` followed by the master seed, `-r` and the run index padded on the left with zeros to at least five digits. A blank line separates the title from the following bullets.
 
 | Bullet | Content |
 |---|---|
 | Tool | Name, specification version, code tag (`untagged` for null), first 12 commit characters and `dirty` or `clean`. |
+| Policy folder | One bullet per `tool.policy_folders` record, giving the name, ALG IDs and first 16 digits of `sha256`. |
 | Policy | `run.policy_name`. |
 | Registry hash and hash of the result settings | First 16 characters each of `registry.hash` and `config.hash_result_keys`. |
 | Result hash and status | `results.result_hash16` (`-` for null `results`) and `run.status`. |
-| Standard options only | `yes` unless `flags.exploratory` is true, then `no` followed by the [reasons](#1274-exploratory-classification) in parentheses. |
+| Standard options only | `yes` unless `flags.exploratory` is true, then `no` followed by the [reasons](#1274-exploratory-classification) in parentheses. For purpose `VALIDATION` or `TEST`, a validation variant adds no reason, so the line reads `yes` unless another reason applies. |
 | Flags | `oracle` and `plugin_lenient` as `1` for true and `0` for false. |
-| Policy may change | `config.resolved.radar_control.policy_may_change`, or `-` if absent or empty. |
+| Policy may change | Allowed actions in the order of `config.resolved.radar_control.policy_may_change`. The default displays `K, SHED, REJECT`. An absent or empty list displays `-`. |
 | Source target envelope | `-` for null `scenario.truth_envelope`, `inside` for an empty `outside` list, otherwise `outside` followed by the listed axes, each followed by ` (PRM-402)`. |
-| Document-level premises | `registry.deviations_doc`. |
+| Document-level premises | Only if `registry.deviations_doc` is not empty, its IDs. |
 | Class metadata read by | Short names of plug-ins with `reads_class_meta` true, in plug-in table order. |
 | Warning | Only on a registry difference, `- Warning: W-REGISTRY (registry of this executable differs from the manifest)`. |
 
@@ -2322,7 +2358,9 @@ The first four cells give `id`, `title`, `role` and `variant`. **Key parameters*
 
 Values use `true` and `false`, decimal integers, [EQ-12-001](#eq-12-001) for reals and unquoted strings. Arrays use `[value, value]`.
 
-The remaining cells give `equations`, `citations` separated by a semicolon and a space, `basis`, `deviations_run`, the combined list of `validation.tv` then `validation.tst`, and `approx`. A dash under **Deviations** therefore says only that the run list is empty.
+The remaining cells give `equations`, `citations` separated by a semicolon and a space, `basis`, `deviations`, the combined list of `validation.tv` then `validation.tst`, and `approx`. **Deviations** therefore lists every deviation in the item's registry entry, even one of a variant that the run does not use. A dash says that the entry lists none.
+
+**Note on the model table.** One line explains the `*` and the **Deviations** column to a reader of the card. Markdown puts it above the model table, with a blank line before and after. LaTeX puts it directly below that table and writes the asterisk as `\texttt{*}`.
 
 **Plug-in table.** Rows sort by increasing `index`. The cells give `index`, `alg_id`, `variant`, `layers`, `l2_mode`, `requires_may_change`, declared worst-case execution times (WCETs), `reads_class_meta` and `uses_rng`. The last two use `yes` and `no`.
 
@@ -2335,7 +2373,7 @@ Each decision kind contributes `name=wcet_us (source)` in declaration order, sep
 | Field | Specification |
 |---|---|
 | Variants | `STANDARD` (default) [A] uses one saved description for both formats so their tables agree (ADR-0124). |
-| Domain and errors | Unreadable, malformed, schema-invalid or `REJECTED` input gives `E-CFG MODELCARD_INPUT` (exit code 2). The first write failure gives `E-IO MODELCARD_WRITE` (exit code 1). |
+| Domain and errors | Unreadable, malformed, schema-invalid or `REJECTED` input gives `E-CFG MODELCARD_INPUT` (exit code 2). A lock held by another writer gives [`E-IO OUTPUT_CREATE`](10_scenarios.md#1052-rule-list) (exit code 1). A lock file that cannot be created or the first write failure gives `E-IO MODELCARD_WRITE` (exit code 1). |
 | Code | [model_card.cpp](../../src/log/model_card.cpp), [cli.cpp](../../src/app/cli.cpp). |
 | Tests | [TV-LOG-008](#tv-log-008), [TST-LOG-023](#tst-log-023). |
 
@@ -2401,6 +2439,7 @@ The [schema](../../schemas/campaign_manifest.schema.json) defines the required m
 |---|---|
 | `tool.name`, `tool.spec_version`, `tool.code` | Program, specification version and source identity |
 | `tool.code.tag`, `tool.code.commit`, `tool.code.dirty` | Release tag or `null`, commit and whether the build reports local changes |
+| `tool.policy_folders` | When present, the [same folder records as in a run](#1271-fields) |
 | `build.config`, `build.msc_full_ver`, `build.windows_sdk`, `build.crt_link`, `build.compile_options`, `build.cmake_version`, `build.generator`, `build.exe_sha256` | Build settings and SHA-256 of the executable. The compiler version is a decimal string. |
 
 **Campaign definition.** Cell 0 supplies the run counts and recording settings even if excluded. The [campaign rules](10_scenarios.md#inf-campaign-v1) define how the file expands into cells and runs.
@@ -2420,7 +2459,7 @@ The [schema](../../schemas/campaign_manifest.schema.json) defines the required m
 | `campaign.detail_runs_per_cell` | Configured number $`n_{dr}`$ of initial stage-one runs per cell selected for [detailed recording](#121a2-effective-level) |
 | `campaign.axes` | Axes in declaration order |
 | `campaign.arms` | Arms in declaration order, empty if none |
-| `campaign.t1_double` | `ON` identifies the [six-preset layout](10_scenarios.md#1085-campaign-labels-passed-to-the-evaluator) for [double weighting of T1](11_evaluation_metrics.md#eq-11-036) in a combined report. `OFF` otherwise. The tables retain separate cells. |
+| `campaign.t1_double` | `ON` identifies the [six-preset layout](10_scenarios.md#1085-campaign-labels-passed-to-the-evaluator) for [double weighting of T1](11_evaluation_metrics.md#mdl-evl-cost-v1) in a combined report. `OFF` otherwise. The tables retain separate cells. |
 
 **Base files**
 
@@ -2503,22 +2542,24 @@ Descriptive estimates omit the runs in `excluded`, and rows with `form` = `MEAN`
 1. `MIXED_BUILD` if the run manifests differ in canonical JSON for `tool.code.commit`, `tool.spec_version`, the entire `build` object or `registry.hash`.
 2. `PLUGIN_ABORT` if any run has status `ABORT_PLUGIN`.
 
-**Warnings.** Duplicate configurations come first, in cell order. Each included cell then contributes its stop warnings, at most one empty-cell warning and its bootstrap warnings in row order.
+**Warnings.** Duplicate configurations come first, in cell order. Each included cell then contributes its stop warnings, at most one empty-cell warning and its bootstrap warnings in row order. The bootstrap warnings of paired comparisons come last, in the row order of [`batch_pairs.csv`](#batch_pairscsv-18-columns).
 
 | Field | Meaning |
 |---|---|
 | `warnings[].code` | Warning category from the table below |
-| `warnings[].cell` | Cell number to which the warning applies |
-| `warnings[].message` | `<code> campaign:c<cell> <name> = <value>: <text>` with unpadded decimal numbers |
+| `warnings[].cell` | Cell number to which the warning applies, `null` for a paired comparison |
+| `warnings[].message` | `<code> campaign:c<cell> <name> = <value>: <text>` with unpadded decimal numbers, or `<code> campaign <name> = <value>: <text>` without a cell |
 
 | Code and condition | `<name> = <value>` | `<text>` |
 |---|---|---|
 | `W-CAMPDUP` · Earlier included cell with the same $`H_{cfg}`$ | `config_hash = <first 16 hex digits>` | `same configuration hash as cell <first such cell>` |
-| `W-ABORTED` · One or more stops | `n_abort = <stop count>` | `stopped runs are excluded from aggregation` |
+| `W-ABORTED` · One or more stops | `n_abort = <stop count>` | `stopped runs are left out of the cell estimates; decision limits count them with assumed outcomes; in pairs of stage-one runs the failure fraction counts all their targets as failed and the other metrics get no estimate` |
 | `W-EMPTYCELL` · No evaluated target in successful runs | `n_targets = 0` | `no evaluated target in the cell` |
-| `W-BOOTUNDEF` · Unavailable [bootstrap component](11_evaluation_metrics.md#eq-11-043) for a cell row | `e = <metric number>` | `undefined bootstrap replicates <omitted> of <total>` |
+| `W-BOOTUNDEF` · Unavailable [bootstrap component](11_evaluation_metrics.md#eq-11-043) for a cell row | `e = <metric number>` | `undefined bootstrap replicates <omitted> of <total> in the <row_kind> row of group <group>` |
+| `W-BOOTUNDEF` · Every run of a decision cell was rejected | `e = <metric number>` | `no runs for the bootstrap in the <row_kind> row of group <group>` |
+| `W-BOOTUNDEF` · Unavailable bootstrap interval of a [paired comparison](11_evaluation_metrics.md#11107-paired-comparisons) | `e = <metric number>` | `undefined bootstrap replicates <omitted> of <total> for the pair cell_a = <cell>, cell_b = <cell>; its paired interval is dropped` |
 
-For `W-BOOTUNDEF`, `<total>` is 9,999, the fixed [number of bootstrap replicates](11_evaluation_metrics.md#evl-constants). `<omitted>` counts undefined estimates among them, using the upper-limit sample for a decision. Pair rows do not add warnings to this list.
+For `W-BOOTUNDEF`, `<total>` is 9,999, the fixed [number of bootstrap replicates](11_evaluation_metrics.md#evl-constants). `<omitted>` counts undefined estimates among them, using the upper-limit sample for a decision. The other placeholders name the affected row by its columns in [`batch_cells.csv`](#batch_cellscsv-22-columns) or `batch_pairs.csv`.
 
 **Table inventory.** The hashes cover the CSV files only.
 
@@ -2579,7 +2620,7 @@ Each row reports one metric or count in one run. Its key is `(cell, run, metric,
 | 11–12 | `a`, `b` | Metric-specific | Numerator $`a_r`$ and denominator $`b_r`$ for `RATIO` and `RMS`, empty for other forms |
 | 13 | `y` | Metric-specific | Run value $`y_r`$ for a defined `MEAN`, empty otherwise |
 | 14 | `value` | Metric-specific | [Run estimate](#eq-12-015) $`v_r`$ or count, empty if undefined |
-| 15 | `n` | — | [Sample count](11_evaluation_metrics.md#1112-evaluation-output-types) or the count itself for `COUNT` |
+| 15 | `n` | — | [Sample count](#1264-summarycsv) or the count itself for `COUNT` |
 
 #### batch_cells.csv (22 columns)
 
@@ -2607,7 +2648,7 @@ Each row gives a descriptive estimate (`DESC`) or a decision (`DECISION`) for on
 |---|---|---|---|
 | 8 | `estimate` | Metric-specific | [Estimate](11_evaluation_metrics.md#evl-methods) from `OK` runs. For `PER_CLASS_MAX`, the largest class estimate if at least one class exists and all estimates are defined. |
 | 9–10 | `ci_lo`, `ci_hi` | Metric-specific | Lower and upper bounds. For decisions these are the [separate one-sided limits](11_evaluation_metrics.md#eq-11-045). |
-| 11 | `ci_method` | — | [Method](11_evaluation_metrics.md#evl-methods). `CP` Clopper–Pearson, `BOOT_PCT` percentile bootstrap, `DEC_MAX` combined decision limits or `NONE` without limits, including `PER_CLASS_MAX`. |
+| 11 | `ci_method` | — | [Method](11_evaluation_metrics.md#evl-methods). `CP` Clopper–Pearson, `BOOT_PCT` percentile bootstrap, `DEC_MAX` combined limits of a decision or of a [target fraction with few runs or events](11_evaluation_metrics.md#eq-11-058), or `NONE` without limits, including `PER_CLASS_MAX`. |
 | 12 | `ci_level` | — | Two-sided confidence level for `DESC` or one-sided level for each decision limit |
 
 **Sample sizes.** These counts are always present. Decision rows count the stops for which PHAROS substitutes [target outcomes](11_evaluation_metrics.md#eq-11-045), although the point estimate uses only successful runs. `PER_CLASS_MAX` repeats the sizes of the same metric's `ALL` decision.
@@ -2671,16 +2712,17 @@ One row compares a candidate and baseline for one requested metric. The key with
 | 15 | `exploratory` | — | True if either cell is exploratory |
 | 16 | `r_ab` | — | Pearson correlation of paired run values, `y` for `MEAN` and `a/b` for `RATIO` and `RMS` with both denominators positive. Empty for `QUANT`, suppression, fewer than three usable pairs or zero variance on either side. |
 | 17 | `n_abort` | run pairs | Pairs with one or two stops after dropping rejections |
-| 18 | `comparable` | — | Whether the metric passes the [search and deadline checks](#campaign-comparable), independently of whether `diff` is defined |
+| 18 | `comparable` | — | Whether the metric passes the [search and metric checks](#campaign-comparable), independently of whether `diff` is defined |
 
 <a id="campaign-comparable"></a>
-**How PHAROS sets `comparable`.** The flag follows the [search and deadline conditions](11_evaluation_metrics.md#evl-comparable). For metrics requiring a common L1 rule, each cell needs at least one `OK` run. In every such [run manifest](#1272-model-items-and-plugins), exactly one `plugins[]` entry must list `L1` in `layers`. A missing, ambiguous or unusable owner makes these metrics incomparable.
+**How PHAROS sets `comparable`.** The flag follows the [search and metric requirements](11_evaluation_metrics.md#evl-comparable). For each row with `comparable` = 0, the campaign's `README.txt` identifies the pair, metric and failed condition. For metrics requiring a common L1 rule, each cell needs at least one `OK` run. In every such [run manifest](#1272-model-items-and-plugins), exactly one `plugins[]` entry must list `L1` in `layers`. A missing, ambiguous or unusable owner makes these metrics incomparable.
 
-The owner's parameters are at `config.resolved.alg.<s>` (default `{}`), where `<s>` is the [plug-in prefix](00_document_guide.md#07-parameter-tables) formed from `alg_id`. For example, `ALG-EDF-v1` uses `config.resolved.alg.edf`. The display name `short_name` and callback `order` do not enter the comparison.
+The owner's parameters are at `config.resolved.alg.<s>` (default `{}`), where `<s>` is the [plug-in prefix](00_document_guide.md#07-parameter-tables) formed from `alg_id`. For example, `ALG-EDF-v1` uses `config.resolved.alg.edf`. The L1 check also compares `config.resolved.track_class.<class>.dwells` by class name. Other class settings, the display name `short_name` and callback `order` do not enter the L1 check.
 
-#### batch_capacity.csv (15 columns)
+<a id="batch_capacitycsv-15-columns"></a>
+#### batch_capacity.csv (16 columns)
 
-One row gives a tested load on a capacity curve. The key is `(cap, cell)`. The file has data rows only for a `DECISION` campaign with `evaluation.cap.axis`.
+One row gives a tested load on a capacity curve. The last column repeats the search flag of this cell. Files from v1.0.0 and v1.0.1 have only the first 15 columns. For them, join `cell` to `batch_cells.csv` to recover the flag. The key is `(cap, cell)`. The file has data rows only for a `DECISION` campaign with `evaluation.cap.axis`.
 
 A curve holds the arm and all other axis indices fixed. PHAROS visits these combinations by smallest cell number. For each it takes metric 1 then 3, each first for `POOLED` then for `PER-CLASS-MAX`. Curve numbers start at zero and include curves with no present point. Within a curve, loads increase, with ties in axis order.
 
@@ -2703,14 +2745,17 @@ A curve holds the arm and all other axis indices fixed. PHAROS visits these comb
 | 8 | `decision` | — | [Cell decision](#campaign-decisions), `PASS`, `FAIL`, `UNDECIDED` or `INVALID` |
 | 9 | `stage` | — | Last stage reached, 1 or 2 |
 
-**Curve result.** All six values repeat on every row of a curve. [Both capacities](11_evaluation_metrics.md#eq-11-027) use the full grid, where an excluded cell counts as a gap even though it has no row. A curve with no present point has no rows.
+**Curve result and search service.** Columns 10–15 repeat on every row of a curve. Column 16 applies only to the load on that row. [Both capacities](11_evaluation_metrics.md#eq-11-027) use the full grid, where an excluded cell counts as a gap even though it has no row. A curve with no present point has no rows.
 
 | # | Column | Unit | Meaning |
 |---|---|---|---|
 | 10 | `n_star_pt` | Axis unit | Last load reached using point estimates, zero if none |
 | 11 | `n_star_cons` | Axis unit | Last load reached using `PASS` decisions, zero if none |
-| 12–13 | `below_grid_pt`, `below_grid_cons` | — | True when the respective capacity equals zero |
+| 12–13 | `below_grid_pt`, `below_grid_cons` | — | True when the respective scan accepts no load, so the result is zero |
 | 14–15 | `above_grid_pt`, `above_grid_cons` | — | True when the respective scan accepts every load, so the result is a lower bound |
+| 16 | `search_share_low` | — | Same flag as in `batch_cells.csv` for this load. A shortfall leaves the decision and both capacities unchanged. |
+
+Compare capacities only when neither arm has a flagged load along the part of the grid used to establish them. Under overload, `RESERVED` search protects the declared share.
 
 #### batch_timeseries.csv (6 columns)
 
@@ -2735,6 +2780,8 @@ The [time series rule](11_evaluation_metrics.md#time-series) admits only cells w
 | 6 | `rmse_acc_mps2` | m/s² | Acceleration error from `e2_acc_m2ps4` |
 
 ### 12.10.4 Aggregation rules
+
+PHAROS holds the [lock](#1211-paths) of the campaign folder, `<out>/<campaign.id>.lock`, across both stages and their aggregation passes. It releases the lock after writing the last `campaign_manifest.json` or when the campaign ends early.
 
 Each aggregation pass checks the run folders, computes the [rows](#12103-batch_runscsv-batch_cellscsv-batch_pairscsv-batch_capacitycsv-batch_timeseriescsv) and publishes the campaign files. It includes reused runs and, after an [extension](10_scenarios.md#eq-10-022), covers **both** stages. [CH10 10.8.6](10_scenarios.md#1086-execution-and-resumption) gives the conditions for starting a pass and the exit codes.
 
@@ -2768,7 +2815,7 @@ Each file must have a header, as many fields per row as in the header and an LF 
 
 After all four files, the reader checks the fixed [summary sequence](#1264-summarycsv) of (`e`, `metric`, `group`, `form`) for `OK` and stopped runs. For stops, every row must have empty `a`, `b`, `y` and `value` and zero `n`.
 
-A stopped run also requires `scenario.resolved.toml` if the campaign uses `DECISION` or the run's arm serves as a baseline or candidate. This applies even if the opposite cell is excluded. The reader checks the bytes against `sha256` in `config.files` before parsing the TOML. It counts the expanded `target` entries overall and by `track_class`.
+A stopped run also requires `scenario.resolved.toml` if the campaign uses `DECISION` or the run's arm serves as a baseline or candidate. This applies even if the opposite cell is excluded. The reader checks the bytes against `sha256` in the last `scenario.resolved.toml` entry of `config.files` before parsing the TOML. It counts the expanded `target` entries overall and by `track_class`.
 
 Any failed file check in this step, including a failed recheck, stops aggregation with `E-IO AGGREGATE_HASH <run id>: <detail>`. The separate [resume checks](#1214-resume) determine which runs to retry.
 
@@ -2813,7 +2860,7 @@ An error before publication leaves the earlier campaign files in place. During p
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
 | <a id="req-log-024"></a>REQ-LOG-024 | With the same build, campaign inputs, plan and run data, PHAROS shall reproduce the five batch files, `campaign_hash` and `manifest_digest` across worker counts, completion orders and resume. | Identical bytes in all five tables and equal values of both hashes with 1 and 4 workers and after interruption with 3 and resume with 2. | [test_campaign_run.cpp](../../tests/unit/campaign/test_campaign_run.cpp) `[campaign][run]` and [test_pharos_exe.cpp](../../tests/unit/cli/test_pharos_exe.cpp) `[cli][exe]` |
-| <a id="req-log-025"></a>REQ-LOG-025 | PHAROS shall omit non-`OK` runs from descriptive estimates, record their counts and identities in the manifest and withhold publication for a pass with an environment stop. | With one stop in three runs, `n_runs` is 2 in the tested descriptive row and 3 in the decision row. A rejection gives six `INVALID` decisions in its cell. The [sample manifest](#tv-log-010) with five `OK` runs and one `ABORT_NUMERIC` matches byte for byte. Environment stops are distinguished from deterministic stops. | [test_aggregate_tv.cpp](../../tests/unit/campaign/test_aggregate_tv.cpp) `[campaign]` and `[campaign][tv]`. Withholding publication — Not tested in v1.0.1. |
+| <a id="req-log-025"></a>REQ-LOG-025 | PHAROS shall omit non-`OK` runs from descriptive estimates, record their counts and identities in the manifest and withhold publication for a pass with an environment stop. | With one stop in three runs, `n_runs` is 2 in the tested descriptive row and 3 in the decision row. A rejection gives six `INVALID` decisions in its cell. The [sample manifest](#tv-log-010) with five `OK` runs and one `ABORT_NUMERIC` matches byte for byte. Environment stops are distinguished from deterministic stops. | [test_aggregate_tv.cpp](../../tests/unit/campaign/test_aggregate_tv.cpp) `[campaign]` and `[campaign][tv]`. [test_campaign_run.cpp](../../tests/unit/campaign/test_campaign_run.cpp) `[REQ-LOG-025]` checks that an environment stop and its repetition withhold all seven campaign files and that a successful retry publishes them. |
 
 ## 12.11 Replay and verification records
 
@@ -2821,16 +2868,21 @@ An error before publication leaves the earlier campaign files in place. During p
 
 A caller can read the outcome of a run when it returns, or follow the run by receiving rows as they become complete. The [record pipeline](#1203-record-pipeline) supplies both.
 
-**Run result.** [`run_one`](../../src/app/run.hpp) returns a `RunResult` with four values.
+**Run result.** [`run_one`](../../src/app/run.hpp) returns a `RunResult` with the following values.
 
 | Value | Meaning |
 |---|---|
 | `status` | Final `RunStatus` using the [run status codes](#1282-enumeration-codes). A failure to publish gives `ABORT_IO`. |
-| `reject` | `PATH` (2) if the run has no usable folder identity, `OUTPUT_EXISTS` (1) if the destination already exists without a permitted overwrite, `CFG` (3) for a finalized rejection, `NONE` (0) otherwise. |
+| `reject` | `PATH` (2) if the run has no usable folder identity, `OUTPUT_EXISTS` (1) if the destination exists after recovery without a permitted overwrite, `CFG` (3) for a finalized rejection, `NONE` (0) otherwise. |
 | `result_hash` | The 32 result bytes, all zero for `REJECTED` or an early return before finalization. |
 | `run_id` | Relative run folder name, empty on an early return. |
+| `errors` | Validation error lines for a finalized rejection. |
+| `stop` | Recorded stop, if any. |
+| `renamed` | True if the working folder received its final name. |
+| `recovery_error` | Diagnostic naming the folders to preserve if overwrite recovery fails or the folders conflict. |
+| `output_error` | Reason PHAROS could not lock the single run, empty otherwise. |
 
-An early return before the [working folder](#1211-paths) and logger are ready bypasses the observer. After finalization the caller receives the folder name even if publication failed. Compare [`DONE`](#1213-completion-and-done) in that folder with the returned status and hash, because a failed overwrite can leave the previous run there.
+An early return before the [working folder](#1211-paths) and logger are ready bypasses the observer. After finalization the caller receives the folder name even if publication failed. If `renamed` is false, the destination can still hold the previous run. Check the working folder for the new files and [`DONE`](#1213-completion-and-done).
 
 **Observation.** An optional [run observer](../../src/app/run_observer.hpp) receives the run constants before the first row. Its attached consumer receives complete rows before `logging.level` filters files and events, with warnings delivered through `warn`. At the end the observer receives the final status, result hash and any recorded stop. A rejection or early abort can end without a start notification.
 
@@ -2852,10 +2904,14 @@ A [`RowView`](../../src/core/records/row_view.hpp) names the CSV file and presen
 | 5. Resolved inputs | Read `config.resolved.toml` then `scenario.resolved.toml`. For each, compare the byte SHA-256 with `sha256` in the matching `config.files` entry. An unreadable file, missing entry or mismatch gives `CONFIG_FILE`. Other configuration inputs are unnecessary. |
 
 **Building the time axis.** Replay reads both resolved files and every recognized CSV. Even after the folder checks, an unexpected [header](#1221-csv), a row of the wrong width, a missing final LF or an unreadable number can prevent replay.
+Replay also needs saved settings that pass the [validation](10_scenarios.md#1051-validation-stages-and-ordering) of the program in use. If a run of another version has a setting that this validation refuses, the message names the setting, its value and the reason, and the CSV files of the run stay readable.
+The [version rules](#1225-schema-files-and-versions) allow the fixed-duration layout of v1.0.1. The [resolved-file rule](10_scenarios.md#1016-variant-selection-exploratory-flags-and-purpose) supplies `BLAIR` when the archived inputs omit the dwell selector.
 
-Replay takes completed looks from [`looks.csv`](#1251-row-rules), target positions from [`truth.csv`](#1263-truthcsv) and decision holds and reserved search blocks from [`events.csv`](#1232-event-table). `STOP_START` gives the end of a hold in `i1` and `BLOCK_START` the end of a block in `i2`. At `logging.level` = `L3`, replay also shows individual dwells, detections and update positions. The axis ends at the recorded stop time if nonnegative, otherwise at $`T_{end}`$.
+Replay takes completed looks from [`looks.csv`](#1251-row-rules), target positions from [`truth.csv`](#1263-truthcsv) and decision holds and reserved search blocks from [`events.csv`](#1232-event-table). `STOP_START` gives the end of a hold in `i1` and `BLOCK_START` the end of a block in `i2`. At `logging.level` = `L3`, replay also shows individual dwells, detections and update positions. For a waiting job, replay shows the final dwell count even before a count revision, and the details of the job mark it as final where a later revision can have set it. At `L2`, the release time, the deadline and the dwell length of the job are the final ones too, with the same mark in the details. The track table shows the deadline and the resulting slack without a mark. Jobs still waiting when a run stopped have no row in `looks.csv`, and the last look before the stop can lack one. At `L3`, replay rebuilds both from their events and leaves the dwell count of a waiting job empty where no event gives it. At `L2`, no file records them, and replay says so. For a selected time interval that extends past the last recorded look, the timeline then gives no idle time, while the Resources page counts the time of a missing last look as idle and says so in a note. The axis ends at the recorded stop time if nonnegative, otherwise at $`T_{end}`$.
 
 **Side-by-side comparison.** A comparison requires two `OK` runs with the same master seed and run index. The folder chooser also requires the same scenario ID. At any `logging.level`, each folder must pass checks 1 and 2, list `summary.csv` and `targets.csv`, then pass checks 3 and 4. Pairing individual targets requires matching truth stream digests. A shared time axis also requires both runs to open for replay.
+
+An archived run can omit `models.MDL-RAD-MULTITGT-v1` from `config.resolved`. Compare treats the omission as equal to an explicit `SUPERPOSE-ALL` only if the archived `models[]` entry records that variant. A change to [`OWN-ECHO`](06_radar_sensor_model.md#mdl-rad-multitgt-v1) counts as a difference outside the policy.
 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
@@ -2884,6 +2940,8 @@ Each TOML file gives the inputs and expected outputs. The [test runner](../../te
 | TV-LOG-010 | <a id="tv-log-010"></a>Campaign manifest size, original and rewritten hashes, digest with changed thread count and elapsed time, and schema checks with and without a stage-two cell's `criterion`. | Exact | [TOML](../../tests/vectors/TV-LOG-010.toml) and [bind_log.cpp](../../tests/harness/bindings/bind_log.cpp) `[TV][LOG][engine]` |
 | TV-LOG-011 | <a id="tv-log-011"></a>Nine descriptive rows and their file hash for two runs with two target classes, including failed targets, under `MAINTAINED`. | Exact bytes and hash | [TOML](../../tests/vectors/TV-LOG-011.toml) and [bind_campaign.cpp](../../tests/harness/bindings/bind_campaign.cpp) `[TV][LOG][engine]` |
 
+TV-LOG-003, TV-LOG-004 and TV-LOG-006 to TV-LOG-011 test file formats with synthetic rows, manifests, folder names and model cards. Their values need not describe a single consistent run.
+
 ### 12.12.2 TV-LOG-004 sample CSV rows
 
 [TV-LOG-004](../../tests/vectors/TV-LOG-004.toml) gives the columns and input rows of each file, with `{}` for an empty cell. The `content` field gives the expected header and rows, including line endings.
@@ -2904,25 +2962,27 @@ Each entry names the public test and the part of the requirement it checks.
 | <a id="tst-log-002"></a>TST-LOG-002 | Final folder, `DONE` and file inventory for an `OK` run. A simulated busy destination triggers two waits before a successful rename. | Exact | [test_finalize.cpp](../../tests/unit/logs/test_finalize.cpp) `[logs][finalize]` |
 | <a id="tst-log-003"></a>TST-LOG-003 | A configuration mismatch preserves the campaign outputs. An `ABORT_IO` marker causes the run to be repeated. Resume also handles a partial folder and a truncated `DONE`. | Exact status and output | [test_campaign_run.cpp](../../tests/unit/campaign/test_campaign_run.cpp) `[campaign][run]` |
 | <a id="tst-log-004"></a>TST-LOG-004 | File sets at each `logging.level` in three scenarios and for the first two detailed runs per cell at run-index bases 0 and 100. | Exact | [test_integration.cpp](../../tests/unit/app/test_integration.cpp) `[TST-LOG-004]` and [test_campaign_run.cpp](../../tests/unit/campaign/test_campaign_run.cpp) `[TST-LOG-004]` |
-| <a id="tst-log-005"></a>TST-LOG-005 | All five stream digests, the result hash and `config.hash_result_keys` agree across the four `logging.level` values. | Exact hashes | [test_integration.cpp](../../tests/unit/app/test_integration.cpp) `[TST-LOG-005]` |
+| <a id="tst-log-005"></a>TST-LOG-005 | All five stream digests, the result hash and `config.hash_result_keys` agree across the four `logging.level` values. The digests and the result hash also agree for a campaign run with and without detailed recording. | Exact hashes | [test_integration.cpp](../../tests/unit/app/test_integration.cpp) `[TST-LOG-005]` |
 | <a id="tst-log-006"></a>TST-LOG-006 | The 13 CSV headers match the samples. Row widths, file bytes and SHA-256 match, with no carriage returns or quotes. | Exact | [test_schema_table.cpp](../../tests/unit/logs/test_schema_table.cpp) `[logs][schema]` and [test_csv.cpp](../../tests/unit/serial/test_csv.cpp) `[serial][TV-LOG-004]` |
 | <a id="tst-log-007"></a>TST-LOG-007 | Number strings in [TV-LOG-001](#tv-log-001) and the CSV format of finite values among 1,000,000 random bit patterns. | Exact text | [test_number.cpp](../../tests/unit/serial/test_number.cpp) `[TST-LOG-007]` |
 | <a id="tst-log-008"></a>TST-LOG-008 | Parsing each CSV, TOML and JCS example recovers the input binary64 value. | Bitwise, −0 becomes +0 | [test_number.cpp](../../tests/unit/serial/test_number.cpp) `[serial][TV-LOG-001]` |
 | <a id="tst-log-009"></a>TST-LOG-009 | File and schema names, versions, minimum `logging.level`, column order, types and nullability agree with the TOML schemas. Units and descriptions are present. | Exact match, nonempty text | [test_schema_table.cpp](../../tests/unit/logs/test_schema_table.cpp) `[logs][schema]` |
-| <a id="tst-log-011"></a>TST-LOG-011 | Filtering `events.csv` from `logging.level` = `L3` by event and warning code reproduces the files at `logging.level` = `L1` and `L2` for 44 distinct events, each followed by a warning. | Exact bytes | [test_status_matrix.cpp](../../tests/unit/logs/test_status_matrix.cpp) `[logs][matrix][TST-LOG-004]` |
+| <a id="tst-log-011"></a>TST-LOG-011 | Filtering `events.csv` from `logging.level` = `L3` by event and warning code reproduces the files at `logging.level` = `L1` and `L2` for 42 distinct events, each followed by a warning. | Exact bytes | [test_status_matrix.cpp](../../tests/unit/logs/test_status_matrix.cpp) `[logs][matrix][TST-LOG-004]` |
 | <a id="tst-log-012"></a>TST-LOG-012 | Pointing loss and scan gain recomputed from `dwells.csv` in two scenarios, and the `BLAIR-OR` threshold decision in `SCN-BLAIR-T1`. | $`10^{-9}`$ dB each, exact decision | [test_l2_checks.cpp](../../tests/unit/app/test_l2_checks.cpp) `[app][l2]` |
 | <a id="tst-log-013"></a>TST-LOG-013 | Look row count against completed looks plus canceled, discarded and unserved jobs. An interrupted look contributes no row in the stop case. | Exact counts | [test_integration.cpp](../../tests/unit/app/test_integration.cpp) `[app][integration]` |
 | <a id="tst-log-014"></a>TST-LOG-014 | The 3,300 truth rows observed in `SCN-BLAIR-T1` agree with the target state at each grid time in position, velocity and acceleration. | Bitwise | [test_closed_loop.cpp](../../tests/unit/app/test_closed_loop.cpp) `[app][loop]` |
 | <a id="tst-log-015"></a>TST-LOG-015 | Size and order of the 125-row summary set, selected row identities and detection of swapped, renamed or missing evaluator rows. | Exact | [test_summary.cpp](../../tests/unit/logs/test_summary.cpp) `[logs][summary]` |
 | <a id="tst-log-016"></a>TST-LOG-016 | The sample run manifest passes. An added `hostname` or a missing required member produces `ABORT_IO` with `E-IO MANIFEST_SCHEMA` and the expected path. | Exact | [test_tv_log_006.cpp](../../tests/unit/manifest/test_tv_log_006.cpp) `[manifest][TV-LOG-006]` |
+| <a id="tst-log-017"></a>TST-LOG-017 | The environment object of a run manifest has exactly the declared fields, with the values of the platform. | Exact | [test_integration.cpp](../../tests/unit/app/test_integration.cpp) `[TST-LOG-017]` |
 | <a id="tst-log-018"></a>TST-LOG-018 | Reading the manifest back or changing environment data preserves its digest. Changing the run index changes the digest. | Exact digest and inequality | [test_tv_log_006.cpp](../../tests/unit/manifest/test_tv_log_006.cpp) `[manifest][TV-LOG-006]` |
 | <a id="tst-log-019"></a>TST-LOG-019 | Exploratory flag and ordered reasons for a manifest with no reasons, each reason separately and all eight together. | Exact | [test_status_rules.cpp](../../tests/unit/manifest/test_status_rules.cpp) `[manifest][explore][TST-LOG-019]` |
 | <a id="tst-log-020"></a>TST-LOG-020 | Changing `logging.level` preserves the hash of the result settings while changing the master seed changes it. | Exact hashes and inequalities | [test_tv_log_002.cpp](../../tests/unit/manifest/test_tv_log_002.cpp) `[manifest][TV-LOG-002]` |
 | <a id="tst-log-021"></a>TST-LOG-021 | The encoded sample records give the expected lengths, stream counts and hashes, result hash and short form. | Exact bytes and hashes | [test_tv_log_003.cpp](../../tests/unit/records/test_tv_log_003.cpp) `[records][TV-LOG-003]` |
-| <a id="tst-log-023"></a>TST-LOG-023 | Markdown and LaTeX cards match the samples. Separate cases check the registry warning and the line for a target outside the source envelope. | Exact bytes and hashes | [test_model_card.cpp](../../tests/unit/manifest/test_model_card.cpp) `[manifest][TV-LOG-008]` |
+| <a id="tst-log-022"></a>TST-LOG-022 | Truth digest, truth rows and all cue fields agree across EDF, VKB and WB. | Exact | [test_integration.cpp](../../tests/unit/app/test_integration.cpp) `[TST-LOG-022]` |
+| <a id="tst-log-023"></a>TST-LOG-023 | Markdown and LaTeX cards match the samples. Separate cases check the registry warning, the line for a target outside the source envelope and an empty list of premises. | Exact bytes and hashes | [test_model_card.cpp](../../tests/unit/manifest/test_model_card.cpp) `[manifest][TV-LOG-008]` |
 | <a id="tst-log-024"></a>TST-LOG-024 | The five batch files, `campaign_hash` and `manifest_digest` agree across worker counts and after resume. [TV-LOG-011](#tv-log-011) checks the class rows separately. | Exact bytes and hashes | [test_campaign_run.cpp](../../tests/unit/campaign/test_campaign_run.cpp) `[campaign][run]` and [test_pharos_exe.cpp](../../tests/unit/cli/test_pharos_exe.cpp) `[cli][exe]` |
 | <a id="tst-log-025"></a>TST-LOG-025 | Stop classification, exclusion from descriptive estimates, imputation in decision rows and invalid decisions for a cell with a rejection. | Exact counts and tokens | [test_aggregate_tv.cpp](../../tests/unit/campaign/test_aggregate_tv.cpp) `[campaign]` |
 | <a id="tst-log-027"></a>TST-LOG-027 | Replay opens the sample folder and reports the expected reason for a missing `DONE`, altered manifest or CSV, incompatible schema major version or `logging.level` = `L1`. | Exact | [test_open_checks.cpp](../../tests/unit/gui_replay/test_open_checks.cpp) `[gui_replay][REQ-LOG-027]` |
 | <a id="tst-log-028"></a>TST-LOG-028 | The update row contains the lower triangle of the innovation covariance. Recomputing the normalized innovation squared from the row reproduces `nis`. | Bitwise | [test_rows.cpp](../../tests/unit/tracker/test_rows.cpp) `[tracker][rows][MDL-TRK-GATE-v1]` |
 
-No public test in v1.0.1 scans all output files for personal data (<a id="tst-log-017"></a>TST-LOG-017) or compares truth-stream hashes across three policies (<a id="tst-log-022"></a>TST-LOG-022).
+TST-LOG-017 covers the run manifest only. A scan of all output files for personal data remains untested.

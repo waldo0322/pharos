@@ -3,8 +3,9 @@
 // failure in sim_base, sim_serial or a record encoder becomes the RunAbort of CH02 2.4b.3.
 //
 // CH02 2.4b.4: sim_base reports failures as status values, which sim_core wrappers convert; sim::geo (CH04 4.4.6) and
-// sim::rng throw their own DomainError, which run_one and the plug-in host convert (CH02 Algorithm 2.3). Every
-// conversion is in this header and in errors.hpp:
+// sim::rng throw their own DomainError. The catch sites convert it: run_one and the plug-in host (CH02 Algorithm 2.3),
+// the scenario stage of an input check (app/scenario_check.hpp) and the background check of the GUI
+// (gui/editor/validate_loop.cpp). Every conversion is in this header and in errors.hpp:
 //
 //   library                        reports a failure as                    converted by
 //   time (core/time.hpp)           the status value kTimeOverflow          time_add_or_abort, time_mul_or_abort
@@ -12,9 +13,9 @@
 //   num, linalg (core/num, linalg) sim::num::Status in the result          require_ok, value_or_abort at the call site
 //   any real value                 check_finite: index of the first        require_finite at the call site
 //                                  non-finite element
-//   geo (public API)               sim::geo::DomainError{rule}             run_error_of_current_exception at the two
-//   rng (public API)               sim::rng::DomainError{rule}             catch sites: run_one and the plug-in host
-//   record encoders (sim_core)     records::EncodeError{where, index}      (same two catch sites)
+//   geo (public API)               sim::geo::DomainError{rule}             run_error_of_current_exception at the catch
+//   rng (public API)               sim::rng::DomainError{rule}             sites above
+//   record encoders (sim_core)     records::EncodeError{where, index}      (same catch sites)
 //   serial (sim_serial)            result structs (ok flag, error, path)   the sim_log caller: abort_run(IO or NUM)
 //
 // A status value is used where the signature is ours; an exception type only where the function is part of the public
@@ -26,6 +27,7 @@
 #include <new>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 
 #include <pharos/rng.hpp>     // sim::rng::DomainError
@@ -66,6 +68,21 @@ inline void require_finite(std::span<const double> values, std::string_view wher
   if (i >= 0) abort_run_from(src, ErrorClass::NUM, t, "NONFINITE", "{} {}", where, i);
 }
 
+// The condition that a rule of geo::DomainError (core/geo/errors.hpp) stands for. geo::DomainError and rng::DomainError
+// carry a rule only; the message of the RunError made from one is a fixed sentence.
+constexpr std::string_view domain_condition(std::string_view rule) noexcept {
+  if (rule == geo::kRuleRMin) return "range must be at least 1 m and cannot be NaN";
+  if (rule == geo::kRuleZenith) return "horizontal distance must be at least one millionth of the range";
+  if (rule == geo::kRuleUvEdge) return "1 - u^2 - v^2 must be at least 1e-12 and cannot be NaN";
+  if (rule == geo::kRuleEcefCore)
+    return "position must be more than about 43 km from the Earth's center and cannot be NaN";
+  if (rule == geo::kRuleLlaHeight) return "height must be from -100000 m to 100000000 m and cannot be NaN";
+  if (rule == geo::kRuleBasisPole)
+    return "sine of the angle between local vertical and Earth's axis must be at least 0.001 and cannot be NaN";
+  if (rule == geo::kRuleHorizonH) return "height must be at least 0 m and cannot be NaN";
+  return {};
+}
+
 // The RunError of the exception that is being handled, for the exception types with a fixed meaning inside a run.
 // Call it inside a catch block only. `now` is the engine time of the failure (Engine::now(); T_end in the run-end
 // stage). Returns nullopt for std::bad_alloc and for every type not listed here: the caller owns those rows (run_one:
@@ -76,9 +93,10 @@ inline void require_finite(std::span<const double> values, std::string_view wher
   } catch (const RunAbort& e) {
     return e.error();
   } catch (const geo::DomainError& e) {
-    return RunError{ErrorClass::NUM, now, e.rule, MessageText()};
+    return RunError{ErrorClass::NUM, now, e.rule, MessageText(domain_condition(e.rule))};
   } catch (const rng::DomainError& e) {
-    return RunError{ErrorClass::NUM, now, e.rule, MessageText()};
+    return RunError{ErrorClass::NUM, now, e.rule,
+                    MessageText("arguments of a random draw must be inside its domain and cannot be NaN")};
   } catch (const records::EncodeError& e) {
     return RunError{ErrorClass::NUM, now, e.rule, format_message("{} {}", e.where, e.index)};
   } catch (...) {
@@ -104,6 +122,14 @@ inline void require_finite(std::span<const double> values, std::string_view wher
   } catch (...) {
     return stop_of_other_exception(engine_now);
   }
+}
+
+// Text of an input-check finding for a failure: lead, error class and message. A failure that carries only a rule ends
+// with the rule.
+inline std::string stop_finding_text(std::string_view lead, const StopRecord& stop) {
+  std::string text = std::string(lead) + " " + std::string(stop.code) + " " + std::string(stop.message.view());
+  if (text.ends_with(": ")) text.resize(text.size() - 2);
+  return text;
 }
 
 }  // namespace sim::core

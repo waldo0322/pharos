@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// src/eval/stats/target_terms.cpp (sim_eval). CH11 11.10.10 table, 11.12 per-target table; CH12 12.10.4.
+// src/eval/stats/target_terms.cpp (sim_eval). CH11 11.10.10 table; the per-target terms (target_term); CH12 12.10.4.
 #include "eval/stats/target_terms.hpp"
 
 #include <algorithm>

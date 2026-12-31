@@ -11,7 +11,9 @@
 #include "core/config/writer.hpp"
 #include "core/config/values.hpp"
 #include "core/hash/sha256.hpp"
+#include "core/utf8_path.hpp"
 #include "gui/editor/doc_writer.hpp"
+#include "gui/model/strings.hpp"
 
 namespace sim::gui::editor {
 namespace {
@@ -19,11 +21,17 @@ namespace {
 namespace fs = std::filesystem;
 using serial::TomlValue;
 
-fs::path u8path(const std::string& s) { return fs::path(std::u8string(s.begin(), s.end())); }
-
 std::string utf8(const fs::path& p) {
   const std::u8string s = p.u8string();
   return std::string(s.begin(), s.end());
+}
+
+std::string save_failure(const fs::path& target, SaveOutcome outcome) {
+  std::string text = Strings{}.tr(save_error_key(outcome.error));
+  if (outcome.os_error) text += " (OS error " + std::to_string(outcome.os_error) + ")";
+  if (!target.empty()) text += "\n" + utf8(target);
+  if (!outcome.left.empty()) text += "\n" + Strings{}.fmt("editor.save.left", {{"file", utf8(outcome.left)}});
+  return text;
 }
 
 fs::path normal_abs(const fs::path& p) {
@@ -93,6 +101,7 @@ void EditorService::load_doc(ScenarioDoc d, std::optional<std::string> file_hash
   queued_.clear();
   last_edit_error_ = EditError::NONE;
   last_save_ = {};
+  save_error_.clear();
   save_failed_ = false;
   watch_.clear();
   if (h_file_ && !doc_->file().empty()) watch_.expect(normal_abs(doc_->file()), h_file_);
@@ -106,7 +115,7 @@ bool EditorService::open(const std::string& path) {
 bool EditorService::prepare_open(const std::string& path) {
   prepared_open_.reset();
   open_messages_.clear();
-  const fs::path p = normal_abs(u8path(path));
+  const fs::path p = normal_abs(core::path_from_utf8(path));
   const cfg::DiskFileSource disk;
   std::optional<std::string> bytes = (cfg_.files != nullptr ? *cfg_.files : disk).read(p);
   const std::optional<std::string> hash = bytes ? std::optional<std::string>(sha_hex(*bytes)) : std::nullopt;
@@ -121,7 +130,7 @@ bool EditorService::prepare_open(const std::string& path) {
 }
 
 bool EditorService::accept_open(const std::string& path) {
-  if (!prepared_open_ || normal_abs(u8path(path)) != prepared_open_->file()) return false;
+  if (!prepared_open_ || normal_abs(core::path_from_utf8(path)) != prepared_open_->file()) return false;
   load_doc(std::move(*prepared_open_), std::move(prepared_hash_));
   prepared_open_.reset();
   return true;
@@ -139,7 +148,7 @@ Destination EditorService::validation_destination(std::size_t index) const {
   to.target_id = m.target_id;
   if (m.source.rank == cfg::SourceRank::kPreset) {
     const auto presets = doc_->presets();
-    const auto name = utf8(u8path(m.source.where).stem());
+    const auto name = utf8(core::path_from_utf8(m.source.where).stem());
     if (std::find(presets.begin(), presets.end(), name) != presets.end()) {
       to.kind = DestinationKind::PRESET;
       to.path = name;
@@ -252,7 +261,7 @@ bool EditorService::prepare_template(const UserEventArgs& args) {
   open_messages_.clear();
   const std::string id = args.text.empty() ? "SCN-NEW" : args.text;
   if (!id_error(id).empty()) return false;
-  const fs::path path = normal_abs(args.path.empty() ? cfg_.default_template : u8path(args.path));
+  const fs::path path = normal_abs(args.path.empty() ? cfg_.default_template : core::path_from_utf8(args.path));
   const cfg::DiskFileSource disk;
   auto parsed = open_scenario((cfg_.files ? *cfg_.files : disk).read(path), path, utf8(path.filename()));
   if (!parsed.doc) {
@@ -273,6 +282,7 @@ void EditorService::create(const UserEventArgs& args) {
 }
 
 void EditorService::edit(const UserEventArgs& args) {
+  save_error_.clear();
   last_edit_error_ = EditError::NONE;
   using RunField = UserEventArgs::RunField;
   if (args.field == RunField::SEED) {  // 13.2.4: the boxes do not touch the file and do not set dirty
@@ -342,33 +352,40 @@ void EditorService::close() {
   open_messages_.clear();
   queued_.clear();
   watch_.clear();
+  save_error_.clear();
   save_failed_ = false;
 }
 
 // ------------------------------------------------------------------------------------------------- save
 
 fs::path EditorService::target_of(const UserEventArgs& args) const {
-  if (!args.path.empty()) return normal_abs(u8path(args.path));
+  if (!args.path.empty()) return normal_abs(core::path_from_utf8(args.path));
   return doc_ ? normal_abs(doc_->file()) : fs::path();
 }
 
-bool EditorService::save_refused(const UserEventArgs& args, const fs::path& target) const {
+bool EditorService::save_refused(const UserEventArgs& args, const fs::path& target, bool* allow_replace) const {
   if (!doc_ || target.empty()) return true;
-  // 13.2.1: an edited standard scenario may only be saved under another name with a new, non-standard meta.id.
-  if (doc_->standard_origin()) {
-    const bool same = !doc_->file().empty() && target == normal_abs(doc_->file());
-    std::error_code ec;
-    if (same || fs::equivalent(target, doc_->file(), ec) ||
-          ((doc_->standard_edited() || !args.text.empty()) && !id_error(args.text).empty())) return true;
+  // Inspect the destination even when the open document is an ordinary copy.
+  const auto current = cfg::DiskFileSource{}.read(target);
+  if (current) {
+    const auto parsed = serial::parse_toml(*current);
+    if (parsed.ok() && is_resolved_scenario(parsed.root)) return true;
   }
-  return false;
+  // Allow replacement only if the destination could be inspected.
+  if (allow_replace) *allow_replace = current.has_value();
+  if (!doc_->standard_origin() && !doc_->from_run()) return false;
+  // Supplied examples and the files of a run stay as they are.
+  std::error_code ec;
+  if ((!doc_->file().empty() && target == normal_abs(doc_->file())) || fs::equivalent(target, doc_->file(), ec)) return true;
+  // 13.2.1: an edited standard scenario may only be saved with a new, non-standard meta.id.
+  return (doc_->standard_edited() || !args.text.empty()) && !id_error(args.text).empty();
 }
 
 std::string EditorService::save_bytes(const UserEventArgs& args) const {
-  if (args.text.empty()) return save_text(doc_->tree(), *cfg_.schema, cfg_.version);
+  if (args.text.empty()) return save_text(doc_->tree(), *cfg_.schema, cfg_.program_version);
   ScenarioDoc copy = *doc_;  // the new meta.id of SAVE (UserEventArgs::text) enters the document only on success
   copy.identify_copy(args.text);
-  return save_text(copy.tree(), *cfg_.schema, cfg_.version);
+  return save_text(copy.tree(), *cfg_.schema, cfg_.program_version);
 }
 
 IEditorService::SaveCheck EditorService::check_save(const UserEventArgs& args) const {
@@ -391,19 +408,23 @@ void EditorService::save(const UserEventArgs& args) {
   const fs::path target = target_of(args);
   h_in_.clear();  // the inputs change with the write; rows 6 and 8 record H_in again
   h_in_config_hash_.clear();
-  if (save_refused(args, target)) {
-    last_save_ = {doc_ && !target.empty() ? SaveError::STANDARD_FILE : SaveError::NO_PATH, 0};
-    save_failed_ = true;
-    return;
+  std::string bytes;
+  bool allow_replace = false;
+  if (save_refused(args, target, &allow_replace)) {
+    last_save_ = {doc_ && !target.empty() ? SaveError::STANDARD_FILE : SaveError::NO_PATH, 0, {}};
+  } else {
+    bytes = save_bytes(args);
+    last_save_ = save_file_atomic(target, bytes, allow_replace);
   }
-  const std::string bytes = save_bytes(args);
-  last_save_ = save_file_atomic(target, bytes);
   if (!last_save_.ok()) {
     // 13.3.3: the file and the edit state stay as they were and nothing is marked saved. The state machine may
     // already be in READY (row 6 decided before the write), so the next poll raises FILES_CHANGED (rows 10, 38).
+    save_error_ = save_failure(target, last_save_);
     save_failed_ = true;
     return;
   }
+  save_error_.clear();
+  save_failed_ = false;
   if (!args.text.empty()) doc_->identify_copy(args.text);
   doc_->saved_as(target);
   dirty_ = false;
@@ -453,9 +474,9 @@ std::vector<std::string> EditorService::effective_components() const {
   return ids;
 }
 
-bool EditorService::verified_source(const TrialBaseline& a, const std::string& source) const {
+bool EditorService::verified_source(const TrialBaseline& a, const std::string& source, bool* other_settings) const {
   if (source.empty() || a.inputs.empty()) return false;
-  const auto path = normal_abs(u8path(source));
+  const auto path = normal_abs(core::path_from_utf8(source));
   const auto digest = file_sha256(path);
   if (!digest || std::none_of(a.inputs.begin(), a.inputs.end(), [&](const auto& f) { return f.second == *digest; }))
     return false;
@@ -466,17 +487,19 @@ bool EditorService::verified_source(const TrialBaseline& a, const std::string& s
   options.run_index = a.identity.run_index;
   // An earlier run may itself have overridden an explicit delivery order.
   // A's config hash and all input digests are still verified below.
-  const auto evidence = cfg::DiskFileSource{}.read(u8path(a.folder) / "config.resolved.toml");
+  const auto evidence = cfg::DiskFileSource{}.read(core::path_from_utf8(a.folder) / "config.resolved.toml");
   const auto recorded = evidence ? serial::parse_toml(*evidence) : serial::TomlParseResult{};
   const auto* order = recorded.ok() ? recorded.root.find_path("policy.order") : nullptr;
   options.set_list.push_back(assign_components(a.components, order));
   const auto r = cfg::resolve_config({path, {}}, options, *cfg_.schema, *cfg_.registry, cfg::DiskFileSource{});
   if (!r.config || r.log.has_error()) return false;
-  if (cfg::full_config_hash(cfg::config_file_tree(r.config->tree, cfg_.version)) != a.config_hash) return false;
   std::vector<std::string> expected, actual;
   for (const auto& f : a.inputs) expected.push_back(f.second);
   for (const auto& f : r.config->files) actual.push_back(f.sha256);
-  return std::is_permutation(expected.begin(), expected.end(), actual.begin(), actual.end());
+  if (!std::is_permutation(expected.begin(), expected.end(), actual.begin(), actual.end())) return false;
+  if (cfg::full_config_hash(cfg::config_file_tree(r.config->tree, cfg_.version)) == a.config_hash) return true;
+  if (other_settings) *other_settings = true;
+  return false;
 }
 
 std::string EditorService::copy_candidate(const TrialBaseline& a, const UserEventArgs& args) {
@@ -497,7 +520,9 @@ std::string EditorService::write_copy(const UserEventArgs& args,std::string_view
   if (!id_error(id).empty() || id == protected_id) return "Choose a new, non-standard scenario ID.";
   const auto target = target_of(args);
   std::error_code ec;
-  if (target.empty() || fs::exists(target, ec) || ec) return "Choose a new file for the scenario copy.";
+  if (target.empty() || fs::exists(target, ec)) return "Choose a new file for the scenario copy.";
+  if (ec) return "Could not create the scenario copy. " +
+                 save_failure(target, {SaveError::WRITE, static_cast<std::uint32_t>(ec.value()), {}});
   auto copy = *doc_;
   copy.identify_copy(id);
   if (policy_override_) {
@@ -505,13 +530,18 @@ std::string EditorService::write_copy(const UserEventArgs& args,std::string_view
     for (const auto& field : fields.as_table())
       if (!copy.set("policy." + field.key, field.value).ok()) return "Could not set the policy in the scenario copy.";
   }
-  const auto bytes = save_text(copy.tree(),*cfg_.schema,cfg_.version);
+  const auto bytes = save_text(copy.tree(),*cfg_.schema,cfg_.program_version);
   ValidationInput in = make_input();
   in.path = target;
   in.saved = false;
   in.bytes = bytes;
   in.policy_assignment.reset();
-  const auto trial = run_validation(vctx_, std::move(in), std::atomic<bool>{false});
+  ValidationResult trial;
+  try {
+    trial = run_validation(vctx_, std::move(in), std::atomic<bool>{false});
+  } catch (...) {
+    return "The input check for the scenario copy failed.";
+  }
   if (!trial.valid || !trial.config) return "The copy does not validate in this folder. Check its preset location.";
   const auto& old_files = last_->config->files;
   const auto& new_files = trial.config->files;
@@ -520,7 +550,10 @@ std::string EditorService::write_copy(const UserEventArgs& args,std::string_view
                   [](const auto& l, const auto& r) { return l.sha256 == r.sha256; }))
     return "The destination resolves different presets. Choose another folder.";
   const auto saved = save_file_atomic(target, bytes, false);
-  if (!saved.ok()) return "Could not create the scenario copy.";
+  if (!saved.ok()) return "Could not create the scenario copy. " + save_failure(target, saved);
+  save_error_.clear();
+  save_failed_ = false;
+  last_save_ = {};
   copy.saved_as(target);
   doc_ = std::move(copy);
   dirty_ = false;
@@ -537,7 +570,7 @@ ValidationInput EditorService::make_input() const {
   in.policy_assignment = policy_assignment();
   in.master_seed = seed_;
   in.run_index = run_index_;
-  in.bytes = save_text(doc_->tree(), *cfg_.schema, cfg_.version);
+  in.bytes = save_text(doc_->tree(), *cfg_.schema, cfg_.program_version);
   in.path = normal_abs(doc_->base_path());
   // saved <- (dirty = false) and (SHA-256 of the file on disk = H_file)
   if (!dirty_ && h_file_ && !doc_->file().empty()) {
@@ -699,6 +732,15 @@ std::vector<std::string> EditorService::unknown_keys() const {
     const auto* field = form_.match(leaf).field;
     if (field && field->screen == Screen::NONE && std::find(paths.begin(), paths.end(), leaf) == paths.end())
       paths.push_back(leaf);
+  }
+  // The schema lists only items with a choice. Naming the sole variant of another item is valid input.
+  if (const auto* models = doc_->tree().find("models"); models && models->is_table()) {
+    for (const auto& model : models->as_table()) {
+      const auto* item = cfg_.registry->find(model.key);
+      if (!item || item->status != core::registry::Status::kActive || !model.value.is_string()) continue;
+      const auto* variant = item->find_variant(model.value.as_string());
+      if (variant && variant->implemented) std::erase(paths, "models." + model.key);
+    }
   }
   unknown_paths_ = std::move(paths);
   unknown_revision_ = doc_->revision();

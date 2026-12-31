@@ -46,12 +46,13 @@ const Registration kRegs[] = {
     {"ALG-WB-v1", kApi, &no_object, &nothing_required, &sim::plugin::detail::validate_none},
     {"ALG-QRAM-v1", kApi, &no_object, &nothing_required, &sim::plugin::detail::validate_none},
     {"ALG-MWMR-v1", kApi, &no_object, &nothing_required, &sim::plugin::detail::validate_none},
+    {"ALG-VKB-v1", kApi, &no_object, &nothing_required, &sim::plugin::detail::validate_none},
     {"ALG-EXT-TL1-v1", kApi, &no_object, &nothing_required, &sim::plugin::detail::validate_none},
     {"ALG-EXT-TL2-v1", kApi, &no_object, &nothing_required, &sim::plugin::detail::validate_none},
     {"ALG-EXT-TL3-v1", kApi, &no_object, &nothing_required, &sim::plugin::detail::validate_none},
 };
 const Registration* const kRegTable[] = {&kRegs[0], &kRegs[1], &kRegs[2], &kRegs[3], &kRegs[4],
-                                         &kRegs[5], &kRegs[6], &kRegs[7], &kRegs[8]};
+                                         &kRegs[5], &kRegs[6], &kRegs[7], &kRegs[8], &kRegs[9]};
 
 }  // namespace
 

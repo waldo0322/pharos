@@ -11,6 +11,7 @@
 
 #include "core/config/hash.hpp"
 #include "core/config/writer.hpp"
+#include "core/registry/embedded.hpp"
 #include "unit/config/config_test_util.hpp"
 
 namespace {
@@ -114,6 +115,30 @@ segments.course_deg = 153.35
 
 }  // namespace
 
+TEST_CASE("Resolver checks the seed and run index supplied by library callers", "[config][rules]") {
+  const MemoryFiles files;
+  const cfg::ScenarioInput in{scenario_path("scn_arc_single"), std::nullopt};
+  cfg::ResolveOptions opt;
+  opt.deploy_root = repo_root();
+  opt.plugins = test_plugins();
+  const auto check_range = [&](const char* path, std::int64_t value) {
+    CAPTURE(path, value);
+    const Run r{cfg::resolve_config(in, opt, schema(), registry(), files)};
+    INFO(r.lines());
+    CHECK_FALSE(r.result.config.has_value());
+    REQUIRE(r.count("CFG_RANGE") == 1);
+    CHECK(r.first("CFG_RANGE")->path == path);
+    CHECK(r.first("CFG_RANGE")->value == std::to_string(value));
+  };
+  opt.master_seed = -1;
+  check_range("run.master_seed", -1);
+  opt.master_seed = 0;
+  for (const auto index : {std::int64_t{-1}, std::int64_t{1} << 32}) {
+    opt.run_index = index;
+    check_range("run.index", index);
+  }
+}
+
 TEST_CASE("10.5.2a: every global CFG_CROSS_KEY row fires on its own input", "[config][rules][cross]") {
   expect_x("X1", [](std::string& s) {
     replace(s, "dwells = 2 ", "dwells = 5 ");
@@ -145,6 +170,25 @@ TEST_CASE("10.5.2a: every global CFG_CROSS_KEY row fires on its own input", "[co
     models(s, "MDL-RAD-FA-v1 = \"ON\"");
     append(s, "\n[track_mgmt]\np0 = 1.0\n");
   });
+  // Confirmation uses >= at the upper clamp. Deletion uses < at the lower clamp.
+  for (const std::string value : {"confirm.p_confirm=0.999999999999", "confirm.p_confirm=0.9999999999990001",
+                                  "confirm.p_confirm=0.9999999999999", "exist.tau_del=1e-12", "exist.tau_del=2e-12"}) {
+    CAPTURE(value);
+    Case c;
+    c.set_list = {"models.MDL-TRK-CONFIRM-v1=\"EXISTENCE\"", "track_mgmt.confirm.p_init=0.5", "track_mgmt." + value};
+    const Run r = resolve(c);
+    INFO(r.lines());
+    if (value == "confirm.p_confirm=0.999999999999" || value == "exist.tau_del=2e-12") {
+      CHECK(r.result.config.has_value());
+    } else {
+      REQUIRE(errors(r) == 1);
+      REQUIRE(r.first("CFG_CROSS_KEY"));
+      CHECK(r.first("CFG_CROSS_KEY")->text ==
+            (value.starts_with("exist.tau_del") ? "X20: must be above 1e-12, the lowest existence probability of a track"
+                                                : "X20: must be at most 1 - 1e-12, the highest existence probability of a track"));
+      CHECK(r.first("CFG_CROSS_KEY")->path == "track_mgmt." + value.substr(0, value.find('=')));
+    }
+  }
   expect_x("X22", [](std::string& s) { append(s, "\n[evaluation.assign]\ndiverge_thr = 0.5\n"); });
   expect_x("X23", [](std::string& s) { append(s, "\n[evaluation.stat]\nruns_stage1 = 1000\n"); });   // equality refused
   expect_x("X25", [](std::string& s) { replace(s, "band_edges_m = [0.0]", "band_edges_m = [10.0]"); });
@@ -162,7 +206,7 @@ TEST_CASE("10.5.2a: element rows X6, X10 - X15 on explicit targets", "[config][r
   expect_x("X12", [](std::string& s) { replace(s, "arc.slant_range_m = 90_000.0", "arc.slant_range_m = 5000.0"); });   // = |alt - h_site|
   const std::string seg = "\n[[target]]\nname = \"s1\"\nkind = \"AIRCRAFT-SEGMENTS\"\nrcs_mean_m2 = 1.0\n"
                           "cue_range_rule = \"DECLARED\"\ncue_range_m = 150000.0\n"
-                          "segments.x0_m = X0\nsegments.y0_m = 150000.0\nsegments.alt_m = 1260.0\nsegments.speed_mps = SPEED\n"
+                          "segments.x0_m = X0\nsegments.y0_m = 300000.0\nsegments.alt_m = 1260.0\nsegments.speed_mps = SPEED\n"
                           "segments.course_deg = 153.35\n";
   auto with_seg = [seg](std::string x0, std::string speed) {
     return [seg, x0, speed](std::string& s) {
@@ -173,7 +217,8 @@ TEST_CASE("10.5.2a: element rows X6, X10 - X15 on explicit targets", "[config][r
     };
   };
   expect_x("X10", with_seg("0.0", "49.0"));
-  expect_x("X11", with_seg("150000.0", "290.0"));
+  expect_x("X11", with_seg("400000.1", "290.0"));
+  CHECK(errors(run_edit(with_seg("-400000.0", "290.0"))) == 0);   // 500 km, the limit itself
   auto markov = [](std::string fields) {
     return [fields](std::string& s) { append(s, kRandomTarget + "aircraft.markov = { " + fields + " }\n"); };
   };
@@ -299,15 +344,25 @@ TEST_CASE("10.5.2 rule 17: k_max,cfg of CH07 7.6.7", "[config][rules][combo]") {
       extra(s);
     });
   };
-  CHECK(r17([](std::string&) {}).count("CFG_COMBINATION") == 0);
+  CHECK(r17([](std::string& s) { append(s, "\n[radar]\nmax_dwells_per_look = 1\n"); }).result.config.has_value());
+  const auto no_k = [](std::string& s) { append(s, "\n[radar_control]\npolicy_may_change = [\"SHED\", \"REJECT\"]\n"); };
+  CHECK(r17(no_k).result.config.has_value());
   // init_dwells counts only when the confirmation variant is not IMMEDIATE (the default)
-  CHECK(r17([](std::string& s) { append(s, "\n[track_mgmt]\ninit_dwells = 2\n"); }).count("CFG_COMBINATION") == 0);
-  CHECK(r17([](std::string& s) {
+  CHECK(r17([&](std::string& s) {
+          no_k(s);
+          append(s, "\n[track_mgmt]\ninit_dwells = 2\n");
+        }).count("CFG_COMBINATION") == 0);
+  CHECK(r17([&](std::string& s) {
+          no_k(s);
           models(s, "MDL-TRK-CONFIRM-v1 = \"M-OF-N\"");
           append(s, "\n[track_mgmt]\ninit_dwells = 2\n");
         }).count("CFG_COMBINATION") == 1);
-  // with K the bound is radar.max_dwells_per_look (5)
-  CHECK(r17([](std::string& s) { append(s, "\n[radar_control]\npolicy_may_change = [\"K\"]\n"); }).count("CFG_COMBINATION") == 1);
+  // K is allowed by default, so the bound is radar.max_dwells_per_look (5).
+  const Run k = r17([](std::string&) {});
+  REQUIRE(k.count("CFG_COMBINATION") == 1);
+  CHECK(k.first("CFG_COMBINATION")->text == "IPDA-PDA cannot be combined with BLAIR-OR when the maximum dwell count "
+                                           "for this check is at least two (here 5). Set radar.max_dwells_per_look = 1, "
+                                           "or omit K from radar_control.policy_may_change and keep all dwell counts at one.");
 }
 
 TEST_CASE("10.5.2 SCN_SPAWN_TIME and CFG_LAMBDA at their boundaries", "[config][rules]") {
@@ -415,7 +470,7 @@ TEST_CASE("10.5.2 rules on group elements: X6, X13, X14, SCN_SPAWN_TIME", "[conf
     CHECK(count_text(r, "CFG_CROSS_KEY", std::string(row) + ":") == 1);
     CHECK(errors(r) == 1);
   };
-  // The aircraft group writes no aircraft.markov.* (registry values, CH10 10.6.2): one field is added, the others
+  // The aircraft group writes no aircraft.markov.* (registry values, CH10 10.6.5): one field is added, the others
   // are the registry defaults the members get (10.3.7).
   auto markov = [](std::string field) {
     return [field](std::string& s) { replace(s, "maneuver = \"RANDOM\"\n", "maneuver = \"RANDOM\"\naircraft.markov." + field + "\n"); };
@@ -451,4 +506,44 @@ TEST_CASE("10.5.2a X7, X25 (deferred Q-RAM) and X26 with plug-ins", "[config][ru
   };
   CHECK(count_text(qram("periods_us = [100000, 300000, 400000]\n"), "CFG_CROSS_KEY", "X25:") == 1);
   CHECK(count_text(qram("periods_us = [100000, 100000]\n"), "CFG_CROSS_KEY", "X25:") == 1);
+}
+
+TEST_CASE("10.5.2a X26 checks a basis without a source as DESIGN and names the source it used", "[config][rules][cross]") {
+  // The schema of an added policy need not fix the length of the two lists.
+  std::string text;
+  for (const auto& f : reg::embedded::schema_files())
+    if (f.path == "schemas/config.schema.toml") text.assign(reinterpret_cast<const char*>(f.bytes.data()), f.bytes.size());
+  for (const std::string key : {"alg.wb.wcet_basis", "alg.wb.wcet_source"}) {
+    const auto at = text.find("path = \"" + key + "\"");
+    REQUIRE(at != text.npos);
+    const auto next = text.find("[[element]]", at), len = text.find("len = \"1-1\"", at);
+    REQUIRE(len < next);
+    text.replace(len, 11, "len = \"0-3\"");
+  }
+  const auto free_length = cfg::Schema::parse(text);
+  REQUIRE(free_length);
+  using Found = std::vector<std::string>;
+  const auto found = [&](const std::string& keys) {
+    Case c;
+    c.registry = &all_implemented();
+    c.schema = &*free_length;
+    c.edit = [keys](std::string& s) { append(s, "\n[policy]\nplugins = [\"ALG-WB-v1\"]\n\n[alg.wb]\n" + keys); };
+    const Run r = resolve(c);
+    INFO(r.lines());
+    Found out;
+    for (const cfg::Message& m : r.result.log.messages()) {
+      if (m.rule != "CFG_CROSS_KEY") continue;
+      CHECK(m.path == "alg.wb.wcet_basis");
+      out.push_back(m.text);
+    }
+    return out;
+  };
+  CHECK(found("wcet_source = []\nwcet_basis = [\"CH09 design value\"]\n") == Found{});
+  CHECK(found("wcet_source = []\nwcet_basis = [\"smith2020, table 3\"]\n") ==
+        Found{"X26: element 0 does not have the form that source DESIGN requires (wcet_source has no entry for this element)"});
+  // The source list ends before the basis list.
+  CHECK(found("wcet_source = [\"PUBLISHED\"]\nwcet_basis = [\"smith2020, table 3\", \"\", \"just words\"]\n") ==
+        Found{"X26: element 2 does not have the form that source DESIGN requires (wcet_source has no entry for this element)"});
+  CHECK(found("wcet_source = [\"MEASURED\"]\nwcet_basis = [\"CH09 design value\"]\n") ==
+        Found{"X26: element 0 does not have the form that source MEASURED requires"});
 }

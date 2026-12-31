@@ -36,7 +36,7 @@ struct LaneMap {
     return kNoLane;
   }
   // Stops and decision reports: the STOP lane, the beam lane, none in TRACK mode (they belong to no track).
-  // SPEC-GAP: 13.2.7 names no lane for decision reports; they go with the stops of the decision overhead.
+  // Decision reports share the lane for decision overhead.
   int stop() const noexcept { return rows == GanttRows::KIND ? 4 : rows == GanttRows::BEAM ? 0 : kNoLane; }
   int block() const noexcept { return rows == GanttRows::KIND ? 5 : rows == GanttRows::BEAM ? 0 : kNoLane; }
 };
@@ -68,6 +68,27 @@ std::string_view lane_token(LaneKind k) noexcept {
     case LaneKind::TRACK_ROW: return "";
   }
   return "";
+}
+
+const JobRow* running_job(const ViewModel& vm) noexcept {
+  return vm.beam != nullptr && vm.beam->has_running && vm.beam->running.job.start_us != kNoTimeUs
+             ? &vm.beam->running.job
+             : nullptr;
+}
+
+std::optional<std::uint32_t> waiting_row(const ViewModel& vm, JobId id) noexcept {
+  // ViewModel::unstarted is in JobId order.
+  const auto at = std::lower_bound(vm.unstarted.begin(), vm.unstarted.end(), id,
+                                   [](const JobRow& j, JobId x) { return j.id < x; });
+  if (at == vm.unstarted.end() || at->id != id) return std::nullopt;
+  return static_cast<std::uint32_t>(at - vm.unstarted.begin());
+}
+
+ItemRef present_ref(const ViewModel& vm, JobId id, ItemRef drawn) noexcept {
+  if (const JobRow* running = running_job(vm); running != nullptr && running->id == id)
+    return {ItemRef::Source::RUNNING, 0};
+  if (const auto row = waiting_row(vm, id)) return {ItemRef::Source::QUEUE, *row};
+  return drawn;
 }
 
 std::size_t queue_display_count(std::size_t received, std::int64_t limit) noexcept {
@@ -112,6 +133,18 @@ void look_segments(Time s, Time e, Time t_sw, TimelineMark m, std::vector<Segmen
   out.push_back(Segment{s, e, m});
 }
 
+void dwell_edges(const RunningLook& look, Time t_sw, Time t_disp, std::vector<Time>& out) {
+  out.clear();
+  if (look.job.kind == JobKindCode::SEARCH || look.first_dwell_us == kNoTimeUs) return;
+  const Time t_d = job_dwell_us(look.job, t_sw);
+  const int ends = t_d > 0 ? look.job.k : 0;  // without a length only the first start is known
+  for (int q = 0; q <= ends; ++q) {
+    const Time t = look.first_dwell_us + q * t_d;
+    if (t > t_disp) return;
+    out.push_back(t);
+  }
+}
+
 void build_frame(const TimelineIndex& index, const ViewModel& vm, const ViewState& view, Window w, Time t_disp,
                  Time from, Time to, Frame& out, FrameScratch& scratch, SwitchingLayout switching) {
   const GuiParams defaults;
@@ -119,7 +152,6 @@ void build_frame(const TimelineIndex& index, const ViewModel& vm, const ViewStat
   out.w = w;
   out.t_disp = t_disp;
   out.t_sw = vm.rs != nullptr ? vm.rs->t_sw_us : 0;
-  const Time t_d = vm.rs != nullptr ? vm.rs->t_d_us : 0;
   out.refs.clear();
   out.queue.clear();
   out.running_lane = kNoLane;
@@ -157,6 +189,9 @@ void build_frame(const TimelineIndex& index, const ViewModel& vm, const ViewStat
   const LaneMap map{view.rows, tracks};
   const bool track_mode = view.rows == GanttRows::TRACK;
   const auto& looks = index.looks();
+  const JobRow* running = running_job(vm);
+  const auto runs = [running](JobId id) { return running != nullptr && running->id == id; };
+  const auto waits = [&vm](JobId id) { return waiting_row(vm, id).has_value(); };
 
   const auto add_look_bars = [&](std::size_t lane, std::uint32_t ref) {
     for (const Segment& segment : scratch.segs) {
@@ -168,12 +203,12 @@ void build_frame(const TimelineIndex& index, const ViewModel& vm, const ViewStat
     }
   };
 
-  // Executed looks: bars (with the t_sw lead) and late markers.
-  // SPEC-GAP: 13.2.7 draws the late look as an outline on its bar; the point marker (needed when bars are
-  // aggregated, Algorithm 13.2 last line) is anchored at f_J, where the lateness L_J = f_J - d_J shows.
+  // Executed looks: bars (with the t_sw lead) and late markers. The running look is added below, from the beam.
+  // Anchor the late marker at the look's end, including when the display combines bars.
   index.executed_overlapping(from, to, scratch.ids);
   for (const std::uint32_t i : scratch.ids) {
     const LookRec& r = looks[i];
+    if (runs(r.job)) continue;
     const int lane = map.look(r.kind, r.track);
     if (lane == kNoLane) continue;
     const std::uint32_t ref = add_ref(out, ItemRef::Source::LOOK, i);
@@ -183,11 +218,12 @@ void build_frame(const TimelineIndex& index, const ViewModel& vm, const ViewStat
       out.lanes[static_cast<std::size_t>(lane)].markers.push_back(MarkerItem{r.end, TimelineMark::LATE, ref});
     }
   }
-  // Release-deadline bars (TRACK rows) and clamp markers at r_J.
+  // Release-deadline bars (TRACK rows) and clamp markers at r_J of the jobs that have left the queue and the beam.
   index.released_overlapping(from, to, scratch.ids);
   for (const std::uint32_t i : scratch.ids) {
     const LookRec& r = looks[i];
     if (!track_mode && !r.clamped) continue;
+    if (r.t_req > t_disp || runs(r.job) || waits(r.job)) continue;
     const int lane = map.look(r.kind, r.track);
     if (lane == kNoLane) continue;
     Lane& l = out.lanes[static_cast<std::size_t>(lane)];
@@ -196,7 +232,7 @@ void build_frame(const TimelineIndex& index, const ViewModel& vm, const ViewStat
     if (track_mode) l.thin.push_back(ThinBar{r.release, r.deadline == kNoTimeUs ? r.release : r.deadline, ref});
   }
   // Discarded and cancelled jobs: a cross with the reason token (end_cause).
-  // SPEC-GAP: 13.2.7 gives no time for the cross; t_term_us, the moment of the discard or cancel, is used.
+  // Place the cross at the discard or cancellation time, t_term_us.
   index.dropped_in(from, to, scratch.ids);
   for (const std::uint32_t i : scratch.ids) {
     const LookRec& r = looks[i];
@@ -207,7 +243,7 @@ void build_frame(const TimelineIndex& index, const ViewModel& vm, const ViewStat
   }
   // Stops, reserved blocks and decision reports. A span is [start row t_us, end row t_us); until the end row comes,
   // its planned end (STOP_START i1, BLOCK_START i2).
-  // SPEC-GAP: a start row without an end time reaches t_disp.
+  // Extend stops and blocks without end times to the display time.
   if (const int lane = map.stop(); lane != kNoLane) {
     index.stops_overlapping(from, to, t_disp, scratch.ids);
     for (const std::uint32_t i : scratch.ids) {
@@ -235,25 +271,27 @@ void build_frame(const TimelineIndex& index, const ViewModel& vm, const ViewStat
     }
   }
   // The running look (snapshot beam.running).
-  // SPEC-GAP: 13.2.7 does not say how far its bar reaches; it is [s_J, busy_until_us), the committed look, and it
-  // counts in the aggregated columns like an executed look.
-  if (vm.beam != nullptr && vm.beam->has_running) {
-    const JobRow& j = vm.beam->running.job;
+  // Draw the running look through busy_until_us, using its duration if the end is unavailable.
+  if (running != nullptr) {
+    const JobRow& j = *running;
     const int lane = map.look(j.kind, j.track);
-    if (lane != kNoLane && j.start_us != kNoTimeUs) {
+    if (lane != kNoLane) {
       Time e = vm.beam->busy_until_us;
-      if (e <= j.start_us) e = j.start_us + out.t_sw + static_cast<Time>(j.k) * t_d;
+      if (e <= j.start_us) e = j.start_us + j.exec_us;
       const std::uint32_t ref = add_ref(out, ItemRef::Source::RUNNING, 0);
       look_segments(j.start_us, e, out.t_sw, kind_mark(j.kind), scratch.segs);
       Lane& l = out.lanes[static_cast<std::size_t>(lane)];
       add_look_bars(static_cast<std::size_t>(lane), ref);
+      if (j.clamped && j.release_us != kNoTimeUs) {
+        l.markers.push_back(MarkerItem{j.release_us, TimelineMark::CLAMP, ref});
+      }
       if (track_mode && j.release_us != kNoTimeUs) {
         l.thin.push_back(ThinBar{j.release_us, j.deadline_us == kNoTimeUs ? j.release_us : j.deadline_us, ref});
       }
       out.running_lane = lane;
     }
   }
-  // Queue lane: unstarted jobs in the display order, at most gui.gantt.max_queue_rows, "+N" for the rest.
+  // Queue lane: unstarted jobs in the display order, at most GuiParams::gantt_max_queue_rows, "+N" for the rest.
   sort_queue(vm.unstarted, view.order, scratch.order);
   out.queue_total = scratch.order.size();
   const std::size_t shown = queue_display_count(out.queue_total, gui.gantt_max_queue_rows);
@@ -262,18 +300,18 @@ void build_frame(const TimelineIndex& index, const ViewModel& vm, const ViewStat
     out.queue.push_back(QueueRow{scratch.order[k], j.deadline_us != kNoTimeUs && t_disp > j.deadline_us});
   }
   out.queue_hidden = scratch.order.size() - shown;
-  // TRACK rows also show the release-deadline bars of their unstarted jobs.
-  if (track_mode) {
-    for (std::size_t k = 0; k < vm.unstarted.size(); ++k) {
-      const JobRow& j = vm.unstarted[k];
-      if (j.release_us == kNoTimeUs) continue;
-      const Time d = j.deadline_us == kNoTimeUs ? j.release_us : j.deadline_us;
-      if (d < from || j.release_us >= to) continue;
-      const int lane = map.look(j.kind, j.track);
-      if (lane == kNoLane) continue;
-      out.lanes[static_cast<std::size_t>(lane)].thin.push_back(
-          ThinBar{j.release_us, d, add_ref(out, ItemRef::Source::QUEUE, static_cast<std::uint32_t>(k))});
-    }
+  // The clamp markers and, in TRACK rows, the release-deadline bars of the unstarted jobs.
+  for (std::size_t k = 0; k < vm.unstarted.size(); ++k) {
+    const JobRow& j = vm.unstarted[k];
+    if ((!track_mode && !j.clamped) || j.release_us == kNoTimeUs) continue;
+    const Time d = j.deadline_us == kNoTimeUs ? j.release_us : j.deadline_us;
+    if (d < from || j.release_us >= to) continue;
+    const int lane = map.look(j.kind, j.track);
+    if (lane == kNoLane) continue;
+    Lane& l = out.lanes[static_cast<std::size_t>(lane)];
+    const std::uint32_t ref = add_ref(out, ItemRef::Source::QUEUE, static_cast<std::uint32_t>(k));
+    if (j.clamped) l.markers.push_back(MarkerItem{j.release_us, TimelineMark::CLAMP, ref});
+    if (track_mode) l.thin.push_back(ThinBar{j.release_us, d, ref});
   }
 }
 
@@ -296,8 +334,13 @@ IntervalTotals interval_totals(const TimelineIndex& index, const ViewModel& vm, 
     const auto& store = (*vm.stores)[ring];
     return !store.missed() && (!store.dropped() || (store.first_time() && interval.t_l >= *store.first_time()));
   };
+  // The last look can lack its row (CH12 12.5.1): in the recording of a run stopped below L3, and in the window of a
+  // run that its user stopped within an instant, after a look had ended in it and before the row was closed.
+  const bool within_instant = vm.source == ViewSource::LIVE && vm.head != nullptr && vm.head->stop &&
+                              vm.head->stop->t_us > vm.head->t_us && running_job(vm) == nullptr;
+  totals.beyond_record = (!vm.waiting_recorded || within_instant) && interval.t_r > index.last_look_end();
   if (interval.t_l >= 0 && interval.t_r <= vm.t_disp_us && occupied <= interval.span() &&
-      complete(Ring::LOOK) && complete(Ring::EVENT))
+      complete(Ring::LOOK) && complete(Ring::EVENT) && !totals.beyond_record)
     totals.idle = interval.span() - occupied;
   return totals;
 }

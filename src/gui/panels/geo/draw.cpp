@@ -356,7 +356,7 @@ void layer_menu(LayerSet& layers, GeoScreen s, const Strings& str, bool analyst)
   }
 }
 
-void readout_tooltip(const Readout& r, const Strings& str, Theme t, const RunStatic* run) {
+void readout_tooltip(const Readout& r, const Strings&, Theme t, const RunStatic* run) {
   if (!ImGui::BeginTooltip()) return;
   ImGui::TextUnformatted(r.title.c_str());
   ImGui::PushStyleColor(ImGuiCol_Text, display::im_color(display::muted_text(t)));
@@ -506,7 +506,8 @@ float legend_height(float width, float scale, GeoScreen screen, const Strings& s
 }
 
 void draw_legend(const GeoScene& scene, const LayerSet& layers, GeoScreen screen, bool analyst,
-                 const DrawStyle& style, const Strings& strings, const Box& visible, double range, const RadarStatic& radar) {
+                 const DrawStyle& style, const Strings& strings, const Box& visible, const MapRanges& ranges,
+                 const RadarStatic& radar) {
   const auto on = [&](Layer layer) { return layer_drawn(layers, layer, screen, analyst); };
   const auto in_view = [&](Vec2d point) {
     return point.x >= visible.x0 && point.x <= visible.x1 && point.y >= visible.y0 && point.y <= visible.y1;
@@ -548,14 +549,14 @@ void draw_legend(const GeoScene& scene, const LayerSet& layers, GeoScreen screen
   bool fov = false, range_limit = false;
   if (screen == GeoScreen::PPI) {
     for (const double sign : {-1., 1.})
-      fov |= crosses_view(visible, {0,0}, display::ppi_polar(std::max(radar.r_max_m, range), radar.alpha_f_rad + sign * radar.b_max_rad));
+      fov |= crosses_view(visible, {0,0}, display::ppi_polar(ranges.fit_m, radar.alpha_f_rad + sign * radar.b_max_rad));
     const double nearest = std::hypot(std::clamp(0., visible.x0, visible.x1), std::clamp(0., visible.y0, visible.y1));
     const double farthest = std::hypot(std::max(std::abs(visible.x0), std::abs(visible.x1)),
                                        std::max(std::abs(visible.y0), std::abs(visible.y1)));
-    for (double r : {radar.r_min_m, radar.r_max_m}) range_limit |= r > 0. && nearest <= r && r <= farthest;
+    for (double r : {radar.r_min_m, ranges.window_m}) range_limit |= r > 0. && nearest <= r && r <= farthest;
   } else if (screen == GeoScreen::B_SCOPE) {
     fov = contains_x(-b) || contains_x(b);
-    for (double r : {radar.r_min_m, radar.r_max_m}) range_limit |= r > 0. && contains_y(r / 1000.);
+    for (double r : {radar.r_min_m, ranges.window_m}) range_limit |= r > 0. && contains_y(r / 1000.);
   } else {
     const double tilt = sim::geo::rad_to_deg(radar.e_b_rad), e = sim::geo::rad_to_deg(radar.e_max_rad);
     fov = contains_y(tilt) || ((contains_x(-b) || contains_x(b)) && visible.y1 >= tilt-e && visible.y0 <= tilt+e) ||
@@ -574,7 +575,7 @@ void draw_legend(const GeoScene& scene, const LayerSet& layers, GeoScreen screen
       entry(strings.tr(key), [&](ImVec2 c) { display::draw_track_symbol(list, c, glyph, sym, false); },
             strings.tr(std::string(key) + "_tip"));
   }
-  const auto beam_in_view = [&](const WedgeItem& w) { return visible_beam(w, screen, visible, range, false); };
+  const auto beam_in_view = [&](const WedgeItem& w) { return visible_beam(w, screen, visible, ranges.beam_m, false); };
   if (on(Layer::WEDGES) && std::any_of(scene.wedges.begin(), scene.wedges.end(), beam_in_view)) {
     const bool known = std::none_of(scene.wedges.begin(), scene.wedges.end(),
         [&](const WedgeItem& w) { return beam_in_view(w) && !w.kind; });
@@ -608,7 +609,7 @@ void draw_legend(const GeoScene& scene, const LayerSet& layers, GeoScreen screen
   };
   if (screen == GeoScreen::C_SCOPE && on(Layer::FOV) && contains_y(sim::geo::rad_to_deg(radar.e_b_rad)))
     line_entry("Radar face tilt", "Elevation the radar face points at, in degrees.", true);
-  if (on(Layer::GATE) && scene.gate && visible_beam(*scene.gate, screen, visible, range, true)) line_entry("Range gate", "Range interval of the current look.");
+  if (on(Layer::GATE) && scene.gate && visible_beam(*scene.gate, screen, visible, ranges.beam_m, true)) line_entry("Range gate", "Range interval of the current look.");
   if (on(Layer::VELOCITY) && std::any_of(scene.tracks.begin(), scene.tracks.end(),
         [&](const auto& m) { return !m.ended && m.leader_end && crosses_view(visible,m.pos,*m.leader_end); }))
     line_entry(strings.tr("geo.layer.velocity"), "Line from a track in its estimated direction of travel.");
@@ -767,7 +768,7 @@ void ScreenState::interact(PanelContext& ctx, const std::optional<PickTarget>& h
   }
 }
 
-void map_status(ScreenState& st, const ViewModel& vm, const RunInspection* inspection) {
+void map_status(ScreenState& st, const ViewModel& vm, const RunInspection* inspection, const Strings& str) {
   // A record that follows the display time is restamped after the map is drawn, so its time is one frame old here.
   // It has no earlier time to report as long as the previous frame restamped it.
   const std::int64_t previous_wall_us = std::exchange(st.status_wall_us, vm.wall_us);
@@ -776,7 +777,9 @@ void map_status(ScreenState& st, const ViewModel& vm, const RunInspection* inspe
       vm.t_disp_us >= 0 && inspection->selected->inspected != vm.t_disp_us) {
     const auto& record = *inspection->selected;
     const bool ended = vm.state == GuiState::FINISHED || vm.state == GuiState::ABORTED;
-    const auto map_time = ended ? "end of run (" + time_readout(vm.t_disp_us) + ")" : time_readout(vm.t_disp_us) + " (current time)";
+    const auto last = last_update(vm);
+    const auto map_time = last ? last_update_text(*last, str) :
+        ended ? "end of run (" + time_readout(vm.t_disp_us) + ")" : time_readout(vm.t_disp_us) + " (current time)";
     ImGui::TextWrapped("Map at %s · Selected: %s, at %s", map_time.c_str(), inspected_subject(record, vm.rs, ", ").c_str(),
                        time_readout(record.inspected).c_str());
   }

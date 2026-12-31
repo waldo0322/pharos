@@ -51,12 +51,23 @@ double farthest_radius_m(const PpiCamera& cam, const Canvas& c) noexcept;
 inline constexpr std::size_t kMaxRings = 512;
 std::vector<double> ring_radii(const PpiCamera& cam, const Canvas& c, double step_m, double min_px);
 
+// Ranges the maps of a run show. The receive-window ring belongs to the shortest dwell, or to the longest one if a
+// target flies beyond the first ring. The maps fit the window of the shortest dwell and GuiParams::ppi_max_range_m,
+// where beams end. With a target beyond that range they fit the ring, and beams end there. Beams keep a map range
+// other than the default.
+struct MapRanges {
+  double window_m = 0.0;  // R_max of the receive-window ring
+  double beam_m = 0.0;    // end of the beam wedges, top of the B-scope
+  double fit_m = 0.0;     // Home range of the PPI, end of the field-of-view edges
+};
+MapRanges map_ranges(const RunStatic& rs, const GuiParams& g) noexcept;
+
 // ImPlot axis limits of a scope (data coordinates of EQ-13-016).
 struct AxisLimits {
   double x0 = 0.0, x1 = 1.0, y0 = 0.0, y1 = 1.0;
   bool operator==(const AxisLimits&) const = default;
 };
-// 13.2.6 home limits. B-scope: B in [-B_max, B_max] deg, slant range in [0, gui.ppi.max_range_m] km.
+// 13.2.6 home limits. B-scope: B in [-B_max, B_max] deg, slant range in [0, MapRanges::beam_m] km.
 // C-scope: B in [-B_max, B_max] deg, E in [e_b - E_max, e_b + E_max] deg (Blair: e_b 15 deg gives [-45, 75]).
 AxisLimits scope_home(GeoScreen s, const RunStatic& rs, const GuiParams& g) noexcept;
 // Follow: the same spans centred on p.

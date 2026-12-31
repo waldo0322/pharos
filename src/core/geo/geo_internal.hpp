@@ -22,7 +22,7 @@ Vec<3> sphere_center_ecef(const Site&);                                    // EQ
 Vec<3> sphere_to_enu(const Site&, double s_m, double az_rad, double h_m);  // EQ-04-024
 Mat<3, 3> local_basis(const Site&, const Vec<3>& u_hat);                   // EQ-04-025, rows e,n,u in ENU, GEO_BASIS_POLE
 GeoConfig make_geo_config(const Site&, EarthVariant, LosVariant, double dndh_perm,
-                          double td_s);  // EQ-04-028 k_eff, EQ-04-036 limits; td_s = sec(radar.dwell_time_us)
+                          double td_s);  // EQ-04-028 k_eff, EQ-04-036 limits; td_s = dwell length of the window
 const char* coverage_reason_token(CoverageReason) noexcept;  // record token of 4.5.3: NONE, FOV_ANGLE,
                                                              // RANGE_WINDOW, EARTH_BLOCK; "" outside the enumeration
 

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
-// src/control/trackmgmt/track_manager.hpp (sim_control, internal). The event procedures of CH07 7.1.3 (on_cue,
-// on_track_init, on_look_end with GROUP_RETURNS, GNN_ASSIGN, APPLY_UPDATE, PDA_UPDATE, LOOK_BOOKKEEPING,
-// INIT_CONFIRM_STEP, DELETION_CHECKS, EMIT_LOOK_OUTCOME, TERMINATE; on_track_confirm; on_tm_tick; scenario end; policy
-// termination), the TrackView of 7.13.1 and the planning functions of 7.13.3.
+// src/control/trackmgmt/track_manager.hpp (sim_control, internal). Track events follow CH07 7.1.3.
+// Sections 7.6 through 7.10 define association, initiation, existence, detection probability estimation
+// and deletion. Sections 7.13.1 and 7.13.3 define TrackView and the planning functions.
 // TrackManager is the unit's core; its outputs go through TrackManagerSink, the unit's internal output seam. The
 // product implementation of that seam, and of the CH02 2.4.3 interfaces ITrackManager, ITracker and IPredictService,
 // is TrackManagement (control/trackmgmt/track_management.hpp).
@@ -93,7 +92,7 @@ struct TrackRecord {
   Mat<3, 3> s_first{};               //   (CH12 12.5.4 innov_*, innov_cov_*)
   Vec<6> x_upd{};
   Mat<6, 6> p_upd{};
-  double d2 = 0.0;
+  double d2 = 0.0;                   // UPDATE: statistic over the m_dim components that the update used (EQ-11-021)
   std::int32_t m_dim = 0;
   Vec<3> x_pre_pos{};
   std::uint8_t n_modes = 0;          // UPDATE: mode probabilities after the update (track/1 UPDATE mu)
@@ -145,7 +144,7 @@ class TrackManagerSink {
   virtual void track_end(const TrackEndRecord&) {}                         // termination step (3)
   virtual void track_closed(const Track&, EndReason, Time) {}              // last output of a termination
   virtual void look_outcome(const LookOutcome&, const LookFacts&) {}       // LOOK_OUTCOME; own-look MISS
-  virtual void look_of_ended_track(JobId, TrackId, Time) {}                // own look whose track ended while it ran
+  virtual void look_of_ended_track(JobId, TrackId, Time) {}                // own look of an ended track (safeguard)
   virtual void detection_use(DetectionId, core::records::Assoc, TrackId, Time) {}   // every detection of a LOOK_END
   virtual void unassociated(DetectionId, JobId, Time) {}                   // UNASSOCIATED_DETECTION
   virtual void consumed(TrackId, DetectionId, Time) {}                     // RECORD_CONSUMED (no state change)
@@ -221,7 +220,6 @@ class TrackManager {
   [[nodiscard]] const TrackView* view(TrackId id) const;
   [[nodiscard]] std::span<const TrackId> live_tracks() const noexcept { return live_ids_; }
   [[nodiscard]] InitPhase init_phase(TrackId id) const;               // ACQUIRE for a track that is not INIT
-  void set_k_decl(TrackId id, std::int8_t k);                         // CH08 sets the declared dwell count
   // A job of a live track entered a terminal state: CANCELLED and DISCARDED are counted for tracks.csv; other states
   // and unknown tracks are ignored.
   void on_job_end(TrackId id, plugin::JobState state);

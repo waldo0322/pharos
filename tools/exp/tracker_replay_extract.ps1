@@ -7,7 +7,7 @@ $dst = Join-Path $work 'extract'
 [void][IO.Directory]::CreateDirectory($dst)
 $binary = Join-Path $work 'source/out/build/_units/x_replay/win-release/bin/pharos.exe'
 $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $binary).Hash
-$commit = Get-Content -LiteralPath (Join-Path $work 'source/SOURCE_COMMIT')
+$commit = @(Get-Content -LiteralPath (Join-Path $work 'source/SOURCE_COMMIT'))[0].Trim()
 $runs = foreach ($t in 1..6) {
     foreach ($r in 0..19) {
         $dir = Join-Path $work ("logs/T{0}/r{1:D2}" -f $t,$r)

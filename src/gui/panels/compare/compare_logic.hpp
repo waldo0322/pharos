@@ -61,7 +61,8 @@ struct KeyDiff {
 };
 
 // The policy keys of CH01 REQ-SYS-012 and CH10 CFG_FAIRNESS: policy.*, alg.* (the shared static period table keys
-// alg.edf.<class>.* included), models.ALG-*, models.MDL-RRM-DECOVH-v1. radar_control.policy_may_change is not one.
+// alg.edf.<class>.* included), track_class.<class>.dwells, models.ALG-*, models.MDL-RRM-DECOVH-v1.
+// All other class settings and radar_control.policy_may_change must match.
 bool is_policy_key(std::string_view path) noexcept;
 // The shared static period table keys alg.edf.<class>.* (CH09 9.2.1: band_edges_m, period_us, k).
 bool is_static_table_key(std::string_view path) noexcept;
@@ -73,9 +74,8 @@ std::vector<std::string> result_key_exclusions(std::span<const std::string> x);
 // The leaves of v (an object) as (path, RFC 8785 text) in path byte order. Arrays and empty objects are leaves.
 std::vector<std::pair<std::string, std::string>> leaves(const serial::Value& v);
 
-// True when the manifest's validation holds a W-CFGINACTIVE entry for path: its key equals path or names a table
-// above it. SPEC-GAP: 13.2.13 rule 3 says "W-CFGINACTIVE of that path"; a key dropped with its whole table (CH10
-// 10.2.4: alg.edf.<class> of an unused class) is reported at the table path, so a table prefix matches too.
+// Validation reports W-CFGINACTIVE for each inactive key. As a safeguard, also accept a warning
+// for a table above the key.
 bool inactive_in(const serial::Value& manifest, std::string_view path);
 
 // The difference list of 13.2.13 over the union of the result-related keys of config.resolved (prune(J(C), K_0) of
@@ -155,9 +155,8 @@ struct TargetLine {
   bool counted = false;  // in the two-by-two counts
 };
 
-// The 2 x 2 counts of 13.2.13. SPEC-GAP: 13.2.13 does not say what success is. As in CH11 EQ-11-048, a target is a
-// failure when its state is FAILED and a success when it is CENSORED; a target EXCLUDED in either run, or present in
-// one run only, is not counted (exclusion does not depend on the policy, EQ-11-002).
+// Count only targets with a FAILED or CENSORED result in both runs. FAILED counts as a failure
+// and CENSORED as a success (CH11 EQ-11-048).
 struct PairCounts {
   std::size_t both_success = 0, a_only_fail = 0, b_only_fail = 0, both_fail = 0, not_counted = 0;
 };

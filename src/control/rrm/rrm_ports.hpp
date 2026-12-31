@@ -26,7 +26,7 @@ struct AdmissionDetails {
 using IEventQueue = core::IEventSink;   // the engine queue (CH02 2.4.4); RunContext forwards to Engine::enqueue
 
 // Track side seen by the resource manager and the plugin host: control::ITracker plus ITrackManager::view and
-// terminate_by_policy. Host side: INIT tracks are included; the plugin host filters what plugins see (8.6a.1).
+// terminate_by_policy. Host side: INIT tracks are included; the plugin host filters what plugins see (8.6.4).
 class ITrackSource {
  public:
   virtual ~ITrackSource() = default;
@@ -49,7 +49,7 @@ class IRrmEvents {
  public:
   virtual ~IRrmEvents() = default;
   virtual void record(const RrmRecord&) {}
-  // looks.csv columns 2 - 37 of one job, and 38 - 97 empty unless track management sends them (LookColumns).
+  // looks.csv columns 2 - 37 and 126 of one job, and 38 - 97 empty unless track management sends them (LookColumns).
   virtual void look_columns(const LookColumns&) {}
   // timeline/1 JOB record and IEvalTap::job_record; cause = end_cause of the record (SCENARIO_END for JOB_UNSERVED).
   virtual void job_record(const JobRecord&, Time /*t*/, EndCause /*cause*/) {}
@@ -57,7 +57,8 @@ class IRrmEvents {
   virtual void stop_record(StopKind, Time /*start_us*/, Time /*end_us*/) {}       // timeline/1 STOP + tap
   virtual void reserved_block(std::uint64_t /*block*/, Time /*start_us*/, Time /*end_us*/) {}   // RESERVED + tap
   virtual void decision_record(std::uint16_t /*plugin_index*/, std::uint16_t /*decision_kind*/, Time) {}
-  virtual void before_pointing(TrackId, Time /*t0*/, const PredictResult&, const Aim& /*first dwell aim*/) {}
+  virtual void before_pointing(TrackId, Time /*t0*/, const PredictResult&, const Aim& /*first dwell aim*/,
+                               Time /*dwell_us*/) {}
   // timeline/1 COUNT record of one plugin counter at the normal end of the run (CH12 12.8.4).
   virtual void count_record(std::uint16_t /*plugin_index*/, std::string_view /*counter*/, double /*value*/) {}
   // Committed transitions of a deferred admission. Only DEFER carries an absolute limit.

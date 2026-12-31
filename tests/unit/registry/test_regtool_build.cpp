@@ -74,7 +74,7 @@ TEST_CASE("run_build: the committed registry, written once, unchanged on a secon
   for (const auto& p : r.problems) UNSCOPED_INFO(p.where << ": " << p.message);
   REQUIRE(r.problems.empty());
   CHECK(r.files == 16);
-  CHECK(regtest::builtin_entry_count(t.dir) == 93);   // registry_index.md section 13 (no ALG-EXT- entry)
+  CHECK(regtest::builtin_entry_count(t.dir) == 93);   // Built-in entries only, without ALG-EXT- (CH00 0.6.3).
   CHECK(r.entries == sim::core::registry::embedded::registry_entry_count());
   CHECK(r.hash_hex == sim::core::registry::embedded::registry_hash_hex());
   const fs::path blob = o.out / "registry_blob.cpp";

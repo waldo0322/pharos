@@ -17,10 +17,8 @@ LsSolution ls_solve(const geo::Site& site, const std::vector<LsFix>& fixes, doub
   out.t_ref = fixes.back().t_us;
   Mat<6, 6> lam{};
   Vec<6> rhs{};
-  // SPEC-GAP: EQ-07-037 fixes the summation order (i ascending) and the solver (Cholesky) but not the products.
-  // Chosen: X_i = C_i^-1 A_i by Cholesky solves of the columns of A_i, Lambda += A_i^T X_i, b += A_i^T (C_i^-1 y_i);
-  // the prior is added after the sum. P_LS = Lambda^-1 by Cholesky solves of the unit columns, then sym of EQ-07-026
-  // once (7.7.3).
+  // EQ-07-037: accumulate the normal equations in fix order using Cholesky solves.
+  // Add the prior after the fixes, solve for the unit columns and symmetrize the covariance once.
   for (const LsFix& f : fixes) {
     const Converted cv = convert_meas(site, f.m);
     const double tau = sim::to_seconds(f.t_us - out.t_ref);

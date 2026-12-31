@@ -12,6 +12,8 @@
 #include <format>
 #include <functional>
 #include <map>
+#include <set>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -20,6 +22,8 @@
 #include <vector>
 
 #include "app/campaign.hpp"
+#include "app/platform/platform.hpp"
+#include "log/manifest.hpp"
 #include "core/serial/json.hpp"
 #include "support/output_guide_check.hpp"
 #include "support/run_log_files.hpp"
@@ -52,6 +56,12 @@ Run campaign(const path& file, const path& out, std::int32_t threads, std::vecto
   req.on_run_done = std::move(done);
   r.outcome = cp::run_campaign(req, ctest::shared(), [&](std::string_view l) { r.err.emplace_back(l); });
   return r;
+}
+
+// The end of a printed folder, with the separator of the system.
+std::string folder_end(const char* folder) {
+  const std::u8string s = path(folder).make_preferred().u8string();
+  return std::string(s.begin(), s.end());
 }
 
 std::string dump(const std::vector<std::string>& lines) {
@@ -115,6 +125,28 @@ values = [ ["T1", 30_000_000], ["T5", 30_000_000] ]
 )";
 
 }  // namespace
+
+TEST_CASE("A busy campaign refuses a second writer before creation or resume", "[campaign][run][lock]") {
+  using sim::platform::FileLock;
+  const path root = ctest::fresh("busy");
+  const path file = ctest::write_campaign(root, "mini.toml", kMini);
+  const path dir = root / "MINI-RESUME";
+  const path partial = dir / "c00000" / "r00000.tmp" / "events.csv";
+  const FileLock lock(root / "MINI-RESUME.lock");
+  REQUIRE(lock.status() == FileLock::Status::held);
+  const Run first = campaign(file, root, 1);
+  REQUIRE(first.outcome.exit_code == 1);
+  CHECK_FALSE(std::filesystem::exists(dir));
+  ctest::write_text(partial, "in progress");
+  const Run second = campaign(file, root, 1);
+  CHECK(second.outcome.exit_code == 1);
+  CHECK_FALSE(second.outcome.aggregated);
+  CHECK(second.outcome.planned.empty());
+  REQUIRE(second.err.size() == 1);
+  CHECK(second.err.front().starts_with("E-IO OUTPUT_CREATE MINI-RESUME: Another PHAROS program"));
+  CHECK(ctest::read_text(partial) == "in progress");
+  CHECK_FALSE(std::filesystem::exists(dir / "campaign_manifest.json"));
+}
 
 TEST_CASE("Campaign detail runs write the L3 file set at both run-index bases", "[campaign][run][TST-LOG-004]") {
   for (int base : {0, 100}) {
@@ -229,11 +261,16 @@ TEST_CASE("A resumed campaign equals an uninterrupted one, for any number of wor
   // no campaign-level file.
   std::atomic<int> interrupts{0};
   std::atomic<int> finished{0};
+  const path lock_file = root / "b" / "MINI-RESUME.lock";
+  bool busy = false;
   const Run b1 = campaign(file, root / "b", 3, {}, &interrupts, [&](std::int64_t, std::uint32_t, lg::RunStatus) {
+    if (finished.load() == 0) busy = sim::platform::FileLock(lock_file).status() == sim::platform::FileLock::Status::busy;
     if (finished.fetch_add(1) + 1 >= 5) interrupts.store(1);
   });
   INFO(dump(b1.err));
   CHECK(b1.outcome.exit_code == 5);
+  CHECK(busy);
+  CHECK_FALSE(std::filesystem::exists(lock_file));
   CHECK_FALSE(b1.outcome.aggregated);
   const path bdir = root / "b" / "MINI-RESUME";
   std::error_code ec;
@@ -252,6 +289,7 @@ TEST_CASE("A resumed campaign equals an uninterrupted one, for any number of wor
   const Run b2 = campaign(file, root / "b", 2);
   INFO(dump(b2.err));
   REQUIRE(b2.outcome.aggregated);
+  CHECK_FALSE(std::filesystem::exists(lock_file));
   CHECK(b2.outcome.exit_code == 0);
   CHECK(campaign_bytes(bdir) == bytes_a);
   CHECK_FALSE(std::filesystem::exists(bdir / "c00001" / "r00009.tmp", ec));
@@ -335,6 +373,335 @@ bool has_line(const std::vector<std::string>& lines, std::string_view a, std::st
 }
 
 }  // namespace
+
+TEST_CASE("A nonstandard campaign main thread stops before creating the campaign folder", "[campaign][run][REQ-EXE-022]") {
+  const path root = ctest::fresh("mxcsr_main");
+  const path file = ctest::write_campaign(root, "look.toml", kLook);
+  const auto result = [&] {
+    struct Restore {
+      std::uint32_t saved = sim::platform::read_mxcsr();
+      ~Restore() { sim::platform::restore_mxcsr(saved); }
+    } restore;
+    sim::platform::restore_mxcsr(0x1FC0u);  // DAZ enabled
+    return campaign(file, root, 1);
+  }();
+  CHECK(result.outcome.exit_code == 1);
+  CHECK(has_line(result.err, "E-RES MXCSR_MAIN"));
+  CHECK_FALSE(ctest::fs::exists(root / "LOOK-RESUME"));
+}
+
+TEST_CASE("An environment stop withholds all campaign files until a successful retry", "[campaign][run][REQ-LOG-025]") {
+  const path root = ctest::fresh("environment_stop");
+  const path file = ctest::write_campaign(root, "look.toml", kLook);
+  const path dir = root / "LOOK-RESUME";
+  const path folder = dir / "c00000" / "r00003";
+  bool inject = true;
+  std::vector<std::uint32_t> ran;
+  const auto pass = [&] {
+    ran.clear();
+    return campaign(file, root, 1, {}, nullptr, [&](std::int64_t, std::uint32_t run, lg::RunStatus status) {
+      ran.push_back(run);
+      if (!inject || run != 3 || status != lg::RunStatus::OK) return;
+      using sim::serial::Value;
+      auto parsed = sim::serial::parse_json(ctest::read_text(folder / "manifest.json"));
+      if (!parsed.ok) return;
+      auto& m = parsed.value;
+      Value stop = Value::object();
+      stop.set("t_us", Value::string("2000000"));
+      stop.set("code", Value::null());
+      stop.set("rule", Value::string("STOP_USER"));
+      stop.set("message", Value::string("User stop"));
+      m.find("run")->set("status", Value::string("ABORT_USER"));
+      m.find("run")->set("stop", std::move(stop));
+      m.set("manifest_digest", Value::string(lg::manifest_digest(m)));
+      std::string bytes;
+      if (!sim::serial::write_json(m, bytes).ok()) return;
+      ctest::write_text(folder / "manifest.json", bytes);
+      const auto hash = m.find("results")->find("result_hash")->as_string();
+      ctest::write_text(folder / "DONE", "status=ABORT_USER\nresult_hash=" + hash +
+                                           "\nmanifest_sha256=" + ctest::sha256_hex(bytes) + "\n");
+    });
+  };
+  const auto check_files = [&](bool present) {
+    for (const auto* f : kBatchFiles) CHECK(ctest::fs::is_regular_file(dir / f) == present);
+    for (const auto* f : {"campaign_manifest.json", "README.txt"}) CHECK(ctest::fs::is_regular_file(dir / f) == present);
+  };
+  const Run first = pass();
+  INFO(dump(first.err));
+  REQUIRE(first.outcome.exit_code == 3);
+  CHECK_FALSE(first.outcome.aggregated);
+  REQUIRE(has_line(first.err, "ENV_STOP c0 r3 ABORT_USER STOP_USER t=2000000"));
+  check_files(false);
+  SECTION("the retry succeeds") {
+    inject = false;
+    const Run second = pass();
+    INFO(dump(second.err));
+    CHECK(ran == std::vector<std::uint32_t>{3});
+    CHECK(second.outcome.exit_code == 0);
+    CHECK(second.outcome.aggregated);
+    check_files(true);
+  }
+  SECTION("the retry repeats the same stop") {
+    const Run second = pass();
+    INFO(dump(second.err));
+    CHECK(ran == std::vector<std::uint32_t>{3});
+    CHECK(second.outcome.exit_code == 3);
+    CHECK_FALSE(second.outcome.aggregated);
+    CHECK(has_line(second.err, "REPEATED c0 r3 ABORT_USER STOP_USER t=2000000"));
+    check_files(false);
+  }
+}
+
+TEST_CASE("Campaign accuracy, cost and GOSPA estimates have companion failure results", "[campaign][run][TST-EVL-014]") {
+  const path root = ctest::fresh("companion");
+  const path file = ctest::write_campaign(root, "companion.toml", R"([meta]
+kind = "CAMPAIGN"
+format_version = "1.0"
+[campaign]
+id = "COMPANION"
+base = "@BASE@"
+master_seed = 5
+cell_kind = "DECISION"
+arm_role = "POLICY"
+set = [{ key = "evaluation.stat.runs_stage1", value = 10 },
+       { key = "evaluation.stat.two_stage", value = "OFF" },
+       { key = "evaluation.gospa.enable", value = "ON" },
+       { key = "evaluation.gospa.c_m", value = 1000.0 },
+       { key = "run.end_us", value = 5000000 }]
+[[arm]]
+name = "A"
+[[arm]]
+name = "B"
+set = [{ key = "policy.name", value = "B" }]
+[[pair]]
+hypothesis = "H-1"
+base = "A"
+metrics = [10, 64]
+)");
+  const Run r = campaign(file, root, 1);
+  INFO(dump(r.err));
+  REQUIRE(r.outcome.exit_code == 0);
+  REQUIRE(r.outcome.aggregated);
+  // The fixture uses only unquoted tokens and numbers.
+  const auto table = [&](const char* name) {
+    const auto lines = ctest::lines_of(ctest::read_text(root / "COMPANION" / name));
+    REQUIRE(lines.size() > 1);
+    std::vector<std::vector<std::string>> rows;
+    for (std::size_t i = 1; i < lines.size(); ++i) {
+      std::istringstream line(lines[i]);
+      std::string field;
+      rows.emplace_back();
+      while (std::getline(line, field, ',')) rows.back().push_back(field);
+      REQUIRE(rows.back().size() >= 8);
+    }
+    return rows;
+  };
+  const auto accuracy = [](int e) { return (10 <= e && e <= 26) || (64 <= e && e <= 67) || e == 82; };
+  const auto cells = table("batch_cells.csv");
+  using Group = std::pair<std::string, std::string>;
+  std::set<Group> desc, decision;
+  for (const auto& row : cells) {
+    if (row[4] != "FAIL_FRAC") continue;
+    if (row[2] == "DESC") desc.emplace(row[0], row[5]);
+    if (row[2] == "DECISION") decision.emplace(row[0], row[5]);
+  }
+  std::set<int> checked;
+  for (const auto& row : cells) {
+    if (row[3].empty()) continue;
+    const int e = std::stoi(row[3]);
+    if (!accuracy(e) && (e < 46 || e > 54)) continue;
+    CAPTURE(e, row[0], row[5]);
+    CHECK(desc.contains({row[0], row[5]}));
+    CHECK(decision.contains({row[0], row[5]}));
+    checked.insert(e);
+  }
+  for (int e : {10, 46, 51}) CHECK(checked.contains(e));
+  const auto pairs = table("batch_pairs.csv");
+  REQUIRE(pairs.size() == 2);
+  for (const auto& row : pairs) {
+    CHECK(accuracy(std::stoi(row[3])));
+    CHECK_FALSE(row[7].empty());
+    CHECK(row[7].find_first_not_of("0123456789") == std::string::npos);
+  }
+}
+
+TEST_CASE("The campaign guide explains blocked rankings at the affected cells", "[campaign][run]") {
+  const path root = ctest::fresh("search_share");
+  const path file = ctest::write_campaign(root, "search.toml", R"([meta]
+kind = "CAMPAIGN"
+format_version = "1.0"
+[campaign]
+id = "SEARCH"
+arm_role = "POLICY"
+base = "@BASE@"
+master_seed = 20270601
+run_index_base = 0
+cell_kind = "LOOK"
+set = [ { key = "evaluation.stat.runs_look_metric", value = 10 },
+        { key = "logging.detail_runs_per_cell", value = 0 },
+        { key = "logging.level", value = "L1" },
+        { key = "run.end_us", value = 12000000 },
+        { key = "target_group[ac].count", value = 100 },
+        { key = "search.dwells_per_frame", value = 952 } ]
+[[arm]]
+name = "Static-EDF"
+set = [ { key = "policy.plugins", value = ["ALG-EDF-v1"] } ]
+[[arm]]
+name = "Static-TB"
+set = [ { key = "policy.plugins", value = ["ALG-EDF-v1", "ALG-TB-v1"] } ]
+[[pair]]
+hypothesis = "TB-EDF"
+base = "Static-EDF"
+arms = ["Static-TB"]
+metrics = [1, 27, 42]
+)", "scn_overload_demo");
+  const Run r = campaign(file, root, 1);
+  INFO(dump(r.err));
+  REQUIRE(r.outcome.exit_code == 0);
+  REQUIRE(r.outcome.aggregated);
+  const auto dir = root / "SEARCH";
+  guide_test::check_folder(dir);
+  const auto pairs = ctest::lines_of(ctest::read_text(dir / "batch_pairs.csv"));
+  REQUIRE(pairs.size() == 4);
+  for (std::size_t i = 1; i < pairs.size(); ++i) CHECK(pairs[i].ends_with(",0"));
+  const auto guide = ctest::read_text(dir / "README.txt");
+  for (const auto* metric : {"FAIL_FRAC", "DEADLINE_MISS_FRAC", "U_NOM_MEAN_FRAC"}) {
+    const auto at = guide.find(std::string("TB-EDF cells 1 and 0 ") + metric);
+    REQUIRE(at != std::string::npos);
+    const auto line = guide.substr(at, guide.find('\n', at) - at);
+    CHECK(line.find("Cell 0 gave search 0.") != std::string::npos);
+    CHECK(line.find("of the declared 0.952381 (less than 99%)") != std::string::npos);
+  }
+}
+
+TEST_CASE("a rejected beamwidth leaves the campaign tables complete", "[campaign][run]") {
+  const path root = ctest::fresh("beamwidth");
+  const path file = ctest::write_campaign(root, "look.toml", kLook);
+  const Run r = campaign(file, root, 1, {"models.MDL-RAD-MONOPULSE-v1=\"BLAIR-SIGNAL\"", "radar.n_elem=10"});
+  INFO(dump(r.err));
+  CHECK(r.outcome.exit_code == 2);
+  REQUIRE(r.outcome.aggregated);
+  REQUIRE(r.outcome.planned.size() == 10);
+  for (const auto status : r.outcome.planned) CHECK(status == lg::RunStatus::REJECTED);
+  const path dir = root / "LOOK-RESUME";
+  // The campaign has no arms. The run's first error gives the reason of its rejection.
+  INFO(r.outcome.first_failure);
+  CHECK(r.outcome.first_failure.starts_with("REJECTED run_index=0 E-CFG "));
+  CHECK(r.outcome.first_failure.ends_with(folder_end("LOOK-RESUME/c00000/r00000")));
+  for (const char* f : kBatchFiles) CHECK(ctest::fs::is_regular_file(dir / f));
+  CHECK(ctest::read_text(dir / "batch_runs.csv").find("REJECTED") != std::string::npos);
+  const auto m = manifest_of_run(dir / "c00000" / "r00000");
+  CHECK(text_of(m, {"run", "status"}) == "REJECTED");
+  CHECK(text_of(m, {"results", "result_hash"}).empty());
+}
+
+TEST_CASE("A campaign reuses runs with spaces, parentheses and Korean letters in the base name", "[campaign][run]") {
+  const path root = ctest::fresh("base_name");
+  const path base = root / u8"Blair (시험)+~.toml";
+  std::filesystem::copy_file(ctest::repo_root() / "scenarios" / "scn_blair_t1.toml", base);
+  std::string text = kLook;
+  text.replace(text.find("@BASE@"), 6, ctest::relative_path(base, root));
+  const path file = ctest::write_campaign(root, "look.toml", text);
+  const Run a = campaign(file, root, 1);
+  INFO(dump(a.err));
+  REQUIRE(a.outcome.exit_code == 0);
+  REQUIRE(a.outcome.aggregated);
+  const path dir = root / "LOOK-RESUME";
+  for (const auto& [name, bytes] : campaign_bytes(dir)) {
+    INFO(name);
+    CHECK_FALSE(bytes.empty());
+  }
+  std::vector<std::string> manifests;
+  for (int i = 0; i < 10; ++i)
+    manifests.push_back(ctest::read_text(dir / "c00000" / std::format("r{:05}", i) / "manifest.json"));
+  const Run b = campaign_verified(file, root, 1);
+  REQUIRE(b.outcome.exit_code == 0);
+  for (int i = 0; i < 10; ++i)
+    CHECK(ctest::read_text(dir / "c00000" / std::format("r{:05}", i) / "manifest.json") == manifests[i]);
+}
+
+TEST_CASE("--verify-done distinguishes an external base from a resolved file with the same name", "[campaign][run]") {
+  const path root = ctest::fresh("resolved_names");
+  // Keep the input outside the deployment root so its recorded path is its filename.
+  const auto& s = ctest::shared();
+  sim::app::SharedData shared(s.schema(), s.registry(), s.plugins(), root / "package", s.spec_version());
+  shared.exe_sha256 = s.exe_sha256;
+  cp::CampaignRequest req;
+  req.campaign_file = root / "campaign.toml";
+  req.out_root = root;
+  req.threads = 1;
+  req.verify_done = true;
+  std::vector<std::uint32_t> ran;
+  req.on_run_done = [&](std::int64_t, std::uint32_t run, lg::RunStatus) { ran.push_back(run); };
+  std::vector<std::string> errors;
+  auto run = [&] {
+    ran.clear();
+    return cp::run_campaign(req, shared, [&](std::string_view l) { errors.emplace_back(l); });
+  };
+  std::string base = "scenario.resolved.toml";
+  bool stopped = false;
+  SECTION("scenario.resolved.toml") {}
+  SECTION("config.resolved.toml") { base = "config.resolved.toml"; }
+  SECTION("a stopped DECISION cell reads its resolved scenario") { stopped = true; }
+  std::filesystem::copy_file(ctest::repo_root() / "scenarios" / "scn_arc_single.toml", root / base);
+  std::string text = kLook;
+  text.replace(text.find("@BASE@"), 6, base);
+  text.erase(text.find("cell_kind"));
+  if (stopped) {
+    text += R"(cell_kind = "DECISION"
+set = [{ key = "evaluation.stat.runs_stage1", value = 10 },
+       { key = "evaluation.stat.two_stage", value = "OFF" }, { key = "radar.gain_lin", value = 1e200 }]
+)";
+  } else {
+    // The short cell ends before the last turn, so S3 rejects it before writing scenario.resolved.toml.
+    text += R"(cell_kind = "LOOK"
+set = [{ key = "evaluation.stat.runs_look_metric", value = 10 }]
+[[axis]]
+key = "run.end_us"
+values = [180000000, 2000000]
+)";
+  }
+  ctest::write_text(req.campaign_file, text);
+  const auto first = run();
+  INFO(dump(errors));
+  REQUIRE(first.aggregated);
+  const path dir = root / "LOOK-RESUME";
+  const path ok = dir / "c00000" / "r00000";
+  if (stopped) {
+    CHECK(first.exit_code == 3);
+    CHECK(ctest::read_text(ok / "DONE").starts_with("status=ABORT_NUMERIC\n"));
+    CHECK_FALSE(ctest::read_text(dir / "batch_cells.csv").empty());
+    const auto stop = manifest_of_run(ok);
+    CHECK(text_of(stop, {"run", "stop", "message"}).starts_with("RAD_MONO_CAL: "));
+    CHECK(first.first_failure.starts_with("ABORT_NUMERIC run_index=0 E-NUM t_us=" +
+                                          text_of(stop, {"run", "stop", "t_us"}) + " " +
+                                          text_of(stop, {"run", "stop", "message"}) + " "));
+    CHECK(first.first_failure.ends_with(folder_end("LOOK-RESUME/c00000/r00000")));
+    return;
+  }
+  REQUIRE(first.exit_code == 2);
+  // The runs of the first cell are OK, so the first run of the second cell gives the reason.
+  CHECK(first.first_failure.starts_with("REJECTED run_index=0 E-CFG "));
+  CHECK(first.first_failure.ends_with(folder_end("LOOK-RESUME/c00001/r00000")));
+  const path rejected = dir / "c00001" / "r00000";
+  const auto saved_ok = ctest::read_text(ok / "manifest.json");
+  const auto saved_rejected = ctest::read_text(rejected / "manifest.json");
+  REQUIRE(ctest::read_text(ok / "DONE").starts_with("status=OK\n"));
+  REQUIRE(ctest::read_text(rejected / "DONE").starts_with("status=REJECTED\n"));
+  CHECK_FALSE(std::filesystem::exists(rejected / "scenario.resolved.toml"));
+  REQUIRE(run().aggregated);
+  CHECK(ran.empty());
+  CHECK(ctest::read_text(ok / "manifest.json") == saved_ok);
+  CHECK(ctest::read_text(rejected / "manifest.json") == saved_rejected);
+
+  const path file = dir / "c00000" / "r00003" / "scenario.resolved.toml";
+  const std::string original = ctest::read_text(file);
+  REQUIRE_FALSE(original.empty());
+  ctest::write_text(file, original + "\n");
+  REQUIRE(run().aggregated);
+  CHECK(ran == std::vector<std::uint32_t>{3});
+  CHECK(ctest::read_text(file) == original);
+}
 
 TEST_CASE("--verify-done: a missing run-local resolved file and a DONE that differs from its manifest run again",
           "[campaign][run]") {

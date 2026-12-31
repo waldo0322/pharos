@@ -195,10 +195,10 @@ TEST_CASE("TV-TGT-013 WEAVE", "[targets][airrand][TV-TGT-013]") {
   m.init = AircraftInit{0.0, 0.0, 1000.0, 250.0, 0.0, 0.0};
   m.weave = WeaveSpec{0.2, 0.5, 0.0, 0, 30000000};
   Findings f;
-  CHECK(check_weave(prm, *m.weave, 250.0, f, 1));
+  CHECK(check_weave(prm, *m.weave, 250.0, 0, f, 1));
   const AircraftTruth t(prm, site, geo::EarthVariant::Flat, m, 0, 30000000);
   REQUIRE(t.segment_form(0) == SegmentForm::RK4);
-  // 3 001 times at 10 ms (nodes and Hermite points); the generator airrand_tv.py sampled the 601 grid nodes only and
+  // 3 001 times at 10 ms (nodes and Hermite points); the independent Python reference sampled the 601 grid nodes only and
   // used the constant v = 250 m/s in a_h, where 5.4.4 says the speed of the evaluated state.
   double err = 0.0, err_nodes = 0.0, dv = 0.0;
   for (int i = 0; i <= 3000; ++i) {
@@ -221,7 +221,7 @@ TEST_CASE("TV-TGT-013 WEAVE", "[targets][airrand][TV-TGT-013]") {
   CHECK(std::fabs(tt::norm3(t.query_enu(0).a) - 50.0) <= 1e-9);  // a_h step at the start (5.4.4)
   // conditions of 5.4.4
   Findings g;
-  CHECK_FALSE(check_weave(prm, WeaveSpec{0.9, 0.5, 0.0, 0, 30000000}, 250.0, g, 1));  // A_w >= omega pi / 2 and A_w v0 > a_lat
+  CHECK_FALSE(check_weave(prm, WeaveSpec{0.9, 0.5, 0.0, 0, 30000000}, 250.0, 0, g, 1));  // A_w >= omega pi / 2 and A_w v0 > a_lat
   CHECK(count_rule(g, kRuleCfgCrossKey) == 1);
   CHECK(count_rule(g, kRuleScnGenParam) == 1);
 }

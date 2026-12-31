@@ -127,7 +127,7 @@ TEST_CASE("GuiTap: each CSV file goes to its ring, cell by cell in the 13.1.4 en
   }
 }
 
-TEST_CASE("GuiTap: EVENT ring filter min level <= max(L2, gui.console.level); warnings counted per class",
+TEST_CASE("GuiTap: EVENT ring filter min level <= max(L2, console_level); warnings counted per class",
           "[gui_engine][tap]") {
   for (const gui::ConsoleLevel level : {gui::ConsoleLevel::L1, gui::ConsoleLevel::L2, gui::ConsoleLevel::L3}) {
     INFO("console level " << static_cast<int>(level));

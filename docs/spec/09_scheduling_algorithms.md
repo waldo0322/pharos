@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # 09 Built-in scheduling algorithms
 
-Describes PHAROS v1.0.1.
+Describes PHAROS v1.1.0.
 
 This chapter specifies the nine scheduling policies built into PHAROS. For each one it gives the rule, its source and where PHAROS departs from that source.
 
@@ -38,11 +38,11 @@ Times are signed 64-bit integer microseconds (µs) unless stated otherwise. Foll
 | $`s_{ref},T`$ | Reference start and chosen period or revisit interval for a request | [9.1.4](#914-l1-request-rules) |
 | $`r^{req}_J,r_J`$ | Requested release and release after the minimum-revisit clamp | `release_req_us`, `release_us` in `JobView` |
 | $`d_J,s_J,f_J`$ | Absolute deadline, job start and completion | `deadline_us`, `start_us`, `end_us` |
-| $`D_J=d_J-r^{req}_J`$ | Relative deadline used by DM | [EQ-09-060](#eq-09-060) |
-| $`d_J-r_J`$ | Interval from release to deadline, which clamping can shorten | [EQ-09-054](#eq-09-054) |
+| $`D_J=d_J-r^{req}_J`$ | Relative deadline used by DM and TB | [EQ-09-060](#eq-09-060), [EQ-09-054](#eq-09-054) |
+| $`d_J-r_J`$ | Interval from release to deadline, which clamping can shorten or make negative | [EQ-08-002](08_resource_management.md#eq-08-002) |
 | $`k_J,k^{decl},k_{max}`$ | Dwells in the job, the track class declaration and the radar limit | `k`, `k_decl`, `max_dwells_per_look()` |
-| $`t_d,t_{sw},T_{min}`$ | Dwell duration, beam-switch time and minimum interval between starts for one track | [Dwell settings](06_radar_sensor_model.md#mdl-rad-dwell-v1), [EQ-08-002](08_resource_management.md#eq-08-002) |
-| $`C_J=k_J t_d+t_{sw}`$ | Execution time on the antenna | `exec_us`, [EQ-08-001](08_resource_management.md#eq-08-001) |
+| $`t_{d,J},t_{sw},T_{min}`$ | Duration of each dwell in job $`J`$, beam-switch time and minimum interval between starts for one track | [Dwell settings](06_radar_sensor_model.md#mdl-rad-dwell-v1), [EQ-08-002](08_resource_management.md#eq-08-002) |
+| $`C_J=k_J t_{d,J}+t_{sw}`$ | Execution time on the antenna | `exec_us`, [EQ-08-001](08_resource_management.md#eq-08-001) |
 | $`T_{end},\mathcal E(t)`$ | Run end and the set of eligible jobs at dispatch | [EQ-08-004](08_resource_management.md#eq-08-004) |
 | $`w_J,\kappa_0,\kappa_1`$ | Job weight and the two components of a dispatch key | [EQ-09-009](#eq-09-009), [EQ-09-003](#eq-09-003) |
 
@@ -69,7 +69,7 @@ In the [recorded name](08_resource_management.md#862-policy-combinations-and-nam
 
 The host creates [`INIT` and `CONFIRM` jobs](08_resource_management.md#mdl-rrm-hostjob-v1) to establish a track. Once the host admits it, L1 requests `TRACK` jobs using the tracker's estimates. None of the nine plug-ins reads the simulated target state (truth), calls the acceleration oracle or draws random numbers.
 
-**Dwell permission.** Two policies can vary the declared dwell count. If `radar_control.policy_may_change` omits a required `K`, validation reports `E-CFG` (`CFG_COMBINATION`).
+**Dwell count.** A request with `k = 0` uses `track_class.<class>.dwells`. By default, a policy can request a different count for any tracking look. If the scenario withholds `K` in `radar_control.policy_may_change`, validation reports `E-CFG` (`CFG_COMBINATION`) for the following settings of the supplied policies.
 
 - Static checks each class with a `k` array. It requires `K` if **any** element differs from `class_dwells(cls)`, even if the run never reaches that band. Only Static declares `reads_class_meta` to read `TrackView.cls.id`.
 - VKB requires `K` exactly when `snr_control` is `K-SELECT`, even if it ultimately chooses the declared count.
@@ -111,7 +111,7 @@ For example, let the previous job and its first dwell start at 0, with $`c=2{,}0
 r^{req}_{q+1}=s_q+T,\qquad d_{q+1}=r^{req}_{q+1}+T.
 ```
 
-Adaptive policies leave `latest_start_us` unset on every request, so these explicit jobs have no expiry even under `SKIP`. The host can [clamp the release](08_resource_management.md#eq-08-002) without moving the deadline or, after a missed detection, [request an earlier look](08_resource_management.md#eq-08-029).
+Adaptive policies leave `latest_start_us` unset on every request, so these explicit jobs have no expiry. The host can [clamp the release](08_resource_management.md#eq-08-002) without moving the deadline.
 
 **Submitting the request.** Set `k = 0` for the declared count $`k^{decl}`$ and otherwise send the desired number of dwells. Each built-in calls `request_look` once and leaves refusals to the [host](08_resource_management.md#86b-errors) (CH08 8.6b).
 
@@ -132,7 +132,7 @@ Here $`\mathrm{id}_J`$ is the job ID. The `SELECT` policies receive the eligible
 **Accounting for a start.** TB keeps a [due time](#eq-09-054) per track and HPEDF a [count of starts](#eq-09-064). Because `select_next` returns before the job starts, each call first accounts for the previous choice.
 
 1. If a choice is saved, look up its job with `ctx.job`. Apply the policy's update only if the job exists, `start_us != kNoTime`, its kind is `TRACK` and its track entry still exists. Clear the saved choice whether or not an update occurred.
-2. Initialize an entry for each eligible `TRACK` job whose track has none. Preserve existing entries.
+2. Initialize an entry for each eligible `TRACK` job whose track has none. Preserve existing entries. TB then sets the due time of each eligible job whose track already had a look by [EQ-09-054](#eq-09-054).
 3. Choose a job, save its ID and track ID (zero for other kinds), then return the job ID.
 
 In `on_track_deleted`, erase the track's entry and clear any choice saved for that track.
@@ -166,8 +166,8 @@ The cost of a decision is its declared worst-case execution time (WCET). [MDL-RR
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
-| `alg.<s>.wcet_revisit_us` | — | Cost per decision | µs | `int64` | None, required for both charging variants | [0, 10000000] | Supply the duration to charge (ADR-0031) | [A] | `EXPERIMENT · experimental` |
-| `alg.<s>.wcet_source` | — | Origin of the cost | — | `array<enum{MEASURED, PUBLISHED, DESIGN}>` | ["MEASURED"] | Length 1 | Distinguish a measurement from a published or design value (ADR-0031) | [A] | `EXPERIMENT · experimental` |
+| `alg.<s>.wcet_revisit_us` | — | Cost per decision | µs | `int64` | None; required if `MDL-RRM-DECOVH-v1 = HOLD-DECLARED` or `MDL-RRM-DECOVH-v1 = RESERVE-ONLY` | [0, 10000000] | Supply the duration to charge (ADR-0031) | [A] | `EXPERIMENT · experimental` |
+| `alg.<s>.wcet_source` | — | Origin of the cost | — | `array<enum{MEASURED, PUBLISHED, DESIGN}>` | [MEASURED] | Length 1 | Distinguish a measurement from a published or design value (ADR-0031) | [A] | `EXPERIMENT · experimental` |
 | `alg.<s>.wcet_basis` | — | Supporting detail | — | `array<string>` | [""] | Length 1 | Identify the basis for the declared duration (ADR-0031) | [A] | `EXPERIMENT · experimental` |
 
 **Work per dispatch.** For $`N`$ eligible jobs and $`M`$ stored track entries, selection takes $`O(N)`$ time for host EDF and the built-in `KEY` policies, $`O(N\log(M+2))`$ for TB and MWMR, and $`O(N\log(N+1)+N\log(M+2))`$ for HPEDF, excluding host view lookups [D].
@@ -205,47 +205,51 @@ T=T_{j(R)},\quad k=k_{j(R)}.
 
 Scan the edges in array order, starting with band 0. Each edge at or below $`R`$ replaces the selection, so equality selects the band beginning at that edge. The last band has no upper limit. A negative range or NaN leaves band 0 selected.
 
+**Calibration range.** Each [calibrated table](10_scenarios.md#1062-standard-presets) uses the far edge of the shortest dwell's [receive window](04_coordinates_earth.md#eq-04-037) as its last design point (about 135.9 km at 1 ms). Farther estimates still select the last band. Its period and count have no separate calibration at those ranges.
+
+The table uses the last updated range. Independently, the host uses the [prediction at the later of the effective release and current time](08_resource_management.md#eq-08-001) to choose the dwell length. A job can therefore change cost without changing table bands.
+
 #### 9.2.2 Procedure
 
 1. At initialization, copy the arrays of edges, periods and counts for every class with `band_edges_m`. At admission, use `cls.id` to select the table and [EQ-09-004](#eq-09-004) to select the band. Save the class name and `k_decl` by track ID.
-2. Request the first job by [EQ-09-001](#eq-09-001). If experimental `SKIP` applies and the deadline is nonnegative, set `latest_start_us` to the deadline minus 1 µs so the job expires at the deadline. Otherwise leave it unset.
-3. After a tracking look on a surviving track, use `view_after.range_upd_m`. On discard (`on_job_discarded`), read the range from `ctx.track(job.track)` and return if no view is available.
+2. Request the first job by [EQ-09-001](#eq-09-001). Leave `latest_start_us` unset.
+3. After a tracking look on a surviving track, use `view_after.range_upd_m`.
 4. Reselect the band in the saved class table and request a `PERIODIC` job with `period_us = T`. Leave release, deadline and latest start unset. Encode the count against the saved declaration. Erase the entry on track deletion.
 
-**Effect of changing bands.** The [overload rule](08_resource_management.md#mdl-rrm-overload-v1) determines the successor's requested release. The new band's period sets the time from that release to the deadline.
+**Effect of changing bands.** The [periodic release rule](08_resource_management.md#mdl-rrm-overload-v1) determines the successor's requested release. The new band's period sets the time from that release to the deadline.
 
-For example, take a class that declares two dwells. Use the following table with `K` permission, $`T_{min}=100{,}000`$ µs and the default [`DEFER-MINREV` rule](08_resource_management.md#eq-08-015).
+For example, take a class that declares two dwells. Use the following table with the default permissions, $`T_{min}=100{,}000`$ µs and the [`DEFER-MINREV` rule](08_resource_management.md#eq-08-015).
 
 | Lower edge (m) | Period (µs) | Dwells |
 |---|---|---|
 | 0 | 400,000 | 1 |
 | 60,000 | 200,000 | 2 |
 
-Suppose the host admits the track immediately at 1,002,000 µs with $`s_{ref}=1{,}000{,}000`$ µs and $`R=60{,}000`$ m. Static requests two dwells (`k = 0`), a release at 1,200,000 µs and a deadline at 1,400,000 µs. If the job starts at 1,350,000 µs and finishes at 1,352,000 µs with $`R=59{,}900`$ m, the next request uses one dwell (`k = 1`). Minimum spacing sets the release at 1,450,000 µs, so the new period gives a deadline of 1,850,000 µs [D].
+Suppose the host admits the track immediately at 1,002,000 µs with $`s_{ref}=1{,}000{,}000`$ µs and $`R=60{,}000`$ m. Static requests two dwells (`k = 0`), a release at 1,200,000 µs and a deadline at 1,400,000 µs. The job starts at 1,350,000 µs. With two 1,000 µs dwells and zero switching time it finishes at 1,352,000 µs. If the updated range is then $`R=59{,}900`$ m, the next request uses one dwell (`k = 1`). Minimum spacing sets the release at 1,450,000 µs, so the new period gives a deadline of 1,850,000 µs [D].
 
 #### 9.2.3 Parameters
 
-Supply a table for each used class, including any class that inherits its track settings. The arrays must have equal lengths, with edges starting at zero and increasing strictly. The class declaration and every band count must fit $`k_{max}`$. The period floor in the table is independent of `radar.min_set_interval_us`.
+Supply a table for each used class, including any class that inherits its track settings. The arrays must have equal lengths, with edges starting at zero and increasing strictly. The class declaration and every band count must fit $`k_{max}`$. Every band period must be at least 100,000 µs and at least `radar.min_set_interval_us`, even if no target reaches the band.
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
-| `alg.edf.<class>.band_edges_m` | $`e_j`$ | Lower range edges | m | `array<float64>` | None, required | [0, inf) (1–16 values) | Partition the estimated range at request time (ADR-0092) | [A] | `EXPERIMENT` |
-| `alg.edf.<class>.period_us` | $`T_j`$ | Period by band | µs | `array<int64>` | None, required | [100000, 10000000] (1–16 values) | Hold request settings fixed when comparing dispatchers (ADR-9010) | [A] | `EXPERIMENT` |
-| `alg.edf.<class>.k` | $`k_j`$ | Dwells by band | — | `array<int64>` | None, required | [1, 5] (1–16 values) | [Blair and Watson (1996)](C_references.md#blair1996tr), p. 2-1 | [P] | `EXPERIMENT` |
+| `alg.edf.<class>.band_edges_m` | $`e_j`$ | Lower range edges | m | `array<float64>` | None; required | [0, inf); Length 1 to 16 | Partition the estimated range at request time (ADR-0092) | [A] | `EXPERIMENT` |
+| `alg.edf.<class>.period_us` | $`T_j`$ | Period by band | µs | `array<int64>` | None; required | [100000, 10000000]; Length 1 to 16 | Hold request settings fixed when comparing dispatchers (ADR-9010) | [A] | `EXPERIMENT` |
+| `alg.edf.<class>.k` | $`k_j`$ | Dwells by band | — | `array<int64>` | None; required | [1, 5]; Length 1 to 16 | [Blair and Watson (1996)](C_references.md#blair1996tr), p. 2-1 | [P] | `EXPERIMENT` |
 
 **Record of ALG-EDF-v1** ([registry](../../registry/alg.toml))
 
 | Field | Specification |
 |---|---|
 | Variants | `STATIC` (default, only variant) uses [EQ-09-004](#eq-09-004). |
-| Domain and errors | Configuration reports `E-CFG` for a band period below 100,000 µs (`CFG_REVISIT_MIN`), other out-of-range values or lengths (`CFG_RANGE`), a missing table (`CFG_REQUIRED`) or inconsistent [table settings](#923-parameters) (`CFG_CROSS_KEY`). The [host](08_resource_management.md#822-creation-constraints) returns `ERR_OUT_OF_RANGE` for a periodic request below $`T_{min}`$ or a `SKIP` expiry at or before the later of release and request time. |
+| Domain and errors | Configuration reports `E-CFG` for a band period below 100,000 µs (`CFG_REVISIT_MIN`), other out-of-range values or lengths (`CFG_RANGE`), a missing table (`CFG_REQUIRED`) or inconsistent [table settings](#923-parameters), including a period below the configured spacing (`CFG_CROSS_KEY`, X28). The [host](08_resource_management.md#822-creation-constraints) returns `ERR_OUT_OF_RANGE` for a periodic request below $`T_{min}`$. |
 | Code | [edf.cpp](../../src/plugins/edf/edf.cpp) |
 | Tests | [TV-ALG-001](#tv-alg-001), [TST-ALG-006](#tst-alg-006) |
-| Sources | [Jeffay et al. (1991)](C_references.md#jeffay1991nonpreemptive), sec. 4, p. 5, theorem 4.3, for host dispatch. |
+| Sources | [Jeffay et al. (1991)](C_references.md#jeffay1991nonpreemptive), sec. 4, pp. 5–6, theorem 4.3, for host dispatch. |
 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
-| <a id="req-alg-006"></a>REQ-ALG-006 | [ALG-EDF-v1](#alg-edf-v1) shall use [EQ-09-004](#eq-09-004) for period and dwell count, [EQ-09-001](#eq-09-001) for the first window and [the overload rule](08_resource_management.md#mdl-rrm-overload-v1) for periodic successors. | Six band choices and five sets of release, deadline, start, end (µs) and dwell count agree exactly. Under `SKIP` the first expiry equals its deadline and the replacement is periodic. | [test_edf.cpp](../../tests/unit/rrm/test_edf.cpp) `[TST-ALG-006]` and `[edf]` |
+| <a id="req-alg-006"></a>REQ-ALG-006 | [ALG-EDF-v1](#alg-edf-v1) shall use [EQ-09-004](#eq-09-004) for period and dwell count, [EQ-09-001](#eq-09-001) for the first window and [the periodic release rule](08_resource_management.md#mdl-rrm-overload-v1) for periodic successors. | Six band choices and five sets of release, deadline, start, end (µs) and dwell count agree exactly. When blocked until 600,000 µs, the first look starts 100,000 µs after its deadline and the successor is released at 700,000 µs. | [test_edf.cpp](../../tests/unit/rrm/test_edf.cpp) `[TST-ALG-006]` and `[edf]` |
 
 ## 9.3 Weighted-key policies
 
@@ -302,7 +306,7 @@ WMDD chooses job 3, default WEDD chooses job 2 and `PLAIN` chooses job 1. If onl
 
 ### 9.3.3 Combining with L1
 
-The tracking jobs that L1 requests affect the order through their deadlines and, for WMDD, their dwell counts. The following comparisons with EDF assume finite keys. Each condition on weights or execution times must hold for **every eligible job**, including scheduled search.
+The tracking jobs that L1 requests affect the order through their deadlines and, for WMDD, their execution times. For equal counts, the [radar's choice of dwell length](06_radar_sensor_model.md#eq-06-092) can still give different costs. Dispatchers read `exec_us` from the job. The following comparisons with EDF assume finite keys. Each condition on weights or execution times must hold for **every eligible job**, including scheduled search.
 
 - With equal weights, either WEDD key is nondecreasing in deadline. Equal keys fall back to EDF, so the complete order is EDF [D].
 - With equal weights and equal execution times the same argument applies to WMDD. If only the weights agree, WMDD can reverse the EDF order of $`A`$ then $`B`$ when $`C_A>\max(C_B,d_B-t)`$ and the computed keys remain distinct. This holds even at equal deadlines [D].
@@ -385,9 +389,7 @@ Subtract in signed 64-bit µs and convert once. The conversion is exact for inte
 
 ### 9.3a.3 Properties
 
-A periodic job initially has $`D_J=T`$ under every overload rule. An [edit to a pending job](08_resource_management.md#alg-8-17) can change $`D_J`$ while leaving `period_us` unchanged. For `INIT` and `CONFIRM`, DM sees the host's acquisition allowance ([EQ-08-030](08_resource_management.md#eq-08-030)). For `SEARCH` it sees the search relative deadline ([EQ-08-024](08_resource_management.md#eq-08-024)).
-
-A [`FAST` relook](08_resource_management.md#eq-08-029) created by the host has $`D_J=T_{min}`$. When the host advances an existing job, its old $`d_J-r_J`$ becomes the new $`D_J`$. The key's integer input therefore changes only if the old release had been clamped [D].
+A periodic job initially has $`D_J=T`$. An [edit to a pending job](08_resource_management.md#alg-8-17) can change $`D_J`$ while leaving `period_us` unchanged. For `INIT` and `CONFIRM`, DM sees the host's acquisition allowance ([EQ-08-030](08_resource_management.md#eq-08-030)). For `SEARCH` it sees the search relative deadline ([EQ-08-024](08_resource_management.md#eq-08-024)).
 
 For example, at 900,000 µs consider two eligible jobs with $`(r^{req},r,d)`$ in µs. Job 1 has (500,000, 500,000, 950,000) and job 2 has (600,000, 750,000, 1,000,000). EDF selects job 1. DM compares 450,000 with 400,000 and selects job 2. The 150,000 µs clamp on job 2 does not enter its key [D].
 
@@ -530,8 +532,8 @@ Using the [L1 reference time](#914-l1-request-rules), choose the interval, then 
 | `alg.vkb.t_max_us` | $`H`$ | Maximum interval | µs | `int64` | 4000000 | [100000, 60000000] | Bound the prediction horizon (ADR-0098) | [A] | `EXPERIMENT` |
 | `alg.vkb.snr_control` | — | Count rule | — | `enum{OFF, K-SELECT}` | OFF | — | Keep the declared energy by default (ADR-0098) | [A] | `EXPERIMENT` |
 | `alg.vkb.sn0_db` | $`y_0`$ | Target and analytical fallback | dB | `float64` | 18.0 | [0, 40] | [van Keuk and Blackman (1993)](C_references.md#vankeuk1993phased), pp. 192–193 | [P] | `EXPERIMENT · experimental` |
-
-`ANALYTIC` also requires two inputs without defaults, `alg.vkb.analytic.sigma_mps2` ($`\Sigma`$, m/s²) and `alg.vkb.analytic.theta_s` ($`\Theta`$, s). Both are experimental `float64` inputs in the `EXPERIMENT` layer, lie in $`(0,1{,}000]`$ and apply to every track.
+| `alg.vkb.analytic.sigma_mps2` | $`\Sigma`$ | Acceleration standard deviation | m/s² | `float64` | None; required if `ALG-VKB-v1 = ANALYTIC` | (0, 1000] | Use one user-supplied value for all tracks | [A] | `EXPERIMENT · experimental` |
+| `alg.vkb.analytic.theta_s` | $`\Theta`$ | Acceleration correlation time | s | `float64` | None; required if `ALG-VKB-v1 = ANALYTIC` | (0, 1000] | Use one user-supplied value for all tracks | [A] | `EXPERIMENT · experimental` |
 
 **Record of ALG-VKB-v1** ([registry](../../registry/alg.toml))
 
@@ -664,11 +666,19 @@ Here $`t`$ is the dispatch time. For a `TRACK` job, $`\tau(J)`$ is its track's s
 ```math
 \begin{aligned}
 \tau_i&\gets r_J &&\text{on first sight of track }i,\\
-\tau_i&\gets \tau_i+(d_J-r_J) &&\text{when accounting for a start of }J.
+\tau_i&\gets \tau_q+\Delta_J &&\text{for a job }J\text{ after look }q\text{ has started,}\\
+\Delta_J&=\begin{cases}
+d_q-r^{req}_q & \text{if }J\text{ is }\mathtt{PERIODIC},\\
+d_J-r^{req}_J & \text{if }J\text{ is }\mathtt{EXPLICIT}.
+\end{cases}
 \end{aligned}
 ```
 
-Follow the [start accounting procedure](#915-l2-key-rules), including initialization for tracks whose jobs lose the first selection. On the next call, use `time_add` to advance the due time of a track whose job started. Because the increment uses the effective release, clamping can shorten it.
+In this section a look of a track means a started `TRACK` job. `INIT` and `CONFIRM` looks do not count. Look $`q`$ is the last such look of the track and $`\tau_q`$ its due time. The increment $`\Delta_J`$ is the revisit interval from that look to $`J`$, for which TB takes a relative deadline. Without delays a `PERIODIC` successor is released at the deadline of look $`q`$, so the interval is that of look $`q`$. An [adaptive policy](#eq-09-002) chooses the interval after look $`q`$ and requests the next look for the start of that look plus the interval, with a deadline one interval later. The interval is then that of $`J`$. Behind VKB or WB the due time therefore advances by the interval chosen after look $`q`$, not by the one chosen before it.
+
+TB knows the interval of an explicit request only from its deadline, so place it behind a policy whose deadlines lie one interval after the release. With earlier deadlines, the due times of a track fall further behind its releases with every look, which puts older tracks first. With later deadlines they run ahead, which puts newer tracks first.
+
+Follow the [start accounting procedure](#915-l2-key-rules), including initialization for tracks whose jobs lose the first selection. Until a look of the track has started, its due time stays the release at first sight. On the call after a start, save $`\tau_q`$ and $`d_q-r^{req}_q`$. Compute the due time with `time_add` at every selection in which the track has an eligible job, so that it follows an explicit job that the policy moves or replaces. Keep $`\tau_q`$ if the sum leaves the [time range](03_execution_semantics.md#inf-time-v1). A clamp that delays the effective release leaves the increment unchanged, even when the job is released after its deadline.
 
 <a id="eq-09-055"></a>
 **EQ-09-055 Selection key** [D] from [EQ-09-053](#eq-09-053) with release and ID [A] to break ties consistently
@@ -680,7 +690,9 @@ J^*=\underset{J\in\mathcal E(t)}{\arg\min}\,
 
 Scan once for the smallest tuple, using the configured level $`\ell(J)`$ for the job's kind. The current time cancels because it is common to all jobs. At the default levels even a `TRACK` job with a negative balance precedes search, so a continuous supply of higher-level jobs can starve search [D].
 
-For example, consider two eligible `TRACK` jobs at 550,000 µs, with default levels. Job 7 has release 400,000 µs, deadline 700,000 µs and stored due time 500,000 µs. Job 8 has release 450,000 µs, deadline 750,000 µs and due time 420,000 µs. With no saved choice, the balances are 50,000 and 130,000 µs, so job 8 wins despite its later release. If it starts and the track remains, the next call advances its due time to 720,000 µs [D].
+Under a lasting overload of tracking alone, TB also makes new tracks wait. If tracks with constant intervals ask for $`U>1`$ times the antenna time over a duration $`L`$, the due times of the older tracks fall behind by about $`(1-1/U)L`$. A new track starts with its release as due time and gets no look until its own delay has reached theirs, about $`(U-1)L`$ later. After 60 s at 1.2 times the antenna time this is 12 s [D]. First-come, first-served among overdue jobs, as in the source, would let it wait only for the jobs already released.
+
+For example, consider two eligible `TRACK` jobs at 550,000 µs, with default levels and no clamped release. Job 7 has release 400,000 µs, deadline 700,000 µs and stored due time 500,000 µs. Job 8 has release 450,000 µs, deadline 750,000 µs and due time 420,000 µs. With no saved choice, the balances are 50,000 and 130,000 µs, so job 8 wins despite its later release. If it starts and the track remains, a periodic successor is due 300,000 µs later, at 720,000 µs. If the policy instead asks for an explicit look with a relative deadline of 100,000 µs, the next job is due at 520,000 µs [D].
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
@@ -693,14 +705,14 @@ For example, consider two eligible `TRACK` jobs at 550,000 µs, with default lev
 | Field | Specification |
 |---|---|
 | Variants | `CAYIR2018` (default, only variant) uses [EQ-09-055](#eq-09-055). |
-| Deviations | PRM-922 replaces the chosen increment with elapsed time. |
+| Deviations | PRM-922 replaces the chosen increment with elapsed time. PRM-933 compares the balances of overdue jobs, which the source serves first-come, first-served. |
 | Code | [tb.cpp](../../src/plugins/tb/tb.cpp) |
 | Tests | [TV-ALG-016](#tv-alg-016), [TST-ALG-015](#tst-alg-015) |
 | Sources | [Çayır and Candan (2018)](C_references.md#cayir2018performance), sec. II-A. |
 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
-| <a id="req-alg-020"></a>REQ-ALG-020 | [ALG-TB-v1](#alg-tb-v1) shall select by [EQ-09-053](#eq-09-053)–[EQ-09-055](#eq-09-055) and advance the stored due time for a started `TRACK` job on the next selection while the entry exists. | Exact job IDs and due times in µs at the checks in [TV-ALG-016](#tv-alg-016). | [test_tb.cpp](../../tests/unit/plugins_l1/test_tb.cpp) `[tb][tv]` |
+| <a id="req-alg-020"></a>REQ-ALG-020 | [ALG-TB-v1](#alg-tb-v1) shall select by [EQ-09-053](#eq-09-053)–[EQ-09-055](#eq-09-055) and, after a look of a track has started, set the due time of its next job by [EQ-09-054](#eq-09-054) while the entry exists. | Exact job IDs and due times in µs at the checks in [TV-ALG-016](#tv-alg-016). | [test_tb.cpp](../../tests/unit/plugins_l1/test_tb.cpp) `[tb][tv]` |
 
 ## 9.9 Managed-radar example rules
 
@@ -741,7 +753,7 @@ Here $`\mu_{CT}`$ and $`\mu_{CV}`$ are the tracker's probabilities of the [coord
 
 **3. Form the candidate set at dispatch.** Scan the eligible set for a job other than `SEARCH`. With `TRACK-FIRST`, exclude search if there is such a job. In every other case retain all eligible jobs. Call the resulting set $`A`$.
 
-**4. Score each candidate.** For a `TRACK` job, including a new [host relook](08_resource_management.md#eq-08-029), use the classification that L1 saved for its track. With no entry, use nonmaneuvering.
+**4. Score each candidate.** For a `TRACK` job, use the classification that L1 saved for its track. With no entry, use nonmaneuvering.
 
 <a id="eq-09-057"></a>
 **EQ-09-057 Dispatch priority** [P] for the manager settings, with one host priority [A] to include initialization
@@ -771,20 +783,20 @@ For example, let a surviving track's look start at 1,000,000 µs and end with $`
 
 ### 9.9.3 Differences from the documentation
 
-[Section 9.9.1](#991-recorded-documentation-rules) compares PHAROS with the documented manager. The citations for `maneuver_mode` and `search_select` apply to their defaults.
+[Section 9.9.1](#991-recorded-documentation-rules) compares PHAROS with the documented manager. The citations for `maneuver_mode` and `search_select` apply to their defaults. PHAROS adds `NON-CV` (PRM-924) and `PRIORITY` (PRM-923) as alternatives.
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
 | `alg.mwmr.revisit_man_us` | $`T_M`$ | Maneuvering interval | µs | `int64` | 250000 | [100000, 10000000] | [MathWorks (2026)](C_references.md#mw-managed-radar-example), manager settings | [P] | `EXPERIMENT · experimental` |
 | `alg.mwmr.revisit_non_us` | $`T_N`$ | Nonmaneuvering interval | µs | `int64` | 1250000 | [100000, 10000000] | [MathWorks (2026)](C_references.md#mw-managed-radar-example), manager settings | [P] | `EXPERIMENT · experimental` |
 | `alg.mwmr.maneuver_prob_th` | $`p_0`$ | Maneuver threshold | — | `float64` | 0.6 | (0, 1) | [MathWorks (2026)](C_references.md#mw-managed-radar-example), classification rule | [P] | `EXPERIMENT · experimental` |
-| `alg.mwmr.maneuver_mode` | — | Probability rule | — | `enum{CT, NON-CV}` | CT | — | [MathWorks (2026)](C_references.md#mw-managed-radar-example), classification rule | [P] | `EXPERIMENT · experimental` |
+| `alg.mwmr.maneuver_mode` | — | Probability rule | — | `enum{CT, NON-CV}` | CT | — | [MathWorks (2026)](C_references.md#mw-managed-radar-example), classification rule | [P] + [A] | `EXPERIMENT · experimental` |
 | `alg.mwmr.prio_search` | $`P_S`$ | Search base | — | `float64` | 1000.0 | [0, 1e6] | [MathWorks (2026)](C_references.md#mw-managed-radar-example), manager settings | [P] | `EXPERIMENT · experimental` |
 | `alg.mwmr.prio_confirm` | $`P_C`$ | Host priority | — | `float64` | 3000.0 | [0, 1e6] | [MathWorks (2026)](C_references.md#mw-managed-radar-example), manager settings | [P] | `EXPERIMENT · experimental` |
 | `alg.mwmr.prio_track_man` | $`P_M`$ | Maneuvering priority | — | `float64` | 2500.0 | [0, 1e6] | [MathWorks (2026)](C_references.md#mw-managed-radar-example), manager settings | [P] | `EXPERIMENT · experimental` |
 | `alg.mwmr.prio_track_non` | $`P_N`$ | Nonmaneuvering priority | — | `float64` | 1500.0 | [0, 1e6] | [MathWorks (2026)](C_references.md#mw-managed-radar-example), manager settings | [P] | `EXPERIMENT · experimental` |
 | `alg.mwmr.prio_search_step` | $`\Delta{}P`$ | Increment | — | `float64` | 100.0 | [0, 1e6] | [MathWorks (2026)](C_references.md#mw-managed-radar-example), search update | [P] | `EXPERIMENT · experimental` |
-| `alg.mwmr.search_select` | — | Candidate rule | — | `enum{TRACK-FIRST, PRIORITY}` | TRACK-FIRST | — | [MathWorks (2026)](C_references.md#mw-managed-radar-example), selection rule | [P] | `EXPERIMENT · experimental` |
+| `alg.mwmr.search_select` | — | Candidate rule | — | `enum{TRACK-FIRST, PRIORITY}` | TRACK-FIRST | — | [MathWorks (2026)](C_references.md#mw-managed-radar-example), selection rule | [P] + [A] | `EXPERIMENT · experimental` |
 | `alg.mwmr.age_step_us` | $`D`$ | Waiting interval | µs | `int64` | 50000 | [1000, 1000000] | Match the update period (ADR-0100) | [A] | `EXPERIMENT · experimental` |
 
 **Record of ALG-MWMR-v1** ([registry](../../registry/alg.toml))
@@ -817,7 +829,7 @@ In sec. 3.2, table 1, a tracking count above three denotes stable tracking. A mi
 
 ### 9.9a.2 Mapping to PHAROS
 
-PHAROS omits the 50 ms execution queue, so HPEDF ranks eligible jobs at each dispatch using the times from L1 and the host. [MDL-RRM-OVERLOAD-v1](08_resource_management.md#mdl-rrm-overload-v1) governs overdue jobs. A missed detection on a stable track gives the next tracking job priority `alg.hpedf.prio_miss`. A surviving track keeps that priority through consecutive missed detections without returning to search.
+PHAROS omits the 50 ms execution queue, so HPEDF ranks eligible jobs at each dispatch using the times from L1 and the host. An overdue job can still [qualify for dispatch](08_resource_management.md#eq-08-004). A missed detection on a stable track gives the next tracking job priority `alg.hpedf.prio_miss`. A surviving track keeps that priority through consecutive missed detections without returning to search.
 
 Read the number $`u_i`$ of consecutive missed detections from `TrackView.consecutive_misses`. A detection assigned to the track in its own look or an [opportunistic update](../model_guide.md#37-association-and-update) from another track's look clears the count. To measure stability during tracking [A], HPEDF counts only started `TRACK` jobs in $`N_i`$ (ADR-9022). If the view or counter is missing, use zero for the corresponding input.
 
@@ -949,17 +961,17 @@ The [example L2 policy](../policy_guide.md#a-complete-l2-policy) is [`ALG-EXT-CL
 | <a id="tst-alg-003"></a>TST-ALG-003 | Layer validation for 81 ordered lists, parameter delivery, Static with four L2 owners in both orders and separate checks of permissions and layer ownership during configuration validation. | Exact counts in [REQ-ALG-003](#req-alg-003). | [test_matrix.cpp](../../tests/unit/plugins_l2/test_matrix.cpp) `[policies_l2][tst][matrix]`, [test_s2.cpp](../../tests/unit/plugins_l1/test_s2.cpp) `[s2]` |
 | <a id="tst-alg-004"></a>TST-ALG-004 | Final ID tie for the three keys and HPEDF, and host comparison of signed zeros. | Exact order or winning ID. | [test_keys.cpp](../../tests/unit/plugins_l2/test_keys.cpp) `[policies_l2][dm][wmdd][wedd][hpedf]`, [test_manager.cpp](../../tests/unit/rrm/test_manager.cpp) `[rrm]` |
 | <a id="tst-alg-005"></a>TST-ALG-005 | Plug-in record with sample permissions, decision metadata and counters. Two decision arrays and the admission rule in TV-LOG-006. | Exact fields and array contents. | [test_models.cpp](../../tests/unit/manifest/test_models.cpp) `[manifest][models]`, [test_tv_log_006.cpp](../../tests/unit/manifest/test_tv_log_006.cpp) `[manifest][TV-LOG-006]` |
-| <a id="tst-alg-006"></a>TST-ALG-006 | [TV-ALG-001](#tv-alg-001), host EDF and both API defaults, Static with host EDF, `SKIP` replacement and deferred admission, including admission at the old deadline. TV-SCN-012 also checks the period floor. | Exact times in µs and job fields checked. | [test_edf.cpp](../../tests/unit/rrm/test_edf.cpp) `[TST-ALG-006]` and `[edf]`, [test_policy_api.cpp](../../tests/unit/rrm/test_policy_api.cpp) `[rrm][policy][edf]` and `[rrm][policy][admission]`, [test_validate.cpp](../../tests/unit/config/test_validate.cpp) `[config][validate][TV-SCN-012]` |
+| <a id="tst-alg-006"></a>TST-ALG-006 | [TV-ALG-001](#tv-alg-001), host EDF and both API defaults, Static with host EDF, late starts and deferred admission, including admission at the old deadline. TV-SCN-012 also checks the period floor. | Exact times in µs and job fields checked. | [test_edf.cpp](../../tests/unit/rrm/test_edf.cpp) `[TST-ALG-006]` and `[edf]`, [test_policy_api.cpp](../../tests/unit/rrm/test_policy_api.cpp) `[rrm][policy][edf]` and `[rrm][policy][admission]`, [test_validate.cpp](../../tests/unit/config/test_validate.cpp) `[config][validate][TV-SCN-012]` |
 | <a id="tst-alg-007"></a>TST-ALG-007 | Weighted rows of [TV-ALG-002](#tv-alg-002), equal-weight properties and closed-loop choices with both WEDD modes. | Vector tolerances and exact orders or IDs. | [test_keys.cpp](../../tests/unit/plugins_l2/test_keys.cpp) `[TST-ALG-007]` and `[policies_l2][wmdd][wedd][dm]`, [test_closed_loop.cpp](../../tests/unit/plugins_l2/test_closed_loop.cpp) `[policies_l2][loop]` |
 | <a id="tst-alg-013"></a>TST-ALG-013 | [TV-ALG-008](#tv-alg-008), [TV-ALG-009](#tv-alg-009) and [TV-ALG-018](#tv-alg-018). With growing covariance the harness checks both clamps, crossings and nonincreasing intervals. Other cases check angle clipping and retained or shifted admission windows. | Vector tolerances, clipped elevation within `1e-15` rad, normalized radius relative `1e-14` and exact request times in µs. | [test_vkb.cpp](../../tests/unit/plugins_l1/test_vkb.cpp) `[vkb][tv]` and `[vkb]`, [test_harness_runs.cpp](../../tests/unit/plugins_l1/test_harness_runs.cpp) `[vkb][harness]`, [test_l1_deferred.cpp](../../tests/unit/rrm/test_l1_deferred.cpp) `[vkb][admission]` |
 | <a id="tst-alg-014"></a>TST-ALG-014 | [TV-ALG-010](#tv-alg-010), endpoint cases, an exception on a missing measurement, four reduced-factor decisions with shorter intervals in the harness and deferred admission. | Vector tolerances and exact request times in µs. | [test_wb.cpp](../../tests/unit/plugins_l1/test_wb.cpp) `[wb]`, [test_harness_runs.cpp](../../tests/unit/plugins_l1/test_harness_runs.cpp) `[wb][harness]`, [test_l1_deferred.cpp](../../tests/unit/rrm/test_l1_deferred.cpp) `[wb][admission]` |
-| <a id="tst-alg-015"></a>TST-ALG-015 | [TV-ALG-016](#tv-alg-016), track deletion and accumulated due times by track over repeated dispatches. | Exact IDs and µs. | [test_tb.cpp](../../tests/unit/plugins_l1/test_tb.cpp) `[tb][tv]` and `[tb]`, [test_harness_runs.cpp](../../tests/unit/plugins_l1/test_harness_runs.cpp) `[tb][harness]` |
-| <a id="tst-alg-016"></a>TST-ALG-016 | [TV-ALG-017](#tv-alg-017), relook and deletion, `NON-CV`, changes of interval through a maneuver, two competing starts and deferred admission. | Exact priorities, IDs and µs. | [test_mwmr.cpp](../../tests/unit/plugins_l1/test_mwmr.cpp) `[mwmr][tv]` and `[mwmr]`, [test_harness_runs.cpp](../../tests/unit/plugins_l1/test_harness_runs.cpp) `[mwmr][harness]`, [test_l1_deferred.cpp](../../tests/unit/rrm/test_l1_deferred.cpp) `[mwmr][admission]` |
+| <a id="tst-alg-015"></a>TST-ALG-015 | [TV-ALG-016](#tv-alg-016), intervals that change from look to look, jobs moved or replaced before they start, track deletion and accumulated due times by track over repeated dispatches with periodic and explicit requests. | Exact IDs and µs. | [test_tb.cpp](../../tests/unit/plugins_l1/test_tb.cpp) `[tb][tv]` and `[tb]`, [test_harness_runs.cpp](../../tests/unit/plugins_l1/test_harness_runs.cpp) `[tb][harness]` |
+| <a id="tst-alg-016"></a>TST-ALG-016 | [TV-ALG-017](#tv-alg-017), track priority before and after deletion, `NON-CV`, changes of interval through a maneuver, two competing starts and deferred admission. | Exact priorities, IDs and µs. | [test_mwmr.cpp](../../tests/unit/plugins_l1/test_mwmr.cpp) `[mwmr][tv]` and `[mwmr]`, [test_harness_runs.cpp](../../tests/unit/plugins_l1/test_harness_runs.cpp) `[mwmr][harness]`, [test_l1_deferred.cpp](../../tests/unit/rrm/test_l1_deferred.cpp) `[mwmr][admission]` |
 | <a id="tst-alg-019"></a>TST-ALG-019 | [TV-ALG-019](#tv-alg-019) includes all 5,460 type sequences of lengths one to six. At default weight 116 choices differ from EDF, all at length six. Other cases check deletion and choices with host jobs and missed detections. | Exact counts and selections. | [test_hpedf.cpp](../../tests/unit/plugins_l2/test_hpedf.cpp) `[TST-ALG-019]` and `[policies_l2][hpedf]`, [test_closed_loop.cpp](../../tests/unit/plugins_l2/test_closed_loop.cpp) `[policies_l2][loop][hpedf]` |
 | <a id="tst-alg-020"></a>TST-ALG-020 | DM rows of [TV-ALG-020](#tv-alg-020), equal relative deadlines and dispatch with clamped requests. | Exact keys and orders. | [test_keys.cpp](../../tests/unit/plugins_l2/test_keys.cpp) `[TST-ALG-020]` and `[policies_l2][wmdd][wedd][dm]`, [test_closed_loop.cpp](../../tests/unit/plugins_l2/test_closed_loop.cpp) `[policies_l2][loop][dm]` |
 | <a id="tst-sys-011"></a>TST-SYS-011 | CLASSFP and EDF start orders for three jobs and result-hash equivalence in `scn_load_base`. | Exact IDs, start times in µs and hash equality for that scenario. | [test_dispatch.cpp](../../tests/plugin/test_dispatch.cpp) `[extension-order][TST-SYS-011]`, [test_workflow.py](../../tests/plugin/test_workflow.py) `equivalence` |
 
-TV-ALG-011, TV-ALG-013, TV-ALG-014, TV-ALG-015, TST-ALG-012 and TST-ALG-018 have no public test in v1.0.1.
+TST-ALG-012 and TST-ALG-018 have no public test.
 
 ## 9.13 Open items
 

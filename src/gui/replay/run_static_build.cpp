@@ -223,8 +223,7 @@ RunStatic run_static_without_models(const RunIdentity& id, const TomlValue& c, c
       if (m.value.is_string()) rs.models.push_back(ModelStatic{m.key, m.value.as_string()});
     }
   }
-  // SPEC-GAP: the plug-in metadata of 13.2.3 (layers, counter names) comes from the plug-in registration table of
-  // the build, which sim_app holds; only the ALG IDs and variants of the configuration are filled here.
+  // Reconstruct each plug-in's ALG ID and variant from the recorded configuration.
   if (const TomlValue* plugins = at(c, "policy.plugins"); plugins != nullptr && plugins->is_array()) {
     for (const TomlValue& p : plugins->as_array()) {
       if (!p.is_string()) continue;

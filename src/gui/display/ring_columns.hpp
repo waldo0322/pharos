@@ -4,8 +4,7 @@
 // unit and the 13.4.4 quantity kind the screens use by default. Names, formats and units are the CH12 schema tables
 // (events.csv 12.3.3, dwells.csv 12.4.1, detections.csv 12.4.2, looks.csv 12.5.2, truth.csv 12.6.3, eval_events.csv
 // 12.6.5); the format letters are checked at compile time against kRingColumnTypes (gui/model/ring.hpp).
-// SPEC-GAP: the quantity kind of a column is not given by the spec where 13.4.4 has no row for it (see quantity.hpp);
-// screens may show a column with another kind (EVENTS chooses by event for i1, i2, f1 - f3).
+// Screens can override the default quantity for a column. EVENTS chooses by event for i1, i2 and f1 - f3.
 #pragma once
 
 #include <array>
@@ -107,7 +106,7 @@ inline constexpr std::array<ColumnInfo, 29> kDetColumns{{
     {"truth_n_contrib", 'I', "", Quantity::COUNT},
 }};
 // looks.csv (cov_ij: the EQ-12-005 upper triangle, units m^2, m^2/s, m^2/s^2 by block)
-inline constexpr std::array<ColumnInfo, 125> kLookColumns{{
+inline constexpr std::array<ColumnInfo, 126> kLookColumns{{
     {"run", 'I', "", Quantity::COUNT},
     {"job_id", 'U', "", Quantity::COUNT},
     {"task_kind", 'S', "", Quantity::TOKEN},
@@ -233,6 +232,7 @@ inline constexpr std::array<ColumnInfo, 125> kLookColumns{{
     {"man1", 'B', "", Quantity::FLAG},
     {"man2", 'B', "", Quantity::FLAG},
     {"man3", 'B', "", Quantity::FLAG},
+    {"dwell_us", 'I', "µs", Quantity::DURATION},
 }};
 // events.csv (i1, i2, f1 - f3 carry event-dependent units, 12.3.2)
 inline constexpr std::array<ColumnInfo, 17> kEventColumns{{

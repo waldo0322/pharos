@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // src/control/plugin_host/timeline_view.cpp (sim_control). TimelineView of CH08 8.15.4 as plugins see it: INIT and
-// CONFIRM jobs carry track 0 (8.6a.1), last_deadline_us and U_nom count visible tracks only (EQ-08-039), deleted
+// CONFIRM jobs carry track 0 (8.6.4), last_deadline_us and U_nom count visible tracks only (EQ-08-039), deleted
 // tracks are the visible tracks that ended, and the block time is nominal (not cut at T_end).
 #include "control/plugin_host/host.hpp"
 #include "control/rrm/accounting.hpp"
@@ -36,7 +36,15 @@ Time HostTimelineView::last_deadline_us(TrackId track) const {
   return host_.rrm().record(ids.back())->deadline_us;   // largest JobId, any state
 }
 
-std::span<const plugin::DeletedTrack> HostTimelineView::deleted_tracks() const { return host_.deleted_tracks(); }
+std::span<const plugin::DeletedTrack> HostTimelineView::deleted_tracks() const {
+  // A copy per call, buffered like unstarted_jobs(): a drop in the same hook extends the host's list.
+  if (!host_.in_plugin_call() && !deleted_.empty()) deleted_.resize(1);
+  std::vector<plugin::DeletedTrack>& buf =
+      (host_.in_plugin_call() || deleted_.empty()) ? deleted_.emplace_back() : deleted_.front();
+  const std::span<const plugin::DeletedTrack> ended = host_.deleted_tracks();
+  buf.assign(ended.begin(), ended.end());
+  return buf;
+}
 
 plugin::OccupancyUs HostTimelineView::occupancy() const { return host_.rrm().occupancy(host_.now()); }
 

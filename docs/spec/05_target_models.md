@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # 05 Target models
 
-Describes PHAROS v1.0.1.
+Describes PHAROS v1.1.0.
 
 ## 5.0 Scope and conventions
 
@@ -90,7 +90,7 @@ A policy has no target lookup. With `oracle.enabled`, the experimental `oracle_a
 
 Evaluation ticks start at zero and recur every 50,000 µs through scenario end. At each `EVAL_TICK`, query targets in ID order and record only live states before calling the evaluator.
 
-The `truth/1` sample hashes the target ID, time and three ENU vectors in position, velocity, acceleration order. At level `L2` or higher [`truth.csv`](../../schemas/truth.schema.toml) also gives range, bearing, elevation, coverage and mean RCS ([CH12 12.6.3](12_logs_manifest.md#1263-truthcsv)).
+The `truth/1` sample hashes the target ID, time and three ENU vectors in position, velocity, acceleration order. At level `L2` or higher [`truth.csv`](../../schemas/truth.schema.toml) also gives range, bearing, elevation, potential coverage with the [longest dwell](06_radar_sensor_model.md#mdl-rad-dwell-v1) and mean RCS ([CH12 12.6.3](12_logs_manifest.md#1263-truthcsv)). Range, bearing and elevation stay empty for a target less than 1 m from the radar, where they are undefined.
 
 <a id="mdl-tgt-truthgrid-v1"></a>
 ## 5.1a MDL-TGT-TRUTHGRID-v1 Policy-independent truth generation
@@ -191,7 +191,7 @@ Evaluate each polynomial from left to right. Form each scalar coefficient before
 
 During scenario resolution, check every numerical node and the start of every closed-form segment. Also check the end of each `FLAT_LINE` because its altitude can change linearly. First apply the [finite-state check](#523-motion-law-eq-05-009-eq-05-015).
 
-On `FLAT`, altitude is site height plus the ENU up component. On `CURVED-SPHERE`, it is distance from the [sphere center](04_coordinates_earth.md#eq-04-022) minus the sphere radius. Record the minimum altitude and report the first checked time below 0 m (`E-CFG`, `SCN_ALT_NEG`).
+On `FLAT`, altitude is site height plus the ENU up component. On `CURVED-SPHERE`, it is distance from the [sphere center](04_coordinates_earth.md#eq-04-022) minus the sphere radius. Record the minimum altitude and report the first checked time more than $`10^{-6}`$ m below zero (`E-CFG`, `SCN_ALT_NEG`). The margin covers the rounding error of a target that flies at 0 m.
 
 ### 5.1a.5 Step size and error bounds (EQ-05-008)
 
@@ -292,7 +292,7 @@ Evaluate dot products as $`(x_1x_2+y_1y_2)+z_1z_2`$ and norms as the square root
 
 ### 5.2.2 Control channels (EQ-05-011)
 
-The three channels specify tangential acceleration $`a_t`$ and horizontal rightward acceleration $`a_h`$ in m/s², and pitch rate $`q`$ in rad/s. Each channel is a list of `[t_us, value]` pairs called knots. **Use nonnegative offsets from spawn in strictly increasing order.** A negative offset fails [time addition](00_document_guide.md#09-time-and-coordinate-conventions) with `E-RES`.
+The three channels specify tangential acceleration $`a_t`$ and horizontal rightward acceleration $`a_h`$ in m/s², and pitch rate $`q`$ in rad/s. Each channel is a list of `[t_us, value]` pairs called knots or breakpoints. **Use nonnegative offsets from spawn in strictly increasing order.** The spawn time plus each offset must also lie in the [time range](03_execution_semantics.md#eq-03-002). Scenario resolution refuses a target that breaks one of these rules (`E-CFG`, `SCN_MACRO`).
 
 An empty channel gives zero. For knots $`(t_i,c_i)`$, $`i=0,\ldots,L`$, evaluate the channel at integer offset $`t`$ as follows.
 
@@ -312,7 +312,7 @@ c_L & t\ge t_L,
 
 For $`w`$, take both differences in integer µs, convert each to binary64, then divide. Keep knots after stop because a ramp can cross the end of the lifetime.
 
-**Combining inputs (EQ-10-007).** Without macros, PHAROS takes the lists as written and does not check their order. With [macros](#527-maneuver-macros-eq-05-017-eq-05-019), it checks all three lists for strictly increasing times and copies $`a_t`$ unchanged.
+**Combining inputs (EQ-10-007).** Without macros, PHAROS takes the lists as written. With [macros](#527-maneuver-macros-eq-05-017-eq-05-019), it copies $`a_t`$ unchanged and adds the macros to $`q`$ and $`a_h`$.
 
 When expanding macros for each of $`q`$ and $`a_h`$, sort the union of explicit and expanded knot times and remove duplicates. At each time start with the explicit channel value and add the macros in input order, using zero outside each macro's span. Write the resulting channels to the resolved target and clear `segments.macros`.
 
@@ -344,9 +344,9 @@ The last coefficient compensates for the rotation of local up. On the sphere the
 
 On the sphere the first two relations still hold, but local north also rotates. To obtain course at a position, recompute east $`\mathbf E`$ and north $`\mathbf N`$ with [EQ-04-025](04_coordinates_earth.md#eq-04-025) and take $`\mathrm{atan2}(\mathbf e_h\cdot\mathbf E,\mathbf e_h\cdot\mathbf N)`$. On `FLAT` take `atan2` of the east and north components of $`\mathbf e_h`$ directly.
 
-**State check.** At each [altitude check time](#51a4-altitude-check), test all six position and velocity components for finiteness. A nonfinite state counts as a domain failure. Record the first such time and skip the remaining checks for that state. Continue checking later states.
+**State check.** At each [altitude check time](#51a4-altitude-check), test the magnitudes of position, velocity and acceleration for finiteness. A nonfinite state counts as a domain failure. Record the first such time. Skip the remaining checks for that state, or only the class limits if just the acceleration is nonfinite. Continue checking later states. A path with a nonfinite state gets no [coverage check](#510-domain-and-error-rules).
 
-For finite states, update the extrema and check altitude, speed $`v\ge50`$ m/s and $`\lvert\gamma\rvert\le80^\circ`$, then the class limits in [5.2.8](#528-class-limits-eq-05-021). The speed and angle bounds keep the denominators in [EQ-05-010](#eq-05-010) away from zero [A] (ADR-0055). At a turn or sphere start treated as level in [5.2.5](#525-closed-form-segments-eq-05-013-eq-05-014), use zero for the angle check. Check the actual angle at both ends of a flat straight line.
+For finite states, update the extrema and check altitude, speed $`v\ge50`$ m/s and $`\lvert\gamma\rvert\le80^\circ`$, then the class limits in [5.2.8](#528-class-limits-eq-05-021). Compare the declared start speed exactly. The speed at a checked state comes from the integrated velocity components, so it can fall slightly below 50 m/s although the target keeps that speed. Its comparison therefore allows a relative shortfall of $`10^{-5}`$. At 50 m/s, fifteen turns of 12 g reached $`3.2\times10^{-6}`$. The speed and angle bounds keep the denominators in [EQ-05-010](#eq-05-010) away from zero [A] (ADR-0055). At a turn or sphere start treated as level in [5.2.5](#525-closed-form-segments-eq-05-013-eq-05-014), use zero for the angle check. Check the actual angle at both ends of a flat straight line.
 
 ### 5.2.4 Initial state (EQ-05-012)
 
@@ -415,7 +415,7 @@ On the sphere, zero lateral acceleration gives a great circle and a nonzero valu
 
 ### 5.2.6 Interpreting an "n-g turn" (EQ-05-016)
 
-For a turn of $`n`$ standard gravities, compute the unsigned acceleration in m/s² before applying the direction. `LOADFACTOR` requires $`n\ge1`$.
+For a turn of $`n`$ standard gravities, compute the unsigned acceleration in m/s² before applying the direction. It must be positive, so `LATERAL` requires $`n\gt0`$ and `LOADFACTOR` $`n\gt1`$.
 
 <a id="eq-05-016"></a>
 **EQ-05-016 Two readings of the turn magnitude** [A] to distinguish lateral acceleration from total load
@@ -432,15 +432,15 @@ g_0\sqrt{n n-1} & \text{LOADFACTOR}.
 
 ### 5.2.7 Maneuver macros (EQ-05-017, EQ-05-019)
 
-Each entry of `target.segments.macros` has a `type` and spawn-relative integer times. The following fields define its shape.
+Each entry of `target.segments.macros` has a `type` and nonnegative integer times relative to spawn. The following fields define its shape.
 
 | `type` | Time fields, in order | Other fields |
 |---|---|---|
-| `TURN` | `t_on_us`, `t_off_us` | `dir` is `RIGHT` or `LEFT`. Supply exactly one of `a_pl_mps2` and `n_g`. Optional `a_pk_mps2` requires `a_pl_mps2` and must be at least as large. |
+| `TURN` | `t_on_us`, `t_off_us` | `dir` is `RIGHT` or `LEFT`. Supply exactly one of `a_pl_mps2`, which must be positive, and [`n_g`](#eq-05-016). Optional `a_pk_mps2` requires `a_pl_mps2` and must be at least as large. |
 | `PITCH-TRI` | `t0_us`, `tp_us`, `t1_us` | Supply either `dgamma_deg` or `level = true`. |
 | `PITCH-TRAP` | `t0_us`, `t1_us`, `t2_us`, `t3_us` | Same angle rule as for `PITCH-TRI`. |
 
-**Turn.** Let $`s=+1`$ for right and $`-1`$ for left, $`P`$ be the plateau acceleration supplied directly or by [EQ-05-016](#eq-05-016) and $`A`$ the optional peak. Write $`r=t_{\rm on}+\tau_r`$ for the end of the rise and $`f=t_{\rm off}+\tau_f`$ for the end of the fall. Here $`\tau_r,\tau_f`$ are the rise and fall durations and the overshoot duration is $`\tau_o`$. Use checked integer time addition.
+**Turn.** Let $`s=+1`$ for right and $`-1`$ for left, $`P`$ be the plateau acceleration supplied directly or by [EQ-05-016](#eq-05-016) and $`A`$ the optional peak. Write $`r=t_{\rm on}+\tau_r`$ for the end of the rise and $`f=t_{\rm off}+\tau_f`$ for the end of the fall. Here $`\tau_r,\tau_f`$ are the rise and fall durations and the overshoot duration is $`\tau_o`$. As for the [channels](#522-control-channels-eq-05-011), the spawn time plus each knot time must lie in the time range.
 
 <a id="eq-05-017"></a>
 **EQ-05-017 Turn contribution to the horizontal channel** [A] to join the plateau to zero with finite ramps
@@ -515,8 +515,8 @@ The ranges below apply to individual fields. The [joint checks](#510-domain-and-
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
-| `target.segments.x0_m` | $`x_0`$ | Initial east ground coordinate | m | `float64` | None; required if `kind = AIRCRAFT-SEGMENTS` or `kind = AIRCRAFT-RANDOM` | [-200000, 200000] | — | — | `SCENARIO` |
-| `target.segments.y0_m` | $`y_0`$ | Initial north ground coordinate | m | `float64` | None; required if `kind = AIRCRAFT-SEGMENTS` or `kind = AIRCRAFT-RANDOM` | [-200000, 200000] | — | — | `SCENARIO` |
+| `target.segments.x0_m` | $`x_0`$ | Initial east ground coordinate | m | `float64` | None; required if `kind = AIRCRAFT-SEGMENTS` or `kind = AIRCRAFT-RANDOM` | [-500000, 500000] | — | — | `SCENARIO` |
+| `target.segments.y0_m` | $`y_0`$ | Initial north ground coordinate | m | `float64` | None; required if `kind = AIRCRAFT-SEGMENTS` or `kind = AIRCRAFT-RANDOM` | [-500000, 500000] | — | — | `SCENARIO` |
 | `target.segments.alt_m` | $`h_0`$ | Initial altitude | m | `float64` | None; required if `kind = AIRCRAFT-SEGMENTS` or `kind = AIRCRAFT-RANDOM` | [0, 20000] | — | — | `SCENARIO` |
 | `target.segments.speed_mps` | $`v_0`$ | Initial speed | m/s | `float64` | None; required if `kind = AIRCRAFT-SEGMENTS` or `kind = AIRCRAFT-RANDOM` | (0, 1000] | — | — | `SCENARIO` |
 | `target.segments.course_deg` | $`\chi_0`$ | Initial course | deg | `float64` | None; required if `kind = AIRCRAFT-SEGMENTS` or `kind = AIRCRAFT-RANDOM` | [0, 360) | — | — | `SCENARIO` |
@@ -533,7 +533,7 @@ The ranges below apply to individual fields. The [joint checks](#510-domain-and-
 | Field | Specification |
 |---|---|
 | Variants | [`LATERAL` and `LOADFACTOR`](#eq-05-016) differ in the meaning of `n_g`. `LATERAL` is the default and `LOADFACTOR` is experimental. |
-| Domain and errors | `E-CFG` for invalid expansion (`SCN_MACRO`), speed or angle failure (`SCN_AIRCRAFT_DOMAIN`) or [negative altitude](#51a4-altitude-check). Exceeding a [class limit](#eq-05-021) gives `W-AIRLIM` (`SCN_AIRLIM`). Local basis failure gives `E-NUM`, `GEO_BASIS_POLE`. |
+| Domain and errors | `E-CFG` for invalid channel times or macros (`SCN_MACRO`), a speed or angle failure or a nonfinite state (`SCN_AIRCRAFT_DOMAIN`) or [negative altitude](#51a4-altitude-check). Exceeding a [class limit](#eq-05-021) gives `W-AIRLIM` (`SCN_AIRLIM`). Local basis failure gives `E-NUM`, `GEO_BASIS_POLE`. |
 | Numerical method | [5.2.5](#525-closed-form-segments-eq-05-013-eq-05-014) selects the closed form or the [truth grid](#mdl-tgt-truthgrid-v1) for each segment. |
 | Deviations | PRM-501 distinguishes turn magnitude from the figure plateau. PRM-510 omits attitude dynamics. |
 | Code | [aircraft_seg.cpp](../../src/world/target/aircraft_seg.cpp), [vec3.hpp](../../src/world/target/vec3.hpp), [element.cpp](../../src/world/scenario/element.cpp) |
@@ -771,7 +771,7 @@ During resolution `MARKOV-CT` expands to `AIRCRAFT-SEGMENTS`. With `SINGER-LAT` 
 
 Each cycle begins with a straight wait of $`D_{\rm cv}`$ seconds. The turn duration $`D_{\rm ct}`$ runs from the start of the rise to the start of the fall. The next wait begins when the lateral acceleration returns to zero. The [joint checks](#510-domain-and-error-rules) limit duration and acceleration.
 
-The upper magnitude $`a_{\max,i}`$ is the configured $`a_{\max}`$ except for a group member with a bound turn magnitude $`n_i`$. For that member use $`\min(a_{\max},a(n_i))`$ with [EQ-05-016](#eq-05-016). The [group check](#5112-aircraft-eq-05-063) covers every possible type before sampling.
+The upper magnitude $`a_{\max,i}`$ is the configured $`a_{\max}`$ except for a group member with a bound turn magnitude $`n_i`$. For that member use $`\min(a_{\max},a(n_i))`$ with [EQ-05-016](#eq-05-016). The [group check](10_scenarios.md#1037-target-group-schema) covers every possible type before sampling.
 
 <a id="eq-05-024"></a>
 **EQ-05-024 One turn cycle** [A] to vary onset, duration, magnitude and direction independently
@@ -850,7 +850,7 @@ The table gives the paths for explicit targets. For a random group, supply the s
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
-| `target.aircraft.markov.mean_straight_s` | $`\mu_{\rm cv}`$ | Mean straight wait | s | `float64` | 30.0 if `kind = AIRCRAFT-RANDOM`; otherwise none | [0.5, 3600] | [Blair and Watson (1996)](C_references.md#blair1996tr), pp. 4-1, 4-2 and 4-6 (30 s intervals) | [P] | `REFERENCE` |
+| `target.aircraft.markov.mean_straight_s` | $`\mu_{\rm cv}`$ | Mean straight wait | s | `float64` | 30.0 if `kind = AIRCRAFT-RANDOM`; otherwise none | [0.5, 3600] | [Blair and Watson (1996)](C_references.md#blair1996tr), pp. 4-1, 4-2 and 4-6 (30 s intervals) | [P] + [A] | `REFERENCE` |
 | `target.aircraft.markov.turn_min_s` | $`D_{\min}`$ | Minimum turn duration | s | `float64` | 5.0 if `kind = AIRCRAFT-RANDOM`; otherwise none | (0, inf) | Rounded lower duration from [5.3.5](#535-recon-fig-tables), ADR-0057 | [A] | `REFERENCE` |
 | `target.aircraft.markov.turn_max_s` | $`D_{\max}`$ | Maximum turn duration | s | `float64` | 20.0 if `kind = AIRCRAFT-RANDOM`; otherwise none | (0, inf) | Rounded upper duration from [5.3.5](#535-recon-fig-tables), ADR-0057 | [A] | `REFERENCE` |
 | `target.aircraft.markov.accel_min_mps2` | $`a_{\min}`$ | Minimum turn magnitude | m/s² | `float64` | 19.6133 if `kind = AIRCRAFT-RANDOM`; otherwise none | (0, inf) | [Blair and Watson (1996)](C_references.md#blair1996tr), p. 4-1 (T1) | [P] | `REFERENCE` |
@@ -859,7 +859,7 @@ The table gives the paths for explicit targets. For a random group, supply the s
 | `target.aircraft.singer.tau_s` | $`\tau_m`$ | Acceleration correlation time | s | `float64` | None; required if `kind = AIRCRAFT-RANDOM` and `MDL-TGT-AIRRAND-v1 = SINGER-LAT` | [0.1, 600] | [Cox and van Rossum (2025)](C_references.md#cox2025split), table I | [S] | `REFERENCE · experimental` |
 | `target.aircraft.weave.amp_radps` | $`A_w`$ | Rate amplitude | rad/s | `float64` | None; required if `kind = AIRCRAFT-RANDOM` and `MDL-TGT-AIRRAND-v1 = WEAVE` | (0, inf) | [U.S. Naval Research Laboratory (n.d.)](C_references.md#nrl-tcl), weave model | [P] | `REFERENCE · experimental` |
 | `target.aircraft.weave.freq_radps` | $`\omega_w`$ | Angular frequency | rad/s | `float64` | None; required if `kind = AIRCRAFT-RANDOM` and `MDL-TGT-AIRRAND-v1 = WEAVE` | (0, inf) | [U.S. Naval Research Laboratory (n.d.)](C_references.md#nrl-tcl), weave model | [P] | `REFERENCE · experimental` |
-| `target.aircraft.weave.phase_rad` | $`\theta_0`$ | Initial phase | rad | `float64` | 0.0 if `kind = AIRCRAFT-RANDOM` and `MDL-TGT-AIRRAND-v1 = WEAVE`; otherwise none | [-3.141592653589793, 3.141592653589793] | [U.S. Naval Research Laboratory (n.d.)](C_references.md#nrl-tcl), weave model | [P] | `REFERENCE · experimental` |
+| `target.aircraft.weave.phase_rad` | $`\theta_0`$ | Initial phase | rad | `float64` | 0.0 if `kind = AIRCRAFT-RANDOM` and `MDL-TGT-AIRRAND-v1 = WEAVE`; otherwise none | [-3.141592653589793, 3.141592653589793] | Start at the peak acceleration of the weave. Phase as in the weave model of [U.S. Naval Research Laboratory (n.d.)](C_references.md#nrl-tcl) | [A] | `REFERENCE · experimental` |
 | `target.aircraft.weave.start_us` | — | Weave start offset | µs | `int64` | 0 if `kind = AIRCRAFT-RANDOM` and `MDL-TGT-AIRRAND-v1 = WEAVE`; otherwise none | [0, inf) | Start at spawn unless delayed | [A] | `SCENARIO · experimental` |
 | `target.aircraft.weave.end_us` | — | Weave end offset | µs | `int64` | None; required if `kind = AIRCRAFT-RANDOM` and `MDL-TGT-AIRRAND-v1 = WEAVE` | (0, inf) | — | — | `SCENARIO · experimental` |
 
@@ -870,7 +870,7 @@ The table gives the paths for explicit targets. For a random group, supply the s
 | Field | Specification |
 |---|---|
 | Variants | `MARKOV-CT` (default) alternates waits and turns. `SINGER-LAT` (experimental) interpolates random samples. `WEAVE` (experimental) evaluates a periodic command. |
-| Domain and errors | [Joint and initial speed checks](#510-domain-and-error-rules) give `E-CFG` (`CFG_CROSS_KEY` or `SCN_GEN_PARAM`). A generated time overflow gives `E-RES`, `TIME_OVERFLOW`. |
+| Domain and errors | [Joint, initial speed and weave window checks](#510-domain-and-error-rules) give `E-CFG` (`CFG_CROSS_KEY` or `SCN_GEN_PARAM`). A generated time overflow gives `E-RES`, `TIME_OVERFLOW`. |
 | Random draws | `TRAJECTORY` key `(master, run, 2, TargetId, 0)`. Four uniforms per turn cycle, two per Singer normal, none for a weave. |
 | Code | [aircraft_rand.cpp](../../src/world/target/aircraft_rand.cpp), [aircraft_seg.cpp](../../src/world/target/aircraft_seg.cpp), [generator.cpp](../../src/world/scenario/generator.cpp) |
 | Tests | [TV-TGT-002](#tv-tgt-002), [TV-TGT-011](#tv-tgt-011), [TV-TGT-012](#tv-tgt-012), [TV-TGT-013](#tv-tgt-013), [TV-TGT-014](#tv-tgt-014), [Singer clipping](#singer-clipping), [weave window](#weave-window) |
@@ -883,7 +883,7 @@ The sensor uses mean RCS for the mean signal-to-noise ratio (SNR) in [EQ-06-007]
 
 ### 5.7.1 `DECLARED`
 
-The resolved `rcs_mean_m2` is constant over time and viewing direction. Supply it for explicit segments, arcs and random targets. A benchmark preset supplies a [default](#535-recon-fig-tables), while a [group](#5112-aircraft-eq-05-063) supplies a common value or samples a type.
+The resolved `rcs_mean_m2` is constant over time and viewing direction. Supply it for explicit segments, arcs and random targets. A benchmark preset supplies a [default](#535-recon-fig-tables), while a [group](10_scenarios.md#1037-target-group-schema) supplies a common value or samples a type.
 
 At a target's [first qualifying dwell](#mdl-tgt-rcscorr-v1), read its mean RCS at look start $`t_s`$ (`DwellCommand.look_start_us`). Use that reference area for the entire look, even though the sensor checks position anew at each dwell start [A] (ADR-9012). The mean also enters the contribution power test for `W-SAMEBIN` in [CH06 6.6a](06_radar_sensor_model.md#mdl-rad-multitgt-v1).
 
@@ -972,13 +972,13 @@ The independent sampler generates the gamma variable directly. Source eq. (2.11)
 
 The correlation model determines which sample a look receives. For fluctuating targets, the default `INDEPENDENT` gives a fresh draw each time a look illuminates the target. The experimental `OU-GRID` correlates looks by their start times.
 
-**Which looks count.** An *illumination* is a look in which the target qualifies in at least one dwell. Only `INIT`, `CONFIRM` and `TRACK` jobs reach the sensor, so `SEARCH` never counts. At each [dwell start](06_radar_sensor_model.md#eq-06-013), visit target IDs in ascending order. A target qualifies if it passes these tests in order.
+**Which looks count.** An *illumination* is a look in which the target qualifies in at least one dwell. Only `INIT`, `CONFIRM` and `TRACK` jobs reach the sensor, so `SEARCH` never counts. At each [dwell start](06_radar_sensor_model.md#eq-06-013), visit the targets selected by the [echo model](06_radar_sensor_model.md#eq-06-039) in ascending ID order. A selected target qualifies if it meets three conditions.
 
 1. The target is alive at that dwell start.
-2. Its ENU position passes [coverage](04_coordinates_earth.md#eq-04-038) for the dwell waveform.
+2. Its ENU position passes [coverage](04_coordinates_earth.md#eq-04-038) for the waveform and [duration of this look](06_radar_sensor_model.md#eq-06-092).
 3. It passes the [range-gate test](06_radar_sensor_model.md#mdl-rad-range-v1) for the dwell command and receives a bin number.
 
-A neighbor in a sidelobe can therefore qualify even when the look is intended for another track. Each qualifying target contributes under [`SUPERPOSE-ALL`](06_radar_sensor_model.md#mdl-rad-multitgt-v1), regardless of echo power or detection outcome.
+With `SUPERPOSE-ALL` (default), even a neighbor in a sidelobe can qualify. With `OWN-ECHO` only the target whose cue opened the scheduled track can qualify. Other targets receive no RCS draw or counter increment. Neither echo power nor detection outcome affects qualification.
 
 **Illumination counter.** Start a separate unsigned 32-bit counter $`\ell`$ at zero for each target. It wraps modulo $`2^{32}`$. On the first qualifying dwell, use its current value and the [look-start mean](#571-declared) to generate all $`k`$ RCS samples once. Dwell $`i`$ uses sample $`i`$ if it qualifies, even when earlier samples went unused [A] (ADR-9012). Each contribution's truth row records $`\ell`$.
 
@@ -986,7 +986,7 @@ At `LOOK_END`, after forming detections, increment the counter once for each tar
 
 **Independent draws.** [Van Keuk and Blackman (1993)](C_references.md#vankeuk1993phased), p. 190 [P], assume decorrelation by frequency changes between looks. Under `INDEPENDENT` even an immediate revisit starts a new stream for a fluctuating target.
 
-With the same seed and run index, the same numbered illumination of a target uses the same stream under every policy. The look can occur at a different time or serve a different track because neither enters the key.
+With the same seed and run index, the same numbered illumination of a target uses the same stream under every policy. The look can occur at a different time or, under `SUPERPOSE-ALL`, serve a different track because neither time nor track ID enters the key.
 
 <a id="eq-05-053"></a>
 **EQ-05-053 Independent RCS stream** [A] to pair draws by illumination
@@ -1066,7 +1066,7 @@ With `OU-GRID`, supply a power correlation time for every resolved target, inclu
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
-| `target.rcs.tau_c_s` | $`\tau_c`$ | Power correlation time | s | `float64` | None; required if `MDL-TGT-RCSCORR-v1 = OU-GRID` | [0.25, 1000] | [Van Keuk and Blackman (1993)](C_references.md#vankeuk1993phased), eq. (6) and p. 193, with [EQ-05-058](#eq-05-058) | [P] | `REFERENCE · experimental` |
+| `target.rcs.tau_c_s` | $`\tau_c`$ | Power correlation time | s | `float64` | None; required if `MDL-TGT-RCSCORR-v1 = OU-GRID` | [0.25, 1000] | [Van Keuk and Blackman (1993)](C_references.md#vankeuk1993phased), eq. (6) and p. 193, with [EQ-05-058](#eq-05-058). The derived 0.25 s serves as the lower limit | [P] + [D] + [A] | `REFERENCE · experimental` |
 
 The cell spacing is an internal constant with no configuration key.
 
@@ -1120,7 +1120,7 @@ For a fixed scenario, seed and run index, every policy gets the same opportunity
 
 **Resolve the range threshold.** With `target.cue_range_rule` set to `DECLARED`, use `target.cue_range_m` as $`R_{\rm cue}`$. The default `PD-LEVEL` derives the range from the requested detection probability $`p_*`$ for one dwell at the target's mean RCS, ignoring antenna pattern loss [A] (ADR-1008).
 
-Use `radar.waveform.id` minus one to index the [search waveform](06_radar_sensor_model.md#mdl-rad-waveform-v1) arrays `radar.waveform.tau_e_s` and `radar.waveform.dr_m`. They give the full pulse duration $`\tau_e`$ in seconds and bin spacing $`\Delta r`$ in meters. For `PD-LEVEL`, apply these three steps ([CH10 10.3.8](10_scenarios.md#1038-cue-range-rule-pd-level-eq-10-013)).
+Use `radar.waveform.id` minus one to index the [waveform](06_radar_sensor_model.md#mdl-rad-waveform-v1) arrays `radar.waveform.tau_e_s` and `radar.waveform.dr_m`. They give the full pulse duration $`\tau_e`$ in seconds and bin spacing $`\Delta r`$ in meters. For `PD-LEVEL`, apply these three steps ([CH10 10.3.8](10_scenarios.md#1038-cue-range-rule-pd-level-eq-10-013)).
 
 1. **Detection probability.** Set $`\eta=-\ln P_{fa}`$ using the false-alarm probability `radar_control.pfa_lin`. Let $`P(S)`$ be the one-dwell detection probability at linear mean SNR $`S`$. It equals $`P_1`$ of [EQ-06-066](06_radar_sensor_model.md#eq-06-066) for `SW1` and `SW2`, $`P_3`$ of that equation for `SW3` and `SW4`, and [EQ-06-064](06_radar_sensor_model.md#eq-06-064) with one dwell and $`\bar X=S`$ for `SW0`. Evaluate it with the numerical method in the model record below.
 2. **Required SNR.** Use bisection to find the smallest $`x`$ in dB for which $`P(10^{x/10})\ge p_*`$. Start at $`l=-30`$ and $`u=80`$ dB. The probability must be below $`p_*`$ at $`l`$ and at least $`p_*`$ at $`u`$. Evaluate at $`x=l+0.5(u-l)`$. If the probability reaches $`p_*`$, replace $`u`$ by $`x`$. Otherwise replace $`l`$ by $`x`$. Stop when $`u-l\le10^{-9}`$ dB or after 200 halvings. The required linear SNR is $`S_{\rm req}=10^{u/10}`$.
@@ -1136,11 +1136,11 @@ R_* =
 \end{cases}
 ```
 
-Compute $`R_{stc}^e`$ by left-to-right multiplication, using 1 at $`e=0`$, and use `pow` for fractional powers. Clamp $`R_*`$ to $`[1000,200000]`$ m to obtain $`R_{\rm cue}`$. A change gives `W-CUECLAMP` (`SCN_CUECLAMP`). Save the original rule and level in `origin.cue_range_rule` and `origin.cue_pd`, remove `cue_pd` and write the result as `DECLARED` with `cue_range_m`.
+Compute $`R_{stc}^e`$ by left-to-right multiplication, using 1 at $`e=0`$, and use `pow` for fractional powers. Clamp $`R_*`$ to obtain $`R_{\rm cue}`$. The minimum is 1 km. The maximum depends on the radar's [dwell rule](06_radar_sensor_model.md#mdl-rad-dwell-v1): 500 km under `BY-RANGE` (default) or 200 km under `BLAIR`. A change gives `W-CUECLAMP` (`SCN_CUECLAMP`). Save the original rule and level in `origin.cue_range_rule` and `origin.cue_pd`, remove `cue_pd` and write the result as `DECLARED` with `cue_range_m`.
 
 For example, with `SW3`, $`P_{fa}=10^{-6}`$ and $`p_*=0.9`$, 37 halvings give 17.296 dB, or $`S_{\rm req}\approx53.653`$. With the `PUBLISHED` link constant, waveform 8, a mean RCS of 1 m² and a 30 km STC range, $`r_4\approx100.097`$ km exceeds the STC range and becomes the cue range [D].
 
-**Find the first report.** Starting at the first multiple of 50,000 µs at or after spawn, test [coverage](04_coordinates_earth.md#eq-04-038) $`C`$ with the search pulse and zero margin. Only if coverage passes, compare the **unrounded** slant range with the cue range.
+**Find the first report.** Starting at the first multiple of 50,000 µs at or after spawn, test [coverage](04_coordinates_earth.md#eq-04-038) $`C`$ with the configured waveform, the [longest dwell](06_radar_sensor_model.md#mdl-rad-dwell-v1) and zero coverage margin. This external cue does not require an echo from a search job. Only if coverage passes, compare the **unrounded** slant range with the cue range.
 
 <a id="eq-05-060"></a>
 **EQ-05-060 Cue time** [A] to align search opportunities with evaluation ticks (ADR-0033)
@@ -1192,7 +1192,7 @@ Selecting `DECLARED` for **angular spacing** marks the run with both [`REFERENCE
 |---|---|---|---|---|---|---|---|---|---|
 | `target.cue_range_rule` | — | Range threshold rule | — | `enum{DECLARED, PD-LEVEL}` | PD-LEVEL | — | [CH10 10.3.8](10_scenarios.md#1038-cue-range-rule-pd-level-eq-10-013) | — | `SCENARIO` |
 | `target.cue_pd` | $`p_*`$ | Single-dwell probability for the threshold | — | `float64` | 0.9 if `cue_range_rule = PD-LEVEL`; otherwise none | [0.5, 0.999] | [CH10 10.3.8](10_scenarios.md#1038-cue-range-rule-pd-level-eq-10-013) | — | `REFERENCE` |
-| `target.cue_range_m` | $`R_{\rm cue}`$ | Resolved search threshold | m | `float64` | None; required if `cue_range_rule = DECLARED` | [1000, 200000] | Scenario | — | `SCENARIO` |
+| `target.cue_range_m` | $`R_{\rm cue}`$ | Declared cue distance under either dwell rule | m | `float64` | None; required if `cue_range_rule = DECLARED` | [1000, 500000] | Scenario | — | `SCENARIO` |
 | `cue.beam_spacing_mode` | — | Angular cell width rule | — | `enum{BEAMWIDTH, DECLARED}` | BEAMWIDTH | — | Match the search beam, ADR-0033 | [A] | `REFERENCE` |
 | `cue.beam_spacing_rad` | $`s_{\rm dec}`$ | Common declared width | rad | `float64` | None; required if `cue.beam_spacing_mode = DECLARED` | [1e-4, 0.2] | Scenario | — | `REFERENCE · experimental` |
 
@@ -1215,14 +1215,14 @@ First check each key against the [schema](../../schemas/config.schema.toml). The
 
 | Input | Required relation |
 |---|---|
-| Explicit `AIRCRAFT-SEGMENTS`, `AIRCRAFT-RANDOM` or `AIRCRAFT-ARC` | Initial speed at least 50 m/s. For segments and random targets, $`\sqrt{x_0^2+y_0^2}\le200000`$ m. For an arc, $`r_0>\lvert h_0-h_s\rvert`$ with initial slant range $`r_0`$, altitude $`h_0`$ and site height $`h_s`$. See also the [sphere check during arc expansion](#eq-05-063). |
+| Explicit `AIRCRAFT-SEGMENTS`, `AIRCRAFT-RANDOM` or `AIRCRAFT-ARC` | Initial speed at least 50 m/s. For segments and random targets, $`\sqrt{x_0^2+y_0^2}\le500000`$ m. For an arc, $`\lvert h_0-h_s\rvert\lt r_0\le500000`$ in meters with initial slant range $`r_0`$, altitude $`h_0`$ and site height $`h_s`$. See also the [sphere check during arc expansion](#eq-05-063). |
 | `MARKOV-CT` | Minimum duration at least the rise time in seconds and at most the maximum duration. Positive minimum acceleration at most the maximum, which cannot exceed the lateral limit. |
 | `SINGER-LAT` | Standard deviation between zero and the lateral limit inclusive, positive time constant. |
 | `WEAVE` | End strictly after start. Positive frequency $`\omega_w`$ and amplitude $`0<A_w<\omega_w(\pi/2)`$. |
 
-During scenario resolution, a weave also requires $`A_w v_0\le a_{\rm lat,max}`$ (`E-CFG`, `SCN_GEN_PARAM`). For a group use each member's sampled speed. [Section 5.11.2](#5112-aircraft-eq-05-063) gives the other group checks. An unknown track class gives `E-CFG`, `SCN_TRACK_CLASS`.
+During scenario resolution, a weave also requires $`A_w v_0\le a_{\rm lat,max}`$ and a window end that lies in the [time range](03_execution_semantics.md#eq-03-002) after the spawn time is added (`E-CFG`, `SCN_GEN_PARAM`). For a group use each member's sampled speed and spawn time. [CH10 10.3.7](10_scenarios.md#1037-target-group-schema) gives the other group checks. An unknown track class gives `E-CFG`, `SCN_TRACK_CLASS`.
 
-An explicit target has two independent coverage checks.
+An explicit target has two independent coverage checks. Both use the longest dwell. The 500 km input limits also apply to [arc](10_scenarios.md#mdl-scn-arc-v1) and [group](10_scenarios.md#1037-target-group-schema) slant ranges and declared cue distances. They do not imply coverage.
 
 1. Test [coverage](04_coordinates_earth.md#eq-04-038) at the actual spawn time, even off the grid. Failure gives `E-CFG`, `SCN_SPAWN_COVERAGE`, or `W-SPAWNOUT` if `spawn_outside_ok` is true.
 2. Unless the target has `GROUP` origin, require at least one covered sample on the absolute 50,000 µs grid during its lifetime (`E-CFG`, `SCN_NEVER_COVERED`). This check can fail even when spawn passes. Cue range does not enter either check.
@@ -1233,38 +1233,15 @@ For checks along the trajectory, see [altitude](#51a4-altitude-check), [speed an
 
 ## 5.11 Target-population sampling
 
-A `[[target_group]]` describes many aircraft by a count and intervals for spawn time, initial range, bearing, altitude, speed and course offset. Before the run, PHAROS samples each member, checks it and writes it as an ordinary target. By default, it redraws a placement that starts outside coverage or comes too close to an earlier target.
-
-A scenario can hold at most 65,534 groups (`E-CFG`, `SCN_TARGET_ID`). Process explicit targets first, then groups in file order. Number groups $`g`$ and members $`m`$ from zero. Generate members in increasing order for $`0\le m<\mathrm{count}`$. Assign ID $`(g+1)65536+m`$ (EQ-10-006) and append a hyphen and the decimal member number to the group name.
-
-Reject a repeated group name before generating that group. Check each member name against target names immediately after drawing its spawn time. Either name conflict gives `E-CFG`, `SCN_TARGET_NAME`.
+Before the run, PHAROS turns each [`[[target_group]]` declaration](10_scenarios.md#1037-target-group-schema) into individual aircraft. [EQ-10-006](10_scenarios.md#eq-10-006) assigns each member a target ID.
 
 ### 5.11.1 Random-stream rules
 
-Give each active parameter number $`j`$ its own stream `RNG(master, run, 1, TargetId, j)` so redrawing one parameter leaves the other streams in place [A] (ADR-1002). Take one uniform from each in the following order, even for a zero-width interval.
-
-| $`j`$ | Draw | Input to the draw |
-|---|---|---|
-| 0 | Spawn time (µs) | `spawn_us` |
-| 1 | Slant range $`r_0`$ (m) | `slant_range_m` |
-| 2 | Bearing $`B_{0,\rm deg}`$ (degrees) | Symmetric about zero with half-width `bearing_max_deg` |
-| 3 | Altitude $`h_0`$ (m) | `alt_m` |
-| 4 | Speed $`v_0`$ (m/s) | `speed_mps` |
-| 5 | Course offset $`\delta\chi`$ (degrees) | Symmetric about zero with half-width `course_spread_deg` |
-| 6 | Zero-based type index $`i`$ | Only with `rcs_set_m2`, including a one-element set |
-| 7 | Reserved | No draw |
-
-For endpoints $`l,u`$ and uniform $`U`$, compute $`l+(u-l)U`$. For spawn time first convert both endpoints to binary64 and apply `llround` to the result. For $`N`$ types take $`\min(\lfloor UN\rfloor,N-1)`$. Every redraw consumes the next uniform of the same stream.
+[CH10 10.4.1](10_scenarios.md#1041-generation-order-and-randomness-eq-10-014) gives the draw order, the random stream for each parameter and the fields redrawn after a failed check. [CH10 10.4.2](10_scenarios.md#1042-acceptance-checks-and-redraws-eq-10-015) defines when to accept a placement or try again, using the [minimum-separation test](10_scenarios.md#eq-10-017).
 
 ### 5.11.2 Aircraft (EQ-05-063)
 
-**Check the input.** For spawn, slant range, altitude and speed, use two endpoints in nondecreasing order. The subscripts “lo” and “hi” denote the lower and upper endpoints. Require $`r_{\rm lo}>\max(h_{\rm hi}-h_s,h_s-h_{\rm lo})`$ so every sampled altitude admits a ground point. After defaults, require exactly one fixed mean RCS or one nonempty RCS set. Invalid group parameters give `E-CFG`, `SCN_GEN_PARAM`.
-
-A set holds 1 to 64 mean areas. If present, `turn_g_set` requires an RCS set of the same length. Use the same type index $`i`$ for both so the turn limit can depend on type [A] (ADR-1002). The default pairs follow T1 through T6 in order ([Blair and Watson (1996)](C_references.md#blair1996tr), pp. 4-1, 4-2 and 4-6). They apply when neither RCS key is declared. Explicitly supplying even the same RCS set removes the default turns.
-
-**Set the maneuver.** For `RANDOM` with `MARKOV-CT`, require $`a(n_i)\ge a_{\min}`$ for **every** listed turn limit. If the group supplies turn limits, apply the [cap](#542-markov-ct-eq-05-024) to the selected type. Expand the turns once using the member's ID, spawn and stop. Only `MARKOV-CT` uses this cap. For `WEAVE`, check the [initial speed constraint](#510-domain-and-error-rules). `NONE` supplies empty channels.
-
-Apply target defaults and resolve the [cue range](#mdl-tgt-cue-v1) once. The maneuver, speed, type and lifetime stay fixed across attempts.
+**Turn limits.** For a `RANDOM` group with `turn_g_set`, only `MARKOV-CT` uses the [type-specific acceleration cap](#542-markov-ct-eq-05-024). For a member that [drew index](10_scenarios.md#1041-generation-order-and-randomness-eq-10-014) $`i`$ of the set, use the smaller of the configured maximum and the acceleration $`a(n_i)`$ from its turn limit $`n_i`$, entry $`i`$ of `turn_g_set`.
 
 [Blair and Watson (1996)](C_references.md#blair1996tr), p. 4-1 [P], require sufficient mean RCS for 18 dB mean SNR with the highest-energy waveform. Group admission omits that test (PRM-518).
 
@@ -1289,45 +1266,9 @@ x_0&=s_0\sin\alpha_0,\qquad y_0=s_0\cos\alpha_0 .
 
 Compute the cosine $`C`$ only on the sphere. Arc expansion requires $`-1<C<1`$ (`E-CFG`, `SCN_TEMPLATE`). The [group generator](../../src/world/scenario/generator.cpp) accepts $`-1\le C\le1`$. Even a rounding excursion outside that interval stops the member with `E-CFG`, `SCN_GEN_PARAM`. Both paths form $`x_0,y_0`$ first and recover distance and azimuth from them for [placement](#eq-05-012).
 
-For a group member, form the course in degrees as $`((\alpha_{f,\rm deg}+B_{0,\rm deg})+180)+\delta\chi`$. Subtract 360 once if the result is at least 360, add 360 if negative, then replace an exact 360 by zero. Set the flight-path angle to zero.
+For a group member, form the course in degrees as $`((\alpha_{f,\rm deg}+B_{0,\rm deg})+180)+\delta\chi`$, where $`\delta\chi`$ is the sampled [course offset](10_scenarios.md#1041-generation-order-and-randomness-eq-10-014) in degrees. Subtract 360 once if the result is at least 360, add 360 if negative, then replace an exact 360 by zero. Set the flight-path angle to zero.
 
-**Accept or redraw.** Count the initial draw as attempt 1.
-
-1. Test [coverage](04_coordinates_earth.md#eq-04-038) at the computed spawn position with the search pulse and zero margin. If covered, require elevation at least `scenario.min_elev_deg` converted to radians. On failure redraw range, bearing and altitude ($`j=1,2,3`$, in order) and restart with the new ground point.
-2. Build truth and its [coverage grid](#510-domain-and-error-rules). If the check produces no grid, report the findings and stop this member. The two explicit-target checks in [5.10](#510-domain-and-error-rules) do not apply.
-3. Check separation from the targets already accepted at common grid times when both are covered. In `REDRAW` (default), a conflict discards the attempt's findings and redraws range, bearing, altitude and course offset ($`j=1,2,3,5`$, in order). Restart with those values. In `WARN`, keep the member with one `W-MINSEP` (`SCN_MINSEP`). In `OFF` (experimental), skip separation.
-4. On acceptance write `origin.kind = "GROUP"`, group name, member number, attempt count and maneuver, plus `type_index` and `turn_g` when present. Write the computed spawn range, bearing and elevation as `derived.spawn_range_m`, `derived.spawn_bearing_deg` and `derived.spawn_elev_deg`. Report the cue and accepted attempt findings and retain this member for later comparisons.
-
-If attempt 100 requires another redraw, report `E-CFG`, `SCN_REDRAW_LIMIT` and continue with the next member.
-
-**Separation.** A conflict requires **all three** differences to be strictly below their limits at the same grid time ([CH10 EQ-10-017](10_scenarios.md#eq-10-017)).
-
-| Absolute difference | Limit |
-|---|---|
-| Slant range | `scenario.minsep.range_bins` (default 2) times the waveform bin spacing |
-| [Wrapped bearing difference](04_coordinates_earth.md#eq-04-011) | Larger of the two beamwidths at the targets' bearings |
-| Elevation | Larger of the two beamwidths evaluated at $`E-e_b`$ for each target |
-
-Use the [beamwidth table](06_radar_sensor_model.md#eq-06-027) selected by `MDL-SCN-MINSEP-v1` (`ONE-WAY` by default, or `TWO-WAY`) for both angles. Among conflicts choose the lowest earlier target ID and its first conflicting time. For two explicit targets, either enabled mode warns once per conflicting pair against the larger ID.
-
-Increasing the count leaves earlier members of that group unchanged if the other group inputs and the earlier targets stay the same [D].
-
-The [group schema](../../schemas/config.schema.toml) gives the following sampling parameters. Ranges on arrays apply per element.
-
-| Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
-|---|---|---|---|---|---|---|---|---|---|
-| `target_group.count` | — | Member count | — | `int64` | None; required | [0, 65535] | [CH10 10.3.7](10_scenarios.md#1037-target-group-schema) | — | `EXPERIMENT` |
-| `target_group.spawn_us` | — | Spawn interval | µs | `array<int64>` | None; required | [0, 2251799813685247]; Length 2 | [CH10 10.3.7](10_scenarios.md#1037-target-group-schema) | — | `SCENARIO` |
-| `target_group.slant_range_m` | $`r_0`$ | Initial slant range interval | m | `array<float64>` | None; required if `kind = AIRCRAFT` | (0, 200000]; Length 2 | [CH10 10.3.7](10_scenarios.md#1037-target-group-schema) | — | `SCENARIO` |
-| `target_group.bearing_max_deg` | — | Bearing half-width | deg | `float64` | None; required if `kind = AIRCRAFT` | (0, 60] | [CH10 10.3.7](10_scenarios.md#1037-target-group-schema) | — | `SCENARIO` |
-| `target_group.alt_m` | $`h_0`$ | Initial altitude interval | m | `array<float64>` | [790.0, 4570.0] if `kind = AIRCRAFT`; otherwise none | [0, 20000]; Length 2 | [CH10 10.3.7](10_scenarios.md#1037-target-group-schema) | — | `REFERENCE` |
-| `target_group.speed_mps` | $`v_0`$ | Initial speed interval | m/s | `array<float64>` | [251.0, 457.0] if `kind = AIRCRAFT`; otherwise none | (0, 1000]; Length 2 | [CH10 10.3.7](10_scenarios.md#1037-target-group-schema) | — | `REFERENCE` |
-| `target_group.course_spread_deg` | — | Course half-width | deg | `float64` | None; required if `kind = AIRCRAFT` | [0, 180] | [CH10 10.3.7](10_scenarios.md#1037-target-group-schema) | — | `SCENARIO` |
-| `target_group.rcs_mean_m2` | $`\bar\sigma`$ | Fixed mean RCS | m² | `float64` | None | [1e-6, 1e4] | [CH10 10.3.7](10_scenarios.md#1037-target-group-schema) | — | `REFERENCE` |
-| `target_group.rcs_set_m2` | $`\bar\sigma_i`$ | Mean RCS choices | m² | `array<float64>` | [4.0, 2.0, 1.5, 1.7, 1.2, 1.9] if `kind = AIRCRAFT` and `rcs_mean_m2` is undeclared; otherwise none | [1e-6, 1e4]; Length 1 to 64 | [CH10 10.3.7](10_scenarios.md#1037-target-group-schema) | — | `REFERENCE` |
-| `target_group.turn_g_set` | $`n_i`$ | Matching turn limits | — | `array<float64>` | [3.0, 4.0, 4.0, 6.0, 7.0, 7.0] if `kind = AIRCRAFT` and neither `rcs_set_m2` nor `rcs_mean_m2` is declared; otherwise none | [1, inf); Length of `target_group.rcs_set_m2` | [CH10 10.3.7](10_scenarios.md#1037-target-group-schema) | — | `REFERENCE` |
-| `target_group.maneuver` | — | Maneuver selection | — | `enum{NONE, RANDOM}` | NONE if `kind = AIRCRAFT`; otherwise none | — | [CH10 10.3.7](10_scenarios.md#1037-target-group-schema) | — | `SCENARIO` |
-| `scenario.min_elev_deg` | — | Minimum spawn elevation | deg | `float64` | 0.5 | [-45, 75] | [CH10 10.2.3](10_scenarios.md#1023-run-and-scenario) | — | `REFERENCE` |
+The initial azimuth plus 180° stands for the direction to the radar. On the sphere the two are not exactly equal, because the course counts from north at the target and north turns with the longitude. In the [load scenario](../../scenarios/scn_load_base.toml) the largest difference is about 0.004° at its site latitude of 0°, 0.6° at 37.5° and 1.4° at 60° [D]. It shifts the interval of the course by this angle, alike for every policy.
 
 ### 5.11.4 Target classes and an aircraft-group example
 
@@ -1353,7 +1294,7 @@ Use the tags in the last column to select cases in the linked files. Errors are 
 | <a id="tv-tgt-007"></a>TV-TGT-007 | `RECON-FIG` ENU states for all six targets at 0, 60, 120 s and the endpoint | Per component 0.01 m, 0.001 m/s, 0.001 m/s² | [test_blair6.cpp](../../tests/unit/targets/test_blair6.cpp) `[TV-TGT-007]` |
 | <a id="tv-tgt-008"></a>TV-TGT-008 | Peak, both densities and [criteria 1–3](#537-acceptance-criteria-and-recorded-results-eq-05-023) | Regression 0.01 m/s² and 0.05 percentage points. Duration exact and peak limits as in the criteria | [test_blair6.cpp](../../tests/unit/targets/test_blair6.cpp) `[TV-TGT-008]` |
 | <a id="tv-tgt-009"></a>TV-TGT-009 | Horizontal RMS for each target against more than 1,000 figure points and [criterion 4](#537-acceptance-criteria-and-recorded-results-eq-05-023) | Regression 0.0006 km and RMS at most 0.5 km | [test_blair6.cpp](../../tests/unit/targets/test_blair6.cpp) `[TV-TGT-009]` |
-| <a id="tv-tgt-035"></a>TV-TGT-035 | Figure-coordinate conversion, [EQ-05-022](#eq-05-022) | — | Not tested in v1.0.1. |
+| <a id="tv-tgt-035"></a>TV-TGT-035 | Figure-coordinate conversion, [EQ-05-022](#eq-05-022) | ENU position within $`10^{-10}`$ m and each angle within $`5\times10^{-7}`$° | [test_blair6.cpp](../../tests/unit/targets/test_blair6.cpp) `[TV-TGT-035]` |
 | <a id="tv-tgt-010"></a>TV-TGT-010 | Both turn interpretations at seven load values and two illustrative ratios | $`10^{-9}`$ m/s², ratio errors below 0.0005 | [test_aircraft_seg.cpp](../../tests/unit/targets/test_aircraft_seg.cpp) `[TV-TGT-010]` |
 | <a id="tv-tgt-011"></a>TV-TGT-011 | Six unpeaked Markov turns, shifted spawn, defaults and domain checks | Exact times, directions and 28 uniforms consumed. Magnitudes relative $`10^{-12}`$, unchanged bits under time shift | [test_aircraft_rand.cpp](../../tests/unit/targets/test_aircraft_rand.cpp) `[TV-TGT-011]` |
 | <a id="tv-tgt-012"></a>TV-TGT-012 | First four Singer values, then raw standard deviation and lag-400 correlation on 400,000 nodes | Times exact, values relative $`10^{-12}`$. Theory 3 m/s² and 0.05. Regression 0.01 m/s² and 0.001 | [test_aircraft_rand.cpp](../../tests/unit/targets/test_aircraft_rand.cpp) `[TV-TGT-012]` |
@@ -1408,7 +1349,7 @@ Each `REQ` identifies a requirement and its `TST` identifies the verification ta
 | <a id="req-tgt-022"></a>REQ-TGT-022<br><a id="tst-tgt-022"></a>TST-TGT-022 | `INDEPENDENT` shall key each fluctuating stream by target and illumination index. | Zero bit differences for 100 indices after different histories. Two targets in 50 three-dwell looks give 50 illuminations each and 100 streams | [test_rcs.cpp](../../tests/unit/targets/test_rcs.cpp) `[TV-TGT-028]`, [test_sensor.cpp](../../tests/unit/radar/test_sensor.cpp) `[REQ-RAD-030]` |
 | <a id="req-tgt-023"></a>REQ-TGT-023<br><a id="tst-tgt-023"></a>TST-TGT-023 | `OU-GRID` shall share the [EQ-05-057](#eq-05-057) cell across a look and evolve by [EQ-05-054](#eq-05-054) through [EQ-05-056](#eq-05-056). | [TV-TGT-030](#tv-tgt-030) within $`10^{-12}`$ relative and exact boundary bits. [TV-TGT-031](#tv-tgt-031) within 0.03 of theory | [test_rcs.cpp](../../tests/unit/targets/test_rcs.cpp) `[TV-TGT-030]`, `[TV-TGT-031]` |
 | <a id="req-tgt-024"></a>REQ-TGT-024<br><a id="tst-tgt-024"></a>TST-TGT-024 | The cue shall use [EQ-05-060](#eq-05-060), the candidates of [EQ-05-061](#eq-05-061) and [EQ-05-062](#eq-05-062) and the [selection rule](#mdl-tgt-cue-v1). The `Cue` sent to track management shall omit the target ID. | Exact µs and range in m, [TV-TGT-032](#tv-tgt-032) angles within $`10^{-15}`$ relative and exact replay through attempt 64. Compile-time check for fields `target`, `target_id` and `tid` | [test_cue_sim.cpp](../../tests/unit/targets/test_cue_sim.cpp) `[targets][cue]` |
-| <a id="req-tgt-025"></a>REQ-TGT-025<br><a id="tst-tgt-025"></a>TST-TGT-025 | The generator shall use a separate stream for each parameter and redraw only the [specified fields](#5112-aircraft-eq-05-063). | Exact spawn times in µs and relative $`10^{-12}`$ for sampled geometry in [TV-SCN-009](#tv-scn-009). Identical first eight members at counts 8 and 20 and identical serialized members 65536–65585 at counts 50 and 100. Exact redrawn fields in [TV-SCN-015](#tv-scn-015) | [test_generator.cpp](../../tests/unit/scenario/test_generator.cpp) `[scenario][tv][TST-SCN-011]`, `[scenario]` |
+| <a id="req-tgt-025"></a>REQ-TGT-025<br><a id="tst-tgt-025"></a>TST-TGT-025 | The generator shall use a separate stream for each parameter and redraw only the [specified fields](10_scenarios.md#1041-generation-order-and-randomness-eq-10-014). | Exact spawn times in µs and relative $`10^{-12}`$ for sampled geometry in [TV-SCN-009](#tv-scn-009). Identical first eight members at counts 8 and 20 and identical serialized members 65536–65585 at counts 50 and 100. Exact redrawn fields in [TV-SCN-015](#tv-scn-015) | [test_generator.cpp](../../tests/unit/scenario/test_generator.cpp) `[scenario][tv][TST-SCN-011]`, `[scenario]` |
 
 ## 5.14 Open items
 

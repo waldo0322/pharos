@@ -80,7 +80,7 @@ Count steady_allocations(const Arm& arm, int looks) {
       l.threshold = arm.combine == Combine::NCI ? threshold_nci(3, arm.pfa).eta
                                                 : threshold_dwell(arm.pfa).value;
       const long long a0 = g_allocs.load();
-      h.sensor->begin_look(l.t_s, 3);
+      h.sensor->begin_look(l.t_s, 3, l.t_d, sim::world::kNoTarget);
       for (int i = 0; i < 3; ++i) h.sensor->execute_dwell(radartest::make_cmd(l, i));
       h.sensor->finish_look(ret, side);
       const long long a1 = g_allocs.load();

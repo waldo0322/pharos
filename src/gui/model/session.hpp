@@ -39,8 +39,7 @@ struct SessionLoad {
 };
 
 // Parses session.toml bytes. A file that is not valid TOML gives all defaults (13.6.2, a file that cannot be read).
-// SPEC-GAP: the spec does not say what one bad key does; that key alone falls back to its default and unknown keys
-// are reported in problems. A language entry is ignored silently.
+// An invalid setting retains its default. Report unknown keys in problems and silently skip language.
 SessionLoad parse_session(std::string_view bytes);
 std::string write_session(const Session& s);  // TOML text, keys in the 13.6.2 order
 

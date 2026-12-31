@@ -26,7 +26,7 @@ rng = []
 validation = { tv = ["TV-RAD-015", "TV-RAD-016", "TV-RAD-026", "TV-RAD-027"], tst = [] }
 approx = "None (exact formulas)."
 code = ["src/world/radar/detect.cpp", "src/core/num/gammainv.cpp"]
-equations = ["EQ-06-043", "EQ-06-044"]
+equations = ["EQ-06-043", "EQ-06-044", "EQ-06-033", "EQ-06-045"]
 citations = ["blair1996tr, eq. (2.35), p. 2-7, p. 5-1"]
 
   [[entry.variant]]
@@ -50,11 +50,11 @@ adr = ["ADR-0028"]
 default_variant = "MATCHED"
 used_if = "always"
 chapter = "CH06"
-domain = "All v_r. Range-Doppler coupling from radial velocity and the range change inside a pulse are neglected (CH06 6.14)."
+domain = "All v_r. Range-Doppler coupling from range rate and the range change inside a pulse are neglected (CH06 6.14)."
 numeric = ["NONE"]
 rng = []
 validation = { tv = ["TV-RAD-014"], tst = ["TST-RAD-008"] }
-approx = "The range-Doppler coupling of the radial speed and the range change within the pulse are neglected (CH06 6.14)."
+approx = "The range-Doppler coupling of the range rate and the range change within the pulse are neglected (CH06 6.14)."
 code = ["src/world/radar/doppler.cpp"]
 equations = ["EQ-06-041"]
 citations = ["blair1996tr, p. 7-2", "mw-ambgfun"]
@@ -81,20 +81,27 @@ area = "RAD"
 role = "WORLD"
 result_impact = "RESULT"
 status = "ACTIVE"
-basis = "SOURCE"
+basis = "DESIGN"
 deviation = ["PRM-604"]
 adr = ["ADR-0021", "ADR-9014"]
-default_variant = "BLAIR"
+default_variant = "BY-RANGE"
 used_if = "always"
 chapter = "CH06"
-domain = "1 <= k <= 5; k >= 6 is E-CFG."
+domain = "1 <= k <= 5; k >= 6 is E-CFG. With BY-RANGE the shortest dwell is at most the longest, otherwise E-CFG. A predicted range that is not finite gets the longest dwell."
 numeric = ["NONE"]
 rng = []
 validation = { tv = ["TV-RAD-006"], tst = ["TST-RAD-004"] }
-approx = "none"
-code = ["src/world/radar/dwell.cpp"]
-equations = ["EQ-06-012"]
+approx = "BY-RANGE takes the length from the range predicted when the job is created or its release changes. An echo that does not fit completely into this length is lost, for example when the target is much farther away than predicted (CH06 6.3)."
+code = ["src/core/dwell_rule.hpp", "src/world/radar/dwell.cpp"]
+equations = ["EQ-06-012", "EQ-06-092"]
 citations = ["blair1996tr, p. 2-1, p. 5-1, p. 6-1", "blair1998benchmark, p. 1100, p. 1110", "vankeuk1993phased, p. 191", "richards2014fundamentals, sec. 3.1.2, sec. 3.1.5"]
+
+  [[entry.variant]]
+  name = "BY-RANGE"
+  tag = "A"
+  tags = ["D", "A"]
+  implemented = true
+  class = "STANDARD"
 
   [[entry.variant]]
   name = "BLAIR"
@@ -105,12 +112,12 @@ citations = ["blair1996tr, p. 2-1, p. 5-1, p. 6-1", "blair1998benchmark, p. 1100
 
   [[entry.param]]
   key = "radar.dwell_time_us"
-  symbol = "t_d"
-  meaning_en = "radar time of one dwell"
+  symbol = "t_min"
+  meaning_en = "length of the shortest dwell (BY-RANGE), of every dwell (BLAIR)"
   unit = "us"
   type = "int64"
   default = 1000
-  range = ""
+  range = "[1, 1000000]"
   source = "blair1996tr, p. 2-1, p. 6-1"
   tag = "P"
   layer = "REFERENCE"
@@ -120,6 +127,63 @@ citations = ["blair1996tr, p. 2-1, p. 5-1, p. 6-1", "blair1998benchmark, p. 1100
   files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
   item = ["MDL-RAD-DWELL-v1"]
   variants = ["*"]
+  since = "1.0"
+  doc = "CH06"
+
+  [[entry.param]]
+  key = "radar.dwell_step_us"
+  symbol = "Delta"
+  meaning_en = "step of the dwell length, counted from the shortest dwell (BY-RANGE)"
+  unit = "us"
+  type = "int64"
+  default = 500
+  range = "[1, 1000000]"
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-DWELL-v1"]
+  variants = ["BY-RANGE"]
+  since = "1.0"
+  doc = "CH06"
+
+  [[entry.param]]
+  key = "radar.dwell_max_us"
+  symbol = "t_max"
+  meaning_en = "length of the longest dwell (BY-RANGE)"
+  unit = "us"
+  type = "int64"
+  default = 2000
+  range = "[1, 1000000]"
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-DWELL-v1"]
+  variants = ["BY-RANGE"]
+  since = "1.0"
+  doc = "CH06"
+
+  [[entry.param]]
+  key = "radar.dwell_margin_m"
+  symbol = "M"
+  meaning_en = "distance added to the predicted range when the dwell length is chosen (BY-RANGE)"
+  unit = "m"
+  type = "float64"
+  default = 5000.0
+  range = "[0, 100000]"
+  tag = "A"
+  layer = "REFERENCE"
+  card = true
+  hash = true
+  scope = "GLOBAL"
+  files = ["SCENARIO", "PRESET", "CAMPAIGN-SET", "CLI"]
+  item = ["MDL-RAD-DWELL-v1"]
+  variants = ["BY-RANGE"]
   since = "1.0"
   doc = "CH06"
 
@@ -150,7 +214,7 @@ citations = ["blair1996tr, p. 2-1, p. 5-1, p. 6-1", "blair1998benchmark, p. 1100
   unit = "us"
   type = "int64"
   default = 100000
-  range = ""
+  range = "[0, 2147483647]"
   source = "blair1996tr, p. 2-1; vankeuk1993phased, p. 191"
   tag = "P"
   layer = "REFERENCE"
@@ -181,7 +245,7 @@ domain = "t_s >= 0. Truth lifetimes are half-open intervals, so no target is ali
 numeric = ["NONE"]
 rng = []
 validation = { tv = ["TV-RAD-006"], tst = [] }
-approx = "The truth evaluation time is the transmit time; the reflection happens at t + R/c, and the target moves at most |v| R / c in between [D]: 0.906 m at 2000 m/s and 135.87 km, 0.207 m at 457 m/s [D]. The conservative bound over the whole round trip is twice that (0.41 m at 457 m/s and 135 km). Both are far below sigma_R = 26 m. The position difference from evaluating the whole set at one instant, as the source does, is at most |v| (k - 1) t_d, 8 m at 2000 m/s and k = 5 [D]."
+approx = "The truth evaluation time is the transmit time; the reflection happens at t + R/c, and the target moves at most |v| R / c in between [D]: 1.906 m at 2000 m/s and 285.76 km, the farthest range of the longest default dwell, 0.436 m at 457 m/s [D]. The conservative bound over the whole round trip is twice that (0.87 m at 457 m/s). Both are far below sigma_R = 26 m. The position difference from evaluating the whole set at one instant, as the source does, is at most |v| (k - 1) t_d, 8 m at 2000 m/s, k = 5 and dwells of 1000 us, 16 m with dwells of 2000 us [D]."
 code = ["src/world/radar/timing.cpp"]
 equations = ["EQ-06-013", "EQ-06-014"]
 citations = ["blair1996tr, p. 2-1, p. B-5"]
@@ -209,10 +273,10 @@ chapter = "CH06"
 domain = "Waveforms 1 - 8."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-RAD-003"], tst = [] }
+validation = { tv = ["TV-RAD-003"], tst = ["TST-RAD-004"] }
 approx = "none"
 code = ["src/world/radar/energy.cpp"]
-equations = []
+equations = ["EQ-06-076"]
 citations = ["blair1996tr, p. 6-1"]
 
   [[entry.variant]]
@@ -236,7 +300,7 @@ adr = ["ADR-0017"]
 default_variant = "OFF"
 used_if = "always"
 chapter = "CH06"
-domain = "n_e >= 0. p_0 >= 0.5 is E-CFG (P_fa out of range)."
+domain = "n_e >= 0. radar_control.pfa_lin is limited to [1e-12, 1e-2]."
 numeric = ["N4"]
 rng = [{ purpose = 8, entity = "dwell start microsecond (NCI: first dwell of the look)", index = "dwell index i in the look (NCI: 0)", draws = "ON: binomial and choose_sorted in the order of the CH06 6.7 procedure" }]
 validation = { tv = ["TV-RAD-029", "TV-RAD-028"], tst = [] }
@@ -271,11 +335,11 @@ adr = []
 default_variant = "PUBLISHED"
 used_if = "always"
 chapter = "CH06"
-domain = "R >= 1 m, tau_e from table 2.2, sigma >= 0. R < 1 m is E-NUM; sigma = 0 gives Gamma = 0 (no signal)."
+domain = "R >= 1 m. The coverage test removes a closer target (RANGE_WINDOW) before this equation is used, without an error. tau_e comes from table 2.2. The model requires sigma >= 0. At sigma = 0, Gamma = 0 (no signal)."
 numeric = ["NONE"]
 rng = []
 validation = { tv = ["TV-RAD-001", "TV-RAD-002"], tst = [] }
-approx = "The two variants differ by 0.1693 dB [D]; only PUBLISHED reproduces the table within the rounding of table 2.2 of the source. Atmospheric gas absorption with range and elevation is not modeled; its size is CH06 6.14 #27."
+approx = "The two variants differ by 0.1693 dB [D]; only PUBLISHED reproduces the table within the rounding of table 2.2 of the source. Atmospheric gas absorption with range and elevation is not modeled (CH06 6.14 #27)."
 code = ["src/world/radar/link.cpp"]
 equations = ["EQ-06-001", "EQ-06-002", "EQ-06-003", "EQ-06-004", "EQ-06-005", "EQ-06-006", "EQ-06-007", "EQ-06-008", "EQ-06-009", "EQ-06-078"]
 citations = ["blair1996tr, eq. (2.1)–(2.8), eq. (2.26), eq. (2.28), tab. 2.1, p. 2-1–2-6"]
@@ -302,7 +366,7 @@ citations = ["blair1996tr, eq. (2.1)–(2.8), eq. (2.26), eq. (2.28), tab. 2.1, 
   unit = "w"
   type = "float64"
   default = 1000000.0
-  range = ""
+  range = "(0, inf)"
   source = "blair1996tr, tab. 2.1"
   tag = "P"
   layer = "REFERENCE"
@@ -322,7 +386,7 @@ citations = ["blair1996tr, eq. (2.1)–(2.8), eq. (2.26), eq. (2.28), tab. 2.1, 
   unit = "-"
   type = "float64"
   default = 4752.0
-  range = ""
+  range = "(0, inf)"
   source = "blair1996tr, tab. 2.1, eq. (2.4)"
   tag = "P"
   layer = "REFERENCE"
@@ -342,7 +406,7 @@ citations = ["blair1996tr, eq. (2.1)–(2.8), eq. (2.26), eq. (2.28), tab. 2.1, 
   unit = "-"
   type = "int64"
   default = 55
-  range = ""
+  range = "[1, inf)"
   source = "blair1996tr, p. 2-2, eq. (2.22)"
   tag = "P"
   layer = "REFERENCE"
@@ -362,7 +426,7 @@ citations = ["blair1996tr, eq. (2.1)–(2.8), eq. (2.26), eq. (2.28), tab. 2.1, 
   unit = "m"
   type = "float64"
   default = 0.075
-  range = ""
+  range = "(0, inf)"
   source = "blair1996tr, tab. 2.1"
   tag = "P"
   layer = "REFERENCE"
@@ -382,7 +446,7 @@ citations = ["blair1996tr, eq. (2.1)–(2.8), eq. (2.26), eq. (2.28), tab. 2.1, 
   unit = "-"
   type = "float64"
   default = 1.0
-  range = ""
+  range = "(0, inf)"
   source = "blair1996tr, tab. 2.1"
   tag = "P"
   layer = "REFERENCE"
@@ -402,7 +466,7 @@ citations = ["blair1996tr, eq. (2.1)–(2.8), eq. (2.26), eq. (2.28), tab. 2.1, 
   unit = "-"
   type = "float64"
   default = 144.5
-  range = ""
+  range = "(0, inf)"
   source = "blair1996tr, tab. 2.1"
   tag = "P"
   layer = "REFERENCE"
@@ -422,7 +486,7 @@ citations = ["blair1996tr, eq. (2.1)–(2.8), eq. (2.26), eq. (2.28), tab. 2.1, 
   unit = "k"
   type = "float64"
   default = 290.0
-  range = ""
+  range = "(0, inf)"
   source = "blair1996tr, tab. 2.1"
   tag = "P"
   layer = "REFERENCE"
@@ -442,7 +506,7 @@ citations = ["blair1996tr, eq. (2.1)–(2.8), eq. (2.26), eq. (2.28), tab. 2.1, 
   unit = "-"
   type = "float64"
   default = 2.0
-  range = ""
+  range = "(0, inf)"
   source = "blair1996tr, tab. 2.1"
   tag = "P"
   layer = "REFERENCE"
@@ -493,7 +557,7 @@ domain = "1 <= k <= k_max. Every dwell uses radar.waveform.id, so the waveform i
 numeric = ["NONE"]
 rng = []
 validation = { tv = ["TV-RAD-017", "TV-RAD-025", "TV-RAD-026"], tst = [] }
-approx = "At boresight the variance of the NCI combined measurement matches Monte Carlo within the MC standard error (about 0.3%); off the beam center BLAIR-249 underestimates the standard deviation as for a single dwell (CH06 6.8.2, 6.14 #5). The straddle loss of bin motion inside a look is CH06 6.14 #29."
+approx = "For three dwells under NCI (SW3, BLAIR-SIGNAL, target at the beam center), the bearing error divided by its reported standard deviation had a standard deviation of 0.998868 at 8 dB per dwell and 0.99982 at 12 dB, averaged over blocks. A value of 1 means the reported standard deviation matches the observed spread. Off the beam center this was checked only for a single dwell. At 0.3 deg (SW0, 20 dB) the value was 1.03069, so BLAIR-249 reports too small a deviation there (CH06 6.14 #5). A target that moves into another range bin during a look is tested in each bin separately (CH06 6.14 #29)."
 code = ["src/world/radar/look_combine.cpp"]
 equations = ["EQ-06-057", "EQ-06-058", "EQ-06-059", "EQ-06-060", "EQ-06-061"]
 citations = ["blair1996tr, p. 2-1, p. 5-1, eq. (A.53)–(A.54)", "blair1998benchmark, p. 1107, p. 1110", "shnidman2002required, eq. (1)–(7)", "barton2005universal", "richards2014fundamentals, sec. 6.3.1, sec. 6.4"]
@@ -533,7 +597,7 @@ rng = []
 validation = { tv = ["TV-RAD-011", "TV-RAD-022", "TV-RAD-023", "TV-RAD-024"], tst = ["TST-RAD-011"] }
 approx = "BLAIR-CAL inverts the reference pattern ratio and uses a tangent beyond each calibrated edge. Finite-SNR bias and the Gaussian uncertainty approximation remain. BLAIR-SIGNAL also has linear conversion bias (CH06 6.8, 6.14 items 5 and 6)."
 code = ["src/world/radar/monopulse.cpp"]
-equations = ["EQ-06-047", "EQ-06-048", "EQ-06-052", "EQ-06-053", "EQ-06-059", "EQ-06-060", "EQ-06-084", "EQ-06-088", "EQ-06-089", "EQ-06-090", "EQ-06-091", "EQ-04-016", "EQ-04-035", "EQ-06-049", "EQ-06-050", "EQ-06-054", "EQ-06-086"]
+equations = ["EQ-06-047", "EQ-06-048", "EQ-06-052", "EQ-06-053", "EQ-06-059", "EQ-06-060", "EQ-06-084", "EQ-06-088", "EQ-06-089", "EQ-06-090", "EQ-06-091", "EQ-04-016", "EQ-04-035", "EQ-06-049", "EQ-06-050", "EQ-06-054", "EQ-06-086", "EQ-06-029", "EQ-06-030", "EQ-06-031", "EQ-06-032", "EQ-06-033", "EQ-06-051"]
 citations = ["blair1996tr, eq. (2.24)–(2.50), eq. (A.16), (A.67)–(A.72), p. 2-1, p. 2-6–2-12, p. A-5, p. A-12–A-13"]
 
   [[entry.variant]]
@@ -563,7 +627,7 @@ citations = ["blair1996tr, eq. (2.24)–(2.50), eq. (A.16), (A.67)–(A.72), p. 
   unit = "prad"
   type = "float64"
   default = 48.0
-  range = ""
+  range = "(0, inf)"
   source = "blair1996tr, eq. (2.47)–(2.48)"
   tag = "P"
   layer = "REFERENCE"
@@ -583,7 +647,7 @@ citations = ["blair1996tr, eq. (2.24)–(2.50), eq. (A.16), (A.67)–(A.72), p. 
   unit = "-"
   type = "float64"
   default = 2.0
-  range = ""
+  range = "(0, inf)"
   source = "blair1996tr, p. 2-12"
   tag = "A"
   layer = "REFERENCE"
@@ -598,7 +662,7 @@ citations = ["blair1996tr, eq. (2.24)–(2.50), eq. (A.16), (A.67)–(A.72), p. 
 
   [[entry.param]]
   key = "radar.monopulse.sigma_model"
-  meaning_en = "ratio term of the angle standard deviation estimate (beta_a of EQ-06-084); the value OFFAXIS is experimental"
+  meaning_en = "ratio term of the angle standard deviation estimate (beta_a); the value OFFAXIS is experimental"
   unit = "-"
   type = "enum{BLAIR-249, OFFAXIS}"
   default = "BLAIR-249"
@@ -619,7 +683,7 @@ citations = ["blair1996tr, eq. (2.24)–(2.50), eq. (A.16), (A.67)–(A.72), p. 
 [[entry]]
 id = "MDL-RAD-MULTITGT-v1"
 version = 1
-title = "Several targets in one beam and gate"
+title = "Which targets contribute echoes to a look"
 area = "RAD"
 role = "WORLD"
 result_impact = "RESULT"
@@ -630,12 +694,12 @@ adr = ["ADR-0027"]
 default_variant = "SUPERPOSE-ALL"
 used_if = "always"
 chapter = "CH06"
-domain = "No limit on the number of targets; however many targets the gate holds, the number of bins is at most |J|."
+domain = "SUPERPOSE-ALL considers every target. OWN-ECHO requires the ID of the target whose cue opened the scheduled track (E-RES INTERNAL for a missing or unknown ID). In either case only live targets in coverage and in the gate at the dwell truth time contribute, in at most |J| bins."
 numeric = ["NONE"]
-rng = [{ purpose = 5, entity = "TargetId", index = "dwell start microsecond", draws = "1 uniform phase per dwell and target" }, { purpose = 4, entity = "dwell start microsecond", index = "2^16 i + b (EQ-03-019)", draws = "noise of each computed bin (CH06 6.5.3)" }]
-validation = { tv = ["TV-RAD-012", "TV-RAD-024"], tst = [] }
-approx = "Side-lobe detection [D]: the two-way pointing loss L_p (EQ-06-023, relative to the beam center) of the first principal-plane side lobe is 42.14 dB; with the default radar.pattern.norm = PUBLISHED the two-way gain Sigma^4 in that direction is -41.89 dB. For waveform 8 and a 4 m^2 target at 30 km the mean link SNR (EQ-06-007) is 44.25 dB and the mean SNR in the side-lobe direction 2.36 dB (2.11 dB with UNIT-BORESIGHT), below the 11.40 dB threshold (P_fa = 1e-6), with an SW3 single-dwell P_d of 0.00264 (0.00216); for 40 m^2 it is 12.36 dB and P_d 0.543 (12.11 dB, 0.516 with UNIT-BORESIGHT) (TV-RAD-012). Side-lobe detection is therefore likely only for large-RCS targets at short range. With the first side lobe of a single uniform array factor (-13.26 dB one-way, -26.52 dB two-way) the same target would give about 17.7 dB and exceed the threshold; the sum channel of the implemented pattern is the sum of two squinted beams, so its first side lobe is lower."
-code = ["src/world/radar/multitarget.cpp"]
+rng = [{ purpose = 5, entity = "TargetId", index = "dwell start microsecond", draws = "1 uniform phase per dwell and contributor (EQ-06-039). OWN-ECHO skips other targets before any RCS or phase draw." }, { purpose = 4, entity = "dwell start microsecond", index = "2^16 i + b (EQ-03-019)", draws = "noise of each computed bin (CH06 6.5.3)" }]
+validation = { tv = ["TV-RAD-012", "TV-RAD-024"], tst = ["TST-RAD-007"] }
+approx = "SUPERPOSE-ALL combines echoes in each bin. OWN-ECHO (VALIDATION) removes interference between targets and limits association to the scheduled track. Receiver noise and the false-alarm model still apply. Omitting interference can change policy rankings. Side-lobe detection [D]: the two-way pointing loss L_p (EQ-06-023, relative to the beam center) of the first principal-plane side lobe is 42.14 dB; with the default radar.pattern.norm = PUBLISHED the two-way gain Sigma^4 in that direction is -41.89 dB. For waveform 8 and a 4 m^2 target at 30 km the mean link SNR (EQ-06-007) is 44.25 dB and the mean SNR in the side-lobe direction 2.36 dB (2.11 dB with UNIT-BORESIGHT), below the 11.40 dB threshold (P_fa = 1e-6), with an SW3 single-dwell P_d of 0.00264 (0.00216); for 40 m^2 it is 12.36 dB and P_d 0.543 (12.11 dB, 0.516 with UNIT-BORESIGHT) (TV-RAD-012). Side-lobe detection is therefore likely only for large-RCS targets at short range. With the first side lobe of a single uniform array factor (-13.26 dB one-way, -26.52 dB two-way) the same target would give about 17.7 dB and exceed the threshold; the sum channel of the implemented pattern is the sum of two squinted beams, so its first side lobe is lower."
+code = ["src/world/radar/multitarget.cpp", "src/world/radar/radar_sensor.cpp", "src/control/trackmgmt/track_manager.cpp", "src/app/run_context.cpp"]
 equations = ["EQ-06-039", "EQ-06-040", "EQ-06-077"]
 citations = ["blair1996tr, eq. (A.1)–(A.4), p. A-3, p. 7-1", "blair1998unresolved; blair2001monopulse"]
 
@@ -644,6 +708,12 @@ citations = ["blair1996tr, eq. (A.1)–(A.4), p. A-3, p. 7-1", "blair1998unresol
   tag = "A"
   implemented = true
   class = "STANDARD"
+
+  [[entry.variant]]
+  name = "OWN-ECHO"
+  tag = "A"
+  implemented = true
+  class = "VALIDATION"
 
 [[entry]]
 id = "MDL-RAD-PATTERN-v1"
@@ -665,7 +735,7 @@ rng = []
 validation = { tv = ["TV-RAD-007", "TV-RAD-008", "TV-RAD-009", "TV-RAD-010", "TV-RAD-011", "TV-RAD-012", "TV-RAD-037", "TV-RAD-038"], tst = [] }
 approx = "With half-wavelength element spacing the array factor has period pi in psi_2; grating lobes appear only for |sin x_t - sin x_p| = 2, which reaches visible space only at |sin x_p| = 1 (90 deg broadside angle) [D], so with a field of view of at most 60 deg no grating-lobe model is kept. The first principal-plane side lobe is at 3.51 deg from broadside, -21.07 dB one-way and -42.14 dB two-way [D], below the first side lobe of one uniform array factor (-13.26 dB one-way) because the side lobes of the two squinted beams partly cancel [D]. In directions that are side lobes in both axes the two-way value is the product of the two (-84.29 dB)."
 code = ["src/world/radar/pattern.cpp"]
-equations = ["EQ-06-015", "EQ-06-020", "EQ-06-022", "EQ-06-023", "EQ-06-027", "EQ-06-024", "EQ-06-087", "EQ-04-015", "EQ-06-026"]
+equations = ["EQ-06-015", "EQ-06-020", "EQ-06-022", "EQ-06-023", "EQ-06-027", "EQ-06-024", "EQ-06-087", "EQ-04-015", "EQ-06-026", "EQ-06-016", "EQ-06-017", "EQ-06-018", "EQ-06-019", "EQ-06-021"]
 citations = ["blair1996tr, eq. (2.16)–(2.34), eq. (2.36)–(2.39), p. 2-1, p. 2-5–2-9, fig. 2.1–2.2"]
 
   [[entry.variant]]
@@ -689,7 +759,7 @@ citations = ["blair1996tr, eq. (2.16)–(2.34), eq. (2.36)–(2.39), p. 2-1, p. 
   unit = "-"
   type = "float64"
   default = 1.43
-  range = ""
+  range = "(0, inf)"
   source = "blair1996tr, eq. (2.16)–(2.17), p. 2-6"
   tag = "P"
   layer = "REFERENCE"
@@ -709,7 +779,7 @@ citations = ["blair1996tr, eq. (2.16)–(2.34), eq. (2.36)–(2.39), p. 2-1, p. 
   unit = "deg"
   type = "float64"
   default = 0.9
-  range = ""
+  range = "(0, inf)"
   source = "blair1996tr, p. 2-7"
   tag = "P"
   layer = "REFERENCE"
@@ -769,19 +839,19 @@ area = "RAD"
 role = "INF"
 result_impact = "ORACLE"
 status = "ACTIVE"
-basis = "SOURCE"
+basis = "DESIGN"
 deviation = ["PRM-014"]
 adr = ["ADR-9006"]
 default_variant = "EXACT"
 used_if = "always"
 chapter = "CH06"
-domain = "S_bar >= 0, 1 <= k <= 5, P_fa in [1e-12, 1e-2]. Requests out of range are E-CFG (configuration) or E-NUM (during a run)."
+domain = "S_bar >= 0, 1 <= k <= 5, P_fa in [1e-12, 1e-2]. The test helper checks only some of these limits and throws C++ exceptions on failure."
 numeric = ["EQ-06-065", "EQ-06-068", "EQ-06-072"]
 rng = []
 validation = { tv = ["TV-RAD-016", "TV-RAD-017", "TV-RAD-018", "TV-RAD-019", "TV-RAD-020", "TV-RAD-031"], tst = [] }
-approx = "The numerical error of EXACT is at most 1e-10."
+approx = "On the TV-RAD-031 grid (mean SNR from -10 to 50 dB), the largest absolute difference from MATLAB is 4.5e-11."
 code = ["tests/unit/radar/pdcalc_oracle.cpp"]
-equations = ["EQ-06-062", "EQ-06-065", "EQ-06-067", "EQ-06-066", "EQ-06-068", "EQ-06-072"]
+equations = ["EQ-06-062", "EQ-06-065", "EQ-06-067", "EQ-06-066", "EQ-06-068", "EQ-06-072", "EQ-06-063", "EQ-06-064"]
 citations = ["shnidman2002required", "mw-detectability; mw-shnidman"]
 
   [[entry.variant]]
@@ -806,13 +876,13 @@ adr = ["ADR-0023", "ADR-9005"]
 default_variant = "GATE-RELATIVE"
 used_if = "always"
 chapter = "CH06"
-domain = "r_hat > 0, h_g > 0. A gate interval outside the range window (CH04 MDL-GEO-FOV-v1) is not an error: targets outside the window are already removed from the target set of MDL-RAD-MULTITGT-v1, and no false-alarm sample is drawn in bins whose center is outside the window (MDL-RAD-FA-v1). |r_tilde / dr| >= 2^31 - 1/2 is E-NUM (rule RAD_RANGE_BIN), because the bin number of rd must fit an int32_t. With SNR-GAUSS r is always positive: |w_R| <= sqrt(106 ln 2) = 8.5717 (the largest normal()), sigma_r <= dr sqrt(1/12 + 0.01) = 0.30551 dr (f_F <= 0.1), and target ranges are at least the eclipsing range c tau_e / 2 (worst waveform 1: 202.36 m - 8.5717 x 6.874 m = 143.4 m > 0) [D]."
+domain = "r_hat > 0, h_g > 0. A gate interval outside the range window (CH04 MDL-GEO-FOV-v1) is not an error: targets outside the window are already removed from the target set of MDL-RAD-MULTITGT-v1, and no false-alarm sample is drawn in bins whose center is outside the window (MDL-RAD-FA-v1). Each checked value x must satisfy |x| < 2^31 - 1/2 or the run stops with E-NUM (RAD_RANGE_BIN). The relative grid checks h_g / dr and, only inside the gate, r_tilde / dr. ABS-GRID checks ceil((r_hat - h_g) / dr), floor((r_hat + h_g) / dr) and the unrounded R / dr. With SNR-GAUSS r is always positive: |w_R| <= sqrt(106 ln 2) = 8.5717 (the largest normal()), sigma_r <= dr sqrt(1/12 + 0.01) = 0.30551 dr (f_F <= 0.1), and target ranges are at least the eclipsing range c tau_e / 2 (worst waveform 1: 202.36 m - 8.5717 x 6.874 m = 143.4 m > 0) [D]."
 numeric = ["EQ-06-036", "EQ-06-079"]
 rng = [{ purpose = 4, entity = "dwell start microsecond", index = "2^16 i + b (EQ-03-019)", draws = "SNR-GAUSS: the seventh normal w_R of the RX-NOISE stream per computed bin; GATE-RELATIVE and ABS-GRID: none" }]
 validation = { tv = ["TV-RAD-004", "TV-RAD-005", "TV-RAD-032", "TV-RAD-033", "TV-RAD-034", "TV-RAD-035", "TV-RAD-036"], tst = ["TST-RAD-017"] }
-approx = "Point targets [P] (blair1996tr, p. 7-1). No straddle loss and no leakage into neighboring bins [P] (blair1996tr, p. 2-5); their size is in CH06 6.14. The approximations of SNR-GAUSS are CH06 6.14 #21 - #24."
+approx = "Point targets [P] (blair1996tr, p. 7-1). No straddle loss and no leakage into neighboring bins [P] (blair1996tr, p. 2-5); the size of the straddle loss is in CH06 6.14 #3. The size of the leakage was not measured. The approximations of SNR-GAUSS are CH06 6.14 #21 - #24."
 code = ["src/world/radar/range_gate.cpp"]
-equations = ["EQ-06-036", "EQ-06-037", "EQ-06-038", "EQ-06-081", "EQ-06-082", "EQ-06-083"]
+equations = ["EQ-06-036", "EQ-06-037", "EQ-06-038", "EQ-06-081", "EQ-06-082", "EQ-06-083", "EQ-06-011", "EQ-06-034", "EQ-06-035", "EQ-06-079", "EQ-06-080"]
 citations = ["blair1996tr, eq. (2.14)–(2.15), p. 2-1, p. 2-5", "curry2005performance, eq. (8.2), (8.5)–(8.6), tab. 8.2, p. 165–169"]
 
   [[entry.variant]]
@@ -844,7 +914,7 @@ citations = ["blair1996tr, eq. (2.14)–(2.15), p. 2-1, p. 2-5", "curry2005perfo
   unit = "m"
   type = "float64"
   default = 775.0
-  range = ""
+  range = "(0, inf)"
   source = "blair1996tr, p. 2-5, eq. (2.14)"
   tag = "P"
   layer = "REFERENCE"
@@ -910,7 +980,7 @@ adr = []
 default_variant = "BLAIR"
 used_if = "always"
 chapter = "CH06"
-domain = "The pointing is inside the field of view. The field of view is set per axis in broadside angles, so the 3-D angle theta_0 can exceed 60 deg; the smallest cos(theta_0) inside it is 0.158494 at (b_hat, e_hat) = (+-60 deg, -45 deg) (theta_0 = 80.88 deg) [D]. Commands with cos(theta_0) <= 0 do not occur."
+domain = "The pointing is inside the field of view. The field of view is set per axis in broadside angles, so the 3-D angle theta_0 can exceed 60 deg; the smallest cos(theta_0) inside it at the reference tilt of 15 deg is 0.158494 at (b_hat, e_hat) = (+-60 deg, -45 deg) (theta_0 = 80.88 deg) [D]. Commands with cos(theta_0) <= 0 do not occur."
 numeric = ["NONE"]
 rng = []
 validation = { tv = ["TV-RAD-013"], tst = [] }
@@ -952,7 +1022,7 @@ rng = []
 validation = { tv = ["TV-RAD-001"], tst = [] }
 approx = "none"
 code = ["src/world/radar/link.cpp"]
-equations = []
+equations = ["EQ-06-002"]
 citations = ["blair1996tr, eq. (2.2), p. 2-2"]
 
   [[entry.variant]]
@@ -969,7 +1039,7 @@ citations = ["blair1996tr, eq. (2.2), p. 2-2"]
   unit = "m"
   type = "float64"
   default = 30000.0
-  range = ""
+  range = "[0, inf)"
   source = "blair1996tr, eq. (2.2)"
   tag = "P"
   layer = "REFERENCE"
@@ -988,7 +1058,7 @@ citations = ["blair1996tr, eq. (2.2), p. 2-2"]
   unit = "-"
   type = "int64"
   default = 3
-  range = ""
+  range = "[0, 8]"
   source = "blair1996tr, eq. (2.2)"
   tag = "P"
   layer = "REFERENCE"
@@ -1015,13 +1085,13 @@ adr = ["ADR-0018"]
 default_variant = "BLAIR8"
 used_if = "always"
 chapter = "CH06"
-domain = "w in {1, ..., 8} (the table rows). radar.waveform.id other than 8 is E-CFG (TV-SCN-016). An element of the three waveform-table arrays radar.waveform.tau_e_s, radar.waveform.n_sub, radar.waveform.dr_m that differs from its default is E-CFG (CH06 6.2). A commanded waveform outside 1 - 8 stops the run with E-RES (rule SENSOR_CMD) in the command check of CH06 6.13.1."
+domain = "w in {1, ..., 8} (the table rows). radar.waveform.id other than 8 is E-CFG (TV-SCN-016). An element of the three waveform-table arrays radar.waveform.tau_e_s, radar.waveform.n_sub, radar.waveform.dr_m that differs from its default is E-CFG (CH06 6.3). A commanded waveform outside 1 - 8 stops the run with E-RES (rule SENSOR_CMD) in the command check of CH06 6.13.1."
 numeric = ["NONE"]
 rng = []
 validation = { tv = ["TV-RAD-001", "TV-RAD-003", "TV-RRM-019", "TV-SCN-016"], tst = [] }
 approx = "Mixed use of c: -0.069%."
 code = ["src/world/radar/waveform.cpp"]
-equations = []
+equations = ["EQ-06-010", "EQ-06-011"]
 citations = ["blair1996tr, p. 2-3, tab. 2.2"]
 
   [[entry.variant]]

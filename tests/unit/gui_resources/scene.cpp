@@ -98,7 +98,7 @@ void Scene::flush_strings() {
 }
 
 void Scene::look_row(const sim::core::JobRecordView& j) {
-  std::array<Cell, 125> c{};
+  std::array<Cell, 126> c{};
   const std::string_view types = gui::kRingColumnTypes[gui::ring_index(Ring::LOOK)];
   for (std::size_t i = 0; i < c.size(); ++i) c[i] = gui::empty_cell_for(types[i]);
   c[col(Ring::LOOK, "run")] = cell_int(rs.run_index);
@@ -124,6 +124,7 @@ void Scene::look_row(const sim::core::JobRecordView& j) {
   for (int q = 0; q < 6; ++q) {
     if (q < j.k) c[static_cast<std::size_t>(col(Ring::LOOK, "wf0") + q)] = cell_int(j.waveform[q]);
   }
+  c[col(Ring::LOOK, "dwell_us")] = cell_int(j.dwell_us);
   stores[Ring::LOOK].append(++seq_[gui::ring_index(Ring::LOOK)], c.data());
 }
 
@@ -199,7 +200,7 @@ DemoRun::DemoRun(Options o) : scene(o.t_end_us, o.bin_us, o.t_d_us, o.t_sw_us), 
 }
 
 eval::RtParams DemoRun::params() const {
-  return eval::RtParams{opt.t_d_us, opt.t_sw_us, scene.rs.search.rho_s, quantiles};
+  return eval::RtParams{opt.t_sw_us, scene.rs.search.rho_s, quantiles};
 }
 
 void DemoRun::build() {
@@ -253,6 +254,7 @@ void DemoRun::build() {
     j.start_us = sim::plugin::kNoTime;
     j.end_us = sim::plugin::kNoTime;
     j.k = static_cast<std::int8_t>(k);
+    j.dwell_us = td;
     for (int q = 0; q < k; ++q) j.waveform[q] = 8;
     j.state = JobState::PENDING;
     j.end_cause = rec::JobEndCause::NONE;
@@ -320,7 +322,7 @@ void DemoRun::build() {
         event(t, "TRACK_INIT", "SEARCH", k.id, 0, INT64_MIN, INT64_MIN, false, "TRACK_MGMT");
       }
       if (k.alive && k.job && k.discard_next && k.job->kind == JobKind::TRACK && k.job->deadline_us <= t) {
-        sim::core::JobRecordView j = *k.job;   // expired before it could start (CH08 SKIP)
+        sim::core::JobRecordView j = *k.job;   // expired before it could start (latest_start_us)
         j.state = JobState::DISCARDED;
         j.end_cause = rec::JobEndCause::EXPIRY;
         j.t_state_us = j.deadline_us;
@@ -332,7 +334,7 @@ void DemoRun::build() {
         request_track_job(k, j.deadline_us, j.deadline_us - k.period + 1'000);
       }
     }
-    if (t >= next_block) {   // reserved block (CH08 8.10)
+    if (t >= next_block) {   // reserved block (CH08 Algorithm 8.10)
       const Time e = std::min(t + 20'000, T);
       Item it;
       it.type = Item::Type::BLOCK;
@@ -535,6 +537,7 @@ void DemoRun::advance(Time t) {
     r.release_us = j.release_us;
     r.deadline_us = j.deadline_us;
     r.k = j.k;
+    r.exec_us = opt.t_sw_us + j.k * j.dwell_us;
     r.waveform = 8;
     r.clamped = j.clamped;
     scene.unstarted.push_back(r);

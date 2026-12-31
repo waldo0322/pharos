@@ -48,6 +48,16 @@ constexpr std::size_t ix(C c) noexcept {
 
 Time time_or_none(Cell c) noexcept { return cell_empty(c) ? kNoTimeUs : cell_as_int(c); }
 double real_or_nan(Cell c) noexcept { return cell_empty(c) ? kNaN : cell_as_float(c); }
+// The dwell length in f1 of an events.csv row; only rows written with looks.csv 1.0 leave it empty (index_events).
+Time dwell_or(Cell f1, Time none) noexcept {
+  return cell_empty(f1) ? none : static_cast<Time>(std::llround(cell_as_float(f1)));
+}
+JobKindCode kind_of_token(std::string_view token) noexcept {
+  return token == "TRACK"     ? JobKindCode::TRACK
+         : token == "INIT"    ? JobKindCode::INIT
+         : token == "CONFIRM" ? JobKindCode::CONFIRM
+                              : JobKindCode::SEARCH;
+}
 
 // Cells of the posterior columns x_e_m .. v_u_mps and cov_00 .. cov_55 of looks.csv (contiguous in the schema).
 constexpr std::size_t kXFirst = ix(cols::looks::x_e_m);
@@ -100,10 +110,16 @@ bool ReplayIndex::build(RunFolder folder, const std::atomic<bool>* cancel, std::
     std::string err;
     std::optional<RunStatic> rs = run_static(folder_, &err);
     if (!rs) {
-      if (err.starts_with("config.resolved.toml:"))
-        return fail("The saved settings are incomplete or invalid (config.resolved.toml).");
-      if (err.starts_with("scenario.resolved.toml:"))
-        return fail("The saved scenario in scenario.resolved.toml is incomplete or invalid.");
+      constexpr std::string_view settings = "config.resolved.toml: ";   // the refused setting and the reason follow
+      if (err.starts_with(settings)) {
+        setting_refused_ = true;
+        err.erase(0, settings.size());
+        if (!err.ends_with('.')) err += '.';
+        return fail("The saved settings in config.resolved.toml do not pass the input checks of this version because " + err);
+      }
+      if (err.starts_with("scenario.resolved.toml "))
+        return fail("The saved scenario in scenario.resolved.toml differs from the one that this version makes from "
+                    "config.resolved.toml.");
       return fail("The saved settings and scenario in this run folder could not be loaded together.");
     }
     rs_ = std::move(*rs);
@@ -122,9 +138,10 @@ bool ReplayIndex::build(RunFolder folder, const std::atomic<bool>* cancel, std::
   } else {
     rs_ = run_static_without_models(run_identity(folder_.manifest), config.root, scenario.root);
   }
-  if (const serial::TomlValue* o = config.root.find_path("tracker.assoc.opportunistic"); o != nullptr && o->is_string()) {
-    opportunistic_off_ = o->as_string() == "OFF";
-  }
+  const auto* opportunistic = config.root.find_path("tracker.assoc.opportunistic");
+  const auto* echoes = config.root.find_path("models.MDL-RAD-MULTITGT-v1");
+  opportunistic_off_ = (opportunistic && opportunistic->is_string() && opportunistic->as_string() == "OFF") ||
+                       (echoes && echoes->is_string() && echoes->as_string() == "OWN-ECHO");
   if (const serial::Value* run = folder_.manifest.find("run"); run != nullptr) {
     if (const serial::Value* s = run->find("stop"); s != nullptr && s->is_object()) {
       StopInfo st;
@@ -147,7 +164,7 @@ bool ReplayIndex::build(RunFolder folder, const std::atomic<bool>* cancel, std::
   index_tracks_targets();
   index_updates();
   index_summary();
-  index_events();
+  if (!index_events()) return false;
   ordered_events_.reserve(event_times_.size());
   for (std::size_t row = 0; row < event_times_.size(); ++row) {
     const auto t = event_times_[row];
@@ -189,7 +206,7 @@ bool ReplayIndex::load_files(const std::atomic<bool>* cancel, std::atomic<std::u
         truth_ = CsvTable{&s, s.columns.size(), {}};
         row = [&](std::span<const Cell> c) {
           truth_.cells.insert(truth_.cells.end(), c.begin(), c.end());
-          // The TRUTH ring keeps the grid samples whose index m is a multiple of gui.truth_trail_every (13.1.4).
+          // The TRUTH ring keeps the grid samples whose index m is a multiple of GuiParams::truth_trail_every (13.1.4).
           const Time t = cell_as_int(c[ix(cols::truth::t_us)]);
           if ((t / kTruthGridUs) % trail == 0) append(Ring::TRUTH, c.data());
         };
@@ -219,7 +236,10 @@ bool ReplayIndex::load_files(const std::atomic<bool>* cancel, std::atomic<std::u
         row = [](std::span<const Cell>) {};
         break;
     }
-    if (const std::optional<CsvError> e = parse_csv(*content, s, strings_, row, cancel, bytes_done)) {
+    // looks.csv 1.0 has no dwell_us column: every dwell of such a run is radar.dwell_time_us long.
+    const AddedColumn dwell_us{"dwell_us", cell_int(rs_.t_d_us), folder_.looks_1_0};
+    if (const std::optional<CsvError> e = parse_csv(*content, s, strings_, row, cancel, bytes_done,
+                                                    id == fid::kLooks ? &dwell_us : nullptr)) {
       const auto where = e->line ? ", line " + grouped_integer(static_cast<std::int64_t>(e->line)) : std::string();
       return fail(std::string(s.file) + where + ": " + e->detail + ".");
     }
@@ -231,28 +251,31 @@ bool ReplayIndex::load_files(const std::atomic<bool>* cancel, std::atomic<std::u
 
 void ReplayIndex::index_running_at_end() {
   // 13.2.9, 13.2.15: a look running at the closing time (T_end, or t_last of a stopped run) never gets its looks.csv
-  // row; its LOOK_START row (L3) gives the job, the task kind, k and the first dwell start.
+  // row; its LOOK_START row (L3) gives the job, the task kind, k, the first dwell start and the dwell length. A look
+  // that finished when the run stopped can lack the row too (CH12 12.5.1); its LOOK_END row gives the end.
   const StringTable& str = stores_.strings;
   const RecordStore& ev = stores_[Ring::EVENT];
+  const Cell* look_end = nullptr;
   for (std::size_t i = 0; i < ev.size(); ++i) {
     const Cell* c = ev.row(i);
     const Time t = cell_as_int(c[ix(cols::events::t_us)]);
-    if (str.text(c[ix(cols::events::event)]) != "LOOK_START" || t > final_time_) continue;
+    const std::string_view event = str.text(c[ix(cols::events::event)]);
     const Cell job = c[ix(cols::events::job_id)];
+    if (event == "LOOK_END" && running_at_end_ && job == running_at_end_->job) {
+      running_at_end_->end = t;
+      look_end = c;
+    }
+    if (event != "LOOK_START" || t > final_time_) continue;
     const Cell tag = c[ix(cols::events::tag)];
     if (cell_empty(job) || cell_empty(tag) || !app::occ_look_kind_of_token(str.text(tag))) continue;
     if (const auto lk = look_of_job_.find(job);
         lk != look_of_job_.end() && looks_[lk->second].start != kNoTimeUs && looks_[lk->second].end != kNoTimeUs) {
       continue;   // executed: its looks.csv row holds the look
     }
-    const std::string_view kind = str.text(tag);
     RunningAtEnd r;
     r.job = job;
     r.tag = tag;
-    r.kind = kind == "TRACK" ? JobKindCode::TRACK
-             : kind == "INIT" ? JobKindCode::INIT
-             : kind == "CONFIRM" ? JobKindCode::CONFIRM
-                                 : JobKindCode::SEARCH;
+    r.kind = kind_of_token(str.text(tag));
     const Cell track = c[ix(cols::events::track_id)];
     r.track = cell_empty(track) ? 0 : static_cast<TrackId>(cell_as_int(track));
     r.start = t;
@@ -260,8 +283,41 @@ void ReplayIndex::index_running_at_end() {
     r.k = cell_empty(k) ? 1 : static_cast<std::int32_t>(cell_as_int(k));
     const Cell first = c[ix(cols::events::i2)];
     r.first_dwell = cell_empty(first) ? t + rs_.t_sw_us : cell_as_int(first);
+    r.dwell = dwell_or(c[ix(cols::events::f1)], rs_.t_d_us);
     running_at_end_ = r;
   }
+  if (!running_at_end_ || running_at_end_->end == kNoTimeUs) return;
+  const RunningAtEnd& r = *running_at_end_;
+  const auto times = job_times_.find(r.job);
+  if (times == job_times_.end()) return;
+  JobRow job;
+  job.id = r.job;
+  apply_job_times(job, r.start);
+  std::vector<Cell>& row = stores_.ended_look;
+  for (const char type : kRingColumnTypes[ring_index(Ring::LOOK)]) row.push_back(empty_cell_for(type));
+  row[ix(cols::looks::run)] = look_end[ix(cols::events::run)];
+  row[ix(cols::looks::job_id)] = r.job;
+  row[ix(cols::looks::task_kind)] = r.tag;
+  if (r.track != 0) row[ix(cols::looks::track_id)] = cell_int(r.track);
+  row[ix(cols::looks::job_state)] = cell_string(strings_.intern("DONE"));
+  row[ix(cols::looks::t_req_us)] = cell_int(times->second.front().t);
+  row[ix(cols::looks::release_req_us)] = cell_int(job.release_req_us);
+  row[ix(cols::looks::release_us)] = cell_int(job.release_us);
+  row[ix(cols::looks::deadline_us)] = cell_int(job.deadline_us);
+  row[ix(cols::looks::start_us)] = cell_int(r.start);
+  row[ix(cols::looks::end_us)] = cell_int(r.end);
+  row[ix(cols::looks::t_term_us)] = cell_int(r.end);
+  row[ix(cols::looks::lateness_us)] = look_end[ix(cols::events::i2)];
+  row[ix(cols::looks::k)] = cell_int(r.k);
+  row[ix(cols::looks::clamped)] = cell_bool(job.clamped);
+  row[ix(cols::looks::dwell_us)] = cell_int(r.dwell);
+  const RecordStore& dwells = stores_[Ring::DWELL];
+  for (std::size_t i = dwell_start_.size(); i > 0 && dwell_start_[i - 1] >= r.start; --i) {
+    const Cell* c = dwells.row(dwells_by_start_[i - 1]);
+    if (c[ix(cols::dwells::job_id)] == r.job && c[ix(cols::dwells::idx)] == 0)
+      row[ix(cols::looks::wf0)] = c[ix(cols::dwells::waveform)];
+  }
+  strings_.export_to(stores_.strings);
 }
 
 void ReplayIndex::index_occupancy() {
@@ -347,6 +403,7 @@ void ReplayIndex::index_looks() {
     l.end = time_or_none(c[ix(cols::looks::end_us)]);
     l.t_term = cell_as_int(c[ix(cols::looks::t_term_us)]);
     l.k = static_cast<std::int32_t>(cell_as_int(c[ix(cols::looks::k)]));
+    l.dwell = cell_as_int(c[ix(cols::looks::dwell_us)]);
     l.posterior = !cell_empty(c[kXFirst]);
     look_of_job_[l.job] = looks_.size();
     if (pending_end(l) > l.t_req) pending_iv_.push_back(Interval{l.t_req, pending_end(l), looks_.size()});
@@ -528,7 +585,7 @@ EvalTrackRow ReplayIndex::eval_row_at(TrackId id, Time t) const {
   return e;
 }
 
-void ReplayIndex::index_events() {
+bool ReplayIndex::index_events() {
   const auto tok = [this](std::string_view s) { return strings_.find(s).value_or(0); };
   const Cell minsep = tok("W-MINSEP"), cfg_warning = tok("CFG_WARNING");
   // WorldRecorder emits configuration warnings in validation order. Keep separate ordinals
@@ -545,10 +602,15 @@ void ReplayIndex::index_events() {
   const Cell e_stop = tok("STOP_START"), e_stop_end = tok("STOP_END"), e_block = tok("BLOCK_START"),
              e_delete = tok("TRACK_DELETE"), e_exit = tok("COVERAGE_EXIT"), e_job_update = tok("JOB_UPDATE"),
              e_track_update = tok("TRACK_UPDATE"), e_miss = tok("DEADLINE_MISS"), e_warning = tok("WARNING"),
+             e_clamp = tok("CLAMP_MIN_REVISIT"), e_relook = tok("RELOOK_ADVANCE"),
              e_request = tok("JOB_REQUEST"), e_plugin_count = tok("PLUGIN_COUNT"),
-             e_create = tok("TRACK_INIT"), e_spawn = tok("TRUTH_SPAWN");
+             e_create = tok("TRACK_INIT"), e_spawn = tok("TRUTH_SPAWN"), e_release = tok("JOB_RELEASE"),
+             e_start = tok("LOOK_START"), e_cancel = tok("JOB_CANCEL"), e_discard = tok("JOB_DISCARD");
   const Cell r_periodic = tok("PERIODIC");
   const RecordStore& st = stores_[Ring::EVENT];
+  std::unordered_map<JobId, Time> clamped_requests;
+  std::unordered_map<JobId, std::size_t> open;  // the jobs of open_jobs_
+  Time clamp_time = kNoTimeUs;
   std::optional<Time> open_stop;  // a STOP_START without i1, closed by the next STOP_END
   for (std::size_t i = 0; i < st.size(); ++i) {
     const Cell* c = st.row(i);
@@ -568,6 +630,11 @@ void ReplayIndex::index_events() {
     const Cell i1 = c[ix(cols::events::i1)];
     const Cell i2 = c[ix(cols::events::i2)];
     const Cell track = c[ix(cols::events::track_id)];
+    if (!folder_.looks_1_0 && (ev == e_request || ev == e_job_update || ev == e_start) &&
+        cell_empty(c[ix(cols::events::f1)])) {
+      return fail("events.csv, line " + grouped_integer(static_cast<std::int64_t>(i) + 2) + ": column f1 of the " +
+                  std::string(strings_.at(ev)) + " row has no dwell length.");
+    }
     if (ev == e_create && !cell_empty(track)) {
       creation_events_.try_emplace(static_cast<TrackId>(cell_as_int(track)), i);
     } else if (ev == e_spawn && !cell_empty(c[ix(cols::events::target_id)])) {
@@ -584,18 +651,53 @@ void ReplayIndex::index_events() {
       if (!cell_empty(track)) {
         ended_.push_back(EndedEvent{t, static_cast<TrackId>(cell_as_int(track)), ev, c[ix(cols::events::reason)]});
       }
-    } else if (ev == e_job_update) {
-      // CH12 12.3.2: i1 = new release, i2 = new deadline.
-      if (const Cell j = c[ix(cols::events::job_id)]; !cell_empty(j)) {
-        job_updates_[j].push_back(t);
-        job_times_[j].push_back(ReleaseFrom{t, time_or_none(i1), time_or_none(i2)});
+    } else if (ev == e_clamp || ev == e_request || ev == e_job_update) {
+      const Cell j = c[ix(cols::events::job_id)];
+      if (cell_empty(j) || cell_empty(i1) || cell_empty(i2)) continue;
+      if (clamp_time != t) {
+        clamped_requests.clear();
+        clamp_time = t;
       }
-    } else if (ev == e_request) {
-      // CH12 12.3.2: reason = release mode EXPLICIT or PERIODIC (plugin::ReleaseMode 0, 1); i1 = release, i2 = deadline.
-      if (const Cell j = c[ix(cols::events::job_id)]; !cell_empty(j)) {
-        request_mode_[j] = r_periodic != 0 && c[ix(cols::events::reason)] == r_periodic ? 1 : 0;
-        job_times_[j].push_back(ReleaseFrom{t, time_or_none(i1), time_or_none(i2)});
+      const Time first = cell_as_int(i1), second = cell_as_int(i2);
+      if (ev == e_clamp) {
+        // A clamp precedes its request or update at the same instant.
+        clamped_requests[j] = first;
+      } else {
+        if (ev == e_request) {
+          request_mode_[j] = r_periodic != 0 && c[ix(cols::events::reason)] == r_periodic ? 1 : 0;
+          const Cell tag = c[ix(cols::events::tag)];
+          if (stop_ && !look_of_job_.contains(j) && !cell_empty(tag) &&
+              app::occ_look_kind_of_token(strings_.at(tag)) && open.try_emplace(j, open_jobs_.size()).second) {
+            open_jobs_.push_back(OpenJob{j, kind_of_token(strings_.at(tag)),
+                                         cell_empty(track) ? 0 : static_cast<TrackId>(cell_as_int(track)), t,
+                                         final_time_ + 1});
+          }
+        } else {
+          job_updates_[j].push_back(t);
+        }
+        const auto clamp = clamped_requests.find(j);
+        const Time requested = clamp == clamped_requests.end() ? first : clamp->second;
+        job_times_[j].push_back(
+            ReleaseFrom{t, requested, first, second, dwell_or(c[ix(cols::events::f1)], rs_.t_d_us)});
+        if (clamp != clamped_requests.end()) clamped_requests.erase(clamp);
       }
+    } else if (ev == e_relook) {
+      // A recording of v1.0.x with the option FAST: after a miss the waiting job moves from i1 to i2, its deadline with it.
+      const auto times = job_times_.find(c[ix(cols::events::job_id)]);
+      if (times == job_times_.end() || cell_empty(i1) || cell_empty(i2)) continue;
+      ReleaseFrom moved = times->second.back();
+      moved.t = t;
+      moved.requested = moved.release = cell_as_int(i2);
+      moved.deadline += cell_as_int(i2) - cell_as_int(i1);
+      times->second.push_back(moved);
+    } else if (ev == e_release || ev == e_start || ev == e_cancel || ev == e_discard) {
+      const auto o = open.find(c[ix(cols::events::job_id)]);
+      if (o == open.end()) continue;
+      OpenJob& job = open_jobs_[o->second];
+      if (ev != e_release) job.end = std::min(job.end, t);
+      // Only an update changes the dwell count, so this one holds since the last request or update row.
+      const Cell k = ev == e_release ? i2 : ev == e_start ? i1 : kEmptyCell;
+      if (!cell_empty(k)) job_times_[job.job].back().k = static_cast<std::int8_t>(cell_as_int(k));
     } else if (ev == e_plugin_count) {
       // CH12 12.3.2: i1 = plug-in index, f1 = run total, tag = counter name; one row per counter after finalize.
       if (!cell_empty(i1) && !cell_empty(c[ix(cols::events::tag)])) {
@@ -617,6 +719,7 @@ void ReplayIndex::index_events() {
     }
   }
   if (separation_ordinal != separation_findings.size()) separation_partners_.clear();
+  return true;
 }
 
 void ReplayIndex::index_dwells() {
@@ -769,6 +872,9 @@ TrackRow ReplayIndex::track_row_at(const TrackInfo& k, Time t) const {
     r.p_exist = real_or_nan(c[ix(cols::looks::p_exist)]);
     const Cell miss = c[ix(cols::looks::cons_miss)];
     r.consecutive_misses = cell_empty(miss) ? 0 : static_cast<std::int32_t>(cell_as_int(miss));
+    // An opportunistic update after that look has restarted the count (CH07 7.6.6). Only L3 records these updates.
+    if (std::any_of(k.opportunistic.begin(), k.opportunistic.end(), [&](Time u) { return u > l.end && u <= t; }))
+      r.consecutive_misses = 0;
     const Cell no = c[ix(cols::looks::look_no)];
     r.n_looks = cell_empty(no) ? static_cast<std::int32_t>(d + 1) : static_cast<std::int32_t>(cell_as_int(no));
     r.t_last_look_us = l.start;
@@ -790,6 +896,10 @@ TrackRow ReplayIndex::track_row_at(const TrackInfo& k, Time t) const {
   return r;
 }
 
+Time ReplayIndex::look_time(std::int32_t k, Time dwell) const noexcept {
+  return static_cast<Time>(k) * dwell + rs_.t_sw_us;
+}
+
 JobRow ReplayIndex::job_row(const Look& l) const {
   const Cell* c = stores_[Ring::LOOK].row(l.row);
   JobRow j;
@@ -804,10 +914,40 @@ JobRow ReplayIndex::job_row(const Look& l) const {
   const Cell wf = c[ix(cols::looks::wf0)];
   j.waveform = cell_empty(wf) ? 0 : static_cast<std::int8_t>(cell_as_int(wf));
   j.clamped = c[ix(cols::looks::clamped)] == 1;
-  j.exec_us = static_cast<Time>(l.k) * rs_.t_d_us + rs_.t_sw_us;
+  j.exec_us = look_time(l.k, l.dwell);
   // The release mode of the job's JOB_REQUEST row (L3; written at request_us <= t for every job of the table).
   if (const auto m = request_mode_.find(l.job); m != request_mode_.end()) j.release_mode = m->second;
   return j;
+}
+
+JobRow ReplayIndex::job_row(const OpenJob& o) const {
+  JobRow j;
+  j.id = o.job;
+  j.kind = o.kind;
+  j.track = o.track;
+  j.request_us = o.t_req;
+  // A search job has one dwell. For another job apply_job_times sets the count when an event gives it.
+  j.k = o.kind == JobKindCode::SEARCH ? 1 : 0;
+  if (const auto m = request_mode_.find(o.job); m != request_mode_.end()) j.release_mode = m->second;
+  return j;
+}
+
+void ReplayIndex::apply_job_times(JobRow& job, Time t) const {
+  const auto history = job_times_.find(job.id);
+  if (history == job_times_.end()) return;
+  const auto& rows = history->second;
+  auto it = std::upper_bound(rows.begin(), rows.end(), t, [](Time time, const ReleaseFrom& row) {
+    return time < row.t;
+  });
+  if (it == rows.begin()) return;
+  --it;
+  job.release_req_us = it->requested;
+  job.release_us = it->release;
+  job.deadline_us = it->deadline;
+  job.clamped = it->release > it->requested;
+  if (job.k == 0) job.k = it->k;
+  if (job.k > 0) job.exec_us = look_time(job.k, it->dwell);
+  else job.dwell_us = it->dwell;   // without the count the execution time is unknown
 }
 
 void ReplayIndex::tables_at(Time t, std::int64_t n_wedges, std::int64_t fade_us, ReplayTables& out) const {
@@ -817,21 +957,42 @@ void ReplayIndex::tables_at(Time t, std::int64_t n_wedges, std::int64_t fade_us,
   out.unstarted.clear();
   pending_b_.stab(t, pending_iv_, [&](std::size_t i) {
     JobRow j = job_row(looks_[i]);
+    apply_job_times(j, t);
     j.state = j.release_us <= t ? JobStateCode::RELEASED : JobStateCode::PENDING;
+    // looks.csv holds the final dwell count. A policy can revise only a waiting tracking job (CH08 Algorithm 8.17), and
+    // L3 has a JOB_UPDATE row for each revision.
+    if (j.kind == JobKindCode::TRACK && t < final_time_) {
+      const auto revised = job_updates_.find(j.id);
+      j.k_final = folder_.level != log::LogLevel::L3 || (revised != job_updates_.end() && revised->second.back() > t);
+    }
     out.unstarted.push_back(j);
   });
+  for (const OpenJob& o : open_jobs_) {
+    if (t < o.t_req || t >= o.end) continue;
+    JobRow j = job_row(o);
+    apply_job_times(j, t);
+    j.state = j.release_us <= t ? JobStateCode::RELEASED : JobStateCode::PENDING;
+    out.unstarted.push_back(j);
+  }
   std::sort(out.unstarted.begin(), out.unstarted.end(), [](const JobRow& a, const JobRow& b) { return a.id < b.id; });
+
+  // (track, index into unstarted), ascending: the first entry of a track is its first waiting job.
+  std::vector<std::pair<TrackId, std::size_t>> track_jobs;
+  for (std::size_t i = 0; i < out.unstarted.size(); ++i) {
+    if (out.unstarted[i].track != 0) track_jobs.emplace_back(out.unstarted[i].track, i);
+  }
+  std::sort(track_jobs.begin(), track_jobs.end());
 
   out.tracks.clear();
   out.eval_tracks.clear();
   for (const TrackInfo& k : tracks_) {
     if (t < k.t_create || t >= k.t_end) continue;
     TrackRow r = track_row_at(k, t);
-    for (const JobRow& j : out.unstarted) {
-      if (j.track != k.id) continue;
+    const auto first = std::lower_bound(track_jobs.begin(), track_jobs.end(), std::pair{k.id, std::size_t{0}});
+    if (first != track_jobs.end() && first->first == k.id) {
+      const JobRow& j = out.unstarted[first->second];
       r.has_pending = true;
       r.pending = PendingRow{j.release_us, j.deadline_us, j.k};
-      break;
     }
     out.tracks.push_back(r);
     out.eval_tracks.push_back(eval_row_at(k.id, t));
@@ -860,8 +1021,9 @@ void ReplayIndex::tables_at(Time t, std::int64_t n_wedges, std::int64_t fade_us,
     if (!run || looks_[i].start > looks_[*run].start) run = i;
   });
   // 13.2.15: the look left running at the closing time runs from its LOOK_START through that time, the interval its
-  // OCC bins hold; the live END snapshot still shows it running.
-  const RunningAtEnd* open = !run && running_at_end_ && running_at_end_->start <= t && t <= final_time_
+  // OCC bins hold; the live END snapshot still shows it running. A look with a LOOK_END row runs up to that row.
+  const RunningAtEnd* open = !run && running_at_end_ && running_at_end_->start <= t &&
+                                     (running_at_end_->end == kNoTimeUs ? t <= final_time_ : t < running_at_end_->end)
                                  ? &*running_at_end_
                                  : nullptr;
   std::optional<std::pair<JobId, Time>> running_job;   // (job, start) of the look the beam runs
@@ -875,6 +1037,7 @@ void ReplayIndex::tables_at(Time t, std::int64_t n_wedges, std::int64_t fade_us,
       b.busy_until_us = l.end;
       b.running.job = job_row(l);
       b.running.job.start_us = l.start;
+      b.running.job.end_us = l.end;
       b.running.first_dwell_us = l.start + rs_.t_sw_us;
       k_dwells = l.k;
       running_job.emplace(l.job, l.start);
@@ -884,18 +1047,12 @@ void ReplayIndex::tables_at(Time t, std::int64_t n_wedges, std::int64_t fade_us,
       j.kind = open->kind;
       j.track = open->track;
       j.k = static_cast<std::int8_t>(open->k);
-      j.exec_us = static_cast<Time>(open->k) * rs_.t_d_us + rs_.t_sw_us;
       j.start_us = open->start;
       if (const auto m = request_mode_.find(open->job); m != request_mode_.end()) j.release_mode = m->second;
-      // Release and deadline: those of its JOB_REQUEST row, or of its latest JOB_UPDATE row at or before t.
-      if (const auto r = job_times_.find(open->job); r != job_times_.end()) {
-        for (const ReleaseFrom& f : r->second) {
-          if (f.t > t) break;
-          j.release_us = f.release;
-          j.deadline_us = f.deadline;
-        }
-      }
-      b.busy_until_us = open->start + j.exec_us;
+      apply_job_times(j, t);
+      j.exec_us = look_time(open->k, open->dwell);
+      j.end_us = open->start + j.exec_us;
+      b.busy_until_us = j.end_us;
       b.running.first_dwell_us = open->first_dwell;
       k_dwells = open->k;
       running_job.emplace(open->job, open->start);
@@ -950,9 +1107,15 @@ void ReplayIndex::tables_at(Time t, std::int64_t n_wedges, std::int64_t fade_us,
       w.b_hat_rad = cell_as_float(c[ix(cols::dwells::b_hat_rad)]);
       w.e_hat_rad = cell_as_float(c[ix(cols::dwells::e_hat_rad)]);
       w.r_hat_m = cell_as_float(c[ix(cols::dwells::r_hat_m)]);
-      const auto lk = look_of_job_.find(c[ix(cols::dwells::job_id)]);
-      w.running = lk != look_of_job_.end() && looks_[lk->second].end > t;
-      if (lk != look_of_job_.end()) w.kind = wedge_kind(looks_[lk->second]);
+      if (const Cell until = c[ix(cols::dwells::end_us)]; !cell_empty(until)) w.dwell_us = cell_as_int(until) - w.t_us;
+      const Cell job = c[ix(cols::dwells::job_id)];
+      if (const auto lk = look_of_job_.find(job); lk != look_of_job_.end()) {
+        w.running = looks_[lk->second].end > t;
+        w.kind = wedge_kind(looks_[lk->second]);
+      } else if (running_at_end_ && running_at_end_->job == job) {
+        w.running = open != nullptr;
+        w.kind = running_at_end_->kind;
+      }
       out.wedges.push_back(w);
     }
     if (running_job) {  // every started dwell of the running look (13.3b.4 running.dwells): they follow its start
@@ -967,7 +1130,7 @@ void ReplayIndex::tables_at(Time t, std::int64_t n_wedges, std::int64_t fade_us,
       std::reverse(b.running.dwells.begin(), b.running.dwells.end());
     }
   } else {
-    // SPEC-GAP: without dwells.csv one wedge per started look, at its aim (aim_t_us, aim_r_m, aim_b_rad, aim_e_rad).
+    // Without dwells.csv, draw one wedge per started look that has an aim.
     std::vector<Wedge> all;
     for (const Look& l : looks_) {
       if (l.start == kNoTimeUs || l.start > t) continue;
@@ -976,7 +1139,7 @@ void ReplayIndex::tables_at(Time t, std::int64_t n_wedges, std::int64_t fade_us,
       const Cell at = c[ix(cols::looks::aim_t_us)];
       all.push_back(Wedge{cell_empty(at) ? l.start + rs_.t_sw_us : cell_as_int(at), cell_as_float(c[ix(cols::looks::aim_r_m)]),
                           cell_as_float(c[ix(cols::looks::aim_b_rad)]), cell_as_float(c[ix(cols::looks::aim_e_rad)]),
-                          l.end > t, wedge_kind(l)});
+                          l.end > t, wedge_kind(l), l.dwell});
     }
     std::stable_sort(all.begin(), all.end(), [](const Wedge& a, const Wedge& w) { return a.t_us < w.t_us; });
     out.wedges.assign(all.end() - static_cast<std::ptrdiff_t>(std::min(all.size(), n)), all.end());
@@ -997,8 +1160,7 @@ void ReplayIndex::tables_at(Time t, std::int64_t n_wedges, std::int64_t fade_us,
     TruthRow tr;
     std::copy_n(truth_.row(*(it - 1)), tr.cells.size(), tr.cells.begin());
     tr.t_in_us = g.t_in;
-    // SPEC-GAP: the evaluation state over time is not in the run folder; it is PRE before t_in_us, the final
-    // targets.csv state from t_evt_us on, and OPEN in between.
+    // Use PRE before coverage entry, OPEN until t_evt_us, then the final state from targets.csv.
     if (g.t_in == kNoTimeUs || t < g.t_in) {
       tr.state = TargetEvalState::PRE;
     } else if (g.t_evt != kNoTimeUs && t >= g.t_evt) {
@@ -1011,9 +1173,8 @@ void ReplayIndex::tables_at(Time t, std::int64_t n_wedges, std::int64_t fade_us,
   }
 
   // Counters: deadline misses, WARN_COUNT per class and the plug-in counters so far.
-  // SPEC-GAP: 13.2.15 has no row for the counters; the summary.csv count rows are not rebuilt over time. From the run
-  // end on (T_end, or the stop time) the warning counts are the summary.csv WARN_COUNT totals, which hold the
-  // high-frequency classes whose rows only L3 writes; before it they are the WARNING rows so far.
+  // Count WARNING events up to the replay time. At the run end, use the summary totals if available
+  // to include warning classes omitted at lower log levels.
   Counters& cnt = out.counters;
   cnt.counts.clear();
   cnt.plugin_counters.clear();
@@ -1063,6 +1224,12 @@ ReplayConditions ReplayIndex::conditions_at(Time t) const {
     }
     if (!equal) c.job_unequal.push_back(job);
   });
+  for (const OpenJob& o : open_jobs_) {   // equal where an event gives the dwell count
+    if (t < o.t_req || t >= o.end) continue;
+    JobRow j = job_row(o);
+    apply_job_times(j, t);
+    if (j.k == 0) c.job_unequal.push_back(o.job);
+  }
   std::sort(c.job_unequal.begin(), c.job_unequal.end());
   c.wedges_equal = folder_.csv[fid::kDwells].has_value();
   c.truth_equal = folder_.csv[fid::kTruth].has_value();

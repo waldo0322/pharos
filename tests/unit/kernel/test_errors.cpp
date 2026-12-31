@@ -217,7 +217,7 @@ TEST_CASE("TIME_OVERFLOW wrappers (CH03 3.1.1, REQ-EXE-002 values)", "[kernel][e
   CHECK(sim::core::time_add_or_abort(1, 2, 0) == 3);
   CHECK(sim::core::time_add_or_abort(sim::kTimeEnd - 2, 1, 0) == sim::kTimeEnd - 1);
   try {
-    (void)sim::core::time_add_or_abort(sim::kTimeEnd - 1, 1, 50000);  // the inject_time_add values of TST-EXE-002
+    (void)sim::core::time_add_or_abort(sim::kTimeEnd - 1, 1, 50000);  // TST-EXE-002
     FAIL("no RunAbort");
   } catch (const RunAbort& a) {
     CHECK(a.error().cls == ErrorClass::RES);

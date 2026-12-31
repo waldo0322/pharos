@@ -15,20 +15,20 @@ enum class Quantity : std::uint8_t {
   TIME,         // Time (int64 us): s, 6 decimals, EQ-13-020 (exact integer arithmetic)
   DURATION,     // delay, interval, slack (int64 us): ms, 3 decimals, ms form of EQ-13-020
   RANGE,        // distance, slant range (m): km, 3 decimals
-  POSITION,     // ENU position (m): m, 1 decimal. SPEC-GAP: also used for metre-valued errors and standard deviations
+  POSITION,     // ENU positions, errors and standard deviations in meters, 1 decimal
   ANGLE,        // B, E, pointing (rad): deg, 3 decimals after x / K_d2r
   BEAMWIDTHS,   // beamwidth multiple (normalised pointing error): 3 decimals
   SPEED,        // speed, velocity (m/s): 1 decimal
   ACCEL,        // acceleration (m/s^2): 2 decimals
   DETSTAT,      // detection statistic Re, Z (linear, noise included): dB, 2 decimals, EQ-13-022
-  DECIBEL,      // a value already in dB. SPEC-GAP: not a row of the table; 2 decimals as the _DB summary suffix
+  DECIBEL,      // value already in dB, 2 decimals
   PROBABILITY,  // p_exist, P_D estimate, mode probability: EQ-13-021
   RATIO,        // occupancy, U_nom: 4 decimals
   COVARIANCE,   // covariance element (unit^2): 3 significant digits, scientific 2
   COUNT,        // count, ID: decimal integer, no grouping
   FLAG,         // bool column: 0 or 1 as in the CSV
   TOKEN,        // enum or string column: the token itself
-  PLAIN,        // SPEC-GAP: a value no table row covers (RCS, energy, NIS, monopulse ratio, ...): general, 4 digits
+  PLAIN,        // general format with 4 significant digits for real values
 };
 
 std::string_view to_token(Quantity q) noexcept;

@@ -4,13 +4,23 @@
 // TV-SCN-017 #1 through the screen edits, the rule-11 button, and the PluginMeta rows.
 #include <catch2/catch_test_macros.hpp>
 
+#include <xmmintrin.h>
+
 #include <algorithm>
+#include <memory>
+#include <stdexcept>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "core/config/values.hpp"
 #include "gui/panels/editor/policy_view.hpp"
+#include "gui/panels/editor/setup_inspector.hpp"
 #include "unit/gui_editor_panels/panels_fixture.hpp"
+#if defined(GUI_EDITOR_HAVE_SCENARIO)
+#include "unit/gui_editor/world_stage.hpp"
+#endif
 
 using namespace eptest;
 using namespace sim::gui::editor_panels;
@@ -36,6 +46,61 @@ std::vector<std::string> expected(std::string_view layer) {
     if (registered && std::find(e.layers.begin(), e.layers.end(), layer) != e.layers.end()) out.push_back(e.id);
   }
   return out;
+}
+
+namespace pl = sim::plugin;
+
+pl::MayChangeMask fails_for_reserve(const pl::ParamSet& p) {
+  _mm_setcsr(_mm_getcsr() ^ 0x6000u);
+  for (const auto cls : p.class_names()) {
+    if (cls == "reserve") throw std::runtime_error("no reserve");
+  }
+  return p.class_names().size() == 1 && p.class_names().front() == "aircraft"
+             ? static_cast<pl::MayChangeMask>(pl::MayChange::K) : 0;
+}
+
+enum class Failure { None, Factory, Meta, Policy };
+
+class InspectionProbe final : public pl::IPlugin {
+ public:
+  explicit InspectionProbe(Failure failure) : failure_(failure) { meta_.short_name = "Probe"; }
+  ~InspectionProbe() override { _mm_setcsr(_mm_getcsr() | 0x8040u); }
+  const pl::PluginMeta& meta() const override {
+    if (failure_ == Failure::Meta) throw 7;
+    return meta_;
+  }
+  pl::IPolicy* policy() override {
+    if (failure_ == Failure::Policy) throw 7;
+    return nullptr;
+  }
+  void init(pl::InitContext&, const pl::ParamSet&) override {}
+
+ private:
+  Failure failure_;
+  pl::PluginMeta meta_{};
+};
+
+template <Failure failure>
+std::unique_ptr<pl::IPlugin> make_probe() {
+  _mm_setcsr(_mm_getcsr() ^ 0x6000u);
+  if constexpr (failure == Failure::Factory) throw 7;
+  return std::make_unique<InspectionProbe>(failure);
+}
+
+auto with_unchanged_controls(const auto& fn) {
+  const unsigned before = _mm_getcsr();
+  auto result = fn();
+  const unsigned after = _mm_getcsr();
+  _mm_setcsr(before);
+  CHECK((after & 0xFFC0u) == (before & 0xFFC0u));
+  return result;
+}
+
+std::string permission_text(const ed::PolicyModel& m, const EditorView& v, bool validating,
+                            std::string_view id = "ALG-EDF-v1") {
+  const auto row = component_details(m, id, v, schema(), validating);
+  REQUIRE(row);
+  return meta_table(*row, Strings{})[6].second;
 }
 
 }  // namespace
@@ -132,6 +197,7 @@ TEST_CASE("CFG_COMBINATION rule 11: the screen's button adds the missing token, 
   const fs::path dir = scratch("rule11_screen");
   std::string text = read_text(scenario_file("scn_arc_single"));
   replace(text, "k = [2]", "k = [1]");  // band k differs from dwells = 2: ALG-EDF-v1 requires K (CH09 9.1.3)
+  text += "\n[radar_control]\npolicy_may_change = [\"SHED\"]\n";
   const fs::path in = dir / "rule11.toml";
   write_text(in, text);
   ed::EditorService e(editor_config());
@@ -146,11 +212,196 @@ TEST_CASE("CFG_COMBINATION rule 11: the screen's button adds the missing token, 
   CHECK_FALSE(e.last_validation()->valid);
   const std::vector<const cfg::Message*> verdict = policy_messages(v);
   CHECK(std::find(verdict.begin(), verdict.end(), fixes[0].message) != verdict.end());
+  CHECK(permission_text(e.policy(), v, false) == "Unavailable (missing: Dwells per look)");
+  CHECK(permission_text(e.policy(), v, false, "ALG-EXT-TL3-v1") == "Unavailable");
+  e.restart_validation();
+  CHECK(permission_text(e.policy(), make_view(e, GuiState::EDIT), e.validating()) == "Pending (missing: Dwells per look)");
   e.queue_edit(rule11_edit(*fixes[0].message));
   apply_settled(e, w);
   INFO(lines(e.last_validation()->messages));
   CHECK(e.last_validation()->valid);
   CHECK(rule11_messages(make_view(e, GuiState::EDIT)).empty());
+  CHECK(cfg::value_text(*e.doc()->find("radar_control.policy_may_change")) == "[\"SHED\", \"K\"]");
+  CHECK(permission_text(e.policy(), make_view(e, GuiState::EDIT), e.validating()) == "Dwells per look");
+}
+
+TEST_CASE("The inspector shows permissions only for the current document after S2", "[gui_editor_panels][policy]") {
+  ed::EditorService e(editor_config());
+  std::int64_t w = 0;
+  REQUIRE(e.open(utf8(scenario_file("scn_arc_single"))));
+  const auto permissions = [&] { return permission_text(e.policy(), make_view(e, GuiState::EDIT), e.validating()); };
+  CHECK(permissions() == "Pending");
+  settle(e, w);
+  REQUIRE(e.last_validation()->config);
+  CHECK(permissions() == "None");
+  e.restart_validation();
+  CHECK(permissions() == "Pending");  // same revision, check in progress
+  settle(e, w);
+  e.edit(edit_args("alg.edf.aircraft.k", "[1]"));
+  const EditorView stale = make_view(e, GuiState::EDIT);
+  REQUIRE(stale.result->input.revision != stale.doc->revision());
+  CHECK(permission_text(e.policy(), stale, false) == "Pending");
+  e.edit(edit_args("radar_control.pfa_lin", "1.0"));
+  CHECK(permissions() == "Pending");
+  settle(e, w);
+  REQUIRE(e.last_validation()->last_stage == cfg::Stage::kS1);
+  REQUIRE_FALSE(e.last_validation()->config);
+  CHECK(permissions() == "Unavailable");
+}
+
+TEST_CASE("Saving checked text under another name in the same folder keeps the permissions", "[gui_editor_panels][policy]") {
+  const auto dir = scratch("permission_save");
+  const auto source = dir / "template.toml";
+  std::string text = read_text(scenario_file("scn_arc_single"));
+  replace(text, "k = [2]", "k = [1]");
+  text += "\n[radar_control]\npolicy_may_change = [\"K\"]\n";
+  write_text(source, text);
+  ed::EditorService e(editor_config());
+  UserEventArgs create;
+  create.path = utf8(source);
+  create.text = "SCN-PERMISSIONS";
+  e.create(create);
+  REQUIRE(e.doc());
+  std::int64_t w = 0;
+  settle(e, w);
+  const auto search_text = [&] {
+    const auto rows = overview_lines(e);
+    const auto it = std::find_if(rows.begin(), rows.end(), [](const auto& row) { return row.label == "Search"; });
+    REQUIRE(it != rows.end());
+    return it->text;
+  };
+  const auto before = search_text();
+  REQUIRE(before == "No search jobs");
+  const auto save = save_args(dir / "saved.toml");
+  const auto check = e.check_save(save);
+  REQUIRE(check.valid);
+  REQUIRE(check.same_bytes);
+  REQUIRE(check.same_folder);
+  e.save(save);
+  REQUIRE(e.last_save().ok());
+  REQUIRE(e.last_validation()->input.path != e.doc()->base_path());
+  CHECK(search_text() == before);
+  CHECK(permission_text(e.policy(), make_view(e, GuiState::READY), e.validating()) == "Dwells per look");
+  // The next new document starts with the same revision number. It waits for its own check.
+  const auto revision = e.doc()->revision();
+  create.path = utf8(scenario_file("scn_load_base"));
+  create.text = "SCN-NEXT";
+  e.create(create);
+  REQUIRE(e.doc()->revision() == revision);
+  CHECK(search_text() == "Pending");
+}
+
+TEST_CASE("After a save into another folder the recording level waits for the new check", "[gui_editor_panels][policy]") {
+  const auto dir = scratch("recording_level_save");
+  for (const auto& [folder, level] : {std::pair{"first", "L1"}, std::pair{"second", "L3"}}) {
+    fs::create_directories(dir / folder / "presets");
+    write_text(dir / folder / "presets" / "recording.toml",
+               "[meta]\nkind = \"PRESET\"\nformat_version = \"1.0\"\ntitle = \"Recording level\"\n\n[logging]\nlevel = \"" +
+                   std::string(level) + "\"\n");
+  }
+  std::string text = read_text(scenario_file("scn_arc_single"));
+  replace(text, "purpose = \"EXPERIMENT\"", "presets = [\"recording\"]\npurpose = \"EXPERIMENT\"");
+  write_text(dir / "first" / "scenario.toml", text);
+  ed::EditorService e(editor_config());
+  std::int64_t w = 0;
+  open_settled(e, dir / "first" / "scenario.toml", w);
+  const auto recording = [&] {
+    const auto rows = overview_lines(e);
+    const auto it = std::find_if(rows.begin(), rows.end(), [](const auto& row) { return row.label == "Recording"; });
+    REQUIRE(it != rows.end());
+    return it->text;
+  };
+  CHECK(recording().starts_with("L1 "));
+  e.save(save_args(dir / "second" / "scenario.toml"));   // the same text, but another preset of the same name
+  REQUIRE(e.last_save().ok());
+  e.restart_validation();
+  REQUIRE(e.validating());
+  CHECK(recording() == "Pending");
+  settle(e, w);
+  CHECK(recording().starts_with("L3 "));
+  e.edit(edit_args("logging.level", "\"L2\""));
+  CHECK(recording().starts_with("L2 "));   // stated by the file itself
+}
+
+#if defined(GUI_EDITOR_HAVE_SCENARIO)
+TEST_CASE("An S3 error leaves the inspector the permissions computed from S2", "[gui_editor_panels][policy]") {
+  const WorldScenarioStage stage(schema(), std::string(kVersion));
+  auto config = editor_config();
+  config.scenario_stage = &stage;
+  ed::EditorService e(config);
+  std::int64_t w = 0;
+  std::string text = read_text(scenario_file("scn_arc_single"));
+  replace(text, "t_on_us = 110_000_000", "t_on_us = 90_000_000");  // TV-SCN-012 #22
+  const auto file = scratch("permission_s3") / "s3.toml";
+  write_text(file, text);
+  open_settled(e, file, w);
+  REQUIRE_FALSE(e.last_validation()->valid);
+  REQUIRE(e.last_validation()->last_stage == cfg::Stage::kS3);
+  CHECK(permission_text(e.policy(), make_view(e, GuiState::EDIT), e.validating()) == "None");
+}
+#endif
+
+TEST_CASE("Policy names and details restore MXCSR after the entire temporary object lifetime",
+          "[gui_editor_panels][policy]") {
+  ed::EditorService e(editor_config());
+  std::int64_t w = 0;
+  open_settled(e, scenario_file("scn_arc_single"), w);
+  constexpr std::string_view id = "ALG-EXT-TL1-v1";
+  const auto check = [&](pl::PluginFactory factory, std::string_view name, std::string_view policy) {
+    const pl::detail::Registration reg{id, {SIM_PLUGIN_API_MAJOR, SIM_PLUGIN_API_MINOR}, factory,
+                                       nullptr, &pl::detail::validate_none};
+    const pl::detail::Registration* const table[] = {&reg};
+    ed::PolicyModel model(test_registry(), table);
+    REQUIRE(model.choose(Slot::L1, id));
+    CHECK(with_unchanged_controls([&] { return model.short_name(id); }) == name);
+    CHECK(with_unchanged_controls([&] { return model.policy_name(); }) == policy);
+    const auto row = with_unchanged_controls([&] { return model.meta_row(id, *e.doc(), nullptr, schema(), {}); });
+    REQUIRE(row);
+    CHECK(row->short_name == name);
+    CHECK(row->layers == std::vector<std::string>{"L1"});
+    CHECK(row->variant == "TEST");
+  };
+  check(&make_probe<Failure::None>, "Probe", "Probe+EDF");
+  check(&make_probe<Failure::Factory>, "EXT-TL1", "EXT-TL1+EDF");
+  check(&make_probe<Failure::Meta>, "EXT-TL1", "EXT-TL1+EDF");
+  check(&make_probe<Failure::Policy>, "Probe", "EXT-TL1+EDF");
+}
+
+TEST_CASE("The inspector passes only the run's classes and restores MXCSR on return and on exception",
+          "[gui_editor_panels][policy]") {
+  std::string text = read_text(scenario_file("scn_arc_single"));
+  text += "\n[track_class.reserve]\ninherit = \"aircraft\"\n";
+  bool used = false;
+  SECTION("declared but unused") {}
+  SECTION("used by the target") {
+    used = true;
+    replace(text, "kind = \"AIRCRAFT-ARC\"", "kind = \"AIRCRAFT-ARC\"\ntrack_class = \"reserve\"");
+    text += "\n[alg.edf.reserve]\nband_edges_m = [0.0]\nperiod_us = [1_000_000]\nk = [2]\n";
+  }
+  const auto file = scratch("permission_classes") / "classes.toml";
+  write_text(file, text);
+  ed::EditorService e(editor_config());
+  std::int64_t w = 0;
+  open_settled(e, file, w);
+  const auto view = make_view(e, GuiState::EDIT);
+  INFO(lines(view.result->messages));
+  REQUIRE(view.result->config);
+  REQUIRE(track_classes(view) == std::vector<std::string>{"aircraft", "reserve"});
+  const cfg::RegistrationTable all = test_plugins();
+  const auto edf = std::find_if(all.begin(), all.end(), [](const auto* x) { return x->alg_id == "ALG-EDF-v1"; });
+  REQUIRE(edf != all.end());
+  auto changed = **edf;
+  changed.requires_may_change_of = &fails_for_reserve;
+  changed.factory = []() -> std::unique_ptr<pl::IPlugin> { return std::make_unique<InspectionProbe>(Failure::None); };
+  const pl::detail::Registration* const table[] = {&changed};
+  const ed::PolicyModel m(test_registry(), table);
+  const auto row = with_unchanged_controls([&] {
+    return component_details(m, "ALG-EDF-v1", view, schema(), e.validating());
+  });
+  REQUIRE(row);
+  CHECK(row->short_name == (used ? "EDF" : "Probe"));
+  CHECK(row->uses_rng.has_value() == !used);
+  CHECK(meta_table(*row, Strings{})[6].second == (used ? "Unavailable" : "Dwells per look"));
 }
 
 TEST_CASE("PluginMeta rows in the 13.2.3 order, in English", "[gui_editor_panels][policy]") {
@@ -182,7 +433,7 @@ TEST_CASE("PluginMeta rows in the 13.2.3 order, in English", "[gui_editor_panels
   const auto edf = m.meta_row("ALG-EDF-v1", *e.doc(), nullptr, schema(), {});
   REQUIRE(edf);
   const auto edf_rows = meta_table(*edf, en);
-  CHECK(edf_rows[6].second == "None");
+  CHECK(edf_rows[6].second == "Unavailable");
   // The registry fields of ALG-DM-v1 (registry/alg.toml: basis = "DESIGN", deviation = ["PRM-928", "PRM-929"]).
   const auto dm = m.meta_row("ALG-DM-v1", *e.doc(), nullptr, schema(), {});
   REQUIRE(dm);

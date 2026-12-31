@@ -23,7 +23,7 @@ chapter = "CH10"
 domain = "The table of CH10 10.8.1 and the rules CFG_CAMPAIGN, CFG_CAMPAIGN_CONFLICT, CFG_FAIRNESS, CFG_CAMPDUP (CH10 10.5.2)."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-SCN-005"], tst = ["TST-SCN-021"] }
+validation = { tv = ["TV-SCN-005"], tst = ["TST-SCN-021", "TST-SCN-022", "TST-SCN-023", "TST-SCN-024", "TST-SCN-025"] }
 approx = "none"
 code = ["src/app/campaign.cpp"]
 equations = ["EQ-10-020", "EQ-10-021", "EQ-10-022"]
@@ -53,7 +53,7 @@ domain = "The rule list of CH10 10.5.2. Out-of-range input is rejected with E-CF
 numeric = ["NONE"]
 rng = []
 validation = { tv = ["TV-SCN-001", "TV-SCN-002", "TV-SCN-003", "TV-SCN-012", "TV-SCN-016", "TV-SCN-017", "TV-SCN-018"], tst = ["TST-SCN-002", "TST-SCN-005", "TST-SCN-006", "TST-SCN-008"] }
-approx = "None. Re-reading a resolved file gives every real bit for bit (CH10 10.1.8)."
+approx = "None. Re-reading a resolved file gives every real bit for bit, except that negative zero is written as zero (CH10 10.1.8)."
 code = ["src/core/config/", "schemas/config.schema.toml"]
 equations = ["EQ-10-001", "EQ-10-002", "EQ-10-003", "EQ-10-004", "EQ-10-005", "EQ-10-006", "EQ-10-007"]
 citations = ["toml-v1", "ietf-rfc8785, sec. 3.2", "nist-fips180-4"]
@@ -83,7 +83,7 @@ domain = "R_a > |h_a - h_s| and cos(psi_a) in (-1, 1)."
 numeric = ["NONE"]
 rng = []
 validation = { tv = ["TV-SCN-011"], tst = ["TST-SCN-014"] }
-approx = "Rise and fall ramps of a turn are asymmetric (tau_r != tau_f), so after a 360 deg turn the position is slightly off the pre-turn point and the slant range drifts slightly from R_a afterward; the TV values of CH10 10.3.4 give the size [D]."
+approx = "The target still moves forward while the lateral acceleration of a turn rises and falls. After a full turn it can therefore be ahead of its starting point, and the slant range then drifts from R_a. In the 90 km case of TV-SCN-011 the first turn ends about 733 m ahead (CH10 10.3.4) [D]."
 code = ["src/world/scenario/arc.cpp"]
 equations = ["EQ-10-008", "EQ-10-009", "EQ-10-010", "EQ-10-011", "EQ-10-012"]
 citations = []

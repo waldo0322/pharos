@@ -61,8 +61,24 @@ GateEval gate_eval(const Vec<3>& zhat, const Mat<3, 3>& hp, const Mat<6, 6>& pc,
   return gate_eval_s(m.z, zhat, s);
 }
 
+UsedStat used_statistic(const Vec<3>& nu, const Mat<3, 3>& s, MeasComps c) noexcept {
+  const auto of = [](const auto& st) {
+    if (st.status != num::Status::Ok) return UsedStat{st.status};
+    if (!std::isfinite(st.nis)) return UsedStat{num::Status::OutOfDomain};
+    return UsedStat{st.status, st.nis};
+  };
+  switch (c) {
+    case MeasComps::R: return of(linalg::innovation_stats(Mat<1, 1>{{{s.m[0][0]}}}, Vec<1>{{nu.v[0]}}));
+    case MeasComps::BE:
+      return of(linalg::innovation_stats(Mat<2, 2>{{{s.m[1][1], s.m[1][2]}, {s.m[2][1], s.m[2][2]}}},
+                                         Vec<2>{{nu.v[1], nu.v[2]}}));
+    case MeasComps::RBE: break;
+  }
+  return of(linalg::innovation_stats(s, nu));
+}
+
 Mat<3, 3> project_pos_cov(const Mat<3, 3>& hp, const Mat<3, 3>& p_pos) noexcept {
-  // SPEC-GAP: EQ-07-058 gives no order for H_p P_pp H_p^T; the EQ-07-028 order U = P H^T, S = H U is used.
+  // EQ-07-058: form U = P H^T before S = H U.
   const Mat<3, 3> u = linalg::mul(p_pos, linalg::transpose(hp));
   return linalg::mul(hp, u);
 }

@@ -10,7 +10,9 @@
 #include <utility>
 
 #include "core/config/hash.hpp"
+#include "core/config/values.hpp"
 #include "core/config/writer.hpp"
+#include "core/errors.hpp"
 #include "core/geo/geo_internal.hpp"
 #include "world/scenario/arc.hpp"
 #include "world/scenario/element.hpp"
@@ -124,7 +126,7 @@ void blair_geo(S3Context& ctx, std::string_view name, TargetId id, std::int64_t 
   ctx.experimental_marks.emplace("SCN_BLAIRGEO");
 }
 
-// Expansion of one explicit target of C into its S element (10.4.4 items 2 - 3). False on an E-CFG.
+// Expansion of one explicit target of C into its S element (10.4.4). False on an E-CFG.
 bool expand_explicit(S3Context& ctx, TomlValue& el, std::vector<Interval>& away) {
   const ScenarioEnv& env = ctx.env;
   const auto id = static_cast<TargetId>(get_int(el, "id", 0));
@@ -181,9 +183,7 @@ bool expand_explicit(S3Context& ctx, TomlValue& el, std::vector<Interval>& away)
       set_path(el, "segments.q", channel_toml(t.motion.q));
       set_path(el, "segments.macros", TomlValue::array());
     }
-    // SPEC-GAP: 10.5.2 SCN_BLAIRGEO names BLAIR-PRESET targets only; the expanded target of a re-read FULL file
-    // (origin.kind = BLAIR-PRESET, 10.4.4) runs the same experimental combination off FLAT, so it keeps the warning and
-    // the mark, and the re-run is as exploratory as the run it repeats (REQ-SCN-015).
+    // Rereading an expanded BLAIR-PRESET target off FLAT preserves the warning and experimental mark (CH05 5.3.2).
     if (!env.flat && get_string(el, "origin.kind", "") == "BLAIR-PRESET") blair_geo(ctx, name, id, spawn);
     set_origin_kind(el, "AIRCRAFT-SEGMENTS");
   } else if (kind == "AIRCRAFT-RANDOM") {
@@ -223,7 +223,7 @@ bool expand_explicit(S3Context& ctx, TomlValue& el, std::vector<Interval>& away)
       const target::WeaveSpec w{get_real(el, "aircraft.weave.amp_radps", 0.0), get_real(el, "aircraft.weave.freq_radps", 0.0),
                                 get_real(el, "aircraft.weave.phase_rad", 0.0), get_int(el, "aircraft.weave.start_us", 0),
                                 get_int(el, "aircraft.weave.end_us", 0)};
-      if (!target::check_weave(env.aircraft, w, get_real(el, "segments.speed_mps", 0.0), f, id)) {
+      if (!target::check_weave(env.aircraft, w, get_real(el, "segments.speed_mps", 0.0), spawn, f, id)) {
         for (const target::Finding& x : f) ctx.log.target("SCN_GEN_PARAM", Sev::Error, name, id, spawn, x.message);
         return false;
       }
@@ -257,11 +257,21 @@ ResolvedScenario ScenarioResolver::resolve(const cfg::ResolvedConfig& c, std::in
                                            std::uint32_t run_index, cfg::ValidationLog& log,
                                            const std::atomic<bool>* cancel) const {
   ResolvedScenario out;
-  out.env = std::make_shared<const ScenarioEnv>(make_scenario_env(c, opt_.base_edf ? &*opt_.base_edf : nullptr));
-  const ScenarioEnv& env = *out.env;
   std::string rel = opt_.scenario_source;
   if (rel.empty() && !c.files.empty()) rel = c.files.front().rel_path;
   S3Log s3(log, rel);
+  try {
+    out.env = std::make_shared<const ScenarioEnv>(make_scenario_env(c, opt_.base_edf ? &*opt_.base_edf : nullptr));
+  } catch (const core::RunAbort& e) {
+    if (e.error().rule != "RAD_BW_BRACKET") throw;
+    s3.scenario("CFG_COMBINATION", Sev::Error, -1,
+                "no beamwidth can be computed from radar.n_elem = " + cfg::value_text(*c.find("radar.n_elem")) +
+                    ", radar.pattern.squint0_deg = " + cfg::value_text(*c.find("radar.pattern.squint0_deg")) +
+                    " and radar.pattern.norm_const_lin = " + cfg::value_text(*c.find("radar.pattern.norm_const_lin")));
+    log.sort();
+    return out;
+  }
+  const ScenarioEnv& env = *out.env;
   S3Context ctx(env, static_cast<std::uint64_t>(master_seed), run_index, s3, cancel);
   std::optional<TargetDefaults> defaults;
   if (opt_.schema != nullptr) ctx.target_defaults = &defaults.emplace(*opt_.schema, c);
@@ -271,7 +281,7 @@ ResolvedScenario ScenarioResolver::resolve(const cfg::ResolvedConfig& c, std::in
   const TomlValue& tree = c.tree;
   const std::vector<TomlValue>& explicit_targets = detail::elements(tree, "target");
   const std::vector<TomlValue>& groups = detail::elements(tree, "target_group");
-  if (explicit_targets.empty() && groups.empty())
+  if (explicit_targets.empty() && groups.empty() && !cfg::has_expanded_targets(c.resolution, tree))
     s3.scenario("SCN_NO_TARGET", Sev::Error, -1, "the scenario declares no target and no target group (CH10 10.2.1)");
 
   // 1. Explicit targets in ascending TargetId (Algorithm 10.2 line 1; C is in TargetId order). A name
@@ -294,7 +304,7 @@ ResolvedScenario ScenarioResolver::resolve(const cfg::ResolvedConfig& c, std::in
     write_spawn_derived(el, tc);
     accept(ctx, std::move(el), std::move(tc));
   }
-  // 2. Minimum separation of explicit pairs: warnings only (10.4.1 item 1), one W-MINSEP per violating pair with the
+  // 2. Minimum separation of explicit pairs: warnings only (10.5), one W-MINSEP per violating pair with the
   // larger TargetId as its source (10.5.2 SCN_MINSEP; the generator writes one per member).
   if (!ctx.stop_requested() && env.minsep_mode != MinsepMode::OFF) {
     const MinsepParams mp = minsep_params(env);
@@ -334,7 +344,7 @@ ResolvedScenario ScenarioResolver::resolve(const cfg::ResolvedConfig& c, std::in
   }
   if (tables) {
     out.load_series =
-        load_series(search_occupancy(env), env.ref.dwell_time_us, env.beam_switch_us, kCheckGridUs, env.t_end_us, lt);
+        load_series(search_occupancy(env), env.dwell, env.beam_switch_us, kCheckGridUs, env.t_end_us, lt);
     out.load = load_summary(out.load_series, kCheckGridUs, env.t_end_us);
     if (high_load(out.load->max))
       s3.scenario("SCN_HIGHLOAD", Sev::Warning, out.load->t_max_us,

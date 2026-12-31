@@ -198,8 +198,8 @@ Kin TruthGrid::query(const ISegmentModel& model, Time t_us) const {
   std::int64_t i = (t_us - s.b_us) / h_us_;
   if (i > s.n_nodes - 1) i = s.n_nodes - 1;
   const Time t_i = node_time(s, i);
-  if (t_us == t_i) return kin_of(node(model, seg, i));  // at a node: the stored value (5.1a.3)
-  // t_i < t < t_{i+1}: both nodes are in block i / stride (a block holds its first node to first + stride).
+  if (t_us == t_i) return kin_of(node(model, seg, i));  // regular node in the selected segment
+  // Both nodes lie in block i / stride. At the end of a shortened final step, t = t_{i+1} (CH05 5.1a.7).
   const Block& b = block(model, seg, i / kCheckpointStride);
   const std::size_t k = static_cast<std::size_t>(i - b.first);
   return hermite5(t_us, b.nodes[k], b.nodes[k + 1]);

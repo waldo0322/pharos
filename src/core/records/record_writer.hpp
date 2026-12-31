@@ -30,11 +30,8 @@ namespace sim::core::records {
 
 using RecordBuffer = std::vector<std::byte>;
 
-// SPEC-GAP: CH02 2.4b.4 says a non-finite real in a hash record is E-NUM with rule NONFINITE, raised by
-// sim_core's require_finite(span, where, t) as RunAbort{NUM}. The encoder does not know the engine time,
-// so, like sim::geo::DomainError and sim::rng::DomainError, the writer throws this type, and
-// run_error_of_current_exception (src/core/failure.hpp) turns it into RunAbort{NUM} at the two catch sites
-// (run_one, plug-in host).
+// The encoder has no engine clock. It throws EncodeError for a nonfinite real (E-NUM NONFINITE).
+// The plug-in host turns the exception into RunAbort{NUM}. run_one records the E-NUM stop directly.
 class EncodeError final : public std::exception {
  public:
   EncodeError(const char* where_name, std::uint32_t real_index) noexcept : where(where_name), index(real_index) {}

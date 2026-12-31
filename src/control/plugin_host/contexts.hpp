@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // src/control/plugin_host/contexts.hpp (sim_control, internal). The host implementations of ReadContext and the layer
 // contexts of CH08 8.6.4 (CH02 2.7.1 contexts.cpp). A context object lives for one plugin call; it knows the calling
-// plugin and its layer, so reads are filtered by what that layer may see (8.6a.1) and actions are checked by the host.
+// plugin and its layer, so reads are filtered by what that layer may see (8.6.4) and actions are checked by the host.
 #pragma once
 
 #include <pharos/plugin_api.hpp>
@@ -46,6 +46,10 @@ class L1Ctx final : public ReadCtx<plugin::L1Context> {
   plugin::RequestResult request_look(const plugin::LookRequest& r) override { return h_.act_request_look(r); }
   plugin::ApiStatus update_pending(TrackId id, const plugin::PendingUpdate& u) override {
     return h_.act_update_pending(id, u);
+  }
+  plugin::LookPreview preview(const plugin::LookRequest& r) const override { return h_.read_preview(r); }
+  plugin::LookPreview preview_update(JobId id, const plugin::PendingUpdate& u) const override {
+    return h_.read_preview_update(id, u);
   }
   plugin::ApiStatus cancel_pending(TrackId id) override { return h_.act_cancel_pending(id); }
   plugin::ApiStatus set_timer(Time delay_us, std::uint64_t tag) override {
@@ -101,6 +105,10 @@ class PolicyCtx final : public ReadCtx<plugin::PolicyContext> {
   plugin::ApiStatus update_pending(TrackId id, const plugin::PendingUpdate& u) override {
     return h_.pol_update_pending(id, u);
   }
+  plugin::LookPreview preview(const plugin::LookRequest& r) const override { return h_.pol_preview(r); }
+  plugin::LookPreview preview_update(JobId id, const plugin::PendingUpdate& u) const override {
+    return h_.pol_preview_update(id, u);
+  }
   plugin::ApiStatus cancel_pending(TrackId id) override { return h_.pol_cancel_pending(id); }
   plugin::ApiStatus submit_plan(std::span<const plugin::PlanEntry> e) override { return h_.pol_submit_plan(e); }
   plugin::ApiStatus defer_admission(TrackId id) override { return h_.pol_defer(id); }
@@ -112,8 +120,7 @@ class PolicyCtx final : public ReadCtx<plugin::PolicyContext> {
   plugin::ApiStatus count(plugin::CounterId c, double v) override { return h_.act_count(c, v); }
 };
 
-// SPEC-GAP: init and finalize are not hooks of one layer; reads use L1 visibility (no track is visible at t = 0, and
-// at finalize every track has ended), which equals what any layer sees there.
+// Initialization and finalization use L1 visibility for reads (CH08 8.6.4).
 class InitCtx final : public ReadCtx<plugin::InitContext> {
  public:
   InitCtx(PluginHost& host, std::size_t plugin, std::string_view variant)

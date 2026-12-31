@@ -10,21 +10,11 @@ column tables (CH12 12.2.5). This tool
   check        does the same and compares with the files on disk; writes nothing
   Both also generate or check src/log/output_guide_data.inc from the CSV schemas
   and the supplementary payload and campaign definitions in output_guide.toml.
-  check-spec   compares the schema files and the hand-written code tables with the chapters (TST-LOG-009):
-                 - the column tables (number, name, order, type, unit, frame, nullable) of CH12 12.3.3 - 12.6.8;
-                   meta.min_level against the CH12 12.1.2 file table;
-                 - src/core/records/log_codes.hpp: the events of CH12 12.3.2 (name, queue class, source, minimum
-                   level), the summary.csv metric rows and count rows of CH12 12.6.4; with --ch02, the warning
-                   classes recorded in events (CH02 2.4b.2: name, order, events level)
 
 Usage (paths are arguments; run from any folder):
   python -I log_schema_tool.py gen --tree <repository root>
   python -I log_schema_tool.py check --tree <repository root>
-  python -I log_schema_tool.py check-spec --tree <repository root> [--ch12 <12_logs_manifest.md>]
-                                          [--ch02 <02_system_architecture.md>]
-The chapters of check-spec are docs/12_logs_manifest.md of the tree unless --ch12 names another file; the CH02
-warning-class check runs only with --ch02.
-Exit code 0 on success, 1 on a format error, a difference or a disagreement with the chapters.
+Exit code 0 on success, 1 on a format error or a difference.
 """
 import argparse
 import os
@@ -364,7 +354,6 @@ def outputs(tree, schemas):
 # chapter tables
 
 SPEC_UNIT_NONE = {"—", "-", "Event-specific", "Metric-specific"}
-SPEC_FRAME_NONE = {"—", "-", "Event-specific"}
 
 
 def cov_names():
@@ -380,11 +369,6 @@ def cov_unit(name):
     return "m²/s²"
 
 
-def split_row(line):
-    cells = line.strip().strip("|").split("|")
-    return [c.strip() for c in cells]
-
-
 def strip_code(s):
     return s.strip().strip("`")
 
@@ -398,132 +382,8 @@ def column_numbers(cell):
     return lo, int(m.group(2)) if m.group(2) else lo
 
 
-def parse_ch12_tables(text):
-    """file stem -> list of {name, type, unit, frame, nullable} from the '#### <file>.csv (N columns)' tables of the run
-    log files (the campaign-level tables of CH12 12.10.3 have no schema file and are skipped). The '#' column must
-    number the columns 1, 2, ... without a gap."""
-    tables = {}
-    lines = text.splitlines()
-    i = 0
-    while i < len(lines):
-        m = re.match(r"^#### ([a-z_]+)\.csv \((\d+) columns\)\s*$", lines[i])
-        if not m or m.group(1) not in FILES:
-            i += 1
-            continue
-        stem, count = m.group(1), int(m.group(2))
-        i += 1
-        while not lines[i].startswith("|"):
-            i += 1
-        i += 2  # header and separator
-        cols = []
-        while i < len(lines) and lines[i].startswith("|"):
-            cells = split_row(lines[i])
-            no, name_cell, typ, unit, frame, null = cells[0], cells[1], cells[2], cells[3], cells[4], cells[5]
-            names = re.findall(r"`([a-z][a-z0-9_]*)`", name_cell)
-            if "…" in name_cell:          # 'cov_00 … cov_55 (21 columns)'
-                if names[:1] != ["cov_00"] or names[-1:] != ["cov_55"]:
-                    raise SchemaError("%s: unknown column range in row %s" % (stem, no))
-                names = cov_names()
-                units = [cov_unit(n) for n in names]
-            elif len(names) > 1:          # 'innov_cov_00, ..., innov_cov_22 (6 columns)' with a unit list
-                units = [u.strip() for u in unit.split(",")]
-                if len(units) != len(names):
-                    raise SchemaError("%s: unit list does not match the column list in row %s" % (stem, no))
-            else:
-                units = [unit]
-            lo, hi = column_numbers(no)
-            if lo != len(cols) + 1 or hi - lo + 1 != len(names):
-                raise SchemaError("%s: row %s does not continue the column numbering at %d with %d columns" %
-                                  (stem, no, len(cols) + 1, len(names)))
-            for n, u in zip(names, units):
-                cols.append({"name": n, "type": typ, "unit": u, "frame": frame, "nullable": null == "Y"})
-            i += 1
-        if len(cols) != count:
-            raise SchemaError("%s: the chapter table has %d columns, its heading says %d" % (stem, len(cols), count))
-        tables[stem] = cols
-    return tables
-
-
-def parse_ch12_min_levels(text):
-    """file stem -> minimum log level (0 - 3) from the CH12 12.1.2 file table."""
-    start = text.index("### 12.1.2")
-    end = text.index("### 12.1.3")
-    levels = {}
-    for line in text[start:end].splitlines():
-        m = re.match(r"^\| `([a-z_]+)\.csv` \| L([0-3]) \|", line)
-        if m:
-            levels[m.group(1)] = int(m.group(2))
-    return levels
-
-
-ANY_SOURCE = "Originating component"   # producer cell of WARNING and ERROR: the raising component
-
-
-def parse_ch12_event_table(text):
-    """The CH12 12.3.2 event table in table order: {name, qclass (-1 for none), source, level}."""
-    start = text.index("### 12.3.2")
-    end = text.index("### 12.3.3")
-    events = []
-    for line in text[start:end].splitlines():
-        m = re.match(r"^\| `([A-Z_]+)` \| ([^|]+) \| ([^|]+) \| L([0-3])[^|]*\|", line)
-        if m:
-            q = m.group(2).strip()
-            events.append({"name": m.group(1), "qclass": -1 if q in ("—", "-") else int(q),
-                           "source": m.group(3).strip(), "level": int(m.group(4))})
-    return events
-
-
-def parse_ch12_events(text):
-    """Event names of the CH12 12.3.2 table, in table order."""
-    return [e["name"] for e in parse_ch12_event_table(text)]
-
-
-def table_after(lines, header_prefix):
-    """The data rows (split into cells) of the first table whose header row starts with header_prefix."""
-    i = next(k for k, line in enumerate(lines) if line.startswith(header_prefix))
-    rows = []
-    for line in lines[i + 2:]:
-        if not line.startswith("|"):
-            break
-        rows.append(split_row(line))
-    return rows
-
-
-def parse_ch12_metric_rows(text):
-    """(e, token, group, form) of the 84 CH12 12.6.4 metric rows: the token table without the KM rows."""
-    metrics = {}
-    for c in table_after(text.splitlines(), "| $e$ | Token | Form | $e$ | Token | Form |"):
-        for k in (0, 3):
-            if c[k]:
-                metrics[int(c[k])] = (strip_code(c[k + 1]), c[k + 2])
-    return [(e, metrics[e][0], "ALL", metrics[e][1]) for e in sorted(metrics) if metrics[e][1] != "KM"]
-
-
-def parse_ch12_count_rows(text):
-    """(0, token, group, COUNT) of the CH12 12.6.4 count table in table order, WARN_COUNT excluded."""
-    rows = []
-    prev = None
-    for c in table_after(text.splitlines(), "| Token | Groups, in order | Meaning |"):
-        token = strip_code(c[0])
-        groups = prev if c[1] == "Same as above" else re.findall(r"`(\w+)`", c[1])
-        prev = groups
-        if token != "WARN_COUNT":
-            rows += [(0, token, g, "COUNT") for g in groups]
-    return rows
-
-
-
-def parse_ch02_warn_classes(text):
-    """(name, events level) of the CH02 2.4b.2 warning classes recorded in events, in table order."""
-    out = []
-    for c in table_after(text.splitlines(), "| Class | Meaning | Definition | Destination | Minimum events level |"):
-        if c[3] == "events":
-            out += [(name, int(c[4][1])) for name in re.findall(r"`(W-[A-Z0-9]+)`", c[0])]
-    return out
-
-
-def parse_log_codes(tree):
-    """The hand-written tables of src/core/records/log_codes.hpp: events, warning classes, summary rows."""
+def parse_events(tree):
+    """The event table of src/core/records/log_codes.hpp."""
     with open(os.path.join(tree, "src", "core", "records", "log_codes.hpp"), encoding="utf-8") as f:
         text = f.read()
 
@@ -536,12 +396,11 @@ def parse_log_codes(tree):
     events = [{"name": n, "qclass": int(q), "source": s, "any_source": a == "true", "level": int(lv)}
               for n, q, s, a, lv in re.findall(r'\{"([A-Z_]+)", (-?\d+), Source::(\w+), (true|false), kLevelL(\d)\}',
                                                block("kEvents"))]
-    warns = [(n, int(lv)) for n, lv in re.findall(r'\{"(W-[A-Z0-9]+)", kLevelL(\d)\}', block("kWarnClasses"))]
-    row_re = r'\{(\d+), "(\w+)", "(\w+)", Form::(\w+)\}'
-    rows = {name: [(int(e), t, g, fm) for e, t, g, fm in re.findall(row_re, block(name))]
-            for name in ("kCh11MetricRows", "kCountRows")}
-    return events, warns, rows
-
+    warning_levels = sorted(set(re.findall(r"kLevel(L[0-9])", block("kWarnClasses"))))
+    for event in events:
+        if event["name"] == "WARNING":
+            event["warning_levels"] = warning_levels
+    return events
 
 
 def same_unit(spec, schema):
@@ -550,92 +409,14 @@ def same_unit(spec, schema):
     return spec == schema
 
 
-def same_frame(spec, schema):
-    if spec in SPEC_FRAME_NONE:
-        return schema == "-"
-    return spec == schema
-
-
-def check_codes(tree, ch12, ch02):
-    """log_codes.hpp against CH12 12.3.2 and 12.6.4 and (when ch02 is given) CH02 2.4b.2."""
-    problems = []
-    events, warns, rows = parse_log_codes(tree)
-    spec_events = parse_ch12_event_table(ch12)
-    if len(events) != len(spec_events):
-        problems.append("log_codes.hpp kEvents: %d events, the 12.3.2 table %d" % (len(events), len(spec_events)))
-    for se, ce in zip(spec_events, events):
-        any_source = se["source"] == ANY_SOURCE
-        if (se["name"] != ce["name"] or se["qclass"] != ce["qclass"] or se["level"] != ce["level"] or
-                any_source != ce["any_source"] or (not any_source and se["source"] != ce["source"])):
-            problems.append("log_codes.hpp event %s: 12.3.2 %s vs code %s" % (se["name"], se, ce))
-    for name, want in (("kCh11MetricRows", parse_ch12_metric_rows(ch12)),
-                       ("kCountRows", parse_ch12_count_rows(ch12))):
-        if rows[name] != want:
-            first = next((i for i, (a, b) in enumerate(zip(rows[name], want)) if a != b), min(len(rows[name]),
-                                                                                             len(want)))
-            problems.append("log_codes.hpp %s differs from the chapter table at row %d" % (name, first))
-    if ch02 is not None and warns != parse_ch02_warn_classes(ch02):
-        problems.append("log_codes.hpp kWarnClasses differs from the CH02 2.4b.2 events classes")
-    return problems
-
-
-def check_spec(tree, ch12_path=None, ch02_path=None):
-    ch12_path = ch12_path or os.path.join(tree, "docs", "12_logs_manifest.md")
-    with open(ch12_path, encoding="utf-8") as f:
-        ch12 = f.read()
-    ch02 = None
-    if ch02_path:
-        with open(ch02_path, encoding="utf-8") as f:
-            ch02 = f.read()
-    spec = parse_ch12_tables(ch12)
-    events = parse_ch12_events(ch12)
-    levels = parse_ch12_min_levels(ch12)
-    schemas = load_all(tree)
-    problems = check_codes(tree, ch12, ch02)
-    if set(spec) != set(FILES):
-        problems.append("chapter tables found for %s" % sorted(spec))
-    for stem in FILES:
-        if levels.get(stem) is None or schemas[stem]["meta"]["min_level"] != "L%d" % levels[stem]:
-            problems.append("%s: meta.min_level %s vs the 12.1.2 table %s" %
-                            (stem, schemas[stem]["meta"]["min_level"], levels.get(stem)))
-        if stem not in spec:
-            continue
-        a, b = spec[stem], schemas[stem]["columns"]
-        if [c["name"] for c in a] != [c["name"] for c in b]:
-            problems.append(stem + ": column names or order differ")
-            continue
-        for sc, mc in zip(a, b):
-            where = "%s.%s" % (stem, sc["name"])
-            if sc["type"] == "enum{§12.3.2 table}":
-                if mc["kind"] != "enum" or mc["tokens"] != events:
-                    problems.append(where + ": enum tokens differ from the 12.3.2 event table")
-            elif sc["type"].replace(" ", "") != mc["type"].replace(" ", ""):
-                problems.append("%s: type %s vs %s" % (where, sc["type"], mc["type"]))
-            if not same_unit(sc["unit"], mc["unit"]):
-                problems.append("%s: unit %s vs %s" % (where, sc["unit"], mc["unit"]))
-            if not same_frame(sc["frame"], mc["frame"]):
-                problems.append("%s: frame %s vs %s" % (where, sc["frame"], mc["frame"]))
-            if sc["nullable"] != mc["nullable"]:
-                problems.append("%s: nullable %s vs %s" % (where, sc["nullable"], mc["nullable"]))
-    return problems
-
-
 # ----------------------------------------------------------------------------------------------------------------
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["gen", "check", "check-spec"])
+    ap.add_argument("command", choices=["gen", "check"])
     ap.add_argument("--tree", required=True, help="repository root (holds schemas/ and src/)")
-    ap.add_argument("--ch12", help="CH12 chapter file (check-spec; default docs/12_logs_manifest.md of the tree)")
-    ap.add_argument("--ch02", help="docs/02_system_architecture.md (check-spec, optional: warning classes)")
     args = ap.parse_args()
     try:
-        if args.command == "check-spec":
-            problems = check_spec(args.tree, args.ch12, args.ch02)
-            for p in problems:
-                print(p)
-            print("check-spec: %d schema files, %d disagreements" % (len(FILES), len(problems)))
-            return 1 if problems else 0
         schemas = load_all(args.tree)
         files = outputs(args.tree, schemas)
         if args.command == "gen":

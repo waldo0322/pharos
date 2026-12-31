@@ -17,7 +17,9 @@
 
 #include "core/serial/schema.hpp"
 #include "gui/replay/open_checks.hpp"
+#include "gui/replay/run_files.hpp"
 #include "log/model_card.hpp"
+#include "log/run_folder.hpp"
 
 namespace sim::gui::results {
 
@@ -134,28 +136,36 @@ CardWrite make_missing_model_card(const std::filesystem::path& dir, std::string_
                                   std::string_view registry_hash, std::string_view requested) {
   CardWrite w;
   std::error_code ec;
-  const std::filesystem::path md = dir / "model_card.md";
-  const std::filesystem::path tex = dir / "model_card.tex";
-  const bool need_md = (requested.empty() || requested == "model_card.md") && !std::filesystem::exists(md, ec);
-  const bool need_tex = (requested.empty() || requested == "model_card.tex") && !std::filesystem::exists(tex, ec);
+  const bool need_md = (requested.empty() || requested == "model_card.md") &&
+                       !std::filesystem::exists(dir / "model_card.md", ec);
+  const bool need_tex = (requested.empty() || requested == "model_card.tex") &&
+                        !std::filesystem::exists(dir / "model_card.tex", ec);
   if (!need_md && !need_tex) return w;
+  const log::RunLock lock = log::lock_finished_run(dir, manifest_bytes);
+  if (lock.file.status() != platform::FileLock::Status::held) {
+    w.result = CardWrite::Result::FAILED;
+    w.error = !lock.busy.empty() ? lock.busy : std::string("cannot write ") + (need_md ? "model_card.md" : "model_card.tex");
+    return w;
+  }
+  const std::optional<std::string> manifest = replay::read_whole_file(lock.dir / "manifest.json");
+  if (!manifest) { w.result = CardWrite::Result::FAILED; w.error = "cannot read manifest.json"; return w; }
   std::string schema_error;
   const std::optional<serial::JsonSchema> schema = replay::embedded_manifest_schema(&schema_error);
   if (!schema) { w.result = CardWrite::Result::FAILED; w.error = schema_error; return w; }
   log::RunCard card;
   try {
-    card = log::make_run_card(manifest_bytes, registry_hash, schema ? &*schema : nullptr);
+    card = log::make_run_card(*manifest, registry_hash, schema ? &*schema : nullptr);
   } catch (const log::ModelCardError& e) {
     w.result = CardWrite::Result::FAILED;
     w.error = e.what();
     return w;
   }
   w.w_registry = card.w_registry;
-  for (const auto& [need, path, bytes, name] :
-       {std::tuple{need_md, md, std::string_view(card.md), "model_card.md"},
-        std::tuple{need_tex, tex, std::string_view(card.tex), "model_card.tex"}}) {
+  for (const auto& [need, bytes, name] :
+       {std::tuple{need_md, std::string_view(card.md), "model_card.md"},
+        std::tuple{need_tex, std::string_view(card.tex), "model_card.tex"}}) {
     if (!need) continue;
-    switch (write_new_file(path, bytes)) {
+    switch (write_new_file(lock.dir / name, bytes)) {
       case NewFile::WRITTEN: w.written.emplace_back(name); break;
       case NewFile::EXISTS: break;
       case NewFile::FAILED:

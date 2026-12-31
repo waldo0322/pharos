@@ -7,9 +7,8 @@
 // time of CH05 EQ-05-060. It draws no random number and changes neither C nor S, so the same input gives the same
 // preview (ADR-0134).
 //
-// SPEC-GAP: CH13 13.2.1 names "S3 products" without a type. PreviewInputs below is the smallest set Algorithm 13.7
-// needs; IScenarioStage puts it in front of the scenario resolver of sim_world (src/world/scenario/), so the editor
-// and this file do not depend on that unit's internal structs.
+// IScenarioStage supplies PreviewInputs so the editor can use the S3 results without depending on the
+// scenario resolver's internal types.
 #pragma once
 
 #include <array>
@@ -64,7 +63,7 @@ struct Preview {
   std::vector<PreviewTarget> targets;          // TargetId order
 };
 
-// Algorithm 13.7. truth_trail_every = gui.truth_trail_every (>= 1); trail points are the grid times t of G_i with
+// Algorithm 13.7. truth_trail_every = GuiParams::truth_trail_every (>= 1); trail points are the grid times t of G_i with
 // (t / Delta_g) mod truth_trail_every = 0.
 Preview build_preview(const PreviewInputs& in, std::int64_t truth_trail_every);
 

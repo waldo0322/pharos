@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 // src/plugins/_template/policy.cpp.in -- unified policy skeleton
+// Determinism contract (CH02 2.7.3): no global mutable state, threads, clocks, file or network I/O, environment
+// reads, <random> or std::rand; random numbers only from ctx.rng(index), with uses_rng = true in the metadata.
 #include <cstdint>
 #include <memory>
 #include <string>

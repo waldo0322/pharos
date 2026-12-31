@@ -123,7 +123,7 @@ TransitionResult transition_matrix(const ImmModel& model, double dt) noexcept {
     return out;
   }
   // n_M = 3: generator of EQ-07-019 and Pade 13 (EQ-03-032).
-  // SPEC-GAP: EQ-07-019 does not fix the order of 1/((n_M - 1) T_i); 1.0 / (2.0 * T_i) is used.
+  // EQ-07-019: each off-diagonal rate is 1 / (2 T_i) for three modes.
   Mat<3, 3> g{};
   for (int i = 0; i < 3; ++i) {
     const double ti = model.sojourn_s[static_cast<std::size_t>(i)];
@@ -159,7 +159,9 @@ void imm_combine(const ImmModel& model, const double* w, const ModeEst* est, Vec
 ImmPrediction imm_predict(const ImmModel& model, const ImmState& st, Time t) {
   ImmPrediction pr{};
   if (t < st.t_post) {
-    pr.backward = true;  // 7.12.2: dt = 0, the posterior is returned
+    // CH07 7.12.2: prediction runs with dt = 0. The mean is the posterior mean.
+    // Under DWNA the CA mode still adds the acceleration variance sigma_a^2.
+    pr.backward = true;
     pr.dt = 0.0;
   } else {
     pr.dt = sim::to_seconds(t - st.t_post);
@@ -199,7 +201,7 @@ ImmPrediction imm_predict(const ImmModel& model, const ImmState& st, Time t) {
         for (int i = 0; i < n; ++i) s = s + w[i] * xt[i].v[a];
         x0.v[a] = s;
       }
-      // SPEC-GAP: EQ-07-025 does not fix the order inside the bracket; mu_{i|j} * (P~_ab + d_a d_b) is used.
+      // EQ-07-025: add the spread term to each covariance entry before weighting.
       p0 = VarMat::zeros(nj, nj);
       for (int a = 0; a < nj; ++a) {
         for (int b = 0; b < nj; ++b) {
@@ -214,7 +216,7 @@ ImmPrediction imm_predict(const ImmModel& model, const ImmState& st, Time t) {
       }
     }
     // EQ-07-026: x- = f_j(x0), P- = sym((F P0) F^T + Q).
-    // SPEC-GAP: EQ-07-026 does not fix the order of F P F^T; (F P) F^T is used, as in the Joseph form.
+    // EQ-07-026: propagate the covariance as (F P) F^T.
     VarVec xm;
     VarMat f;
     mode_transition(mj, x0, pr.dt, xm, f);

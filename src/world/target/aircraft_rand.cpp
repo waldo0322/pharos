@@ -28,10 +28,8 @@ Time us_of(double x_s, Time now) {
 
 }  // namespace
 
-// SPEC-GAP: CH05 5.4 says only "E-CFG" for these conditions. CH10 assigns the declared-value forms to the S2 key rules
-// X13 - X15 (CFG_CROSS_KEY) and the generator conditions to SCN_GEN_PARAM (S3). Declared-value conditions use
-// CFG_CROSS_KEY here; the WEAVE speed bound A_w v_0 <= a_lat,max, which needs the (possibly sampled) spawn speed, uses
-// SCN_GEN_PARAM.
+// CH05 5.4.6 and 5.10: declared parameter combinations use CFG_CROSS_KEY. The WEAVE speed and
+// window checks depend on the resolved spawn state and use SCN_GEN_PARAM.
 bool check_markov(const AircraftModelParams& prm, const MarkovCtParams& mk, Findings& findings, TargetId tid) {
   bool ok = true;
   auto bad = [&](const Msg& m) {
@@ -59,7 +57,8 @@ bool check_singer(const AircraftModelParams& prm, const SingerParams& sg, Findin
   return false;
 }
 
-bool check_weave(const AircraftModelParams& prm, const WeaveSpec& w, double v0_mps, Findings& findings, TargetId tid) {
+bool check_weave(const AircraftModelParams& prm, const WeaveSpec& w, double v0_mps, Time t_spawn_us, Findings& findings,
+                 TargetId tid) {
   bool ok = true;
   if (!(w.end_us > w.start_us && w.freq_radps > 0.0 && w.amp_radps > 0.0 &&
         w.amp_radps < w.freq_radps * (sim::constants::PI / 2.0))) {
@@ -71,6 +70,12 @@ bool check_weave(const AircraftModelParams& prm, const WeaveSpec& w, double v0_m
     add_finding(findings, kRuleScnGenParam, Severity::Error, tid, -1,
                 Msg() << "aircraft.weave: A_w v_0 = " << w.amp_radps * v0_mps << " m/s^2 exceeds the lateral limit "
                       << prm.lat_limit_mps2 << " (CH05 5.4.4)");
+    ok = false;
+  }
+  // The end is the later bound, so it alone decides whether the window leaves the time range.
+  if (core::time_add(t_spawn_us, w.end_us) == core::kTimeOverflow) {
+    add_finding(findings, kRuleScnGenParam, Severity::Error, tid, -1,
+                Msg() << "aircraft.weave.end_us = " << w.end_us << " plus spawn_us = " << t_spawn_us << kOutsideTimeRange);
     ok = false;
   }
   return ok;
@@ -105,8 +110,7 @@ SingerSamples singer_lat(const AircraftModelParams& prm, const SingerParams& sg,
   rng::Stream s = trajectory_stream(master, run, tid, slot);
   const double h_s = sim::to_seconds(kAircraftTruthStepUs);
   const double phi = std::exp(-h_s / sg.tau_s);
-  // SPEC-GAP: EQ-05-025 writes sigma sqrt(1 - phi^2) zeta without an order; chosen (sigma * sqrt(1 - phi * phi)) * zeta,
-  // the factor made once, as in the reference generator airrand_tv.py.
+  // EQ-05-025: compute the innovation scale once, then multiply by each draw.
   const double b = sg.sigma_mps2 * std::sqrt(1.0 - phi * phi);
   const std::int64_t m_s = core::ceil_div(life_us, kAircraftTruthStepUs);  // M_s = ceil((t_stop - t_spawn) / h_ac)
   SingerSamples out;

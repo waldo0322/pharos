@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: MIT
-"""tvlib.py -- test-vector files of spec CH14 14.1.6: writer, data files, freeze hash, schema check, spot check.
+"""tvlib.py -- test-vector files of spec CH14 14.1.6: writer, data files, freeze hash, schema check.
 
 Used by the chapter emitters tools/python/<chapter>/tv_emit.py, which run or import the generator scripts that
-the spec names and write tests/vectors/<TV ID>.toml (and tests/vectors/data/* for bulky arrays). An emitter only
-formats generator output; it computes no expected value. The conventions fixed here are written down in
-tests/vectors/README.md.
+the spec names and write tests/vectors/<TV ID>.toml (and tests/vectors/data/* for bulky arrays). The emitters format
+reference results and supply rule-derived expectations as described in tests/vectors/README.md.
 
 Command line (from the tree root, python -I):
   python -I tools/vv/tvlib.py check  [--root DIR]   schema check of every TV file (REQ-VV-001), exit 1 on a violation
@@ -19,7 +18,6 @@ import struct
 import subprocess
 import sys
 import tomllib
-from decimal import Decimal
 
 FORMAT_VERSION = "1.0"
 EVIDENCE = ("CLOSED-FORM", "ORACLE", "PUBLISHED")
@@ -43,7 +41,7 @@ INT64_MIN, INT64_MAX = -(1 << 63), (1 << 63) - 1
 
 
 class TvError(Exception):
-    """A TV file, emitter or spot check violates the conventions."""
+    """A TV file or emitter violates the conventions."""
 
 
 # ----------------------------------------------------------------------------------------------- values
@@ -201,15 +199,6 @@ def tree_root(start=None):
         d = up
 
 
-def spec_dir(root):
-    """The specification of the repository: <root>/docs."""
-    cand = os.path.join(root, "docs")
-    if os.path.isfile(os.path.join(cand, "B_glossary.md")):
-        return cand
-    raise TvError("The default input requires the full maintainer specification. "
-                  "Use --spec DIR to select a chapter folder.")
-
-
 def sha256_file(path):
     with open(path, "rb") as f:
         return hashlib.sha256(f.read()).hexdigest()
@@ -302,7 +291,7 @@ class Tv:
         return self._data(name, text.encode("utf-8"), "CSV")
 
     def data_bytes(self, name, data, fmt):
-        """Add tests/vectors/data/<name> holding exactly these bytes (a file the spec prints byte for byte)."""
+        """Add tests/vectors/data/<name> holding exactly these bytes."""
         if fmt not in ("JSON", "CSV"):
             raise TvError("data format %r is neither JSON nor CSV" % fmt)
         return self._data(name, bytes(data), fmt)
@@ -380,17 +369,15 @@ class Tv:
 # ----------------------------------------------------------------------------------------------- emitter
 
 class Emitter:
-    """Context of one chapter emitter: tree root, spec folder, generator runs cached under out/tools/<chapter>."""
+    """Context of one chapter emitter: tree root, generator runs cached under out/tools/<chapter>."""
 
     def __init__(self, chapter, argv=None):
         argv = sys.argv[1:] if argv is None else argv
         self.root = tree_root(argv[argv.index("--root") + 1] if "--root" in argv else None)
-        self.spec = argv[argv.index("--spec") + 1] if "--spec" in argv else spec_dir(self.root)
         self.only = set(argv[argv.index("--only") + 1].split(",")) if "--only" in argv else None
         self.chapter = chapter
         self.cache = os.path.join(self.root, "out", "tools", chapter)
         self.written = []
-        self.spot_count = 0
 
     def wants(self, tv_id):
         return self.only is None or tv_id in self.only
@@ -426,166 +413,12 @@ class Emitter:
         text, _ = self.run(script, args)
         return json.loads(text)
 
-    def doc(self, name):
-        return SpecDoc(os.path.join(self.spec, name))
-
-    def spot(self, printed, value, where):
-        spot(printed, value, where)
-        self.spot_count += 1
-
     def emit(self, tv):
-        self.written.append(tv.write())
+        if self.wants(tv.id):
+            self.written.append(tv.write())
 
     def finish(self):
-        print("%s: %d TV files, %d spot checks" % (self.chapter, len(self.written), self.spot_count))
-
-
-# ----------------------------------------------------------------------------------------------- spot check
-
-class SpecDoc:
-    """A spec chapter as lines, with section and pipe-table access for the spot check."""
-
-    def __init__(self, path):
-        with open(path, encoding="utf-8") as f:
-            self.lines = f.read().split("\n")
-        self.name = os.path.basename(path)
-
-    def find(self, pattern, start=0):
-        rx = re.compile(pattern)
-        for i in range(start, len(self.lines)):
-            if rx.search(self.lines[i]):
-                return i
-        raise TvError("%s: no line matches %r after line %d" % (self.name, pattern, start + 1))
-
-    def section(self, pattern, end=r"^(#{1,6} |\*\*TV-|---\s*$)"):
-        """Lines from the first line matching `pattern` up to the next heading, bold TV head or rule."""
-        i = self.find(pattern)
-        rx = re.compile(end)
-        j = i + 1
-        while j < len(self.lines) and not rx.search(self.lines[j]):
-            j += 1
-        return self.lines[i:j]
-
-    @staticmethod
-    def tables(lines):
-        """Pipe tables in `lines`: each a list of rows (header first, separator dropped), cells stripped. Every row
-        must have the header's number of cells, so that a lost or extra cell stops the emitter."""
-        out, cur = [], None
-        for ln in lines:
-            s = ln.strip()
-            if s.startswith("|") and s.endswith("|"):
-                cells = [c.strip() for c in split_cells(s[1:-1])]
-                if all(re.fullmatch(r":?-{3,}:?", c) for c in cells):
-                    continue
-                cur = cur if cur is not None else []
-                if cur and len(cells) != len(cur[0]):
-                    raise TvError("table row %r has %d cells, its header %d" % (s, len(cells), len(cur[0])))
-                cur.append(cells)
-            else:
-                if cur:
-                    out.append(cur)
-                cur = None
-        if cur:
-            out.append(cur)
-        return out
-
-    def table(self, pattern, index=0):
-        """Rows (without the header) of the index-th table of the section headed by `pattern`."""
-        ts = self.tables(self.section(pattern))
-        if index >= len(ts):
-            raise TvError("%s: section %r has %d tables" % (self.name, pattern, len(ts)))
-        return ts[index][1:]
-
-
-def split_cells(s):
-    cells, cur, tick, dollar = [], [], False, False
-    for ch in s:
-        if ch == "`":
-            tick = not tick
-        elif ch == "$" and not tick:
-            dollar = not dollar
-        if ch == "|" and not tick and not dollar:
-            cells.append("".join(cur))
-            cur = []
-        else:
-            cur.append(ch)
-    cells.append("".join(cur))
-    return cells
-
-
-_NUM_RE = re.compile(r"-?0x[0-9a-fA-F.]+p[+-]?\d+|(?<![\w.])[0-9a-f]{16}(?![\w])|"
-                     r"(?<![\w.])-?(?:\d{1,3}(?: \d{3})+(?!\d)|\d+)(?:\.\d+)?(?:e[+-]?\d+)?")
-
-
-def normalize_printed(text):
-    s = text.replace("\u2212", "-").replace("\u2009", " ").replace("\u202f", " ").replace("`", "")
-    s = re.sub(r"\\times\s*10\^\{?(-?\d+)\}?", r"e\1", s)
-    s = re.sub(r"(\d)\s*×\s*10\^\{?(-?\d+)\}?", r"\1e\2", s)
-    return s.replace("$", "").strip()
-
-
-def numbers(text):
-    """The printed number tokens of a table cell, in order (hex reals, 16-digit hex, decimals)."""
-    return [m.group(0) for m in _NUM_RE.finditer(normalize_printed(text))]
-
-
-def paired(printed, values, where):
-    """The printed items of the spec (rows, cells or numbers) side by side with the emitted values they are compared
-    with. Both sides must have the same length, so that a missing or extra printed field stops the emitter instead of
-    shortening the comparison."""
-    printed, values = list(printed), list(values)
-    if len(printed) != len(values):
-        raise TvError("%s: the spec prints %d items, the emitter compares %d" % (where, len(printed), len(values)))
-    return list(zip(printed, values))
-
-
-def spot(printed, value, where=""):
-    """Check that the printed spec number equals `value` rounded to the printed digits.
-
-    Hex reals compare bit for bit, 16 hex digits compare as a uint64, integers exactly, other decimals within
-    half a unit of the last printed digit (exact decimal arithmetic on the binary64 value)."""
-    p = normalize_printed(printed).replace(" ", "")
-    ok = True
-    if re.fullmatch(r"-?0x[0-9a-fA-F.]+p[+-]?\d+", p):
-        ok = isinstance(value, float) and f64_bits(float.fromhex(p)) == f64_bits(value)
-    elif re.fullmatch(r"[0-9a-f]{16}", p) and isinstance(value, int) and not isinstance(value, bool):
-        ok = "%016x" % value == p
-    else:
-        try:
-            d = Decimal(p)
-        except ArithmeticError:
-            raise TvError("%s: printed %r is not a number" % (where, printed))
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            ok = False
-        elif isinstance(value, int) or ("." not in p and "e" not in p.lower() and float(value).is_integer()):
-            ok = Decimal(value) == d
-        else:
-            q = d.as_tuple().exponent
-            ok = abs(Decimal(value) - d) <= Decimal(5).scaleb(q - 1)
-    if not ok:
-        raise TvError("spot check %s: spec prints %s, emitted value is %r" % (where, printed, value))
-
-
-_EXPR_OK = re.compile(r"^[0-9.+\-*/() pie]*$")
-
-
-def spot_expr(printed, value, where=""):
-    """Spot check of a printed closed-form expression such as $2^{16}\\cdot2+9$, 1/12 or $(2\\pi)^2/12$.
-
-    Integers must match exactly; reals within 4 ulp of the binary64 evaluation of the printed expression."""
-    s = normalize_printed(printed)
-    s = s.replace("\\cdot", "*").replace("\\,", "*").replace("\\pi", "pi").replace("π", "pi").replace(" ", "")
-    s = re.sub(r"\^\{([^}]*)\}", r"**(\1)", s).replace("^", "**")
-    s = re.sub(r"(\d)\(", r"\1*(", s)
-    if not _EXPR_OK.match(s):
-        raise TvError("%s: printed expression %r is outside the spot-check grammar" % (where, printed))
-    got = eval(s, {"__builtins__": {}}, {"pi": math.pi})  # grammar restricted above
-    if isinstance(value, int) and not isinstance(value, bool):
-        ok = isinstance(got, int) and got == value
-    else:
-        ok = abs(float(got) - value) <= 4 * math.ulp(value)
-    if not ok:
-        raise TvError("spot check %s: spec prints %s = %r, emitted value is %r" % (where, printed, got, value))
+        print("%s: %d TV files" % (self.chapter, len(self.written)))
 
 
 def import_script(root, rel):

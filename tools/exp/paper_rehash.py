@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Compare paper campaign manifests with an archived table of full SHA-256 hashes."""
+"""Compare paper runs by policy, status and four stream prefixes, or by full hash for older tables."""
 import argparse
 import csv
 import io
@@ -16,7 +16,8 @@ from typing import NamedTuple
 
 
 ROOT = Path(__file__).resolve().parents[2]
-ARCHIVE = ROOT / "results/EXP-PAPER/run_hashes.csv"
+ARCHIVE = ROOT / "results/EXP-PAPER/stream_hashes.csv"
+STREAMS = ("truth", "timeline", "meas", "track")
 CAMPAIGNS = {"EXP-ALG-LADDER-PAPER": "exp_alg_ladder_paper.toml",
              "EXP-ALG-SCHED-PAPER": "exp_alg_sched_paper.toml"}
 AXIS = "target_group[ac].count"
@@ -37,6 +38,29 @@ class Run(NamedTuple):
     campaign: str
     cell: int
     index: int
+
+
+class Result(NamedTuple):
+    policy: str
+    status: str
+    result_hash: str
+    streams: dict
+
+
+class Outcome(NamedTuple):
+    verdict: str
+    equal_hash: bool | None
+
+
+def stream_prefixes(streams, source):
+    prefixes = {}
+    for name in STREAMS:
+        entry = streams.get(name) if isinstance(streams, dict) else None
+        digest = entry.get("digest") if isinstance(entry, dict) else None
+        if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
+            raise ValueError(f"{source}: results.streams.{name}.digest={digest!r}, expected a SHA-256 digest")
+        prefixes[name] = digest[:16]
+    return prefixes
 
 
 def requested_runs(mode):
@@ -68,9 +92,17 @@ def expected_rows(rows, mode):
             continue
         if key in selected:
             raise ValueError(f"duplicate reference row: {key}")
-        if row["status"] != "OK" or not re.fullmatch("[0-9a-f]{64}", row["result_hash"]):
+        prefixes = {}
+        if any(name in row for name in STREAMS):
+            for name in STREAMS:
+                value = row.get(name)
+                if not re.fullmatch("[0-9a-f]{16}", value or ""):
+                    raise ValueError(f"{key}: {name}={value!r}, expected 16 lowercase hex digits")
+                prefixes[name] = value
+        digest = row.get("result_hash") or ""
+        if row["status"] != "OK" or (not prefixes and not re.fullmatch("[0-9a-f]{64}", digest)):
             raise ValueError(f"invalid reference status or SHA-256: {key}")
-        selected[key] = (paper_policy(row["policy"]), row["status"], row["result_hash"])
+        selected[key] = Result(paper_policy(row["policy"]), row["status"], digest, prefixes)
     return selected
 
 
@@ -117,14 +149,18 @@ def reduced_campaign(source, destination, mode):
     return campaign["id"]
 
 
-def read_result(path, key):
+def read_result(path, key, compare_streams):
     m = json.loads(path.read_bytes())
     run = m["run"]
     campaign = run["campaign"]
     identity = Run(campaign["id"], int(campaign["cell"]), int(run["run_index"]))
     if identity != key:
         raise ValueError(f"{path}: manifest identifies {identity}, expected {key}")
-    return paper_policy(campaign["arm"]), run["status"], (m["results"] or {}).get("result_hash", "")
+    results = m["results"] or {}
+    streams = {}
+    if compare_streams and run["status"] == "OK":
+        streams = stream_prefixes(results.get("streams"), path)
+    return Result(paper_policy(campaign["arm"]), run["status"], results.get("result_hash", ""), streams)
 
 
 def result_paths(roots, key):
@@ -141,23 +177,33 @@ def collect(roots, wanted, expected, outcomes):
             continue
         if len(paths) != 1:
             raise ValueError(f"duplicate replay row: {key} in {paths}")
-        actual = read_result(paths[0], key)
         if key not in expected:
-            outcomes[key] = "missing"
+            outcomes[key] = Outcome("missing", None)
             print(f"MISSING reference {key}", flush=True)
-        elif actual != expected[key]:
-            outcomes[key] = "mismatched"
-            print(f"DIFF {key}: expected {expected[key]}, got {actual}", flush=True)
-        else:
-            outcomes[key] = "matched"
+            continue
+        ref = expected[key]
+        actual = read_result(paths[0], key, bool(ref.streams))
+        equal_hash = actual.result_hash == ref.result_hash if ref.result_hash else None
+        same_data = actual.streams == ref.streams if ref.streams else equal_hash
+        match = actual.policy == ref.policy and actual.status == ref.status and same_data
+        outcomes[key] = Outcome("matched" if match else "mismatched", equal_hash)
+        if not match:
+            print(f"DIFF {key}: expected {ref}, got {actual}", flush=True)
 
 
-def summarize(mode, wanted, outcomes):
+def summarize(mode, wanted, outcomes, compare_streams):
     for key in sorted(wanted - outcomes.keys()):
         print(f"MISSING manifest {key}", flush=True)
-    matched = sum(value == "matched" for value in outcomes.values())
-    mismatched = sum(value == "mismatched" for value in outcomes.values())
+    matched = sum(value.verdict == "matched" for value in outcomes.values())
+    mismatched = sum(value.verdict == "mismatched" for value in outcomes.values())
     missing = len(wanted) - matched - mismatched
+    if compare_streams:
+        comparisons = [v.equal_hash for v in outcomes.values() if v.equal_hash is not None]
+        equal = sum(comparisons)
+        print(f"{mode}: result_hash equal={equal} compared={len(comparisons)} (informational)", flush=True)
+        if equal < len(comparisons):
+            print("From v1.1.0 on, the result hash can differ from the paper archive when an evaluated target "
+                  "receives a range-only or angles-only update because NIS_MEAN uses only those components.", flush=True)
     print(f"{mode}: matched={matched} mismatched={mismatched} missing={missing} total={len(wanted)}",
           flush=True)
     return matched == len(wanted)
@@ -180,7 +226,7 @@ def stop_campaign(proc):
     proc.wait()
 
 
-def replay(exe, stage, mode, wanted, expected, outcomes):
+def replay(exe, stage, mode, wanted, expected, outcomes, threads=8):
     ok = True
     for campaign, filename in CAMPAIGNS.items():
         keys = {key for key in wanted if key.campaign == campaign}
@@ -190,9 +236,9 @@ def replay(exe, stage, mode, wanted, expected, outcomes):
         if reduced_campaign(ROOT / "campaigns" / filename, fixture, mode) != campaign:
             raise ValueError(f"{filename}: unexpected campaign ID")
         log = fixture.with_suffix(".log")
-        print(f"Running {mode} {campaign} (--threads 8), log: {log}", flush=True)
+        print(f"Running {mode} {campaign} (--threads {threads}), log: {log}", flush=True)
         with log.open("wb") as stream:
-            proc = start_campaign([exe, "--campaign", fixture, "--out", stage, "--threads", "8"], stream)
+            proc = start_campaign([exe, "--campaign", fixture, "--out", stage, "--threads", str(threads)], stream)
             try:
                 if mode == "run0":
                     while proc.poll() is None:
@@ -221,10 +267,14 @@ def main(argv=None):
     parser.add_argument("--existing", nargs="+", type=Path, metavar="DIR",
                         help="compare existing campaign directories or their parents without a simulation")
     parser.add_argument("--archive", metavar="FILE|REV:PATH",
-                        help="reference CSV (default: results/EXP-PAPER/run_hashes.csv in the checkout)")
+                        help="reference CSV (default: results/EXP-PAPER/stream_hashes.csv). "
+                             "Use run_hashes.csv to require full result hashes.")
+    parser.add_argument("--threads", type=int, default=8, help="campaign workers, 1 to 256 (default: 8)")
     parser.add_argument("--mode", choices=("both", *MODES), default="both",
                         help="cell30: Static+EDF/100/NONE, run0: index zero of every cell (default: both)")
     args = parser.parse_args(argv)
+    if not 1 <= args.threads <= 256:
+        parser.error(f"--threads={args.threads}, expected 1 to 256")
     if sum(bool(arg) for arg in (args.tag, args.exe, args.existing)) != 1:
         parser.error("specify one of a build tag, --exe, or --existing")
     if args.tag and (Path(args.tag).name != args.tag or args.tag in (".", "..")):
@@ -253,9 +303,9 @@ def main(argv=None):
                 out = ROOT / "out"
                 out.mkdir(exist_ok=True)
                 with tempfile.TemporaryDirectory(prefix="paper-rehash-", dir=out, ignore_cleanup_errors=True) as tmp:
-                    if not replay(exe, Path(tmp), mode, wanted, expected, outcomes):
+                    if not replay(exe, Path(tmp), mode, wanted, expected, outcomes, args.threads):
                         ok = False
-            if not summarize(mode, wanted, outcomes):
+            if not summarize(mode, wanted, outcomes, any(row.streams for row in expected.values())):
                 ok = False
         return 0 if ok else 1
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as exc:

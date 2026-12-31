@@ -130,8 +130,6 @@ class ModelRules {
       error("CFG_SEARCH_GRID", "search.frame_us", f,
             "T_s = T_f / n_s = " + std::to_string(*t_f / *n_s) + " us is not longer than C_s = t_d + t_sw = " +
                 std::to_string(c_s) + " us (CH08 8.8.1)");
-    } else if (*n_s * c_s >= *t_f) {
-      error("CFG_SEARCH_GRID", "search.frame_us", f, "search occupancy rho_s is not below 1 (CH08 EQ-08-025)");
     }
   }
 
@@ -161,7 +159,7 @@ class ModelRules {
     const TomlValue* k = at("alg.qram.k_set");
     if (arr(k).size() < 2) return;
     warning("CFG_QRAMK", "alg.qram.k_set", k,
-            "k_set holds more than one value; the source SNR form hardly reacts to the choice of k (CH09 9.5.3)");
+            "k_set holds more than one value; the source SNR form hardly reacts to the choice of k");
   }
 
   // ---------------------------------------------------------------------------------------- CFG_COMBINATION
@@ -228,9 +226,7 @@ void apply_test_section(TomlValue& c, const Merged& d, ValidationLog& log) {
   const TomlValue* test = d.tree.find("test");
   if (test == nullptr) return;
   if (text(c.find_path("meta.purpose")) == "TEST") {
-    // Empty tables carry no value and no canonical file can write them (10.1.8 rule 2), so the section is copied
-    // into C without them. SPEC-GAP: 10.1.9 keeps a table that is empty in C itself, which a re-read resolved file
-    // cannot give back; C therefore never holds an empty test. table.
+    // For TEST, recursively omit empty tables from the resolved settings (CH10 10.2.1).
     const auto pruned = [](const auto& self, const TomlValue& v) -> std::optional<TomlValue> {
       if (!v.is_table()) return v;
       TomlValue t;

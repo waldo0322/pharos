@@ -55,7 +55,10 @@ bool ReplayService::open_run(const std::string& folder) {
   w->thread = std::thread([w, rf = std::move(rf), rs = run_static_]() mutable {
     try {
       w->ok = w->index->build(std::move(rf), &w->cancel, &w->bytes_done, rs);
-      if (!w->ok) w->error = w->index->error();
+      if (!w->ok) {
+        w->error = w->index->error();
+        w->setting_refused = w->index->setting_refused();
+      }
     } catch (const std::exception& e) {
       w->error = e.what();
     }
@@ -94,7 +97,7 @@ std::string ReplayService::index_failure() const {
   if (!open_error_.ok() && failed_folder_ == folder_) return last_error();
   auto detail = index_error_;
   if (detail.starts_with("The ")) detail.front() = 't';
-  return strings_->fmt("replay.error.index", {{"detail", detail}});
+  return strings_->fmt(setting_refused_ ? "replay.error.setting" : "replay.error.index", {{"detail", detail}});
 }
 
 void ReplayService::close() {
@@ -108,6 +111,7 @@ void ReplayService::close() {
   failed_ = false;
   pair_refused_ = false;
   index_error_.clear();
+  setting_refused_ = false;
   clear_time_feedback();
   open_error_ = {};
   failed_folder_.clear();
@@ -128,6 +132,7 @@ void ReplayService::take_result() {
   } else {
     failed_ = true;
     index_error_ = worker_->error;
+    setting_refused_ = worker_->setting_refused;
     if (open_error_.ok()) failed_folder_ = folder_;
   }
   worker_.reset();
@@ -344,6 +349,7 @@ void ReplayService::fill(ViewModel& vm, std::int64_t wall_us) {
   vm.ended_eval = tables_.ended_eval;
   vm.truth = tables_.truth;
   vm.unstarted = tables_.unstarted;
+  vm.waiting_recorded = ix.waiting_recorded();
   vm.beam = &tables_.beam;
   vm.counters = &tables_.counters;
   vm.occ_open = {};

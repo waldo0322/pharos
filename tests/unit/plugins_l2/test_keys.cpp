@@ -142,8 +142,8 @@ TEST_CASE("TV-ALG-020 DM keys, order and the two-job case (EQ-09-060, TST-ALG-02
       job_view(14, K::INIT, 0, 4950000, 5050000, 1000, 1.0, 4950000),     // D_acq = 100 000
       job_view(15, K::SEARCH, 0, 4500400, 5500000, 1000, 1.0, 4500400),   // FRAME, D_s = T_f = 999 600
       job_view(16, K::TRACK, 16, 4400000, 5400000, 1000, 1.0, 4400000),   // PERIODIC, T = 1 s
-      job_view(17, K::SEARCH, 0, 4998000, 5001332, 1000, 1.0, 4998000),   // NEXT-DWELL, D_s = 3 332
-      job_view(18, K::TRACK, 18, 4990000, 5090000, 1000, 1.0, 4990000),   // relook job, Delta = 100 000
+      job_view(17, K::SEARCH, 0, 4998000, 5001332, 1000, 1.0, 4998000),   // synthetic short deadline (3,332 us)
+      job_view(18, K::TRACK, 18, 4990000, 5090000, 1000, 1.0, 4990000),   // short deadline, Delta = 100 000
   };
   const double want[] = {2000000, 500000, 500000, 100000, 999600, 1000000, 3332, 100000};
   const Time t = 5000000;

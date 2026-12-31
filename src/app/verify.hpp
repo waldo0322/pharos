@@ -14,8 +14,7 @@
 //            earlier one with the same id and kind, so that a golden scenario runs once and is judged on all six hashes
 // Each test vector is evaluated by its entry in the binding table of the test-vector harness; a vector without an
 // entry, or whose entry needs the test executable (Runner::kTests), is NOT-RUN and does not fail the bundle.
-// SPEC-GAP: CH14 14.2.4 rule S6 keeps tests/harness out of pharos.exe, while the loader and binding table live
-// there. Until they move to src/app/verify/, pharos links them as they are.
+// The executable shares the vector loader and binding table with the test harness.
 #pragma once
 
 #include <array>

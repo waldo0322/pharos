@@ -90,12 +90,6 @@ struct MetaCopy {
 [[nodiscard]] MetaCopy copy_meta(const plugin::PluginMeta& m);
 [[nodiscard]] bool construction_fields_equal(const MetaCopy& a, const MetaCopy& b);   // all but the (init) fields
 
-// The policy name of CH08 8.6.2 from the metadata short_name of the L1, L2 and L3 owners (an empty string: the layer
-// has no owner): joined by '+' in layer order with adjacent equal names once; an unowned L2 is the host dispatch,
-// short name EDF; an unowned L3 is left out. The host forms it from its objects, the run manifest from the registered
-// naming before the run has objects (CH12 12.7.5).
-[[nodiscard]] std::string compose_policy_name(const std::array<std::string, 3>& owners);
-
 struct CounterRow {                                // PLUGIN_COUNT row / timeline COUNT record (CH12 12.8.4)
   std::uint16_t plugin_index;
   std::uint16_t counter;
@@ -125,10 +119,12 @@ class HostTimelineView final : public plugin::TimelineView {
  private:
   friend class PluginHost;
   const PluginHost& host_;
-  // Inside a plugin call every unstarted_jobs() call returns a new buffer; buffers live until the outermost plugin
-  // call returns, so a span from an earlier call of the same hook stays valid (8.6.4: references and spans are valid
-  // during the hook). Outside a plugin call (the read view of a GUI run) one buffer is reused.
+  // Inside a plugin call every unstarted_jobs() or deleted_tracks() call returns a new buffer; buffers live until the
+  // outermost plugin call returns, so a span from an earlier call of the same hook stays valid (8.6.4: references and
+  // spans are valid during the hook). Outside a plugin call (the read view of a GUI run) one buffer per function is
+  // reused.
   mutable std::deque<std::vector<plugin::JobView>> unstarted_;
+  mutable std::deque<std::vector<plugin::DeletedTrack>> deleted_;
 };
 
 class PluginHost final : public control::IPluginHost {
@@ -175,8 +171,10 @@ class PluginHost final : public control::IPluginHost {
   // plugins[] entries of CH12 12.7.5); init_all stops at the first plug-in that fails.
   [[nodiscard]] std::size_t initialized_count() const noexcept { return initialized_; }
   [[nodiscard]] const MetaCopy& meta_of(std::size_t index) const { return slots_.at(index).meta; }
+  // The plug-in called rng() in this run, whatever its metadata declare.
+  [[nodiscard]] bool called_rng(std::size_t index) const { return slots_.at(index).rng_called; }
   [[nodiscard]] std::vector<CounterRow> counter_rows() const;
-  [[nodiscard]] bool visible(TrackId track) const;          // confirmed, accepted by L3, live (8.6a.1)
+  [[nodiscard]] bool visible(TrackId track) const;          // confirmed, accepted by L3, live (8.6.4)
   [[nodiscard]] Time now() const noexcept { return now_; }
   [[nodiscard]] bool in_plugin_call() const noexcept { return call_ != nullptr; }
   // Policy interface: true when the plug-in at `index` is called through IPolicy; the ALG IDs in delivery order when
@@ -190,6 +188,7 @@ class PluginHost final : public control::IPluginHost {
     std::size_t plugin = 0;
     std::string_view hook;
     bool failed = false;                                     // an action returned != OK (STRICT stops after return)
+    std::string_view failed_action{}, failed_status{};       // the first such action and its status token
     bool fatal = false;                                      // the zero-delay timer limit was passed in this call: the
                                                              // run stops when the call returns, in both error modes
   };
@@ -206,6 +205,10 @@ class PluginHost final : public control::IPluginHost {
                                     std::uint8_t basis) const;
   [[nodiscard]] rng::Stream make_rng(std::size_t plugin, std::uint64_t index) const;
   [[nodiscard]] plugin::OracleResult read_oracle(plugin::Layer layer, TrackId track, Time t) const;
+  // Previews of act_request_look and act_update_pending (actions.cpp): the same checks and the same cost, no effect
+  // and no W-PLG or PLUGIN_ERROR row.
+  [[nodiscard]] plugin::LookPreview read_preview(const plugin::LookRequest& req) const;
+  [[nodiscard]] plugin::LookPreview read_preview_update(JobId job, const plugin::PendingUpdate& upd) const;
   [[nodiscard]] const plugin::RadarView& radar() const noexcept { return radar_; }
   [[nodiscard]] const rrm::ResourceManager& rrm() const noexcept { return rrm_; }
   [[nodiscard]] std::span<const plugin::DeletedTrack> deleted_tracks() const noexcept { return deleted_; }
@@ -222,6 +225,8 @@ class PluginHost final : public control::IPluginHost {
   // PolicyContext (actions.cpp): the role check, then the action above or the admission state machine.
   [[nodiscard]] plugin::LayerMask roles_of(std::size_t plugin) const { return slots_.at(plugin).meta.layers; }
   [[nodiscard]] plugin::AdmissionState read_admission(plugin::Layer layer, TrackId track) const;
+  [[nodiscard]] plugin::LookPreview pol_preview(const plugin::LookRequest& req) const;
+  [[nodiscard]] plugin::LookPreview pol_preview_update(JobId job, const plugin::PendingUpdate& upd) const;
   plugin::RequestResult pol_request_look(const plugin::LookRequest& req);
   plugin::ApiStatus pol_update_pending(TrackId track, const plugin::PendingUpdate& upd);
   plugin::ApiStatus pol_cancel_pending(TrackId track);
@@ -243,11 +248,16 @@ class PluginHost final : public control::IPluginHost {
     plugin::IPolicy* policy = nullptr; // non-null: every role of the plug-in is served through this interface
     std::uint64_t entity = 0;          // lowest layer number (L1 0, L2 1, L3 2), CH02 2.7.4
     std::vector<double> counters;      // run sums
+    mutable bool rng_called = false;   // the plug-in called rng(); apart from meta, which init replaces
   };
 
   void create_plugins();               // factory per plugin, plugin-index order; E-RES PLUGIN_META on a meta mismatch
   template <class F>
   void guarded(std::size_t plugin, std::string_view hook, F&& f);   // host.cpp
+  // The checks of request_look and update_pending in table order; p holds the resulting values with status OK.
+  [[nodiscard]] plugin::ApiStatus check_request_look(const plugin::LookRequest& req, rrm::RequestPreview& p) const;
+  [[nodiscard]] plugin::ApiStatus check_update_pending(TrackId track, const plugin::PendingUpdate& upd,
+                                                       rrm::UpdatePreview& p) const;
   plugin::ApiStatus fail(std::string_view action, plugin::ApiStatus st);   // STRICT / LENIENT (8.6b)
   void check_mxcsr_before(Time t) const;
   void check_mxcsr_after(std::size_t plugin, std::string_view hook, Time t) const;

@@ -68,10 +68,12 @@ class Audit:
     manifest: dict
     cells: dict = field(default_factory=dict)
     run_hashes: dict = field(default_factory=dict)
+    run_streams: dict = field(default_factory=dict)
     desc: dict = field(default_factory=dict)
     pairs: dict = field(default_factory=dict)
     loads: dict = field(default_factory=dict)
     l1: dict = field(default_factory=dict)
+    discarded: dict = field(default_factory=dict)
     bad_cells: set = field(default_factory=set)
     bad_pairs: set = field(default_factory=set)
     exclusions: list = field(default_factory=list)
@@ -91,6 +93,57 @@ def folder_names(path, prefix, expected):
     found = {f.name for f in path.iterdir() if f.is_dir() and re.match(prefix + r"\d", f.name)}
     if found != expected:
         raise AuditError(f"{path}: missing {sorted(expected-found)}, unexpected {sorted(found-expected)}")
+
+
+def typed(value):
+    """A JSON value in a form whose == is the equality of JSON: true and 1 differ, 1 and 1.0 do not."""
+    if isinstance(value, dict):
+        return "object", tuple(sorted((key, typed(item)) for key, item in value.items()))
+    if isinstance(value, list):
+        return "array", tuple(map(typed, value))
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return "number", float(value)
+    return type(value).__name__, value
+
+
+def l1_identity(manifest):
+    """The recorded L1 owner as PHAROS compares it (src/app/policy_comparison.hpp), None if there is no single one."""
+    plugins = manifest["plugins"]
+    if not all(isinstance(p.get("layers"), list) and all(isinstance(item, str) for item in p["layers"]) for p in plugins):
+        return None
+    owners = [p for p in plugins if "L1" in p["layers"]]
+    if len(owners) != 1:
+        return None
+    plugin, = owners
+    variant = plugin.get("variant")
+    # An item version has at most 18 digits.
+    head = re.fullmatch(r"ALG-([A-Z0-9]+(?:-[A-Z0-9]+)*)-v[1-9][0-9]{0,17}", str(plugin.get("alg_id")))
+    if head is None or not isinstance(variant, str) or not variant:
+        return None
+    key = head[1].lower().replace("-", "_")   # the name under alg. in the configuration, not the display name
+    resolved = manifest["config"]["resolved"]
+    settings = resolved.get("alg", {})
+    params = settings.get(key, {}) if isinstance(settings, dict) else None
+    if not isinstance(params, dict):
+        return None
+    identity = dict(alg_id=plugin["alg_id"], variant=variant, params=params)
+    classes = resolved.get("track_class")
+    if isinstance(classes, dict):
+        dwells = {name: fields["dwells"] for name, fields in classes.items()
+                  if isinstance(fields, dict) and "dwells" in fields}
+        if dwells:
+            identity["dwells"] = dwells
+    if "interface" in plugin:
+        if not isinstance(plugin["interface"], str):
+            return None
+        identity["interface"] = plugin["interface"]
+    # Layers and events are sets. Lists in the parameters keep their order.
+    for name in ("layers", "events"):
+        if name in plugin:
+            if not isinstance(plugin[name], list) or not all(isinstance(item, str) for item in plugin[name]):
+                return None
+            identity[name] = sorted(plugin[name])
+    return typed(identity)
 
 
 def check_run(audit, folder, cell, index, level, digest):
@@ -122,8 +175,7 @@ def check_run(audit, folder, cell, index, level, digest):
     config = m["config"]["resolved"]
     group, = [g for g in config["target_group"] if g["name"] == "ac"]
     equal(f"{rid} actual target count", int(group["count"]), n)
-    l1 = [(p["alg_id"], p["variant"], config.get("alg", {}).get(p["short_name"].lower()))
-          for p in m["plugins"] if "L1" in p["layers"]]
+    l1 = l1_identity(m)
     equal(f"{rid} L1 configuration", l1, audit.l1.setdefault(cell, l1))
     arm_spec = next(a for a in audit.spec["arm"] if a["name"] == arm)
     for entry in audit.spec["campaign"]["set"] + arm_spec["set"]:
@@ -150,6 +202,7 @@ def check_run(audit, folder, cell, index, level, digest):
     if reasons:
         audit.exclude("run", cell, "; ".join(reasons), run=index)
     audit.run_hashes[cell, index] = run["status"], result
+    audit.run_streams[cell, index] = m["results"].get("streams", {})
     return result[:16], bool(reasons), flags["exploratory"]
 
 
@@ -159,13 +212,27 @@ def deadline_metric(e):
 
 def deadline_reasons(left, a, right, b, e):
     reasons = []
-    if left.l1[a] != right.l1[b]:
-        reasons.append("different L1 item or parameters")
+    load = e in ("42", "43")
+    if not load:
+        if left.l1[a] is None or right.l1[b] is None:
+            reasons.append("no single L1 owner recorded")
+        elif left.l1[a] != right.l1[b]:
+            reasons.append("different L1 request rule or settings")
+    checks = {"84": "fraction of postponed deadlines", "86": "fraction of deadlines outside the revisit interval rule"}
+    if e == "83":
+        del checks["84"]
+    if not load:
+        checks["85"] = "fraction of jobs canceled by the policy by deadline"
+        if e != "7":
+            checks["6"] = "fraction of targets dropped or rejected (F3)"
+        checks["discarded"] = "discarded tracking looks per run"
     for audit, cell in ((left, a), (right, b)):
-        for gate in (("86",) if e == "83" else ("84", "85", "86")):
-            value = audit.desc[cell, gate]["estimate"]
+        for gate, what in checks.items():
+            value = (audit.discarded.get(cell) if gate == "discarded"
+                     else audit.desc.get((cell, gate), {}).get("estimate"))
             if not value or Decimal(value) != 0:
-                reasons.append(f"c{cell} deadline gate {gate}={value or 'undefined'}")
+                side = "" if left is right else audit.definition["id"] + " "
+                reasons.append(f"{side}c{cell} {what}={value or 'undefined'} (must be zero)")
     return reasons
 
 
@@ -205,6 +272,10 @@ def check_batches(audit, signatures):
             raise AuditError(f"c{cell}: invalid exploratory flag")
         if row["exploratory"] == "1":
             exploratory_cells.add(cell)
+        if (row["row_kind"], row["metric"], row["group"]) == ("DESC", "N_JOBS_DISCARDED", "KIND_TRACK"):
+            if cell in audit.discarded:
+                raise AuditError(f"batch_cells.csv duplicate discarded tracking count for c{cell}")
+            audit.discarded[cell] = row["estimate"]
         if row["e"] and (row["row_kind"], row["group"]) == ("DESC", "ALL"):
             key = cell, row["e"]
             if key in audit.desc:
@@ -244,13 +315,15 @@ def check_batches(audit, signatures):
         if row["exploratory"] == "1":
             reasons.append("exploratory=1")
         low = any(audit.desc[c, "1"]["search_share_low"] == "1" for c in (a, b))
-        if row["comparable"] == "0":
-            if deadline_metric(e):
-                reasons.extend(deadline_reasons(audit, a, audit, b, e))
-            if reasons or not low:
-                reasons.append("comparable=0")
+        # Recheck the cell values even when the saved flag allows ranking.
+        if deadline_metric(e) or e in ("42", "43"):
+            reasons.extend(deadline_reasons(audit, a, audit, b, e))
+        if row["comparable"] == "0" and (reasons or not low):
+            reasons.append("comparable=0")
         row["search_share_low"] = str(int(low))
         if low:
+            # Keep the descriptive contrast in the paper tables with its ranking prohibition.
+            row["comparable"] = "0"
             row["arm_search_occupancy"] = search_share(audit, a)
             row["base_search_occupancy"] = search_share(audit, b)
         if a in audit.bad_cells or b in audit.bad_cells:

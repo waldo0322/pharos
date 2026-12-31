@@ -43,6 +43,7 @@ struct DwellCommand {
   DwellKey key{};                 // dwell start us and index i in the look
   Time look_start_us = 0;         // first dwell start t_s = s_J + t_sw (CH08 EQ-08-003)
   std::uint8_t look_k = 0;        // number of dwells k of the look
+  Time dwell_us = 0;              // length of each dwell of the look (EQ-06-092)
   DwellKind kind{};               // TRACK, INIT or CONFIRM: a search dwell never reaches the sensor (CH08)
   double b_hat_rad = 0.0;         // beam pointing, bearing (BE)
   double e_hat_rad = 0.0;         // beam pointing, elevation (BE)
@@ -50,7 +51,7 @@ struct DwellCommand {
   double gate_half_m = 0.0;       // gate half length h_g
   std::int8_t waveform = 0;       // waveform number 1-8 (same type as plugin JobView.waveform)
   double threshold_lin = 0.0;     // detection threshold: eta (BLAIR-OR) or eta_k (NCI)
-  double rdot_hat_mps = 0.0;      // predicted radial velocity (BE); read only by DOPPLER:RESIDUAL
+  double rdot_hat_mps = 0.0;      // predicted radial velocity (BE); DOPPLER:RESIDUAL and NCI command agreement
   JobId job_id = 0;              // for records
   TrackId track_id = 0;           // for records (0 = none); the sensor never uses it to choose targets
 };

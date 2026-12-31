@@ -110,7 +110,7 @@ TEST_CASE("TV-SCN-018: the standard ladder files resolve without an exploratory 
   }
 }
 
-TEST_CASE("VALIDATION_VARIANT: validation variants and values outside a VALIDATION or TEST scenario (rule 7)",
+TEST_CASE("VALIDATION_VARIANT: validation variants and values outside a VALIDATION or TEST scenario (CH10 10.1.6)",
           "[config][exploratory][TST-LOG-019]") {
   const cfg::ExploratoryMarks blair = marks([](std::string& s) {
     replace(s, "purpose = \"VALIDATION\"", "purpose = \"EXPERIMENT\"");
@@ -192,17 +192,23 @@ TEST_CASE("REFERENCE_CHANGED: reference keys, class values and group class value
   CHECK_FALSE(marks(fast("")).exploratory());
   const cfg::ExploratoryMarks fast_vmax = marks(fast("v_max_mps = 400.0\n"));
   CHECK(causes(fast_vmax, R::kReferenceChanged) == Strings{"track_class.fast.v_max_mps"});
-  // A class without inherit has no registry values: every REFERENCE key it declares counts.
-  const cfg::ExploratoryMarks own = marks([](std::string& s) {
+  CHECK(causes(marks(fast("a_lat_max_mps2 = 50.0\n")), R::kReferenceChanged) == Strings{"track_class.fast.a_lat_max_mps2"});
+  // A class without inherit compares with the same aircraft values.
+  const auto fighter = [](std::string& s) {
     replace(s, "kind = \"AIRCRAFT-ARC\"", "kind = \"AIRCRAFT-ARC\"\ntrack_class = \"fighter\"");
     replace(s, "[alg.edf.aircraft]",
             "[track_class.fighter]\ndwells = 2\na_lat_max_mps2 = 68.64655\na_lon_max_mps2 = 19.6133\nv_min_mps = 251.0\n"
             "v_max_mps = 457.0\ncv_sigma_frac = 0.02\nman_sigma_frac = 0.5\nomega_tau_s = 2.0\n\n[alg.edf.fighter]");
-  });
-  CHECK(causes(own, R::kReferenceChanged) ==
-        Strings{"track_class.fighter.a_lat_max_mps2", "track_class.fighter.a_lon_max_mps2",
-                "track_class.fighter.cv_sigma_frac", "track_class.fighter.man_sigma_frac",
-                "track_class.fighter.omega_tau_s", "track_class.fighter.v_max_mps", "track_class.fighter.v_min_mps"});
+  };
+  CHECK_FALSE(marks(fighter).exploratory());
+  CHECK(causes(marks(fighter, "scn_arc_single", {"track_class.fighter.a_lon_max_mps2=20.0"}), R::kReferenceChanged) ==
+        Strings{"track_class.fighter.a_lon_max_mps2"});
+  CHECK(causes(marks({}, "scn_arc_single", {"scenario.min_elev_deg=1.0"}), R::kReferenceChanged) ==
+        Strings{"scenario.min_elev_deg"});
+  CHECK(causes(marks({}, "scn_arc_single", {"scenario.minsep.range_bins=3"}), R::kReferenceChanged) ==
+        Strings{"scenario.minsep.range_bins"});
+  CHECK(causes(marks({}, "scn_arc_single", {"scenario.minsep.mode=\"OFF\""}), R::kExperimentalVariant) ==
+        Strings{"scenario.minsep.mode=OFF"});
   // Group class values and the fields a group passes, against the registry values of its kind.
   const cfg::ExploratoryMarks alt = marks([](std::string& s) {
     replace(s, "maneuver = \"RANDOM\"\n", "maneuver = \"RANDOM\"\nalt_m = [1000.0, 4570.0]\n");

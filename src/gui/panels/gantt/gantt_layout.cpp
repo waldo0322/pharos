@@ -6,7 +6,7 @@
 
 namespace sim::gui::gantt {
 
-// SPEC-GAP: 13.2.7 gives no lane heights; these are pixel sizes at screen scale 1 (multiplied by the scale).
+// Lane heights are in pixels at screen scale 1.
 namespace {
 
 constexpr float kMarkerBandPx = 10.0f;  // point markers (radius 4 px) on top of each lane

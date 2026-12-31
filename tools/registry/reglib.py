@@ -4,7 +4,6 @@
 Owner files, edited by hand:
   registry/<area>.toml         entries, their variants and their parameters (CH02 2.8.1)
   schemas/structure.toml       the structure keys of the configuration files
-  tools/registry/doc_scope.toml   optional; names the documents do not show (see load_doc_scope)
 
 Derived here, never edited:
   schemas/config.schema.toml   one element per registry parameter, the structure elements unchanged, and one
@@ -14,7 +13,7 @@ This module opens nothing but the owner files and returns text; writing is the c
 read as bytes and decoded as UTF-8; line ends are never translated. A message names a file relative to the tree,
 with forward slashes. These are input errors: an owner file whose arrays and tables do not have the expected shape
 (also the tag and tags of a variant), a parameter whose first item is not the entry that holds it, an owner string
-written into a generated table cell that holds a line-break tag, a backtick or a line break (see
+rendered in a table cell that holds a line-break tag, a backtick or a line break (see
 CELL_STRING_FIELDS and ENTRY_CELL_FIELDS), a scalar tag outside the evidence tags of CH02 2.8.1, a variant without a
 tag, a parameter with default or default_if without a tag, a class_values element with a member other than class,
 default and range or without range, an integer outside the 64-bit range of TOML 1.0, and a format_version of
@@ -51,10 +50,7 @@ HEADER_LINES = ("# SPDX-License-Identifier: MIT\n"
 SCHEMA_COMMENT = "# every configuration key (CH10 10.1.7)\n"
 SCHEMA_REL = "schemas/config.schema.toml"
 STRUCTURE_REL = "schemas/structure.toml"
-DOC_SCOPE_REL = "tools/registry/doc_scope.toml"
 EXTENSION_PREFIX = "ALG-EXT-"
-# Order of the ID domains in the item tables and the count tables of the registry index.
-DOMAINS = ["INF", "GEO", "TGT", "RAD", "TRK", "RRM", "PLN", "EVL", "SCN", "VV", "ALG"]
 # Evidence tags of CH02 2.8.1, from the weakest to the strongest.
 EVIDENCE_TAGS = ("U", "B", "A", "D", "S", "P")
 # Members of a class_values element (CH02 2.8.1): class and range are required, default is optional.
@@ -115,16 +111,6 @@ def schema_path(key):
     return key.replace(".<class>.", ".*.")
 
 
-def domain_of(item_id):
-    """ID domain (CH00 0.6.1): INF-* -> INF, ALG-* -> ALG, MDL-<D>-* -> <D>."""
-    parts = item_id.split("-")
-    if parts[0] in ("INF", "ALG"):
-        return parts[0]
-    if parts[0] == "MDL" and len(parts) >= 3:
-        return parts[1]
-    raise InputError("item ID %s has no known domain" % item_id)
-
-
 def is_extension(item_id):
     return item_id.startswith(EXTENSION_PREFIX)
 
@@ -155,19 +141,16 @@ def _table_list(rel, what, value):
     return value
 
 
-# Fields of a parameter or a structure element whose strings stand in the generated part of a table cell. Every
-# string of a class_values element, the used_if of a structure element and the fields of ENTRY_CELL_FIELDS do as
-# well.
+# Parameter and structure fields checked for characters reserved by the parameter tables.
+# The same check applies to class_values, structure used_if and the entry and variant fields below.
 CELL_STRING_FIELDS = ("key", "type", "default", "default_if", "required_if", "range", "len", "pattern", "layer",
                       "doc", "item", "tag", "tags")
-# Fields of an entry whose strings stand in the generated part of a table cell; the name of each variant does too.
+# Entry fields subject to the same restrictions as variant names.
 ENTRY_CELL_FIELDS = ("id", "role", "result_impact", "status", "default_variant", "used_if", "layers")
 
 
 def _cell_conflict(value):
-    """What a string inside the value holds that the generated part of a table cell cannot show, or None: a
-    line-break tag (the first one of a cell begins the author's note), a backtick (it would close the code span
-    the cell puts around a condition, a pattern or a key) or a line break (a table row is one line)."""
+    """Find a line-break tag, backtick or line break that would interfere with table formatting."""
     if isinstance(value, str):
         if "<br" in value.lower():
             return "a line-break tag (<br)"
@@ -185,7 +168,7 @@ def _cell_conflict(value):
 def _refuse_cell_conflict(rel, name, field, value):
     found = _cell_conflict(value)
     if found is not None:
-        raise InputError("%s: %s: %s holds %s, which the generated part of a table cell cannot show" %
+        raise InputError("%s: %s: %s holds %s, which a table cell cannot show" %
                          (rel, name, field, found))
 
 
@@ -329,9 +312,7 @@ def load_owners(tree):
                 _check_fields(rel, key, p)
                 _check_tag(rel, key, p, ("default" in p or "default_if" in p) and
                            "a parameter with default or default_if has an evidence tag")
-                # CH02 2.8.1: item[0] names the entry that holds the parameter. The Item cell of the key index
-                # and the schema element are written from item[0], so a parameter that stands under another
-                # entry would be published under the wrong item.
+                # The schema uses item[0] to identify the owner of the parameter (CH02 2.8.1).
                 item = p.get("item")
                 if not item or item[0] != item_id:
                     raise InputError("%s: parameter %s: item[0] is %s, but the parameter stands in the entry %s" %
@@ -363,50 +344,6 @@ def load_owners(tree):
         _check_fields(STRUCTURE_REL, path, el, structure=True)
         own.structure[path] = el
     return own
-
-
-class DocScope:
-    """Names of owner content the documents do not show (tools/registry/doc_scope.toml): three arrays of strings,
-    items (entry IDs), keys (parameter keys in registry spelling, structure paths as in schemas/structure.toml) and
-    classes (class names). A missing file means all three are empty."""
-
-    def __init__(self, items=(), keys=(), classes=()):
-        self.items = list(items)
-        self.keys = list(keys)
-        self.classes = list(classes)
-
-    def is_empty(self):
-        return not (self.items or self.keys or self.classes)
-
-
-def load_doc_scope(tree, owners=None):
-    if not os.path.exists(rel_path(tree, DOC_SCOPE_REL)):
-        return DocScope()
-    data = load_toml(tree, DOC_SCOPE_REL)
-    out = {}
-    for name in ("items", "keys", "classes"):
-        val = data.get(name, [])
-        if not isinstance(val, list) or any(not isinstance(x, str) for x in val):
-            raise InputError("%s: %s is not an array of strings" % (DOC_SCOPE_REL, name))
-        if len(set(val)) != len(val):
-            raise InputError("%s: %s lists a name twice" % (DOC_SCOPE_REL, name))
-        out[name] = val
-    extra = sorted(k for k in data if k not in out)
-    if extra:
-        raise InputError("%s: unknown table or key %s" % (DOC_SCOPE_REL, ", ".join(extra)))
-    scope = DocScope(out["items"], out["keys"], out["classes"])
-    if owners is not None:
-        for x in scope.items:
-            if x not in owners.entry_by_id:
-                raise InputError("%s: item %s is not a registry entry" % (DOC_SCOPE_REL, x))
-        for x in scope.keys:
-            if x not in owners.params and x not in owners.structure:
-                raise InputError("%s: key %s is neither a registry parameter nor a structure path" %
-                                 (DOC_SCOPE_REL, x))
-        for x in scope.classes:
-            if x not in owners.classes:
-                raise InputError("%s: class %s is in no class_values list" % (DOC_SCOPE_REL, x))
-    return scope
 
 
 # ---------------------------------------------------------------------------------------- schema elements

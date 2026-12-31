@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <iterator>
 #include <optional>
 #include <set>
@@ -60,6 +61,17 @@ double passed_real(const S3Context& ctx, const TomlValue& gel, std::string_view 
 std::string passed_string(const S3Context& ctx, const TomlValue& gel, std::string_view field) {
   const std::optional<TomlValue> v = passed(ctx, gel, field);
   return v && v->is_string() ? v->as_string() : std::string();
+}
+
+// The messages for the fields without a default that the run's MDL-TGT-AIRRAND-v1 variant needs (CH05 5.4.5) and the
+// group does not write.
+std::vector<std::string> missing_fields(const S3Context& ctx, const TomlValue& gel,
+                                        std::initializer_list<std::string_view> fields) {
+  std::vector<std::string> out;
+  for (const std::string_view f : fields)
+    if (!passed(ctx, gel, f))
+      out.push_back(text(Msg() << f << " is required for maneuver = RANDOM with " << ctx.env.airrand_name));
+  return out;
 }
 
 // The fields of one aircraft group (CH10 10.3.7) and the checks of SCN_GEN_PARAM.
@@ -136,7 +148,7 @@ bool parse_group(S3Context& ctx, const TomlValue& el, std::size_t g, GroupSpec& 
   const double hs = env.geo.site.lla.h_m;
   if (!(gs.r_lo > std::max(gs.h_hi - hs, hs - gs.h_lo)))
     bad(Msg() << "slant_range_m lower bound " << gs.r_lo << " is not above the altitude difference "
-              << std::max(gs.h_hi - hs, hs - gs.h_lo) << " (CH05 5.11.2)");
+              << std::max(gs.h_hi - hs, hs - gs.h_lo) << " (CH10 10.3.7)");
   gs.rcs_set = get_reals(el, "rcs_set_m2");
   gs.rcs_fixed = detail::opt_real(el, "rcs_mean_m2");
   const bool has_set = el.find("rcs_set_m2") != nullptr;
@@ -159,9 +171,12 @@ bool parse_group(S3Context& ctx, const TomlValue& el, std::size_t g, GroupSpec& 
       if (target::ng_accel(env.aircraft.variant, n) < gs.mk.accel_min_mps2)
         bad(Msg() << "turn_g_set element " << n << " gives a(n) below aircraft.markov.accel_min_mps2 (CH10 10.3.7)");
   } else if (gs.random && env.airrand == AirrandVariant::SINGER_LAT) {
+    const std::vector<std::string> missing =
+        missing_fields(ctx, el, {"aircraft.singer.sigma_mps2", "aircraft.singer.tau_s"});
+    for (const std::string& m : missing) bad(Msg() << m);
     target::SingerParams sg{passed_real(ctx, el, "aircraft.singer.sigma_mps2"), passed_real(ctx, el, "aircraft.singer.tau_s")};
     target::Findings f;
-    if (!target::check_singer(env.aircraft, sg, f, kNoTarget))
+    if (missing.empty() && !target::check_singer(env.aircraft, sg, f, kNoTarget))
       for (const target::Finding& x : f) bad(Msg() << x.message);
   }
   gs.cue_rule = passed_string(ctx, el, "cue_range_rule");
@@ -279,13 +294,17 @@ void generate_group(S3Context& ctx, const TomlValue& gel, std::size_t g, GroupSt
       }
       a_h = ch.a_h;
     } else if (gs.random && env.airrand == AirrandVariant::WEAVE) {
+      const std::vector<std::string> missing =
+          missing_fields(ctx, gel, {"aircraft.weave.amp_radps", "aircraft.weave.freq_radps", "aircraft.weave.end_us"});
+      for (const std::string& x : missing) ctx.log.target("SCN_GEN_PARAM", Sev::Error, name, tid, spawn, x);
+      member_ok = missing.empty();
       const std::optional<TomlValue> start = passed(ctx, gel, "aircraft.weave.start_us");
       const std::optional<TomlValue> end = passed(ctx, gel, "aircraft.weave.end_us");
       target::WeaveSpec w{passed_real(ctx, gel, "aircraft.weave.amp_radps"), passed_real(ctx, gel, "aircraft.weave.freq_radps"),
                           passed_real(ctx, gel, "aircraft.weave.phase_rad"),
                           start && start->is_int() ? start->as_int() : 0, end && end->is_int() ? end->as_int() : 0};
       target::Findings f;
-      if (!target::check_weave(env.aircraft, w, v0, f, tid)) {
+      if (member_ok && !target::check_weave(env.aircraft, w, v0, spawn, f, tid)) {
         for (const target::Finding& x : f) ctx.log.target("SCN_GEN_PARAM", Sev::Error, name, tid, spawn, x.message);
         member_ok = false;
       }
@@ -340,7 +359,7 @@ void generate_group(S3Context& ctx, const TomlValue& gel, std::size_t g, GroupSt
       core::config::ValidationLog scratch_log;
       S3Log scratch(scratch_log, ctx.log.scenario_rel());
       TargetCheck c = check_target(ctx, scratch, el, false);
-      if (!c.grid) {  // the record itself failed (SCN_MACRO); no redraw changes that
+      if (!c.grid) {  // the record itself failed (its times, or a path that is not finite); no redraw changes that
         ctx.log.append(scratch);
         break;
       }

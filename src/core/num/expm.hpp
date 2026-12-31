@@ -16,8 +16,7 @@ namespace sim::num {
 
 // Two-mode generator Q = [[-q12, q12], [q21, -q21]] (s^-1), Delta in seconds (EQ-03-005).
 // g = -expm1(-qS Delta), element = (q / qS) * g, qS = 0 gives I (EQ-03-031).
-// SPEC-GAP: the domain of q12, q21 and Delta is not stated (rates are non-negative in CH07); the
-// formula is applied as written for any finite input.
+// Supply finite rates and interval. The direct call does not check them (CH03 3.10.3).
 [[nodiscard]] Mat<2, 2> ctmc2(double q12, double q21, double delta_s) noexcept;
 
 // Exact Pade [13/13] coefficients b_0 .. b_13 (3.10.3); all are exact in binary64.

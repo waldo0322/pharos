@@ -25,9 +25,8 @@
 // to that of its error class (CH02 2.4b.3), with run.stop = that error, whatever the status was; the summary rows are
 // then written in the ABORT form, and the ERROR and RUN_END rows are attempted in every case. The CSV_TOKEN and E-NUM
 // checks are made when the bus receives a row or a part, at every level (CH12 12.2.1).
-// SPEC-GAP: the bus is not told the engine time. Errors it raises carry the latest time it has seen in a t_us cell of
-// a row or in a warning (deterministic: a function of the record sequence); in finalize, T_end for an OK run and
-// run.stop.t_us otherwise.
+// Bus errors use the latest t_us seen in a row or warning. Finalization uses T_end for an OK run
+// or the recorded stop time when present (CH12 Algorithm 12.1).
 #pragma once
 
 #include <array>
@@ -83,6 +82,7 @@ struct ManifestResult {
   std::string bytes;                       // manifest.json exactly as it is written
   bool schema_ok = true;                   // false: the CH12 12.7.6 check failed and the builder already switched
                                            // the object to ABORT_IO / MANIFEST_SCHEMA (Algorithm 12.1)
+  std::string failure_path{};              // first failing JSON Pointer, empty at the root
 };
 
 using ManifestWriter = std::function<ManifestResult(const ManifestRequest&)>;
@@ -123,7 +123,7 @@ class LogSink final : public ILogSink {
   // After finalize: run.stop of the final status as DONE and manifest.json record it, or nullptr when there is none
   // (OK, REJECTED). It differs from the stop given to finalize when FINALIZE changed the status (see above); for a
   // manifest schema failure it is (ABORT_IO, E-IO, MANIFEST_SCHEMA) with the t_us rule of CH02 2.8.7 and the message
-  // "MANIFEST_SCHEMA" (the builder's message names the first failing path). A run
+  // "MANIFEST_SCHEMA: <first failing JSON Pointer>". A run
   // whose DONE could not be written or whose folder could not be renamed (FinalResult.renamed false) keeps it as it was.
   const RunStop* final_stop() const noexcept { return final_stop_ ? &*final_stop_ : nullptr; }
 

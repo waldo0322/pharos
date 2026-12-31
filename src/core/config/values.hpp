@@ -28,7 +28,7 @@ TypeCheckResult check_type(const TypeSpec& t, serial::TomlValue& v);
 // The canonical TOML text of a value (CH10 10.1.8 rule 4), the <value> field of messages.
 std::string value_text(const serial::TomlValue& v);
 
-// "integer", "float", "string", "boolean", "array" or "table".
+// The value kind with its indefinite article ("an integer", "a float", ...).
 std::string_view kind_name(const serial::TomlValue& v) noexcept;
 
 // The VALUE of a cond atom "key P = V" against a value: strings and enumeration values by bytes, booleans as

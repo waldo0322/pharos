@@ -77,6 +77,7 @@ void synthetic_scene(tt::Fixture& f) {
     if (id > 2) {
       k.has_pending = true;
       k.pending = PendingRow{t + 50'000 * id, t + 400'000 + 90'000 * (id % 9) - (id == 9 ? 900'000 : 0), 2};
+      f.add_unstarted(id, static_cast<std::uint64_t>(900 + id), k.pending.release_us, k.pending.deadline_us, 2'000);
     }
     f.add_look({.track = id, .start_us = k.t_last_look_us, .end_us = k.t_last_look_us + 2'000,
                 .rel_deadline_us = 1'000'000 + 250'000 * (id % 3), .p_exist = id == 6 ? 0.99996 : 0.55 + 0.02 * id,
@@ -110,11 +111,11 @@ void synthetic_scene(tt::Fixture& f) {
                             .tag = "M-OF-N", .f1 = 0.93}); break;
       case 4: f.add_event(E{.t_us = ti, .event = "DEADLINE_MISS", .source = "DISPATCHER", .track = tr,
                             .job = static_cast<std::uint64_t>(300 + i), .i1 = 1'250 + 37 * i, .i2 = ti - 1'250}); break;
-      case 5: f.add_event(E{.t_us = ti, .event = "WARNING", .source = "SENSOR", .target = 100 + tr,
+      case 5: f.add_event(E{.t_us = ti, .event = "WARNING", .source = "SENSOR",
                             .job = static_cast<std::uint64_t>(400 + i), .det = static_cast<std::uint64_t>(50 + i),
                             .code = "W-MONODOMAIN", .tag = "MDL-RAD-MONOPULSE-v1"}); break;
       case 6: f.add_event(E{.t_us = ti, .event = "WARNING", .source = "EVALUATOR", .target = 100 + tr,
-                            .code = "W-NEESPD", .tag = "MDL-EVL-NEES-v1"}); break;
+                            .track = tr, .code = "W-NEESPD"}); break;
       default: f.add_event(E{.t_us = ti, .event = "STOP_START", .source = "DISPATCHER", .reason = "DECISION",
                              .i1 = ti + 15'000}); break;
     }
@@ -258,6 +259,7 @@ int wmain(int argc, wchar_t** argv) {
       auto& track = fixture.tracks[i];
       track.has_pending = true;
       track.pending = PendingRow{now, 32'125'680, static_cast<std::int8_t>(i == 0 ? 2 : 0)};
+      if (i == 0) fixture.add_unstarted(track.id, 950, now, 32'125'680, 2'000);
     }
     TracksPanel tracks;
     Strings strings;

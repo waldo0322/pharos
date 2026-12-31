@@ -15,6 +15,7 @@
 #include "core/rng/key.hpp"
 #include "pdcalc_oracle.hpp"
 #include "radar_test_util.hpp"
+#include "vvstat/vvstat.hpp"
 #include "world/radar/detect.hpp"
 #include "world/radar/false_alarm.hpp"
 #include "world/radar/look_combine.hpp"
@@ -22,6 +23,7 @@
 #include "world/radar/pattern.hpp"
 #include "world/radar/radar_sensor.hpp"
 
+namespace vv = sim::test::vvstat;
 using namespace sim::world::radar;
 using radartest::Band;
 using radartest::band_test;
@@ -233,7 +235,7 @@ TEST_CASE("TV-RAD-026 I/Q look detection rate against EXACT (MC, S1 bundle #8)",
       {Combine::BLAIR_OR, RcsFluctVariant::SW1, radar_oracle::Case::SW1, 2, 15.0, 0.71405},
       {Combine::NCI, RcsFluctVariant::SW0, radar_oracle::Case::SW0, 5, 6.0, 0.55983},
   };
-  std::vector<radartest::Cell> cells;
+  std::vector<vv::BinCell> cells;
   for (int c = 0; c < 5; ++c) {
     const Case6& cs = cases[c];
     const radar_oracle::Comb oc = cs.comb == Combine::NCI ? radar_oracle::Comb::NCI : radar_oracle::Comb::BLAIR_OR;
@@ -259,9 +261,9 @@ TEST_CASE("TV-RAD-026 I/Q look detection rate against EXACT (MC, S1 bundle #8)",
                 if (any) ++det;
               });
     WARN("TV-RAD-026 case " << c << ": rate " << static_cast<double>(det) / n << " (EXACT " << p_exact << ")");
-    cells.push_back(radartest::Cell{det, n, p_exact});
+    cells.push_back(vv::BinCell{det, n, p_exact});
   }
-  const double p = radartest::multicell_p(cells);
+  const double p = vv::multicell(cells).p;
   WARN("TV-RAD-026 EQ-14-008 p = " << p);
   CHECK(p > kAlphaF);
 }
@@ -273,7 +275,7 @@ TEST_CASE("TV-RAD-027 noise-only exceedance and noise mean (MC, S1 bundle #4)", 
   // Cells: (a) one dwell, eta = -ln 1e-3, 1e7 bins; (b) NCI k = 3, eta_3(1e-3), 1e7 looks; (c) one dwell, -ln 1e-4, 1e8.
   struct One { double eta; std::int64_t n; double p; };
   const One single[2] = {{-std::log(1e-3), 10000000, 1e-3}, {-std::log(1e-4), 100000000, 1e-4}};
-  std::vector<radartest::Cell> cells;
+  std::vector<vv::BinCell> cells;
   double sum = 0.0;
   std::int64_t nsum = 0;
   for (int c = 0; c < 2; ++c) {
@@ -286,7 +288,7 @@ TEST_CASE("TV-RAD-027 noise-only exceedance and noise mean (MC, S1 bundle #4)", 
     }
     nsum += single[c].n;
     WARN("TV-RAD-027 single-dwell cell " << c << ": rate " << static_cast<double>(x) / single[c].n);
-    cells.push_back(radartest::Cell{x, single[c].n, single[c].p});
+    cells.push_back(vv::BinCell{x, single[c].n, single[c].p});
   }
   {
     std::int64_t x = 0;
@@ -300,9 +302,9 @@ TEST_CASE("TV-RAD-027 noise-only exceedance and noise mean (MC, S1 bundle #4)", 
       if (detected(z, eta3)) ++x;
     }
     WARN("TV-RAD-027 NCI k = 3 cell: rate " << static_cast<double>(x) / n);
-    cells.push_back(radartest::Cell{x, n, 1e-3});
+    cells.push_back(vv::BinCell{x, n, 1e-3});
   }
-  const double p1 = radartest::multicell_p(cells);
+  const double p1 = vv::multicell(cells).p;
   const double mean = sum / static_cast<double>(nsum);
   const double p2 = radartest::band_p_closed(mean, 1.0, 0.0, 1.0 / std::sqrt(static_cast<double>(nsum)));
   WARN("TV-RAD-027 EQ-14-008 p = " << p1 << "; noise mean " << mean << " p = " << p2);

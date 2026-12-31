@@ -47,6 +47,8 @@ plugin::ApiStatus PluginHost::fail(std::string_view action, plugin::ApiStatus st
     if (!call_->failed) {
       events_.record({.token = "PLUGIN_ERROR", .t_us = now_, .i1 = static_cast<std::int64_t>(p),
                       .reason = status_token(st), .tag = tag});
+      call_->failed_action = action;
+      call_->failed_status = status_token(st);
     }
     call_->failed = true;
   } else {
@@ -67,8 +69,8 @@ void PluginHost::check_mxcsr_before(Time t) const {
 void PluginHost::check_mxcsr_after(std::size_t plugin, std::string_view hook, Time t) const {
   if ((_mm_getcsr() & kMxcsrMask) != kMxcsrExpected) {
     core::abort_run_from(core::Source::PLUGIN, core::ErrorClass::PLG, t, "MXCSR_PLUGIN",
-                         "{} {} returned with other MXCSR control bits", std::string_view(slots_[plugin].meta.alg_id),
-                         hook);
+                         "{} {} returned with other MXCSR control bits",
+                         core::plugin_id(slots_[plugin].meta.alg_id).view(), hook);
   }
 }
 

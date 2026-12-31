@@ -123,7 +123,7 @@ TEST_CASE("TV-GUI-009 rule 5: TEXT_LIGHT letters on timeline bars", "[gui_displa
   }
 }
 
-TEST_CASE("13.4.2 wedge contrast claims (tv_gui_contrast.py)", "[gui_display][TV-GUI-009]") {
+TEST_CASE("Wedge contrast from blended sRGB colors", "[gui_display][TV-GUI-009]") {
   // SKY_BLUE track symbol on a SKY_BLUE wedge: 1.00 opaque, 5.11 at fill opacity 0.25 over DARK_BG.
   CHECK(std::fabs(contrast(Color::SKY_BLUE, Color::SKY_BLUE) - 1.0) <= kTol);
   const double on_fill = contrast_ratio(luminance(Color::SKY_BLUE), lum_of(composite(Color::SKY_BLUE, 0.25, Color::DARK_BG)));

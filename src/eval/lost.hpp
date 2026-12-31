@@ -76,6 +76,10 @@ struct LostResult {
   double dn;              // d_N, EQ-11-013
 };
 
+// Slant range of CH04 EQ-04-009 with the bits of geo::enu_to_rbe. Defined for every position, also within 1 m of the
+// site, where geo raises GEO_R_MIN.
+[[nodiscard]] double slant_range(const Vec<3>& p_enu) noexcept;
+
 // True when p lies within 1 m of the site (slant range of CH04 EQ-04-009 below geo.num.r_min_m), where the truth
 // direction is undefined and geo raises GEO_R_MIN.
 [[nodiscard]] bool near_site(const Vec<3>& p_enu) noexcept;

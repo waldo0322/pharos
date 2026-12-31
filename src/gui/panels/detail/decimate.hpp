@@ -22,7 +22,7 @@ std::size_t cut_index(const std::deque<Point>& pts, Time t_cut) noexcept;
 std::size_t lower_index(const std::deque<Point>& pts, std::size_t end, double t_us) noexcept;
 
 // 13.5.2 time-series decimation of pts[0, end) for a plot whose x range [t_lo_us, t_hi_us] spans n_px pixel columns.
-// mode 2 (gui.series.max_points_per_px = 2): each pixel column keeps its first, minimum, maximum and last value in
+// mode 2 (GuiParams::series_max_points_per_px = 2): each pixel column keeps its first, minimum, maximum and last value in
 // time order (at most 4); mode 1: its minimum and maximum in time order (at most 2). The nearest point outside each
 // edge of the range is kept too, so a line runs on to the plot border. Column c of a point is
 // floor((t - t_lo) n_px / (t_hi - t_lo)), clamped to [0, n_px - 1]. Ties keep the earliest point. out receives

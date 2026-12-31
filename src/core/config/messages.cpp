@@ -9,7 +9,7 @@
 namespace sim::core::config {
 namespace {
 
-// CH10 10.5.2, table order.
+// Rule tokens of CH10 10.5.2, by stage.
 constexpr RuleInfo kRules[] = {
     {"CFG_TOML_SYNTAX", "E-CFG", ""},
     {"CFG_BOM", "E-CFG", ""},
@@ -35,7 +35,6 @@ constexpr RuleInfo kRules[] = {
     {"CFG_BIN_COUNT", "E-CFG", ""},
     {"CFG_LAMBDA", "", "W-LAMBDA"},
     {"CFG_QRAMK", "", "W-QRAMK"},
-    {"CFG_RUNS", "", "W-RUNS"},
     {"CFG_PLUGIN_RULE", "E-CFG", "W-PLGRULE"},
     {"CFG_CAMPAIGN", "E-CFG", ""},
     {"CFG_FAIRNESS", "E-CFG", ""},

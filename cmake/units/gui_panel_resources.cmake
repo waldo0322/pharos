@@ -12,7 +12,7 @@
 #   pu_gui_resources_visual         hidden-window visual check over synthetic and fake-run data, PNG frames
 #                                   next to the build tree (ctest pu_gui_resources_visual)
 #
-# Units: "base;num;geo;kernel;records;targets;radar;services;eval_core;serial;platform;logs;registry;gui_skeleton;gui_shell;
+# Units: "base;num;geo;kernel;records;targets;eval_stats;radar;services;eval_core;serial;platform;logs;registry;gui_skeleton;gui_shell;
 # gui_display;gui_replay;gui_panel_resources" (eval_core brings sim_eval's rt_metrics; CH02 2.4.4: sim_app exports it to the
 # GUI; gui_replay reads the run folder's summary.csv).
 if(NOT TARGET pu_app_occupancy)

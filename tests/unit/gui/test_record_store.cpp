@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// CH13 13.3b.6: increments after the acknowledged sequence number, the render-side missed-record count (the
-// simulation of tv_gui_misc.py rebuilt on the real TapRing and RecordStore), store caps, the string table and a_str.
+// TapRing and RecordStore increments after acknowledgment, missed records on the render side,
+// store caps, the string table and a_str.
 #include <catch2/catch_test_macros.hpp>
 
 #include <random>
@@ -54,7 +54,25 @@ Sim simulate(std::size_t n_ring, std::uint64_t n_rec, unsigned seed, double p_re
 
 }  // namespace
 
-TEST_CASE("13.3b.6: ring_head = received + missed (tv_gui_misc.py simulation)", "[gui_shell][store][REQ-GUI-027]") {
+TEST_CASE("Every reset gives a store a generation that no store had before", "[gui_shell][store]") {
+  RecordStores stores, others;
+  stores.reset(GuiParams{}, true);
+  others.reset(GuiParams{}, false);
+  const auto looks = stores[Ring::LOOK].generation();
+  const auto events = stores[Ring::EVENT].generation();
+  CHECK(looks != 0);
+  CHECK(others[Ring::LOOK].generation() != looks);
+  const std::vector<Cell> row(static_cast<std::size_t>(stores[Ring::LOOK].columns()));
+  stores[Ring::LOOK].append(1, row.data());
+  CHECK(stores[Ring::LOOK].generation() == looks);
+  stores.reset(GuiParams{}, true);
+  for (const auto old : {looks, events, others[Ring::LOOK].generation()}) {
+    CHECK(stores[Ring::LOOK].generation() != old);
+    CHECK(stores[Ring::EVENT].generation() != old);
+  }
+}
+
+TEST_CASE("TapRing simulation: ring_head = received + missed", "[gui_shell][store][REQ-GUI-027]") {
   struct Case {
     std::size_t n;
     std::uint64_t rec;
@@ -165,6 +183,7 @@ TEST_CASE("string table: increments, a_str, unknown index shown as ?", "[gui_she
   CHECK(inc.entries.size() == 2);
   CHECK(inc.str_head == 2);
   StringTable table;
+  CHECK_FALSE(table.closed());
   CHECK(table.text(1) == "?");
   REQUIRE(table.merge(inc));
   CHECK(table.acked() == 2);
@@ -176,6 +195,14 @@ TEST_CASE("string table: increments, a_str, unknown index shown as ?", "[gui_she
   CHECK(table.text(3) == "\uD55C\uAE00 \uD45C\uC9C0");
   CHECK(table.text(0) == "?");
   CHECK(table.text(kEmptyCell) == "?");
+  table.close();
+  CHECK(table.closed());
+  CHECK(table.text(2) == "SEARCH");
+  CHECK_FALSE(table.has(4));
+  CHECK(table.text(4) == "?");
+  table.clear();
+  CHECK_FALSE(table.closed());
+  CHECK(table.acked() == 0);
   // An entry larger than the 262 144 B area is an observer failure; entries that do not fit wait for the next slot.
   TapStrings big;
   big.intern(std::string(kStringAreaBytes, 'x'));

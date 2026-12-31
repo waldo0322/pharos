@@ -85,8 +85,9 @@ struct PrepareResult {
   std::optional<PreparedCampaign> campaign;         // present when the campaign file passed S0 and S1, with every
                                                     // cell and its messages also when error is set (--validate)
   core::config::ValidationLog file_log;             // S0 and S1 of the campaign file
-  std::vector<std::string> lines;                   // every message line: file, then cells in cell order, then the
-                                                    // campaign-wide stage (CH10 10.5.3 form)
+  std::vector<std::string> lines;                   // what a refused campaign prints (CH10 10.8.6): the messages of the
+                                                    // file, those of each refused cell in cell order below a line
+                                                    // cell=<number>, then those of the campaign-wide stage
   bool error = false;                               // an E-CFG exists (command-level, exit code 2)
 };
 
@@ -142,7 +143,10 @@ struct CampaignOutcome {
   int exit_code = 0;                                // CH02 EQ-02-003
   core::ExitFacts facts;
   std::filesystem::path campaign_dir;               // <out>/<campaign.id>; empty before the file was read
-  std::vector<log::RunStatus> planned;              // final status of every planned run (both stages)
+  std::vector<log::RunStatus> planned;              // final status of the planned runs that were read (both stages)
+  bool all_read = false;                            // planned holds every planned run
+  std::string first_failure;                        // status, arm, run index, reason and folder of the first planned
+                                                    // run that is not OK; empty when there is none
   bool aggregated = false;                          // the campaign-level files were written
   std::int64_t stage2_cells = 0;                    // cells extended to stage 2
 };

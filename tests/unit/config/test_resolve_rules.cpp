@@ -103,6 +103,52 @@ TEST_CASE("CH10 10.7.12: keys of a variant the run does not use are inactive", "
   CHECK(seq.result.config->find("track_mgmt.confirm.n")->as_int() == 3);
 }
 
+TEST_CASE("resolved settings accept redundant scheduling declarations", "[config][writer]") {
+  const Run base = resolve(Case{});
+  REQUIRE(base.result.config);
+  const std::string text = config_text(*base.result.config);
+  std::string saved = text;
+  replace(saved, "[models]\n", "[models]\nMDL-RRM-OVERLOAD-v1 = \"DEFER-MINREV\"\nMDL-RRM-RELOOK-v1 = \"NOMINAL\"\n");
+  const Run again = reread(saved);
+  INFO(again.lines());
+  REQUIRE(again.result.config);
+  CHECK(again.result.log.messages().empty());
+  CHECK(again.result.config->config_hash == base.result.config->config_hash);
+  CHECK(config_text(*again.result.config) == text);
+  CHECK(text.find("MDL-RRM-OVERLOAD-v1") == std::string::npos);
+  CHECK(text.find("MDL-RRM-RELOOK-v1") == std::string::npos);
+}
+
+TEST_CASE("unknown scheduling variants are CFG_MODEL_ID in every input layer", "[config][validate]") {
+  for (const std::string name : {"FAST", "SKIP", "CATCHUP"}) {
+    const std::string id = name == "FAST" ? "MDL-RRM-RELOOK-v1" : "MDL-RRM-OVERLOAD-v1";
+    const std::string key = "models." + id;
+    const std::string assignment = id + " = \"" + name + "\"\n";
+    for (const std::string layer : {"scenario", "preset", "cell", "set"}) {
+      CAPTURE(name, layer);
+      Case c;
+      if (layer == "scenario") {
+        c.edit = [&](std::string& s) { replace(s, "[models]\n", "[models]\n" + assignment); };
+      } else if (layer == "preset") {
+        c.edit = [](std::string& s) { replace(s, "[meta]\n", "[meta]\npresets = [\"bad\"]\n"); };
+        c.presets["bad"] = "[meta]\nkind = \"PRESET\"\nformat_version = \"1.0\"\n[models]\n" + assignment;
+      } else if (layer == "cell") {
+        c.cell = cfg::CampaignCell{0, {{key, TomlValue::string(name)}}};
+      } else {
+        c.set_list = {key + "=\"" + name + "\""};
+      }
+      const Run r = resolve(c);
+      INFO(r.lines());
+      REQUIRE(errors(r) == 1);
+      const auto* m = r.first("CFG_MODEL_ID");
+      REQUIRE(m);
+      CHECK(m->error());
+      CHECK(m->path == key);
+      CHECK(m->text == id + " has no variant " + name);
+    }
+  }
+}
+
 TEST_CASE("a TEST run keeps its test. section in the resolved file and re-reads to the same C", "[config][writer]") {
   Case c;
   c.edit = [](std::string& s) {
@@ -118,7 +164,7 @@ TEST_CASE("a TEST run keeps its test. section in the resolved file and re-reads 
   // H_cfg recomputed from the resolved bytes by tools/python/ch10/recompute_hcfg.py, an independent reading of
   // 10.1.9 (J, X, JCS, SHA-256); keys of unused variants are left out of C, [models] holds the items of two or more
   // variants
-  CHECK(first.result.config->config_hash == "6310a5ee01ec9e710c43af6d82f3b11b0d9fe0578c55f1847a70ff765f9bfe41");
+  CHECK(first.result.config->config_hash == "9576eb0446e76948336fddf1cf2e3ad56d0e1329af7e4cb4823c06292adc8d1c");
   const Run again = reread(text);
   INFO(again.lines());
   REQUIRE(again.result.config);
@@ -130,7 +176,7 @@ TEST_CASE("a TEST run keeps its test. section in the resolved file and re-reads 
   plain.edit = [](std::string& s) { replace(s, "purpose = \"EXPERIMENT\"", "purpose = \"TEST\""); };
   const Run p = resolve(plain);
   REQUIRE(p.result.config);
-  CHECK(p.result.config->config_hash == "cc94d287e8edfabc90d2fa9f0f5657113d111a15c6509cd2d1f8808660f8efd7");
+  CHECK(p.result.config->config_hash == "c17ade7fba390f526464ac3187ab9b6c4fdafec43267fc72214c849d3ce78ca6");
   CHECK(p.result.config->config_hash != first.result.config->config_hash);
   Case empty = plain;
   empty.edit = [](std::string& s) {

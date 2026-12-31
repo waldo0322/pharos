@@ -57,7 +57,7 @@ struct OccFrame {
 };
 
 // The columns of [x0_us, x1_us) for a plot n_px pixels wide. closed: ascending j; open: vm.occ_open (live).
-// SPEC-GAP: 13.2.15 has no row for the bins; replay shows the bins that start before t_disp (live: every bin).
+// Include only bins starting before t_show_until_us and the end of the run.
 // A bin is missed when a higher bin arrived and it did not, or when the open bins start above the next closed bin.
 OccFrame occ_frame(std::span<const app::OccBinValues> closed, std::span<const OccBin> open, Time bin_us, Time t_end_us,
                    Time t_show_until_us, Time x0_us, Time x1_us, double n_px);

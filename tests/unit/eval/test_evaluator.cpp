@@ -51,6 +51,7 @@ core::JobRecordView done_job(JobId id, TrackId c, Time start, int k) {
   j.start_us = start;
   j.end_us = start + k * Time{1000};
   j.k = static_cast<std::int8_t>(k);
+  j.dwell_us = 1000;
   j.state = plugin::JobState::DONE;
   j.t_state_us = j.end_us;
   j.mode = plugin::ReleaseMode::PERIODIC;

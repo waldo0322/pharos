@@ -4,6 +4,7 @@
 #include "core/config/hash.hpp"
 #include "core/config/resolve.hpp"
 #include "core/config/writer.hpp"
+#include "core/utf8_path.hpp"
 
 // The normal shell renders confirmation dialogs in a hidden window without enabling
 // script mode, which suppresses them for automated engine runs.
@@ -135,6 +136,7 @@ inline void run(sim::gui::IGuiServices& services, RetainedRun& replay, sim::gui:
     const auto dwell = doc.find("k = [2]");
     REQUIRE(dwell != doc.npos);
     doc.replace(dwell,7,"k = [1]");
+    doc += "\n[radar_control]\npolicy_may_change = []\n";
     edtest::write_text(repair,doc + "\n[alg.wb]\nlambda = 0.7\n[alg.qram]\nk1 = 0.6\n[alg.qram.aircraft]\ngamma = 1.0\n");
     open.path = edtest::utf8(repair);
     open.confirm = UserEventArgs::Answer::YES;
@@ -158,7 +160,7 @@ inline void run(sim::gui::IGuiServices& services, RetainedRun& replay, sim::gui:
     capture("QRAM class exponent","qram-class-exponent.png",false);
     field("alg.qram.wcet_source");
     capture("WCET source","wcet-sources.png",false);
-    field("models.MDL-RRM-RELOOK-v1");
+    field("models.MDL-RRM-DECOVH-v1");
     auto scroll_to_last_row = [&] {
       for (int i=0; i<4; ++i) frame([&] {
         for (auto* w : GImGui->Windows)
@@ -167,7 +169,7 @@ inline void run(sim::gui::IGuiServices& services, RetainedRun& replay, sim::gui:
       },"",nullptr,false);
     };
     scroll_to_last_row();
-    capture("Relook model","scheduling-options.png",false);
+    capture("Scheduling overhead","scheduling-options.png",false);
     field("radar_control.policy_may_change");
     capture("Add required permissions","required-permissions.png",false);
     const auto fixes = editor_panels::rule11_messages(editor_panels::make_view(*editor,core.state()));
@@ -235,7 +237,7 @@ inline void run(sim::gui::IGuiServices& services, RetainedRun& replay, sim::gui:
     frame([&]{core.leave_trial();},"",nullptr,false);
     REQUIRE(core.dialog());
     REQUIRE(core.dialog()->kind == DialogKind::DISCARD_EDITS);
-    const auto discard = "Unsaved changes in " + std::filesystem::u8path(copy.path).filename().string();
+    const auto discard = "Unsaved changes in " + sim::core::path_from_utf8(copy.path).filename().string();
     capture(discard.c_str(),"leave-dirty-candidate.png");
     frame([&]{core.answer_dialog(false);},"",nullptr,false);
     CHECK(core.modified_trial());

@@ -27,7 +27,6 @@ constexpr std::array<ScreenInfo, kScreenCount> kScreens{{
     {I::COMPARE, "COMPARE", K("panel.compare.title"), D::FLOATING, false},
     {I::MANIFEST, "MANIFEST", K("panel.manifest.title"), D::FLOATING, false},
     {I::MODEL_CARD, "MODEL-CARD", K("panel.model_card.title"), D::FLOATING, false},
-    {I::CAMPAIGN, "CAMPAIGN", K("panel.campaign.title"), D::FLOATING, false},
 }};
 
 using S = GuiState;
@@ -79,8 +78,6 @@ bool visible_in(ScreenId id, GuiState s) noexcept {
     case I::COMPARE: return s == S::COMPARE;
     case I::MANIFEST:
     case I::MODEL_CARD: return s == S::FINISHED || s == S::ABORTED || s == S::REPLAY || s == S::COMPARE;
-    case I::CAMPAIGN:
-      return s == S::EMPTY || s == S::EDIT || s == S::READY || s == S::FINISHED || s == S::ABORTED;
   }
   return false;
 }

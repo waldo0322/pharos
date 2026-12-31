@@ -18,12 +18,11 @@
 
 namespace sim::eval {
 
-struct SwapState {                     // a_c, false_c, div_c and the counters of Algorithm 11.2
+struct SwapState {                     // a_c, false_c, div_c and the swap count of Algorithm 11.2
   world::TargetId a = world::kNoTarget;
   bool false_c = true;
   bool div = false;
   std::int32_t swaps = 0;
-  std::int32_t divcount = 0;
 };
 
 struct SwapCandidate {                 // one target of Y(t) with d_N(c, j; t)
@@ -37,7 +36,8 @@ struct SwapStep {
   world::TargetId to;
 };
 
-// Algorithm 11.2 for track c; y holds Y(t) in TargetId order (may be empty).
+// Algorithm 11.2 for track c; y holds Y(t) in TargetId order (may be empty). A target with d_N >= assign_thr has no
+// effect and may be left out, unless it is the assigned one or the first of Y(t).
 [[nodiscard]] SwapStep tam_swap_step(SwapState& s, std::span<const SwapCandidate> y, double assign_thr,
                                      double diverge_thr);
 

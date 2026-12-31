@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Pilot unit "targets": the sim_world target truth models of CH05 for aircraft (CH02 2.1.3 target sim_world, files
 # under src/world/target/ as CH05 names them): truth state, query and the policy-independent truth grid (5.1, 5.1a),
-# aircraft segment motion (5.2), the Blair T1-T6 reconstruction (5.3), random aircraft manoeuvres (5.4), mean RCS
+# aircraft segment motion (5.2), the Blair T1-T6 reconstruction (5.3), random aircraft maneuvers (5.4), mean RCS
 # (5.7), RCS fluctuation and correlation (5.8), lifetime and cue (5.9) and the domain rules (5.10).
 # Not here: population generation (5.11).
 # The unit also owns src/world/world_api.hpp, the header-only aggregate of the CH02 2.4.2 world interfaces; its test
@@ -28,7 +28,7 @@ pilot_unit(targets
   DEPS
     base num geo kernel)
 
-# Vector data of CH05 5.12 (tests/vectors/data/ of the public tree: the digitized Blair XY paths of TV-TGT-009),
+# Vector data of CH05 5.12 (tests/unit/targets/data/ of the public tree: the digitized Blair XY paths of TV-TGT-009),
 # copied to the ASCII build tree so the tests open them by a plain path (CH02 2.10.4: the source folder name is not
 # ASCII).
 set(_targets_data_dir "${CMAKE_BINARY_DIR}/targets_test_data")

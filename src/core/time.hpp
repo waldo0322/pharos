@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // src/core/time.hpp (sim_base, internal; CH02 2.1.3). INF-TIME-v1 engine helpers (CH03 3.1).
-// Every engine addition and multiplication of Time values goes through time_add and time_mul
-// (CH03 3.7.1 rule 13, CH14 14.2.4 rule S1).
+// Engine time arithmetic uses time_add and time_mul except where the sum cannot leave the range (CH03 3.1.1).
 #pragma once
 
 #include <cstdint>
@@ -17,8 +16,7 @@ namespace sim::core {
 inline constexpr Time kTimeOverflow = -1;
 
 // a, b in [0, 2^62); returns a + b, or kTimeOverflow when a + b >= 2^62.
-// SPEC-GAP: the spec does not say what happens to arguments outside [0, 2^62) (for example
-// kNoTime); they also give kTimeOverflow.
+// An operand outside [0, 2^62), including kNoTime, also gives kTimeOverflow (CH03 3.1.1).
 [[nodiscard]] constexpr Time time_add(Time a, Time b) noexcept {
   if (a < 0 || b < 0 || a >= kTimeEnd || b >= kTimeEnd) return kTimeOverflow;
   const Time sum = a + b;  // < 2^63, no signed overflow
@@ -32,8 +30,7 @@ inline constexpr Time kTimeOverflow = -1;
   return n * len;
 }
 
-// True when x can be stored as an event time or a Time field (EQ-03-002).
-// SPEC-GAP: the name is not in the spec; CH03 3.1.4 only requires the check.
+// Valid time in microseconds (CH00 0.9, CH03 EQ-03-002).
 [[nodiscard]] constexpr bool time_in_range(std::int64_t x) noexcept { return x >= 0 && x < kTimeEnd; }
 
 // Integer grid of EQ-03-006. The arguments and the result are plain int64 and may be negative

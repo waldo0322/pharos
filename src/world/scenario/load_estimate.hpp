@@ -15,12 +15,13 @@
 
 #include <pharos/types.hpp>
 
+#include "core/dwell_rule.hpp"
 #include "world/scenario/env.hpp"
 #include "world/scenario/truth_grid.hpp"
 
 namespace sim::world::scenario {
 
-// rho_s of CH08 EQ-08-025 with the 10.5.4 operation order: (n_s * C_s) / T_f (SCHEDULED, C_s = t_d + t_sw),
+// rho_s of CH08 EQ-08-025 with the 10.5.4 operation order: (n_s * C_s) / T_f (SCHEDULED, C_s = t_min + t_sw),
 // B_s / P_s (RESERVED), 0.0 (NONE).
 double search_occupancy(const ScenarioEnv& env);
 
@@ -42,8 +43,9 @@ struct LoadSeries {
   std::vector<std::int64_t> n_visible;      // |V(t)|
 };
 
-// EQ-10-019 series. targets need not be sorted; they are summed in ascending TargetId.
-LoadSeries load_series(double rho_s, Time t_d_us, Time t_sw_us, std::int64_t grid_us, Time t_end_us,
+// EQ-10-019 series: a look costs k t_d(R) + t_sw with the dwell length of the true range (EQ-06-092). targets need not
+// be sorted; they are summed in ascending TargetId.
+LoadSeries load_series(double rho_s, const core::DwellRule& dwell, Time t_sw_us, std::int64_t grid_us, Time t_end_us,
                        std::vector<LoadTarget> targets);
 
 LoadSummary load_summary(const LoadSeries& s, std::int64_t grid_us, Time t_end_us);

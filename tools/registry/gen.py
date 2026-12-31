@@ -1,37 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Generator of the files derived from the registry (CH00 0.6.5).
-
-Sources, edited by hand: registry/<area>.toml and schemas/structure.toml.
-Derived, never edited by hand:
-  schemas/config.schema.toml       the whole file
-  docs/*.md                     the generated cells of the tables under a `<!-- registry:... -->` marker
-
-Usage (paths are arguments; run from any folder):
-  python -I -B gen.py --tree <repository root>                  regenerate; prints `wrote <path>` per changed file
-  python -I -B gen.py --tree <root> --check                     compare with the committed files, write nothing
-  python -I -B gen.py --tree <root> --check --only schema       restrict to config.schema.toml (or: --only docs)
-  python -I -B gen.py --tree <root> --prune                     also delete rows of synced tables that hold a note
-                                                                or prose and no longer belong to their table
-
-Every output is built in memory before the first file is written; on an error nothing is written. A file is
-rewritten only when its bytes change, so a second run prints nothing. A changed file is written to a temporary
-file in its own folder and then put in place of the old one; before that the file on disk must still hold the
-bytes that were read. When one file cannot be replaced, the files replaced before it get their old bytes back.
-An output is written only at its own place inside the tree: a destination that is a link, or lies behind a linked
-folder, is refused.
-
-Messages name files relative to the tree, with forward slashes. With --check, a committed config.schema.toml that
-is not in the form the generator writes (not UTF-8, not TOML, a number that cannot be read, or `element` not an
-array of tables with a string path) is a difference: the file cannot be read as generated output.
-
-Exit codes: 0 done, or with --check identical; 1 --check found a difference; 2 an owner file or a document cannot
-be used (unreadable input, a row whose cell count differs from its header, unknown key in a managed table, a Key
-cell that is not a list of backticked keys, a parameter or used_if table without rows, a detached row below a
-managed table, unsupported field combination, missing table, an owner string for a generated cell that holds a
-line-break tag, a backtick or a line break, a scalar tag outside the evidence tags or a missing one, a
-class_values element with another member than class, default and range, an owner integer outside 64 bits) or an
-output cannot be written; 3 internal error.
-"""
+"""Generate schemas/config.schema.toml from registry/*.toml and schemas/structure.toml."""
 import argparse
 import os
 import shutil
@@ -45,43 +13,7 @@ sys.dont_write_bytecode = True
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
-import docgen as D     # noqa: E402
 import reglib as R     # noqa: E402
-
-DOCS_REL = D.DOCS_REL
-
-
-def build_docs(tree, owners, prune=False, merge=None):
-    """New text of every document: (list of (relative path, old bytes, new bytes, changes), generator)."""
-    docs_dir = R.rel_path(tree, DOCS_REL)
-    if not os.path.isfile(os.path.join(docs_dir, "B_glossary.md")):
-        raise R.InputError("Document generation requires the full maintainer specification. "
-                           "Use --only schema in a public checkout.")
-    scope = R.load_doc_scope(tree, owners)
-    gen = D.Generator(owners, scope, prune=prune, merge=merge)
-    out = []
-    try:
-        names = sorted((n for n in os.listdir(docs_dir) if n.endswith(".md")), key=lambda s: s.encode())
-    except OSError as e:
-        raise R.InputError("cannot list %s: %s" % (DOCS_REL, e.strerror or e)) from None
-    for name in names:
-        if not os.path.isfile(os.path.join(docs_dir, name)):
-            continue
-        old = R.read_bytes(tree, DOCS_REL + "/" + name)
-        try:
-            text = old.decode("utf-8")
-        except UnicodeDecodeError as e:
-            raise R.InputError("%s/%s is not UTF-8: %s" % (DOCS_REL, name, e)) from None
-        try:
-            new_text, changes = gen.generate(name, text)
-        except D.DocError as e:
-            gen.problems.append(str(e))
-            continue
-        out.append((DOCS_REL + "/" + name, old, new_text.encode("utf-8"), changes))
-    gen.check_inventory()
-    if gen.problems:
-        raise R.InputError("\n".join(gen.problems))
-    return out, gen
 
 
 def schema_elements_by_path(data):
@@ -221,40 +153,23 @@ def publish(tree, changed):
 
 def run(args):
     owners = R.load_owners(args.tree)
-    status = 0
-    outputs = []    # (relative path, old bytes or None, new bytes, changes or None)
-    if args.only != "docs":
-        new = R.build_schema(owners).encode("utf-8")
-        exists = os.path.exists(R.rel_path(args.tree, R.SCHEMA_REL))
-        old = R.read_bytes(args.tree, R.SCHEMA_REL) if exists else None
-        outputs.append((R.SCHEMA_REL, old, new, None))
-    if args.only != "schema":
-        docs, _ = build_docs(args.tree, owners, prune=args.prune)
-        outputs.extend(docs)
-    for rel, old, new, changes in outputs:
-        if old == new:
-            continue
-        if args.check:
-            status = 1
-            print("DIFFERS %s" % rel)
-            if changes is None:
-                if old is None:
-                    print("  %s: the file does not exist" % rel)
-                else:
-                    for line in schema_differences(old, new):
-                        print("  %s: %s" % (rel, line))
-            else:
-                for c in changes:
-                    print("  " + c.text())
+    new = R.build_schema(owners).encode("utf-8")
+    rel = R.SCHEMA_REL
+    old = R.read_bytes(args.tree, rel) if os.path.exists(R.rel_path(args.tree, rel)) else None
     if args.check:
-        if status == 0:
+        if old == new:
             print("OK: the derived files equal the output generated from the owner files")
-        return status
-    for rel, _, _, _ in outputs:
-        destination(args.tree, rel)
-    changed = [(rel, old, new) for rel, old, new, _ in outputs if old != new]
-    publish(args.tree, changed)
-    for rel, _, _ in changed:
+            return 0
+        print("DIFFERS %s" % rel)
+        if old is None:
+            print("  %s: the file does not exist" % rel)
+        else:
+            for line in schema_differences(old, new):
+                print("  %s: %s" % (rel, line))
+        return 1
+    destination(args.tree, rel)
+    if old != new:
+        publish(args.tree, [(rel, old, new)])
         print("wrote %s" % rel)
     return 0
 
@@ -268,9 +183,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Regenerate the files derived from the registry.")
     ap.add_argument("--tree", required=True, help="repository root")
     ap.add_argument("--check", action="store_true", help="compare with the committed files, write nothing")
-    ap.add_argument("--only", choices=("schema", "docs"), help="restrict to config.schema.toml or to docs")
-    ap.add_argument("--prune", action="store_true",
-                    help="delete rows of synced tables that no longer belong, even with a note or prose")
+    ap.add_argument("--only", choices=["schema"], help="generate config.schema.toml")
     args = ap.parse_args(argv)
     try:
         return run(args)

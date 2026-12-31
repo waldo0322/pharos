@@ -80,10 +80,10 @@ std::int64_t clipped(Time a, Time b, Time t_cut) {   // |[a, b) n [0, t_cut)|
   return hi > lo ? hi - lo : 0;
 }
 
-// k t_d + t_sw of one look (CH03 EQ-03-010) through the sim_base helpers. rt_metrics is pure and has no engine time to
-// end a run with; a result outside [0, 2^62) is core::kTimeOverflow.
-Time look_time_us(std::int8_t k, const RtParams& prm) noexcept {
-  return core::time_add(core::time_mul(k, prm.t_d_us), prm.t_sw_us);
+// C_J = k_J t_d,J + t_sw of one look (CH03 EQ-03-010) through the sim_base helpers. rt_metrics is pure and has no
+// engine time to end a run with; a result outside [0, 2^62) is core::kTimeOverflow.
+Time look_time_us(const core::JobRecordView& j, const RtParams& prm) noexcept {
+  return core::time_add(core::time_mul(j.k, j.dwell_us), prm.t_sw_us);
 }
 
 int kind_index(JobKind k) {   // N_LOOKS ... group order KIND_TRACK, KIND_INIT, KIND_CONFIRM, KIND_SEARCH
@@ -122,7 +122,7 @@ UnomResult nominal_utilization(const JobsByTrack& by_track, std::span<const Trac
   tj.reserve(tracks.size());
   std::vector<Time> points{0};
   for (const TrackSpan& s : tracks) {
-    if (s.l3_rejected) continue;                    // never visible to plug-ins (CH08 8.6a.1)
+    if (s.l3_rejected) continue;                    // never admitted (CH08 8.6.4)
     TrackJobs t{&s, {}, 0};
     if (const auto it = by_track.find(s.track); it != by_track.end()) {
       for (const core::JobRecordView* j : it->second) {
@@ -150,7 +150,7 @@ UnomResult nominal_utilization(const JobsByTrack& by_track, std::span<const Trac
       for (std::size_t k = c.requested; k-- > 0;) {   // highest JobId requested at or before t, not cancelled at t
         const core::JobRecordView& j = *c.jobs[k];
         if (j.state == JobState::CANCELLED && j.t_state_us <= t) continue;
-        const Time cj = look_time_us(j.k, prm);
+        const Time cj = look_time_us(j, prm);
         const std::int64_t rel = j.deadline_us - j.release_req_us;
         u = u + static_cast<double>(cj) / static_cast<double>(rel > cj ? rel : cj);
         break;
@@ -193,7 +193,7 @@ RtValues rt_metrics(std::span<const core::JobRecordView> jobs, std::span<const S
     switch (j.state) {
       case JobState::DONE: {
         ++n_looks[ki];
-        occ[ki] += clipped(j.start_us, core::time_add(j.start_us, look_time_us(j.k, params)), t_cut);
+        occ[ki] += clipped(j.start_us, core::time_add(j.start_us, look_time_us(j, params)), t_cut);
         break;
       }
       case JobState::DISCARDED: ++n_disc[ki]; break;
@@ -234,8 +234,13 @@ RtValues rt_metrics(std::span<const core::JobRecordView> jobs, std::span<const S
       Time s_prev = -1;
       for (const core::JobRecordView* o : by_track[j.track_id])
         if (o->state == JobState::DONE && o->start_us < j.request_us && o->start_us > s_prev) s_prev = o->start_us;
-      // EQ-11-057: an EXPLICIT job without an earlier executed look of its track is not counted in 86.
-      if (s_prev >= 0 && j.deadline_req_us - j.release_req_us != j.release_req_us - s_prev) ++n_imp;
+      // EQ-11-057: an implicit deadline lies one interval after the release. The interval counts from the start of the
+      // track's last executed look or, for a release after it, from its first dwell, one beam switch later. An EXPLICIT
+      // job without an earlier executed look of its track is not counted in 86.
+      const std::int64_t window = j.deadline_req_us - j.release_req_us;
+      const std::int64_t from_start = j.release_req_us - s_prev;
+      const std::int64_t from_dwell = from_start - params.t_sw_us;
+      if (s_prev >= 0 && window != from_start && (from_dwell <= 0 || window != from_dwell)) ++n_imp;
     }
   }
   std::sort(lateness.begin(), lateness.end());

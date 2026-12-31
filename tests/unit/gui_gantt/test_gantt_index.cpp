@@ -171,7 +171,42 @@ TEST_CASE("index: incremental, and rows the store's cap dropped leave the index"
   CHECK(ix.looks().size() < 4'096 + 100);  // the dropped prefix was compacted away
 }
 
-TEST_CASE("index: other stores, another run, or stores that went back start it over", "[gui_gantt]") {
+TEST_CASE("index: the finished look that a stopped recording has no row of is taken once", "[gui_gantt]") {
+  Scene s(1000, 100);
+  s.look(done(1, JobKindCode::TRACK, 1, 1'000, 3'100));
+  TimelineIndex ix;
+  ix.update(s.stores, &s.rs);
+  CHECK(ix.last_look_end() == 3'100);
+  // The same strings in the same order give the row of job 2 the string cells of this scene.
+  Scene rows(1000, 100);
+  rows.look(done(1, JobKindCode::TRACK, 1, 1'000, 3'100));
+  rows.look(done(2, JobKindCode::TRACK, 1, 5'000, 7'100));
+  const auto& looks = rows.stores[Ring::LOOK];
+  s.stores.ended_look.assign(looks.row(1), looks.row(1) + looks.columns());
+  ix.clear();
+  for (int frame = 0; frame < 3; ++frame) ix.update(s.stores, &s.rs);
+  REQUIRE(ix.looks().size() == 2);
+  CHECK(ix.looks()[1].job == 2);
+  CHECK(ix.looks()[1].executed());
+  CHECK(ix.last_look_end() == 7'100);
+  std::vector<std::uint32_t> ids;
+  ix.executed_overlapping(5'000, 6'000, ids);
+  CHECK(ids == std::vector<std::uint32_t>{1});
+  // The next run in the same stores has no such look until the stores hold its own.
+  s.new_run();
+  CHECK(s.stores.ended_look.empty());
+  s.look(done(1, JobKindCode::TRACK, 1, 1'000, 3'100));
+  CHECK(ix.update(s.stores, &s.rs));
+  CHECK(ix.looks().size() == 1);
+  s.new_run();
+  s.look(done(1, JobKindCode::TRACK, 1, 1'000, 3'100));
+  s.stores.ended_look.assign(looks.row(1), looks.row(1) + looks.columns());
+  CHECK(ix.update(s.stores, &s.rs));
+  REQUIRE(ix.looks().size() == 2);
+  CHECK(ix.looks()[1].job == 2);
+}
+
+TEST_CASE("index: other stores, another run or the rows of another run start it over", "[gui_gantt]") {
   Scene a;
   a.look(done(1, JobKindCode::SEARCH, 0, 0, 1'000));
   a.look(done(2, JobKindCode::SEARCH, 0, 1'000, 2'000));
@@ -184,12 +219,21 @@ TEST_CASE("index: other stores, another run, or stores that went back start it o
   CHECK(ix.update(a.stores, &a.rs));
   REQUIRE(ix.looks().size() == 1);
   CHECK(ix.looks()[0].job == 77);
-  // The same row count but other rows (a rerun that is already ahead): the first row's job differs.
+  // A rerun that is already ahead.
   a.new_run();
   a.look(done(500, JobKindCode::TRACK, 3, 0, 2'000));
   a.look(done(501, JobKindCode::TRACK, 3, 2'000, 4'000));
   CHECK(ix.update(a.stores, &a.rs));
   CHECK(ix.looks().front().job == 500);
+  // The same first job in a run of another policy.
+  a.new_run();
+  for (sim::JobId job = 500; job < 503; ++job) {
+    const Time t = static_cast<Time>(job - 500) * 3'000;
+    a.look(done(job, JobKindCode::TRACK, 3, t, t + 3'000));
+  }
+  CHECK(ix.update(a.stores, &a.rs));
+  REQUIRE(ix.looks().size() == 3);
+  CHECK(ix.looks().front().end == 3'000);
   // Another run static (COMPARE side, new run): a start.
   sim::gui::RunStatic other = a.rs;
   CHECK(ix.update(a.stores, &other));

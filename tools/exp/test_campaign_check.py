@@ -73,7 +73,10 @@ def fixture(root, world, *, legacy_arms=False):
                 part[parts[-1]] = cc.manifest_value(rule["value"])
             plugins = [dict(alg_id=alg, variant="STANDARD", short_name=alg.removeprefix("ALG-").removesuffix("-v1"),
                             layers=[layer]) for alg, layer in zip(resolved["policy"]["plugins"], ("L1", "L2"))]
-            rm = dict(run=run_identity, plugins=plugins, results=dict(result_hash=result), build=build, tool=identity,
+            streams = {key: dict(digest=hashlib.sha256(f"{cid}/{rel}/{key}".encode()).hexdigest())
+                       for key in ("truth", "timeline", "meas", "track", "eval")}
+            rm = dict(run=run_identity, plugins=plugins, results=dict(result_hash=result, streams=streams),
+                      build=build, tool=identity,
                       registry=dict(hash="c"*64),
                       flags=dict(exploratory=False, exploratory_reasons=[]), config=dict(hash_cell=DIGEST, resolved=resolved),
                       log=dict(level="L3" if index<2 else "L1", files=[dict(path="targets.csv", sha256=cc.sha256(run/"targets.csv"))]),
@@ -84,11 +87,14 @@ def fixture(root, world, *, legacy_arms=False):
             batches["batch_runs.csv"].append(dict(cell=cell, run=index, stage=1, status="OK", exploratory=0,
                                                   result_hash16=result[:16], e=1, group="ALL"))
         for e in METRICS:
-            value = "0" if e in ("84", "85", "86") else ("0.12500" if world == "ladder" else "0.37500")
+            value = "0" if e in ("6", "84", "85", "86") else ("0.12500" if world == "ladder" else "0.37500")
             batches["batch_cells.csv"].append(dict(cell=cell, arm=arm, row_kind="DESC", e=e, metric=f"m{e}",
                                                    group="ALL", form="RATIO", estimate=value, ci_lo="0", ci_hi="0.49",
                                                    ci_method="BOOT_PCT", ci_level=".95", n_runs=10, n_targets=1000,
                                                    n_samples=1000, n_ok=10, n_abort=0, n_rejected=0, exploratory=0, search_share_low=0))
+        for kind in ("KIND_TRACK", "KIND_SEARCH"):
+            batches["batch_cells.csv"].append(dict(batches["batch_cells.csv"][-1], e="", metric="N_JOBS_DISCARDED",
+                                                   group=kind, form="COUNT", estimate="0" if kind == "KIND_TRACK" else "1"))
         if cell:
             for e in PAIR:
                 batches["batch_pairs.csv"].append(dict(hypothesis="H-ALG-102", cell_a=cell, cell_b=0, e=e, metric=f"m{e}",
@@ -123,6 +129,15 @@ class Checker(unittest.TestCase):
         self.assertEqual((len(report.cells), report.bad_cells, len(report.bad_pairs)), (6, set(), 2))
         self.assertTrue(all("comparable=0" in r["reason"] for r in report.exclusions))
 
+    def test_capacity_with_and_without_the_search_flag(self):
+        fields = ("cap,arm,e,criterion,n,cell,estimate,decision,stage,n_star_pt,n_star_cons,"
+                  "below_grid_pt,below_grid_cons,above_grid_pt,above_grid_cons").split(",")
+        point = dict(zip(fields, "0,Static,1,POOLED,50,0,0.1,PASS,1,50,50,0,0,1,1".split(",")))
+        for row in (point, dict(point, search_share_low="0")):
+            self.rewrite("batch_capacity.csv", lambda data: [row])
+            report = self.audit()
+            self.assertEqual((len(report.cells), report.bad_cells, len(report.bad_pairs)), (6, set(), 2))
+
     def test_one_bad_card_excludes_all_affected_aggregates(self):
         (self.folder/"c00000/r00003/model_card.md").write_text("- Standard options only: no (ORACLE)\n")
         report = self.audit()
@@ -144,29 +159,156 @@ class Checker(unittest.TestCase):
         self.assertEqual(len(runs), report.manifest["counts"]["OK"])
         self.assertTrue(all("modified" in r["reason"] and "no source tag" in r["reason"] for r in runs))
 
-    def test_search_share_and_deadline_conditions_are_independent(self):
-        entries = self.folder / "batch_cells.csv"
-        cells = list(cc.rows(entries))
-        for row in cells:
-            if row["cell"] == "0":
-                row["search_share_low"] = "1"
-        cc.write_csv(entries, cells[0], cells)
-        pairs = self.folder / "batch_pairs.csv"
-        data = list(cc.rows(pairs))
-        for row in data:
-            row["comparable"] = "0"
-        cc.write_csv(pairs, data[0], data)
+    def rewrite(self, name, change):
+        """Pass the rows of a batch file through change and renew the digests of the campaign."""
+        path = self.folder / name
+        data = change(list(cc.rows(path)))
+        cc.write_csv(path, data[0], data)
         path = self.folder / "campaign_manifest.json"
         manifest = json.loads(path.read_bytes())
+        manifest["campaign"]["file_sha256"] = cc.sha256(self.file)
         for f in manifest["batch_files"]:
             f["sha256"] = cc.sha256(self.folder / f["path"])
+            if f["path"] == name:
+                f["rows"] = len(data)
         dump(path, manifest)
+
+    def low_search_share(self):
+        """Mark cell 0, the base of every pair, as below its search share. PHAROS then compares no pair at all."""
+        self.rewrite("batch_cells.csv",
+                     lambda data: [dict(row, search_share_low="1") if row["cell"] == "0" else row for row in data])
+        self.rewrite("batch_pairs.csv", lambda data: [dict(row, comparable="0") for row in data])
+
+    def test_search_share_and_deadline_conditions_are_independent(self):
+        self.low_search_share()
         report = self.audit()
         for key, row in report.pairs.items():
             self.assertEqual(key in report.bad_pairs, key[3] == "27" and key[1] > 3)
             self.assertEqual(row["search_share_low"], "1")
             self.assertEqual((row["arm_search_occupancy"], row["base_search_occupancy"]),
                              ("0.25000", "0.25000"))
+
+    def test_deadline_pairs_need_the_same_custom_policy(self):
+        self.low_search_share()
+        policy = dict(alg_id="ALG-EXT-MY-RATE-v1", variant="STANDARD", short_name="MYRATE", layers=["L1"],
+                      interface="POLICY", events=["LOOK_END", "TIMER"])
+        params = dict(alpha=0.1, periods_us=["100000", "200000"])
+        cases = {"the same policy": (policy, params, True),
+                 "events in another order": (dict(policy, events=["TIMER", "LOOK_END"]), params, True),
+                 "another parameter value": (policy, dict(params, alpha=0.2), False),
+                 "another order in a parameter list": (policy, dict(params, periods_us=["200000", "100000"]), False),
+                 "other events": (dict(policy, events=["LOOK_END"]), params, False),
+                 "another layer": (dict(policy, layers=["L1", "L3"]), params, False),
+                 "another interface": ({k: v for k, v in policy.items() if k != "interface"}, params, False),
+                 "another notation of a number": (policy, dict(params, alpha=0.10), True),
+                 "true instead of a number": (policy, dict(params, alpha=True), False)}
+        for name, (other, other_params, same) in cases.items():
+            with self.subTest(name):
+                for cell, plugin, values in ((0, policy, params), (1, other, other_params)):
+                    for path in self.folder.glob(f"c{cell:05d}/r*/manifest.json"):
+                        m = json.loads(path.read_bytes())
+                        m["plugins"][0] = plugin
+                        m["config"]["resolved"].setdefault("alg", {})["ext_my_rate"] = values
+                        dump(path, m)
+                        marker(path.parent, m["results"]["result_hash"])
+                report = self.audit()
+                bad = {key[3] for key in report.bad_pairs if key[1] == 1}
+                self.assertEqual(bad, set() if same else {"27"})
+
+    def test_deadline_pairs_need_matching_class_dwell_counts(self):
+        report = self.audit()
+        manifest = json.loads((self.folder/"c00000/r00000/manifest.json").read_bytes())
+        classes = manifest["config"]["resolved"]["track_class"] = {"aircraft": {"weight": 1}}
+        self.assertEqual(cc.l1_identity(manifest), report.l1[0])
+        classes["aircraft"]["dwells"] = "2"
+        classes["other"] = {"dwells": "3"}
+        report.l1[0] = cc.l1_identity(manifest)
+        classes["aircraft"]["weight"] = 2
+        report.l1[1] = cc.l1_identity(manifest)
+        self.assertEqual(cc.deadline_reasons(report, 1, report, 0, "27"), [])
+        classes["other"]["dwells"] = "4"
+        report.l1[1] = cc.l1_identity(manifest)
+        for e in ("7", "27", "83"):
+            self.assertEqual(cc.deadline_reasons(report, 1, report, 0, e), ["different L1 request rule or settings"])
+        self.assertEqual(cc.deadline_reasons(report, 1, report, 0, "42"), [])
+
+    def test_deadline_pairs_need_a_single_l1_owner(self):
+        report = self.audit()
+        self.assertEqual(cc.deadline_reasons(report, 1, report, 0, "27"), [])
+        manifest = json.loads((self.folder/"c00000/r00000/manifest.json").read_bytes())
+        owner, = manifest["plugins"]
+        for plugins in ([dict(owner, layers=["L2"])], [owner, dict(owner, alg_id="ALG-TB-v1")],
+                        [owner, dict(owner, alg_id="ALG-DM-v1", layers=["L2", 2])],
+                        [owner, dict(owner, alg_id="ALG-DM-v1", layers=None)],
+                        [dict(owner, alg_id="edf")], [dict(owner, alg_id="ALG-EDF-v" + "1"*19)],
+                        [dict(owner, variant="")]):
+            with self.subTest(plugins=plugins):
+                report.l1[0] = report.l1[1] = cc.l1_identity(dict(manifest, plugins=plugins))
+                self.assertIsNone(report.l1[0])
+                self.assertEqual(cc.deadline_reasons(report, 1, report, 0, "27"), ["no single L1 owner recorded"])
+
+    def test_deadline_pairs_need_the_parameters_of_the_policy_as_an_object(self):
+        manifest = json.loads((self.folder/"c00000/r00000/manifest.json").read_bytes())
+        self.assertIsNotNone(cc.l1_identity(manifest))
+        for alg in (None, dict(edf=None), dict(edf=[1])):
+            with self.subTest(alg=alg):
+                manifest["config"]["resolved"]["alg"] = alg
+                self.assertIsNone(cc.l1_identity(manifest))
+
+    def test_true_and_one_are_different_values(self):
+        self.assertEqual(cc.typed(dict(a=[1, 2.0])), cc.typed(dict(a=[1.0, 2])))
+        self.assertNotEqual(cc.typed(dict(a=True)), cc.typed(dict(a=1)))
+        self.assertNotEqual(cc.typed(None), cc.typed({}))
+
+    def test_a_saved_flag_does_not_replace_the_deadline_conditions(self):
+        # PHAROS 1.0 saved comparable=1 for a pair of metric 83 although a policy had canceled jobs.
+        text = self.file.read_text(encoding="utf-8")
+        self.assertEqual(text.count("metrics = [1, 2,"), 1)
+        self.file.write_text(text.replace("metrics = [1, 2,", "metrics = [83, 1, 2,"), encoding="utf-8")
+        self.rewrite("batch_pairs.csv", lambda data: data + [dict(row, e="83", metric="m83")
+                                                             for row in data if row["e"] == "27"])
+        before = self.audit().bad_pairs
+        self.assertEqual({key[1:] for key in before}, {(a, 0, e) for a in (4, 5) for e in ("27", "83")})
+        self.rewrite("batch_cells.csv",
+                     lambda data: [dict(row, estimate="0.10000") if (row["cell"], row["e"]) == ("1", "85") else row
+                                   for row in data])
+        report = self.audit()
+        self.assertEqual({key[1:] for key in report.bad_pairs - before}, {(1, 0, "27"), (1, 0, "83")})
+        self.assertEqual({r["reason"] for r in report.exclusions if r["cell"] == 1}, {"c1 fraction of jobs canceled by the policy by deadline=0.10000 (must be zero)"})
+
+    def test_requested_deadline_metric_ignores_postponed_deadlines_only(self):
+        report = self.audit()
+        for gate, reasons in (("84", 0), ("85", 1), ("86", 1)):
+            with self.subTest(gate=gate):
+                report.desc[1, gate]["estimate"] = "0.10000"
+                found = [len(cc.deadline_reasons(report, 1, report, 0, e)) for e in ("83", "27")]
+                report.desc[1, gate]["estimate"] = "0"
+                self.assertEqual(found, [reasons, 1])
+
+    def test_saved_pairs_are_checked_for_load_f3_and_tracking_expiry(self):
+        text = self.file.read_text(encoding="utf-8")
+        self.file.write_text(text.replace("metrics = [1, 2,", "metrics = [42, 43, 1, 2,"), encoding="utf-8")
+        self.rewrite("batch_pairs.csv", lambda data: data + [dict(row, e=e, metric="m"+e)
+                     for row in data if row["e"] == "1" for e in ("42", "43")])
+        before = self.audit().bad_pairs
+        self.assertEqual(len(before), 2)
+        def change(row):
+            if row["cell"] == "1" and row["group"] == "KIND_TRACK":
+                return dict(row, estimate="0.1")
+            if (row["cell"], row["e"]) in (("2", "6"), ("3", "84"), ("4", "86")):
+                return dict(row, estimate="0.001")
+            return row
+        self.rewrite("batch_cells.csv", lambda data: list(map(change, data)))
+        report = self.audit()
+        self.assertEqual({key[1:] for key in report.bad_pairs - before},
+                         {(1, 0, "27"), (2, 0, "27"), (3, 0, "27"),
+                          (3, 0, "42"), (3, 0, "43"), (4, 0, "42"), (4, 0, "43")})
+        messages = " ".join(r["reason"] for r in report.exclusions)
+        for reason in ("discarded tracking looks per run=0.1", "(F3)=0.001", "postponed deadlines=0.001",
+                       "revisit interval rule=0.001"):
+            self.assertIn(reason, messages)
+        self.assertEqual(cc.deadline_reasons(report, 2, report, 0, "7"), [])
+        self.assertIn("discarded", cc.deadline_reasons(report, 1, report, 0, "7")[0])
 
     def test_corrupt_or_missing_artifacts(self):
         run = self.folder/"c00000/r00000"

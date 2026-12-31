@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT
 // src/control/plan/expected_snr.hpp (sim_control, internal). The SNR scaling factor of EQ-07-048 (shared by the
 // P_D estimator) and MDL-PLN-SNR-v1 (CH07 7.13.3, EQ-07-060).
-// SPEC-GAP: CH02 2.10.8 lists src/control/ as tracker/ trackmgmt/ rrm/ plugin_host/ only, while CH07 names
-// src/control/plan/expected_snr.cpp and plan_pd.cpp. The CH07 paths are used.
 #pragma once
 
 #include "control/tracker/tracker_config.hpp"

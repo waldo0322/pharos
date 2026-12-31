@@ -63,8 +63,7 @@ struct GammaPQ {
 [[nodiscard]] double chi2_1_inverse(double p);
 // Smallest x with Q_{chi^2_nu}(x) <= p (upper quantile, the card's rule for EQ-14-016) and smallest x with
 // P_{chi^2_nu}(x) >= p (lower quantile), 200 bisections on [0, 1e4 + 20 nu].
-// SPEC-GAP: the card states the upper quantile only; the lower one (two-sided power of EQ-14-010 in TV-VV-010) uses
-// the same interval and bisection.
+// Both chi-square quantiles use the same bisection interval.
 [[nodiscard]] double chi2_upper_quantile(double p, double nu);
 [[nodiscard]] double chi2_lower_quantile(double p, double nu);
 // Noncentral chi-square upper tail of EQ-14-016 (Poisson mixture of Q, card rule).
@@ -87,9 +86,9 @@ struct GammaPQ {
 // EQ-14-009. VvError for n < 2 (INF-VVSTAT-v1 domain).
 [[nodiscard]] double binom_p2(std::int64_t x, std::int64_t n, double p0);
 
-// EQ-14-008: chi-square cells (n p (1 - p) >= V_min) and exact-transform cells; df = number of cells. A cell whose
-// expected probability is 0 or 1 and whose count differs from it gives p = 0 at once. VvError for a cell with n < 2
-// or p outside [0, 1].
+// Only cells with 0 < p < 1 contribute degrees of freedom. Use chi-square for n p (1 - p) >= V_min and
+// the exact transform otherwise. An impossible count gives p = 0. Matching deterministic cells alone
+// give p = 1. VvError for n < 2 or an expected probability outside [0, 1].
 struct BinCell {
   std::int64_t x = 0;
   std::int64_t n = 0;
@@ -117,7 +116,7 @@ struct Chi2Test {
 [[nodiscard]] Chi2Test variance_test(double s, std::int64_t n, double sigma0);
 
 // EQ-14-011. units = U of EQ-14-012 (t with U - 1 degrees of freedom), 0 for a closed-form standard error (Phi);
-// VvError for 0 < U < U_min. The t branch is kept in [0, 1] (F_t can exceed 1 by a few ulp).
+// VvError for 0 < U < U_min. num::t_cdf caps A at 1 (EQ-11-047), so the maximum with zero is a guard.
 [[nodiscard]] double band_p(double theta, double theta_ref, double b0, double se, std::int64_t units);
 // EQ-14-012 (U >= U_min, VvError otherwise).
 struct MeanSe {

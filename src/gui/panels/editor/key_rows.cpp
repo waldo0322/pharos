@@ -190,6 +190,11 @@ std::string_view models_item(const KeyRow& r) noexcept {
                                                                          : std::string_view();
 }
 
+std::string_view variant_owner(const KeyRow& r) noexcept {
+  const auto model = models_item(r);
+  return model.empty() && r.field ? std::string_view(r.field->path) : model;
+}
+
 std::vector<std::string> declared_classes(const ed::ScenarioDoc& doc) {
   std::vector<std::string> out;
   const TomlValue* t = doc.tree().find("track_class");
@@ -217,7 +222,7 @@ std::vector<std::string> track_classes(const EditorView& v) {
 
 std::string value_text(const KeyRow& r, const TomlValue& v) {
   if (v.is_string() && r.field && (r.field->kind == ed::FieldKind::ENUM || !models_item(r).empty())) {
-    const auto variant = variant_text(v.as_string(), models_item(r));
+    const auto variant = variant_text(v.as_string(), variant_owner(r));
     if (variant.recognized) return variant.name;
   }
   if (v.is_float()) return plain_number(v.as_float());
@@ -229,7 +234,7 @@ std::string value_text(const KeyRow& r, const TomlValue& v) {
       if (item.is_int()) entries += grouped_integer(item.as_int());
       else if (item.is_float()) entries += plain_number(item.as_float());
       else if (item.is_string()) {
-        const auto choice = variant_text(item.as_string());
+        const auto choice = variant_text(item.as_string(), variant_owner(r));
         entries += choice.recognized ? choice.name : item.as_string();
       } else return cfg::value_text(v);
     }
@@ -251,7 +256,7 @@ std::string display_field_value(const KeyRow& row, const TomlValue& value) {
   }
   if (value.is_int() && (unit == "µs" || unit == "us")) return plain_number(value.as_int() / 1e6) + " s";
   if (value.is_string() && (row.path.ends_with(".class") || row.path.ends_with(".track_class"))) {
-    const auto label = variant_text(value.as_string());
+    const auto label = variant_text(value.as_string(), variant_owner(row));
     if (label.recognized) return label.name;
   }
   const bool degrees = unit == "deg" || unit == "°";
@@ -363,6 +368,13 @@ std::string unit_label(const ed::FieldSpec& field) {
   if (unit == "mps") return "m/s";
   if (unit == "mps2" || unit == "m/s2") return "m/s²";
   if (unit == "radps") return "rad/s";
+  if (unit == "perm") return "m⁻¹";
+  if (unit == "prad") return "rad⁻¹";
+  if (unit == "per_s") return "s⁻¹";
+  if (unit == "m2ps4") return "m²/s⁴";
+  if (unit == "rad2ps2") return "rad²/s²";
+  if (unit == "us,mps2") return "µs, m/s²";
+  if (unit == "us,radps") return "µs, rad/s";
   if (unit == "db") return "dB";
   if (unit == "w") return "W";
   if (unit == "k") return "K";
@@ -377,15 +389,14 @@ std::string field_tip(const KeyRow& r, const Strings& str, const core::registry:
   if (p == "evaluation.cost.c1_time_weight_w" || p == "evaluation.cost.c2_time_weight_w")
     return title + ". Radar-time weight in watts for the evaluation cost.";
   if (p.starts_with("evaluation.gospa.")) return title + ". Generalized optimal subpattern assignment measures errors in target positions and counts.";
-  if (p == "models.MDL-RRM-RELOOK-v1") return "Relook model: how a repeat look is scheduled after a look that did not detect the target.";
-  if (p == "alg.edf.*.k") return "Dwells per look: the number requested for a target in this range band. A nonzero policy request takes precedence over the track class value.";
-  if (p == "track_class.*.dwells") return "Dwells per look for this track class when the policy requests the class default.";
+  if (p == "alg.edf.*.k") return "Dwells requested per tracking look in this range band. If the scenario withholds K, use the track class count.";
+  if (p == "track_class.*.dwells") return "Dwells per tracking look when the policy requests k = 0 for this class.";
   if (p == "alg.edf.*.period_us")
     return "Revisit period (s): time between tracking looks at a target in this range band.";
   if (p == "tracker.gate.gamma")
     return "Gate threshold (chi-square units). Measurements beyond this distance from the prediction cannot be associated with the track.";
   if (p == "run.master_seed") return "Every random stream in the run is derived from the seed and run number.";
-  if (p == "models.MDL-RRM-SEARCH-v1") return "Chooses how search jobs share the beam with tracking jobs.";
+  if (p == "models.MDL-RRM-SEARCH-v1") return "Chooses how search jobs share the antenna with tracking jobs.";
   if (p == "target_group.name") {
     const auto* v = effective_value(r);
     const std::string name = v && v->is_string() && !v->as_string().empty() ? v->as_string() : "ac";
@@ -393,7 +404,7 @@ std::string field_tip(const KeyRow& r, const Strings& str, const core::registry:
   }
   if (p == "logging.level") return str.tr("editor_field_tips.logging_level");
   if (p == "logging.perf_probe")
-    return "Processing-time sampling. Look measures look and search processing time and peak memory. Full also records per-step, hook and decision times.";
+    return "Not available in this version. The setting has no effect.";
   if (p == "logging.detail_runs_per_cell")
     return "Detailed runs per campaign cell. Sets how many runs retain detailed records in each campaign cell. Campaigns run from the command line: pharos --campaign <file>.";
   if (const auto* row = str.find(field_string_key("editor_field_tips.", p)))
@@ -415,7 +426,8 @@ std::string field_tip(const KeyRow& r, const Strings& str, const core::registry:
 std::string field_marks(const ed::FieldSpec& f, std::string_view cls, const Strings& str) {
   std::string out = f.path;
   const auto line = [&out](std::string s) { out += "\n" + s; };
-  line(str.fmt("editor.field.unit", {{"unit", f.unit.empty() ? std::string_view("-") : std::string_view(f.unit)}}));
+  const auto unit = unit_label(f);
+  line(str.fmt("editor.field.unit", {{"unit", unit.empty() ? std::string_view("-") : std::string_view(unit)}}));
   std::string range = f.range;
   if (f.element != nullptr && f.element->scope == cfg::Scope::kClass && !cls.empty()) {
     range = f.element->class_range(cls).text();

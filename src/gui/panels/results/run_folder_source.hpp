@@ -43,8 +43,7 @@ std::optional<RunFolderRef> run_folder_of(const ViewModelT& vm) {
 RunFolderSource view_model_run_folder();
 
 // The screens show their files only in the 13.2.0 states with a finished run (FINISHED, ABORTED, REPLAY, COMPARE).
-// SPEC-GAP: in COMPARE, MANIFEST and MODEL-CARD have two runs and 13.2.14 does not say which one they show; the source
-// gives one folder (the shell is asked to give run A).
+// The default source uses the shell's view, which shows run A in COMPARE.
 bool shows_run_files(GuiState s) noexcept;
 
 }  // namespace sim::gui::results

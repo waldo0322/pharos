@@ -31,7 +31,7 @@ void EngineSession::start(RunFn fn, const GuiParams& gui, bool raise_timer, std:
   stores_.reset(gui, true);
   EngineChannels* ch = channels_.get();
   thread_ = std::thread([ch, fn = std::move(fn), raise_timer] {
-    const TimerPeriodScope timer(raise_timer);  // STARTING .. FINALIZED (13.3b.1, U-10)
+    const TimerPeriodScope timer(raise_timer);  // STARTING .. FINALIZED
     ch->timer_res_us = timer.resolution_us();
     RunOutcome o;
     try {
@@ -79,7 +79,10 @@ bool EngineSession::poll_snapshot(std::vector<SystemEvent>& out) {
   const bool done = ch.engine_done.load(std::memory_order_acquire);  // (1)
   bool fresh = false;
   const Snapshot* s = ch.snapshots.acquire_latest(&fresh);  // (2)
-  if (!fresh) return done;
+  if (!fresh) {
+    if (done) stores_.strings.close();  // the last publication was already taken, even if there was no END
+    return done;
+  }
   ++consumed_;
   const SnapshotHeader& h = s->head;
   if (h.checksum != 0 && snapshot_checksum(*s) != h.checksum) ++checksum_errors_;
@@ -91,6 +94,7 @@ bool EngineSession::poll_snapshot(std::vector<SystemEvent>& out) {
   }
   stores_.strings.merge(s->strings);
   ch.ack_str.store(stores_.strings.acked(), std::memory_order_release);
+  if (done) stores_.strings.close();
   current_ = s;
 
   if (!got_snapshot_) {  // START_OK on the first snapshot of the run, whatever its boundary

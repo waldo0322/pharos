@@ -59,7 +59,7 @@ TEST_CASE("TV-RAD-037 far target in the gate: GAUSS pointing loss, no E-NUM (exp
     t.b_rad = deg(55.0);
     t.e_rad = deg(15.0);
     Harness h(c, {t}, 1, 0);
-    // The harness "injects" an observed SNR above the threshold: the threshold is set below any noise-only value.
+    // No SNR is injected. The threshold of 1e-300 lets noise pass.
     LookSpec l{};
     l.threshold = 1e-300;
     LookReturn ret;
@@ -226,7 +226,8 @@ TEST_CASE("REQ-RAD-022 NCI with GAUSS-249, noise 0: mean truth angle, EQ-06-086 
       sb = sb + r.b_rad;
       se = se + (r.e_rad - deg(15.0));
     }
-    CHECK(d.b_rad == sb / 3.0);  // bit-equal to the arithmetic mean of the dwell truth axis angles
+    // The sensor averages elevation offsets and adds the pointing elevation.
+    CHECK(d.b_rad == sb / 3.0);
     CHECK(d.e_rad == se / 3.0 + deg(15.0));
     // EQ-06-086 reported sigma (bearing axis).
     const AntennaPattern& p = sensor.pattern();
@@ -446,7 +447,7 @@ TEST_CASE("6.13.1 runtime command checks raise E-RES SENSOR_CMD", "[radar][senso
     l.k = k;
     sim::core::DwellCommand c = radartest::make_cmd(l, 0);
     mutate(c);
-    h.sensor->begin_look(l.t_s, static_cast<std::uint8_t>(k));
+    h.sensor->begin_look(l.t_s, static_cast<std::uint8_t>(k), l.t_d, sim::world::kNoTarget);
     try {
       h.sensor->execute_dwell(c);
       FAIL("no error");
@@ -463,6 +464,7 @@ TEST_CASE("6.13.1 runtime command checks raise E-RES SENSOR_CMD", "[radar][senso
   expect_cmd_error([](sim::core::DwellCommand& c) { c.gate_half_m = 775.0001; });
   expect_cmd_error([](sim::core::DwellCommand& c) { c.key.idx = 1; });
   expect_cmd_error([](sim::core::DwellCommand& c) { c.look_k = 6; });
+  expect_cmd_error([](sim::core::DwellCommand& c) { c.dwell_us = 1500; });
   // The FOV tolerance of CH04 EQ-04-036 (1e-9 rad) is accepted.
   LookSpec ok{};
   ok.b_hat = deg(60.0) + 5e-10;
@@ -472,13 +474,13 @@ TEST_CASE("6.13.1 runtime command checks raise E-RES SENSOR_CMD", "[radar][senso
   // NCI: commands of one look must agree outside the key.
   LookSpec l{};
   l.k = 2;
-  h.sensor->begin_look(l.t_s, 2);
+  h.sensor->begin_look(l.t_s, 2, l.t_d, sim::world::kNoTarget);
   h.sensor->execute_dwell(radartest::make_cmd(l, 0));
   sim::core::DwellCommand c1 = radartest::make_cmd(l, 1);
   c1.b_hat_rad = 1e-3;
   CHECK_THROWS_AS(h.sensor->execute_dwell(c1), sim::core::RunAbort);
   // finish_look before every dwell ran.
-  h.sensor->begin_look(l.t_s, 2);
+  h.sensor->begin_look(l.t_s, 2, l.t_d, sim::world::kNoTarget);
   h.sensor->execute_dwell(radartest::make_cmd(l, 0));
   CHECK_THROWS_AS(h.sensor->finish_look(ret, side), sim::core::RunAbort);
 }
@@ -581,7 +583,7 @@ TEST_CASE("REQ-RAD-004 dwell count and the CH06 E-CFG conditions", "[radar][conf
   CHECK(rules(bc).empty());
   bc.ref.track_gate_half_m = 32767.5 * 90.0;  // floor(65535) + 1 = 65536
   CHECK(rules(bc) == V{"CFG_BIN_COUNT radar.range.track_gate_half_m"});
-  // The domain this unit adds for changed reference values (SPEC-GAP of config_check.cpp).
+  // Sensor construction checks the reference limits for gate size, dwell time and STC (CH06 6.2, 6.3, 6.6.2).
   RadarConfig dm{};
   dm.ref.track_gate_half_m = 0.0;
   CHECK(rules(dm) == V{"CFG_RANGE radar.range.track_gate_half_m"});
@@ -611,7 +613,8 @@ TEST_CASE("REQ-RAD-004 dwell count and the CH06 E-CFG conditions", "[radar][conf
   // check_radar_config refuses (E-RES INTERNAL).
   PointTarget pt{};
   Harness h5(RadarConfig{}, {pt}, 1, 1);
-  CHECK_THROWS_AS(h5.sensor->begin_look(1000000, 6), sim::core::RunAbort);
+  CHECK_THROWS_AS(h5.sensor->begin_look(1000000, 6, 1000, sim::world::kNoTarget), sim::core::RunAbort);
+  CHECK_THROWS_AS(h5.sensor->begin_look(1000000, 1, 0, sim::world::kNoTarget), sim::core::RunAbort);
   RadarConfig c6{};
   c6.max_dwells_per_look = 6;
   try {
@@ -666,10 +669,9 @@ TEST_CASE("6.2 - 6.8 reference values other than the defaults are used by the se
   CHECK(dm.b_rad == xp.b + ((1.0 + 1.0 / (2.0 * dm.snr_lin)) * dm.r_b_lin) / km_b);
   CHECK(dm.sigma_b_rad == sigma_estimate(km_b, dm.snr_lin, dm.r_b_lin, 1.0, SigmaModel::BLAIR_249, 0.001));
   CHECK(dm.b_rad != ra.dwells[0].det[0].b_rad);
-  // radar.dwell_time_us: dwell starts, truth times, NCI tag and look end follow t_d (6.3).
-  RadarConfig td{};
-  td.ref.dwell_time_us = 2000;
-  Harness ht(td, {t}, 4, 4, RcsFluctVariant::SW0, nullptr, true);
+  // The length of the look, whatever radar.dwell_time_us is: dwell starts, truth times, NCI tag and look end follow it
+  // (6.3).
+  Harness ht(RadarConfig{}, {t}, 4, 4, RcsFluctVariant::SW0, nullptr, true);
   LookSpec ln{};
   ln.k = 3;
   ln.r_hat = 50000.0;
@@ -682,8 +684,9 @@ TEST_CASE("6.2 - 6.8 reference values other than the defaults are used by the se
   CHECK(st.rows[2].t_truth_us == ln.t_s + 4000);
   REQUIRE(rt.look_det.size() == 1);
   CHECK(rt.look_det[0].t_meas_us == ln.t_s + 2000);
-  ln.t_d = 1000;  // commands of the default t_d do not match this run's dwell starts
-  CHECK_THROWS_AS(radartest::run_look(*ht.sensor, ln, rt, st), sim::core::RunAbort);
+  ht.sensor->begin_look(ln.t_s, 3, 2000, sim::world::kNoTarget);
+  ln.t_d = 1000;  // the commands name another length than the open look
+  CHECK_THROWS_AS(ht.sensor->execute_dwell(radartest::make_cmd(ln, 0)), sim::core::RunAbort);
   // radar.range.track_gate_half_m: the commanded gate must be the declared one, and the gate has its bins.
   RadarConfig gt = a;
   gt.ref.track_gate_half_m = 1000.0;

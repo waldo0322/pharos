@@ -31,7 +31,7 @@ struct RunIdentity {
 // The identity fields of a manifest (members that are missing or of another type are left empty).
 RunIdentity run_identity(const serial::Value& manifest);
 
-// The 40 gui.* keys of 13.6.1 from a resolved configuration; a missing key keeps its 13.6.1 default (GuiParams).
+// Read optional display values for replay. Missing fields retain their GuiParams defaults.
 GuiParams gui_params_from_config(const serial::TomlValue& config);
 
 // RunStatic from the resolved configuration and scenario without the world models: R_min / R_max of CH04 EQ-04-037,

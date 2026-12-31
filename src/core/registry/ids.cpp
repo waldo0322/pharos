@@ -235,7 +235,7 @@ bool is_format_version(std::string_view s) noexcept {
   return true;
 }
 
-std::string short_name(std::string_view alg_id) {
+std::string config_prefix(std::string_view alg_id) {
   if (!is_alg_id(alg_id)) return {};
   const std::string_view head = versioned_head(alg_id, nullptr).substr(4);
   std::string out;

@@ -60,6 +60,12 @@ cp::SummaryRow ratio_row(std::int64_t e, std::string metric, std::optional<doubl
   return r;
 }
 
+// The W-ABORTED text of cell 1 with one stopped run (CH12 12.10.2).
+constexpr std::string_view kStoppedRuns =
+    "W-ABORTED campaign:c1 n_abort = 1: stopped runs are left out of the cell estimates; decision limits count them "
+    "with assumed outcomes; in pairs of stage-one runs the failure fraction counts all their targets as failed and "
+    "the other metrics get no estimate";
+
 cp::RunData run_of(std::int64_t cell, std::uint32_t run, lg::RunStatus status) {
   cp::RunData d;
   d.cell = cell;
@@ -143,7 +149,7 @@ TEST_CASE("TV-LOG-009: H_camp records and the batch_runs.csv / batch_cells.csv b
         "1,EDF-WMDD,DESC,1,FAIL_FRAC,ALL,RATIO,0.09,,,NONE,,2,100,100,2,1,0,1,,0,0\n");
   // The stopped run is counted, not aggregated, and raises W-ABORTED once for its cell.
   REQUIRE(r.warnings.size() == 1);
-  CHECK(r.warnings[0].message == "W-ABORTED campaign:c1 n_abort = 1: stopped runs are excluded from aggregation");
+  CHECK(r.warnings[0].message == kStoppedRuns);
 }
 
 namespace {
@@ -238,8 +244,12 @@ TEST_CASE("TV-LOG-010: the campaign manifest of the TV-LOG-009 campaign from thi
   const cp::AggregateInput in = tv009_input();
   const cp::AggregateResult r = cp::aggregate(in);
   lg::CampaignManifestInputs m = tv010_inputs(in, r);
-  // batch_files from the five byte streams this aggregation produced (CH12 12.10.2: path, data rows, SHA-256).
-  const std::pair<const char*, cp::BatchText> files[] = {{"batch_capacity.csv", cp::batch_capacity_csv(r.capacity)},
+  // TV-LOG-010 pins the 15-column header. Verify the full extension before writing the vector's manifest.
+  auto capacity = cp::batch_capacity_csv(r.capacity);
+  const std::string suffix = ",search_share_low";
+  REQUIRE(capacity.text.ends_with(suffix + "\n"));
+  capacity.text.erase(capacity.text.size() - suffix.size() - 1, suffix.size());
+  const std::pair<const char*, cp::BatchText> files[] = {{"batch_capacity.csv", capacity},
                                                          {"batch_cells.csv", cp::batch_cells_csv(r.cells)},
                                                          {"batch_pairs.csv", cp::batch_pairs_csv(r.pairs)},
                                                          {"batch_runs.csv", r.runs_csv},
@@ -285,9 +295,9 @@ TEST_CASE("TV-LOG-010: the manifest writer on the vector's batch_files table (CH
   for (const auto& [name, rows, sha] : table) m.batch_files.push_back(lg::BatchFile{name, rows, sha});
   const lg::CampaignManifestResult out = write_manifest(m);
   REQUIRE(out.schema_ok);
-  CHECK(out.bytes.size() == 3942);
-  CHECK(ctest::sha256_hex(out.bytes) == "a8992b91ce7c80365c03bced61314ae248941a673f2fe6093ddf98077da9f330");
-  CHECK(out.bytes.find("\"manifest_digest\": \"c304f77682314cff09ad8aa484337c0c032fedbec59b0ef4d97926b945602936\"") !=
+  CHECK(out.bytes.size() == 4119);
+  CHECK(ctest::sha256_hex(out.bytes) == "9e4c7e93f834f3fa8a70f813ab372bf910f12ba7453c843082f20c6eab374dc4");
+  CHECK(out.bytes.find("\"manifest_digest\": \"6195c9729fc825f87ade20575f28dbd4a3e3952573937232cd405eba0ed1f5db\"") !=
         std::string::npos);
 }
 
@@ -328,9 +338,9 @@ cp::SummaryRow fixed_row(std::int64_t e, std::string metric, std::string form) {
 }
 
 // The cell of TV-LOG-011 with the given fixed rows (metrics 1, 8, 10, 13). The ALL rows of a run are the per-target
-// terms of CH11 11.12 summed over its rows in ascending TargetId: 1 failed / eligible, 8 the weights of the censored
-// rows, 10 sse_pos_m2 / n_acc of the censored rows, 13 the non-manoeuvre part (sse - sse_man0) / (n_acc - n_acc_man0)
-// of the censored rows.
+// terms of stats::target_term summed over its rows in ascending TargetId: 1 failed / eligible, 8 the weights of the
+// censored rows, 10 sse_pos_m2 / n_acc of the censored rows, 13 the non-manoeuvre part (sse - sse_man0) /
+// (n_acc - n_acc_man0) of the censored rows.
 cp::AggregateInput tv011_input(const std::vector<cp::SummaryRow>& fixed) {
   cp::AggregateInput in;
   in.arms = {"EDF"};
@@ -609,7 +619,7 @@ TEST_CASE("Decision, capacity and pair rows of Algorithm 12.5 on a synthetic DEC
   }
   // W-ABORTED for cell 1.
   REQUIRE_FALSE(r.warnings.empty());
-  CHECK(r.warnings[0].message == "W-ABORTED campaign:c1 n_abort = 1: stopped runs are excluded from aggregation");
+  CHECK(r.warnings[0].message == kStoppedRuns);
 }
 
 namespace {
@@ -621,6 +631,7 @@ struct ShareCell {
   std::optional<double> y38, y39;
   double gate84 = 0.0, gate85 = 0.0, gate86 = 0.0;
   std::string l1 = "EDF";
+  double f3 = 0., discarded = 0.;
 };
 
 cp::SummaryRow mean_row(std::int64_t e, std::string metric, std::optional<double> y) {
@@ -636,7 +647,7 @@ cp::SummaryRow mean_row(std::int64_t e, std::string metric, std::optional<double
 }
 
 // A LOOK campaign of the two arms A (cell 0) and B (cell 1), two OK runs per cell with 10 evaluated targets, the
-// summary rows 1, 27, 38, 39, 83, 84, 85, 86, and one [[pair]] B against base A over the given metrics.
+// summary values used by the comparison checks, and one [[pair]] B against base A over the given metrics.
 cp::AggregateInput share_input(const ShareCell& a, const ShareCell& b, std::vector<std::int64_t> metrics) {
   cp::AggregateInput in;
   in.arms = {"A", "B"};
@@ -649,8 +660,21 @@ cp::AggregateInput share_input(const ShareCell& a, const ShareCell& b, std::vect
   std::vector<cp::RunData> runs;
   for (std::int64_t c = 0; c < 2; ++c) {
     const ShareCell& x = *cells[c];
+    cp::SummaryRow count;
+    count.metric = "N_JOBS_DISCARDED";
+    count.group = "KIND_TRACK";
+    count.form = "COUNT";
+    count.value = x.discarded;
+    auto other = count;
+    other.group = "KIND_SEARCH";
+    other.value = 1.;
     const std::vector<cp::SummaryRow> rows = {
         ratio_row(1, "FAIL_FRAC", 1.0, 10.0, 10),
+        ratio_row(6, "FAIL_F3_FRAC", x.f3, 10.0, 10),
+        ratio_row(7, "TSR_DL_FRAC", 9., 10., 10),
+        mean_row(42, "U_NOM_MEAN_FRAC", 0.4),
+        mean_row(43, "U_NOM_END_FRAC", 0.3),
+        count, other,
         ratio_row(27, "DEADLINE_MISS_FRAC", 0.0, 40.0, 40),
         mean_row(38, "OCC_SEARCH_FRAC", x.y38),
         mean_row(39, "OCC_RESERVED_FRAC", x.y39),
@@ -707,6 +731,65 @@ std::vector<std::string> comparable_column(const cp::AggregateResult& r) {
 
 }  // namespace
 
+TEST_CASE("Every capacity point carries its own search flag, including a shortfall below the last load", "[campaign]") {
+  auto in = decision_input();
+  for (auto& c : in.cells) {
+    c.rho_s = 0.5;
+    c.fixed_rows.push_back(mean_row(38, "OCC_SEARCH_FRAC", {}));
+    c.fixed_rows.push_back(mean_row(39, "OCC_RESERVED_FRAC", {}));
+  }
+  // The boundary cells have two OK runs, so averaging preserves 0.495 exactly.
+  const auto load = in.load;
+  in.load = [load](std::int64_t cell) {
+    auto runs = load(cell);
+    for (auto& run : runs) {
+      if (run.status == lg::RunStatus::REJECTED) continue;
+      run.summary.push_back(mean_row(38, "OCC_SEARCH_FRAC", cell == 0 ? 0.494 : cell == 2 ? 0.5 : 0.495));
+      run.summary.push_back(mean_row(39, "OCC_RESERVED_FRAC", 0.));
+    }
+    return runs;
+  };
+  const auto r = cp::aggregate(in);
+  const auto lines = ctest::lines_of(cp::batch_capacity_csv(r.capacity).text);
+  REQUIRE(lines.size() == 17);
+  CHECK(lines[0].ends_with(",above_grid_cons,search_share_low"));
+  for (std::size_t i = 1; i < lines.size(); ++i) {
+    const auto fields = csv_cells(lines[i]);
+    REQUIRE(fields.size() == 16);
+    CHECK(fields.back() == (fields[5] == "0" ? "1" : "0"));
+  }
+  CHECK(comparable_column(r) == std::vector<std::string>{"0", "0", "1", "1"});
+  CHECK(r.pairs.front().reason.find("Cell 0 gave search 0.494 of the declared 0.5") != std::string::npos);
+}
+
+TEST_CASE("Requested utilization and deadline metrics use their own comparison conditions", "[campaign]") {
+  const ShareCell ok;
+  ShareCell b;
+  const auto paired = [&] { return cp::aggregate(share_input(ok, b, {1, 7, 27, 83, 42, 43})); };
+  using Col = std::vector<std::string>;
+  CHECK(comparable_column(paired()) == Col{"1", "1", "1", "1", "1", "1"});
+  b.gate84 = 0.1;
+  CHECK(comparable_column(paired()) == Col{"1", "0", "0", "1", "0", "0"});
+  CHECK(paired().pairs[4].reason.find("postponed deadlines = 0.1") != std::string::npos);
+  b = ok;
+  b.gate86 = 0.1;
+  CHECK(comparable_column(paired()) == Col{"1", "0", "0", "0", "0", "0"});
+  CHECK(paired().pairs[5].reason.find("OCC_TRACK_FRAC") != std::string::npos);
+  b = ok;
+  b.l1 = "VKB";
+  b.gate85 = 0.1;
+  CHECK(comparable_column(paired()) == Col{"1", "0", "0", "0", "1", "1"});
+  b = ok;
+  b.f3 = 1.;
+  CHECK(comparable_column(paired()) == Col{"1", "1", "0", "0", "1", "1"});
+  CHECK(paired().pairs[3].reason.find("dropped or rejected (F3) = 0.1") != std::string::npos);
+  b = ok;
+  b.discarded = 1.;
+  CHECK(comparable_column(paired()) == Col{"1", "0", "0", "0", "1", "1"});
+  CHECK(paired().pairs[2].reason.find("discarded tracking looks per run = 1") != std::string::npos);
+  CHECK(paired().pairs[2].reason.find("FAIL_FRAC") != std::string::npos);
+}
+
 TEST_CASE("Every OK run in each cell must agree on the revisit owner", "[campaign][role-owner]") {
   auto in = share_input(ShareCell{}, ShareCell{}, {1, 27, 83});
   const auto load = in.load;
@@ -725,7 +808,7 @@ TEST_CASE("Every OK run in each cell must agree on the revisit owner", "[campaig
 TEST_CASE("CH12 12.10.3: search_share_low (batch_cells.csv column 22) and comparable (batch_pairs.csv column 18)",
           "[campaign]") {
   using Col = std::vector<std::string>;
-  const Col all0(8, "0"), all1(8, "1");   // the 8 summary DESC rows of a cell
+  const Col all0(14, "0"), all1(14, "1");   // all summary DESC rows of a cell
   SECTION("realized search share below 0.99 rho_s in cell A: every row of A, no pair is comparable") {
     // Cell A: 0.05 + 0.0 < 0.99 * 0.1; cell B: 0.1 + 0.0 is not below 0.99 * 0.1.
     ShareCell a{0.1, 0.05, 0.0};
@@ -748,7 +831,7 @@ TEST_CASE("CH12 12.10.3: search_share_low (batch_cells.csv column 22) and compar
     const cp::AggregateResult summed = cp::aggregate(share_input(ShareCell{0.1, 0.06, 0.04}, ShareCell{0.1, 0.1, 0.0}, {1}));
     CHECK(share_column(summed, 0) == all0);
   }
-  SECTION("a deadline metric needs zero metrics 84 - 86 in both cells and the same L1 entries and parameters") {
+  SECTION("a deadline metric needs zero metrics 84 - 86 in both cells and the same L1 identity") {
     const ShareCell ok{0.0, 0.0, 0.0};
     // Metric 27 is a deadline metric, metrics 1 and 32 are not; metric 32 is absent from these rows, so the pair
     // list stays 1 and 27 (deadline metrics: 7, 27 - 31, 69, 70, 83).
@@ -766,8 +849,9 @@ TEST_CASE("CH12 12.10.3: search_share_low (batch_cells.csv column 22) and compar
     other_l1.l1 = "DM";
     CHECK(comparable_column(cp::aggregate(share_input(ok, other_l1, {1, 27}))) == Col{"1", "0"});
   }
-  SECTION("metric 83 (requested deadline) needs a zero metric 86 and the same L1, not zero metrics 84 and 85") {
-    // Changes after the request (84, 85) do not bias a miss against the requested deadline.
+  SECTION("metric 83 (requested deadline) needs zero metrics 85 and 86 and the same L1, not a zero metric 84") {
+    // A postponed deadline does not change a miss against the requested one. A job canceled by its requested deadline
+    // leaves the count, and metric 85 stands in for these jobs.
     const ShareCell ok{0.0, 0.0, 0.0};
     CHECK(comparable_column(cp::aggregate(share_input(ok, ok, {83}))) == Col{"1"});
     ShareCell postponed = ok;
@@ -775,7 +859,7 @@ TEST_CASE("CH12 12.10.3: search_share_low (batch_cells.csv column 22) and compar
     CHECK(comparable_column(cp::aggregate(share_input(ok, postponed, {27, 83}))) == Col{"0", "1"});
     ShareCell cancelled = ok;
     cancelled.gate85 = 0.1;
-    CHECK(comparable_column(cp::aggregate(share_input(cancelled, ok, {83}))) == Col{"1"});
+    CHECK(comparable_column(cp::aggregate(share_input(cancelled, ok, {83}))) == Col{"0"});
     ShareCell nonimplicit = ok;
     nonimplicit.gate86 = 0.1;
     CHECK(comparable_column(cp::aggregate(share_input(ok, nonimplicit, {83}))) == Col{"0"});
@@ -788,7 +872,7 @@ TEST_CASE("CH12 12.10.3: search_share_low (batch_cells.csv column 22) and compar
 namespace {
 
 // One cell of a GENERAL campaign of the arms A (cell 0) and B (cell 1) with its own evaluation.rt.quantiles, two OK
-// runs whose quant.csv of metric 28 holds the lateness samples 0 and 100 us.
+// runs whose quant.csv of metric 28 holds ten lateness samples 0 and ten 100 us.
 cp::AggregateInput quantile_input(double q_a, double q_b) {
   cp::AggregateInput in;
   in.arms = {"A", "B"};
@@ -813,9 +897,11 @@ cp::AggregateInput quantile_input(double q_a, double q_b) {
     for (std::uint32_t r = 0; r < 2; ++r) {
       cp::RunData d = run_of(c, r, lg::RunStatus::OK);
       cp::SummaryRow row = q28;
-      row.n = 2;
+      row.n = 20;
       d.summary = {row};
-      d.quant = {cp::QuantSamples{28, {0.0, 100.0}}};
+      std::vector<double> samples(20, 0.0);
+      std::fill(samples.begin() + 10, samples.end(), 100.0);
+      d.quant = {cp::QuantSamples{28, std::move(samples)}};
       runs.push_back(std::move(d));
     }
   }
@@ -827,10 +913,10 @@ cp::AggregateInput quantile_input(double q_a, double q_b) {
 
 TEST_CASE("CH11 EQ-11-047: a paired QUANT row takes each cell's estimate at that cell's own quantile",
           "[campaign]") {
-  // Arm A at p = 0.5, arm B at p = 0.9, both cells with the samples {0, 100} in each of two runs. The
-  // pooled multiset {0, 0, 100, 100} (n = 4) gives the nearest-rank values Q_0.5 = sorted[ceil(2) - 1] = 0 and
-  // Q_0.9 = sorted[ceil(3.6) - 1] = 100 (EQ-11-041); theta_A - theta_B = 0 - 100. Every bootstrap replicate draws runs
-  // with the same samples, so every replicate difference is -100 too.
+  // Arm A at p = 0.5, arm B at p = 0.9, both cells with ten samples 0 and ten 100 in each of two runs. The pooled
+  // multiset (n = 40) gives the nearest-rank values Q_0.5 = sorted[20 - 1] = 0 and Q_0.9 = sorted[36 - 1] = 100
+  // (EQ-11-041); theta_A - theta_B = 0 - 100. Every bootstrap replicate draws runs with the same samples, so every
+  // replicate difference is -100 too.
   const cp::AggregateResult r = cp::aggregate(quantile_input(0.5, 0.9));
   REQUIRE(r.pairs.size() == 1);
   const st::PairRow& row = r.pairs[0].row;
@@ -843,6 +929,222 @@ TEST_CASE("CH11 EQ-11-047: a paired QUANT row takes each cell's estimate at that
   CHECK(*row.ci_hi == -100.0);
   // Equal levels give no difference.
   CHECK(*cp::aggregate(quantile_input(0.9, 0.9)).pairs[0].row.diff == 0.0);
+}
+
+namespace {
+
+std::vector<std::string> warning_texts(const cp::AggregateResult& r) {
+  std::vector<std::string> out;
+  for (const lg::CampaignWarning& w : r.warnings) out.push_back(w.message);
+  return out;
+}
+
+// The RATIO row of a / b events; without a denominator its value is empty (CH12 12.6.4).
+cp::SummaryRow events_row(std::int64_t e, std::string metric, double a, double b) {
+  cp::SummaryRow r = ratio_row(e, std::move(metric), a, b, static_cast<std::int64_t>(b));
+  if (b == 0.0) r.value.reset();
+  return r;
+}
+
+// A LOOK campaign of the arms A (cell 0) and B (cell 1) with ten OK runs per cell. A run has four tracking jobs, one
+// (A) or two (B) of them missed, except that the runs 0 - 5 of A and 4 - 9 of B have none, or all runs if any_jobs is
+// false. One [[pair]] B against base A over metric 27.
+cp::AggregateInput sparse_pair_input(bool any_jobs = true) {
+  cp::AggregateInput in;
+  in.arms = {"A", "B"};
+  in.decision = false;
+  in.params.master_seed = 20261023;
+  in.stage1_runs = 10;
+  in.pairs = {cp::PairDecl{"H-U", "A", {"B"}, {27}}};
+  std::vector<cp::RunData> runs;
+  for (std::int64_t c = 0; c < 2; ++c) {
+    cp::CellSetup s;
+    s.cell = c;
+    s.arm = in.arms[static_cast<std::size_t>(c)];
+    s.fixed_rows = {ratio_row(27, "DEADLINE_MISS_FRAC", std::nullopt, std::nullopt, 0)};
+    in.cells.push_back(s);
+    for (std::uint32_t r = 0; r < 10; ++r) {
+      const bool jobs = any_jobs && (c == 0 ? r > 5 : r < 4);
+      const double missed = c == 0 ? 1.0 : 2.0;
+      cp::RunData d = run_of(c, r, lg::RunStatus::OK);
+      d.summary = {events_row(27, "DEADLINE_MISS_FRAC", jobs ? missed : 0.0, jobs ? 4.0 : 0.0)};
+      runs.push_back(std::move(d));
+    }
+  }
+  in.load = cp::in_memory(std::move(runs));
+  return in;
+}
+
+// One DECISION cell with three runs of the given status and the metrics 1 and 3. An OK run 0 or 1 has four aircraft,
+// one of them lost to position error, an OK run 2 has no evaluated target.
+cp::AggregateInput sparse_decision_input(std::vector<lg::RunStatus> status) {
+  cp::AggregateInput in;
+  in.params.master_seed = 20261023;
+  in.stage1_runs = 3;
+  cp::CellSetup s;
+  s.fixed_rows = {ratio_row(1, "FAIL_FRAC", std::nullopt, std::nullopt, 0),
+                  ratio_row(3, "FAIL_F1_FRAC", std::nullopt, std::nullopt, 0)};
+  in.cells.push_back(s);
+  std::vector<cp::RunData> runs;
+  for (std::uint32_t r = 0; r < 3; ++r) {
+    cp::RunData d = run_of(0, r, status[r]);
+    d.n_max = 4;
+    d.n_max_class["aircraft"] = 4;
+    if (status[r] == lg::RunStatus::OK) {
+      const std::uint32_t n = r < 2 ? 4 : 0;
+      const double x = r < 2 ? 1.0 : 0.0;
+      d.summary = {events_row(1, "FAIL_FRAC", x, n), events_row(3, "FAIL_F1_FRAC", x, n)};
+      for (std::uint32_t t = 0; t < n; ++t) {
+        st::TargetRow row;
+        row.target_id = 65536 + t;
+        row.class_id = "aircraft";
+        row.state = t == 0 ? st::TargetState::kFailed : st::TargetState::kCensored;
+        row.cause = t == 0 ? st::Cause::kF1 : st::Cause::kNone;
+        d.targets.push_back(row);
+      }
+    } else if (status[r] != lg::RunStatus::REJECTED) {
+      d.summary = s.fixed_rows;
+    }
+    runs.push_back(std::move(d));
+  }
+  in.load = cp::in_memory(std::move(runs));
+  return in;
+}
+
+}  // namespace
+
+TEST_CASE("W-BOOTUNDEF of a pair whose two cells keep their intervals (CH11 EQ-11-043)", "[campaign]") {
+  // tools/python/ch11/ref_stat_rows.py: 66 of the 9999 replicates draw only runs of A without a job and 54 only runs
+  // of B without one, each below 1 %. No replicate does both, so 120 have no difference, above 1 %.
+  cp::AggregateInput in = sparse_pair_input();
+  const cp::AggregateResult r = cp::aggregate(in);
+  REQUIRE(r.cells.size() == 2);
+  for (const cp::CellRow& c : r.cells) CHECK(c.row.method == st::CiMethod::kBootPct);
+  REQUIRE(r.pairs.size() == 1);
+  const st::PairRow& row = r.pairs[0].row;
+  CHECK(row.diff == 0.25);
+  CHECK(row.method == st::CiMethod::kNone);
+  CHECK_FALSE(row.ci_lo.has_value());
+  CHECK_FALSE(row.ci_hi.has_value());
+  CHECK(row.n_undef == 120);
+  REQUIRE(r.warnings.size() == 1);
+  CHECK(r.warnings[0].code == "W-BOOTUNDEF");
+  CHECK_FALSE(r.warnings[0].cell.has_value());
+  CHECK(r.warnings[0].message ==
+        "W-BOOTUNDEF campaign e = 27: undefined bootstrap replicates 120 of 9999 for the pair cell_a = 1, cell_b = 0; "
+        "its paired interval is dropped");
+  // Without intervals no row has one to lose.
+  in.intervals = false;
+  CHECK(cp::aggregate(in).warnings.empty());
+  // A metric that no run defines, such as the search misses without a search, has neither estimates nor a difference.
+  const cp::AggregateResult none = cp::aggregate(sparse_pair_input(false));
+  REQUIRE(none.pairs.size() == 1);
+  CHECK(none.pairs[0].row.n_common == 10);
+  CHECK_FALSE(none.pairs[0].row.diff.has_value());
+  CHECK(none.warnings.empty());
+}
+
+TEST_CASE("W-BOOTUNDEF names the row kind and the group of each cell row (CH12 12.10.2)", "[campaign]") {
+  using S = lg::RunStatus;
+  using Texts = std::vector<std::string>;
+  SECTION("a run without an evaluated target") {
+    // tools/python/ch11/ref_stat_rows.py: 383 (e = 1) and 343 (e = 3) of the 9999 replicates draw only run 2.
+    const std::string e1 = "W-BOOTUNDEF campaign:c0 e = 1: undefined bootstrap replicates 383 of 9999 in the ";
+    const std::string e3 = "W-BOOTUNDEF campaign:c0 e = 3: undefined bootstrap replicates 343 of 9999 in the ";
+    CHECK(warning_texts(cp::aggregate(sparse_decision_input({S::OK, S::OK, S::OK}))) ==
+          Texts{e1 + "DESC row of group ALL", e3 + "DESC row of group ALL", e1 + "DESC row of group CLASS:aircraft",
+                e3 + "DESC row of group CLASS:aircraft", e1 + "DECISION row of group ALL",
+                e1 + "DECISION row of group CLASS:aircraft", e3 + "DECISION row of group ALL",
+                e3 + "DECISION row of group CLASS:aircraft"});
+  }
+  SECTION("only rejected runs: no run to resample") {
+    CHECK(warning_texts(cp::aggregate(sparse_decision_input({S::REJECTED, S::REJECTED, S::REJECTED}))) ==
+          Texts{"W-EMPTYCELL campaign:c0 n_targets = 0: no evaluated target in the cell",
+                "W-BOOTUNDEF campaign:c0 e = 1: no runs for the bootstrap in the DECISION row of group ALL",
+                "W-BOOTUNDEF campaign:c0 e = 3: no runs for the bootstrap in the DECISION row of group ALL"});
+  }
+  SECTION("a stopped run stays in the sample with its resolved targets") {
+    const cp::AggregateResult r =
+        cp::aggregate(sparse_decision_input({S::REJECTED, S::ABORT_NUMERIC, S::REJECTED}));
+    for (const lg::CampaignWarning& w : r.warnings) CHECK(w.code != "W-BOOTUNDEF");
+  }
+}
+
+TEST_CASE("The smallest evaluation.stat.alpha keeps the bootstrap term of the decision limits (CH11 EQ-11-045)",
+          "[campaign]") {
+  cp::AggregateInput in = decision_input();
+  in.params.n_boot = st::kBootstrapB;
+  in.params.alpha = 0.001;
+  const cp::AggregateResult r = cp::aggregate(in);
+  for (const lg::CampaignWarning& w : r.warnings) CHECK(w.code != "W-BOOTUNDEF");
+  std::size_t n = 0;
+  for (const cp::CellRow& c : r.cells) {
+    if (c.row.kind != st::RowKind::kDecision || c.row.group == "PER_CLASS_MAX") continue;
+    CHECK(c.row.method == st::CiMethod::kDecMax);
+    CHECK(c.row.ci_level == 1.0 - 0.0005);
+    ++n;
+  }
+  CHECK(n == 16);   // metrics 1 and 3, groups ALL and CLASS:aircraft, four cells
+}
+
+TEST_CASE("The method of a pair follows from its stage-one runs alone (CH11 11.10.1, 11.10.7)", "[campaign]") {
+  // Arms A (cell 0) and B (cell 1) with one evaluated target in each of six stage-one runs, never lost in A and always
+  // lost in B: six discordant pairs on one side, p = 2 / 2^6 (EQ-11-048). A seventh run of B has two targets.
+  const auto with_seventh_run = [](std::uint8_t stage) {
+    cp::AggregateInput in;
+    in.arms = {"A", "B"};
+    in.params.master_seed = 17;
+    in.params.n_boot = 199;
+    in.stage1_runs = 6;
+    in.pairs = {cp::PairDecl{"H-M", "A", {"B"}, {1}}};
+    std::vector<cp::RunData> runs;
+    for (std::int64_t c = 0; c < 2; ++c) {
+      cp::CellSetup s;
+      s.cell = c;
+      s.arm = in.arms[static_cast<std::size_t>(c)];
+      s.fixed_rows = {ratio_row(1, "FAIL_FRAC", std::nullopt, std::nullopt, 0),
+                      ratio_row(3, "FAIL_F1_FRAC", std::nullopt, std::nullopt, 0)};
+      in.cells.push_back(s);
+      for (std::uint32_t r = 0; r < (c == 0 ? 6u : 7u); ++r) {
+        const std::int64_t n = r < 6 ? 1 : 2;
+        const auto x = static_cast<double>(c);
+        cp::RunData d = run_of(c, r, lg::RunStatus::OK);
+        if (r == 6) d.stage = stage;
+        d.summary = {ratio_row(1, "FAIL_FRAC", x, static_cast<double>(n), n),
+                     ratio_row(3, "FAIL_F1_FRAC", x, static_cast<double>(n), n)};
+        runs.push_back(std::move(d));
+      }
+    }
+    in.load = cp::in_memory(std::move(runs));
+    return cp::aggregate(in);
+  };
+  const auto desc_method = [](const cp::AggregateResult& r, std::int64_t cell) {
+    const auto it = std::find_if(r.cells.begin(), r.cells.end(), [cell](const cp::CellRow& c) {
+      return c.row.cell == cell && c.row.kind == st::RowKind::kDesc && c.row.e == 1;
+    });
+    REQUIRE(it != r.cells.end());
+    return it->row.method;
+  };
+
+  const cp::AggregateResult two = with_seventh_run(2);
+  REQUIRE(two.pairs.size() == 1);
+  const st::PairRow& row = two.pairs[0].row;
+  CHECK(row.n_common == 6);
+  CHECK(row.diff == 1.0);
+  CHECK(row.method == st::CiMethod::kMcNemar);
+  REQUIRE(row.p.has_value());
+  CHECK(std::fabs(*row.p - 0.03125) <= 1e-10);
+  CHECK_FALSE(row.ci_lo.has_value());
+  // The rows of the cells use the runs of both stages: cell 1 is no single-target cell there.
+  CHECK(desc_method(two, 0) == st::CiMethod::kCp);
+  CHECK(desc_method(two, 1) == st::CiMethod::kDecMax);   // one target without a failure (EQ-11-058)
+
+  // As a run of stage one it decides the method, although it has no partner in A.
+  const cp::AggregateResult one = with_seventh_run(1);
+  REQUIRE(one.pairs.size() == 1);
+  CHECK(one.pairs[0].row.n_common == 6);
+  CHECK(one.pairs[0].row.method == st::CiMethod::kBootPct);
+  CHECK_FALSE(one.pairs[0].row.p.has_value());
 }
 
 TEST_CASE("CH11 EQ-11-023: the common survivors of a pair use each cell's own sample set", "[campaign]") {
@@ -897,7 +1199,7 @@ TEST_CASE("CH11 EQ-11-023: the common survivors of a pair use each cell's own sa
 
 TEST_CASE("CH12 12.10.3: the time series needs exactly one non-EXCLUDED target row in every OK run", "[campaign]") {
   // Two OK runs with grid errors: run 0 has one CENSORED target, run 1 only an EXCLUDED one. The statistical
-  // single-target cell of CH11 11.10.4 holds (N <= 1 in both runs), the time-series predicate does not.
+  // single-target cell of CH11 11.10.1 holds (N <= 1 in both runs), the time-series predicate does not.
   cp::AggregateInput in;
   in.decision = false;
   in.params.master_seed = 3;
@@ -970,6 +1272,7 @@ struct Folder {
   std::optional<std::string> manifest_status;     // manifest run.status (default: status)
   std::optional<std::string> manifest_hash;       // manifest results.result_hash (default: done_hash)
   bool results_member = true;                     // false: the manifest has no member results
+  std::string stop;                               // JSON of the manifest's run.stop (empty: no such member)
 };
 
 // The header of summary.csv: the twelve columns of the CH12 12.6.4 table in table order (12.2.1).
@@ -1019,6 +1322,7 @@ ctest::fs::path write_folder(const ctest::fs::path& dir, const Folder& f,
   m.set("log", std::move(log));
   sim::serial::Value run = sim::serial::Value::object();
   run.set("status", sim::serial::Value::string(f.manifest_status.value_or(f.status)));
+  if (!f.stop.empty()) run.set("stop", sim::serial::parse_json(f.stop).value);
   m.set("run", std::move(run));
   if (f.results_member && f.status == "REJECTED" && !f.manifest_hash) {
     m.set("results", sim::serial::Value::null());
@@ -1045,7 +1349,7 @@ Folder ok_folder() {
 
 }  // namespace
 
-TEST_CASE("Compare the recorded role owner and only its resolved parameters", "[campaign][role-owner]") {
+TEST_CASE("Compare the recorded role owner, its resolved parameters and L1 class dwell counts", "[campaign][role-owner]") {
   using sim::serial::Value;
   const auto parsed = sim::serial::parse_json(R"({
     "plugins": [
@@ -1090,6 +1394,24 @@ TEST_CASE("Compare the recorded role owner and only its resolved parameters", "[
     const auto changed = identity(m);
     CHECK_FALSE(changed.empty());
     CHECK(changed != original);
+  }
+  SECTION("only the dwell counts of the recorded classes enter the L1 identity") {
+    CHECK(original.find("\"dwells\"") == std::string::npos);
+    auto& classes = m.find("config")->find("resolved")->set("track_class", Value::object());
+    auto& aircraft = classes.set("aircraft", Value::object());
+    aircraft.set("weight", Value::number(1.0));
+    CHECK(identity(m) == original);
+    aircraft.set("dwells", Value::string("2"));
+    auto& other = classes.set("other", Value::object());
+    other.set("dwells", Value::string("3"));
+    const auto both = identity(m);
+    REQUIRE(both.find(R"("dwells":{"aircraft":"2","other":"3"})") != std::string::npos);
+    classes.find("aircraft")->set("weight", Value::number(2.0));
+    CHECK(identity(m) == both);
+    other.set("dwells", Value::string("4"));
+    CHECK(identity(m) != both);
+    plugins.erase(plugins.begin());
+    CHECK(identity(m).empty());
   }
   SECTION("a legacy record with no role-specific settings still identifies its owner") {
     owner.erase("events");
@@ -1164,6 +1486,27 @@ TEST_CASE("CH12 12.10.4: the scenario target count of a stopped run comes from a
   const cp::RunRead r2 = cp::read_run_folder(write_folder(root / "unlisted", unlisted), 0, 0, 1, true, true);
   CHECK(r2.kind == cp::RunRead::Kind::kMismatch);
   CHECK(r2.detail == "scenario.resolved.toml has no manifest config.files entry");
+}
+
+TEST_CASE("The reason of a stopped run names its code, time and rule once", "[campaign][read]") {
+  const ctest::fs::path root = ctest::fresh("read_reason");
+  int i = 0;
+  const auto reason = [&](const char* status, std::string stop) {
+    Folder f = ok_folder();
+    f.status = status;
+    f.stop = std::move(stop);
+    const cp::RunRead r = cp::read_run_folder(write_folder(root / std::to_string(i++), f), 0, 0, 1, false, false);
+    REQUIRE(r.kind == cp::RunRead::Kind::kOk);
+    return r.reason;
+  };
+  CHECK(reason("OK", {}).empty());
+  CHECK(reason("ABORT_PLUGIN", R"({"t_us":"2345","code":"E-PLG","rule":"PLUGIN_ERROR",
+      "message":"PLUGIN_ERROR: refused"})") == "E-PLG t_us=2345 PLUGIN_ERROR: refused");
+  // The message of a manifest that fails its schema is the path alone.
+  CHECK(reason("ABORT_IO", R"({"t_us":"-1","code":"E-IO","rule":"MANIFEST_SCHEMA",
+      "message":"/build/exe_sha256"})") == "E-IO t_us=-1 MANIFEST_SCHEMA: /build/exe_sha256");
+  CHECK(reason("ABORT_USER", R"({"t_us":"7","code":null,"rule":"STOP_USER","message":"STOP_USER: step=1"})") ==
+        "- t_us=7 STOP_USER: step=1");
 }
 
 TEST_CASE("CH12 12.1.3, 12.7.1: DONE status and result hash agree with the manifest they authenticate",

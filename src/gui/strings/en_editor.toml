@@ -18,14 +18,11 @@ field_name = "Field names use A-Z, a-z, 0-9, _ and - only"
 field_twice = "This field name is already used"
 
 [editor.field]
-default_mark = "(default)"
 declaration_required = "Required"
 inherited = "inherited"
 unit = "unit {unit}"
 range = "range {range}"
 default = "default {value}"
-revert = "Revert to the inherited value"
-unknown_keys = "Unrecognized inputs"
 
 [editor.models]
 not_active = "Inactive model"
@@ -38,21 +35,19 @@ ok = "Saved"
 write_failed = "The file could not be written; the original file is unchanged"
 flush_failed = "The file could not be flushed to disk; the original file is unchanged"
 rename_failed = "The saved file could not replace the original; the original file is unchanged"
+create_failed = "The new file could not be moved to its place"
+left = "Another program holds the temporary file, which stays in the folder: {file}"
 no_path = "Choose a file name to save to"
-standard_file = "A supplied example cannot be overwritten. Save it under another name with a new scenario ID."
-comment_question = "The opened file has comments. Saving writes the canonical form and the comments are lost. Save?"
+standard_file = "Save to a different file to preserve the supplied example or the resolved inputs of a run. If you changed a supplied example, also choose a new scenario ID."
 
 [editor.target]
 reorder_question = "Changing the order can assign different IDs to generated targets. Apply this order?"
 
 [editor.preview]
-load_line = "One beam · 100 %"
+load_line = "One antenna · 100 %"
 no_load = "No load estimate"
 
 [editor.policy]
 host_dispatch = "Non-preemptive EDF (built-in)"
 no_l3 = "No admission component"
-add_item = "Allow {item}"
-registry_default = "registry default"
 not_charged = "No time charged"
-locked = "Controlled by {item}"

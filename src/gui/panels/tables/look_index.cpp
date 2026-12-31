@@ -17,31 +17,27 @@ constexpr std::int64_t kMaxIndexedTrack = std::int64_t{1} << 24;
 
 void LookIndex::clear() {
   by_track_.clear();
-  store_ = nullptr;
+  generation_ = 0;
   last_seq_ = 0;
-  received_ = 0;
-  first_seq_ = 0;
   n_indexed_ = 0;
 }
 
 void LookIndex::update(const RecordStore& looks, const StringTable& strings) {
-  const bool restarted = store_ != &looks || looks.received() < received_ || looks.last_seq() < last_seq_ ||
-                         (looks.size() > 0 && looks.seq(0) < first_seq_);
-  if (restarted) {
+  if (generation_ != looks.generation()) {
     clear();
-    store_ = &looks;
+    generation_ = looks.generation();
   }
-  if (looks.size() == 0) {
-    received_ = looks.received();
-    return;
-  }
-  if (first_seq_ == 0) first_seq_ = looks.seq(0);
   for (std::size_t i = first_row_after(looks, last_seq_); i < looks.size(); ++i) {
     const Cell* r = looks.row(i);
     const Cell tc = r[look_col::kTrack];
     const Cell ec = r[look_col::kEnd];
     const Cell sc = r[look_col::kJobState];
-    if (cell_empty(tc) || cell_empty(ec) || cell_empty(sc) || !strings.has(sc) || strings.text(sc) != "DONE") continue;
+    if (cell_empty(tc) || cell_empty(ec) || cell_empty(sc)) continue;
+    if (!strings.closed() && !strings.has(sc)) {  // the name of the state can arrive in a later publication
+      last_seq_ = looks.seq(i) - 1;
+      return;
+    }
+    if (strings.text(sc) != "DONE") continue;
     const std::int64_t id = cell_as_int(tc);
     if (id <= 0 || id >= kMaxIndexedTrack) continue;
     const auto k = static_cast<std::size_t>(id);
@@ -50,8 +46,6 @@ void LookIndex::update(const RecordStore& looks, const StringTable& strings) {
     ++n_indexed_;
   }
   last_seq_ = looks.last_seq();
-  received_ = looks.received();
-  first_seq_ = looks.seq(0);
 }
 
 const Cell* LookIndex::last_done(const RecordStore& looks, TrackId id, Time t) const {

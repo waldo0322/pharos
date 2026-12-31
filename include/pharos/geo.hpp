@@ -2,8 +2,9 @@
 // include/pharos/geo.hpp (sim_api, public; plugin_api.hpp includes it): functions a plugin may call
 // (CH04 4.4.6). Includes <utility>, pharos/types.hpp and pharos/geo_types.hpp only. Definitions are
 // in src/core/geo/*.cpp (sim_base). Functions keep no state: the same inputs give the same bits.
-// Checked domain violations throw sim::geo::DomainError with the indicated rule token. run_one and the
-// plugin host turn it into RunAbort{NUM}. wrap_pi returns NaN for a non-finite input.
+// Checked domain violations throw sim::geo::DomainError with the indicated rule token. The plug-in host
+// turns the exception into RunAbort{NUM}. run_one records the E-NUM stop directly.
+// wrap_pi returns NaN for a nonfinite input.
 #pragma once
 
 #include <utility>

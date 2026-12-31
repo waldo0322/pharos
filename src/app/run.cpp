@@ -24,6 +24,7 @@
 #include "core/failure.hpp"
 #include "core/hash/sha256.hpp"
 #include "core/serial/toml_tree.hpp"
+#include "core/utf8_path.hpp"
 #include "log/log_sink.hpp"
 #include "log/run_folder.hpp"
 #include "world/scenario/resolver.hpp"
@@ -42,7 +43,42 @@ void to_stderr(std::string_view line) {
 
 RunResult no_folder(log::RunStatus status, RejectRule reject) { return RunResult{status, reject, {}, std::string()}; }
 
-// meta.id pattern of the configuration schema (CH10 10.2.1).
+// The folder with the separator of the system.
+std::string folder_text(fs::path dir) {
+  const std::u8string s = dir.make_preferred().u8string();
+  return std::string(s.begin(), s.end());
+}
+
+struct Recovery {
+  bool restored = false;   // the folder that an interrupted overwrite displaced has its name back
+  std::string error{};     // not empty: the run cannot start, and every folder is as it was
+};
+
+// Recover a displaced single run before open_work_folder can remove any results. A .trash folder without DONE is the
+// rest of a deletion (log::remove_tree removes DONE first): it holds no run, and the next publication deletes it.
+Recovery recover_run_folder(const fs::path& dir) {
+  const fs::path trash = log::trash_folder(dir);
+  const fs::path tmp = log::work_folder(dir);
+  const std::string folders = folder_text(dir) + ", " + folder_text(trash) + ", " + folder_text(tmp);
+  std::error_code ec;
+  const bool displaced = fs::exists(trash / "DONE", ec);
+  if (!ec && !displaced) return {};
+  const bool present = !ec && fs::exists(dir, ec);
+  const bool complete = !ec && fs::exists(tmp / "DONE", ec);
+  if (ec) return {false, "could not check the run folders " + folders + ". Make sure that they can be read, then run again."};
+  if (!present) {
+    if (platform::rename_write_through(trash, dir).ok()) return {true};
+    std::string error = "could not restore " + folder_text(trash) + " to " + folder_text(dir) +
+                        ". Close the programs that use it, then run again.";
+    if (complete) error += " Copy the new results in " + folder_text(tmp) + " before you overwrite the run.";
+    return {false, std::move(error)};
+  }
+  if (!complete) return {};
+  return {false, "conflicting run folders " + folders +
+                     ". No folder was removed. Move or delete the folders you do not need, then run again."};
+}
+
+// meta.id pattern of the configuration schema (CH10 10.2.2).
 bool scenario_id_ok(std::string_view s) noexcept {
   if (s.size() < 5 || s.substr(0, 4) != "SCN-") return false;
   bool prev_dash = true;
@@ -205,8 +241,7 @@ RunResult detail::run_one_probed(const RunSpec& spec, const SharedData& shared, 
     }
   } else {
     opt.deploy_root = spec.presets_search_roots.empty() ? shared.deploy_root()
-                                                        : fs::path(std::u8string(spec.presets_search_roots.back().begin(),
-                                                                                 spec.presets_search_roots.back().end()));
+                                                        : core::path_from_utf8(spec.presets_search_roots.back());
     opt.set_list = spec.set_list;
     opt.master_seed = spec.master_seed;
     opt.run_index = spec.run_index;
@@ -227,10 +262,28 @@ RunResult detail::run_one_probed(const RunSpec& spec, const SharedData& shared, 
                                        : log::single_run_folder(identity->scenario_id, identity->master_seed,
                                                                 spec.run_index);
   const fs::path run_dir = spec.out_root / fs::path(run_id);
+  std::string restored;
+  platform::FileLock lock;
+  if (!spec.cell) {
+    lock = log::lock_output(run_dir);
+    if (lock.status() != platform::FileLock::Status::held) {
+      RunResult r = no_folder(log::RunStatus::ABORT_IO, RejectRule::NONE);
+      r.output_error = log::lock_refusal(lock, "run");
+      to_stderr("E-IO OUTPUT_CREATE " + run_id + ": " + r.output_error);
+      return r;
+    }
+    Recovery recovery = recover_run_folder(run_dir);
+    if (!recovery.error.empty()) {
+      RunResult r = no_folder(log::RunStatus::ABORT_IO, RejectRule::NONE);
+      r.recovery_error = std::move(recovery.error);
+      return r;
+    }
+    if (recovery.restored) restored = " (restored from " + run_id + ".trash after an interrupted overwrite)";
+  }
   {
     std::error_code ec;
     if (fs::exists(run_dir, ec) && !(spec.overwrite && !spec.cell)) {
-      to_stderr("E-CFG OUTPUT_EXISTS " + run_id + ": the run folder exists");
+      to_stderr("E-CFG OUTPUT_EXISTS " + run_id + ": the run folder exists" + restored);
       return no_folder(log::RunStatus::REJECTED, RejectRule::OUTPUT_EXISTS);
     }
   }
@@ -292,7 +345,7 @@ RunResult detail::run_one_probed(const RunSpec& spec, const SharedData& shared, 
       // S2 before the manifest flags are taken again (CH10 10.1.6, CH12 12.7.1).
       world::scenario::ScenarioResolverOptions so;
       so.version = cfg::kResolvedFileVersion;
-      so.set_list_used = !spec.set_list.empty();
+      so.set_list_used = !spec.set_list.empty() || (spec.cell && spec.cell->has_assignments);
       so.schema = &shared.schema();
       so.base_edf = base_edf(spec, shared, opt, files);
       scenario = world::scenario::ScenarioResolver(so).resolve(c, c.master_seed, static_cast<std::uint32_t>(c.run_index), msgs);
@@ -382,8 +435,20 @@ RunResult detail::run_one_probed(const RunSpec& spec, const SharedData& shared, 
     } catch (...) {
     }
   }
-  return RunResult{fin.status, fin.status == log::RunStatus::REJECTED ? RejectRule::CFG : RejectRule::NONE,
-                   fin.result_hash, run_id};
+  RunResult r{fin.status, fin.status == log::RunStatus::REJECTED ? RejectRule::CFG : RejectRule::NONE,
+              fin.result_hash, run_id};
+  if (fin.status == log::RunStatus::REJECTED) {
+    for (const cfg::Message& m : msgs.messages())
+      if (m.error()) r.errors.push_back(m.line());
+  }
+  if (const auto* recorded = bus->final_stop()) r.stop = *recorded;
+  r.renamed = fin.renamed;
+  if (fin.restore_failed) {
+    r.recovery_error = "could not publish the new run or restore the previous run. Previous results are in " +
+                       folder_text(log::trash_folder(run_dir)) + ". New results are in " + folder_text(work_dir) +
+                       ". Copy the new results before you overwrite the run again.";
+  }
+  return r;
 }
 
 RunResult run_one(const RunSpec& spec, const SharedData& shared, IRunObserver* observer_or_null) {

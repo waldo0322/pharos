@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // src/core/config/writer.hpp (sim_core). The canonical form of the resolved files of CH10 10.1.8
-// (config.resolved.toml, and the layout scenario.resolved.toml shares): two header comments, sections in the
+// (config.resolved.toml, and the layout scenario.resolved.toml shares): one header comment, sections in the
 // order of 10.2.1, direct values in key byte order, sub-tables depth first, [[target]] in TargetId order and
 // [[target_group]] in file order with dotted element keys, value text of rule 4.
 #pragma once
@@ -12,7 +12,7 @@
 
 namespace sim::core::config {
 
-// Version embedded in canonical resolved files and their digests.
+// File format version in the header and meta.generator, independent of the program version.
 inline constexpr char kResolvedFileVersion[] = "1.0.0";
 
 // The text of a resolved tree. version is the resolved-file version (rule 1, meta.generator). The tree is written

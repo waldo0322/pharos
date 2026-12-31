@@ -74,8 +74,8 @@ void column_occupancy(const ColumnGrid& g, std::span<const Segment> segs, std::v
 
 // Algorithm 13.2 GANTT_LANE for one lane.
 struct LanePlanParams {
-  double m_px = 2.0;     // gui.gantt.min_px_per_dwell
-  Time t_d = 1000;       // dwell length (RunStatic)
+  double m_px = 2.0;     // GuiParams::gantt_min_px_per_dwell
+  Time t_d = 1000;       // shortest dwell (RunStatic)
   double gap_px = 1.0;   // the 1 px gap between bars (13.2.7), times the screen scale
 };
 struct ColumnDraw {      // aggregated: one column, or a run of equal neighbouring columns

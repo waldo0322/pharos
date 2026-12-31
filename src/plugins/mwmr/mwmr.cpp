@@ -15,7 +15,7 @@ namespace {
 using plugin::ParamDecl;
 using plugin::ParamScope;
 
-// CH08 8.6.4 ParamDecl canonical strings of the CH09 9.9.2 and 9.1.6 rows (registry/alg.toml), key byte order.
+// CH08 8.6.4 ParamDecl canonical strings of the CH09 9.9.3 and 9.1.6 rows (registry/alg.toml), key byte order.
 constexpr std::array<ParamDecl, 14> kParams{{
     {"age_step_us", "int64", "us", "\"50000\"", "[1000, 1000000]", ParamScope::PLUGIN},
     {"maneuver_mode", "enum{CT, NON-CV}", "", "\"CT\"", "", ParamScope::PLUGIN},
@@ -69,7 +69,7 @@ MwmrPlugin::MwmrPlugin()
 
 void MwmrPlugin::init(plugin::InitContext& ctx, const plugin::ParamSet& params) {
   variant_ = std::string(ctx.alg_variant());   // valid only during init: keep a copy
-  if (variant_ != "DOC") throw std::invalid_argument("ALG-MWMR-v1: unknown variant " + variant_);
+  if (variant_ != "DOC") throw std::invalid_argument("unknown variant " + variant_);
   meta_.variant = variant_;
   // Keys with a registry default are always present: stage S2 fills them (CH10 10.1.4).
   t_man_us_ = params.get_int("revisit_man_us");
@@ -83,7 +83,7 @@ void MwmrPlugin::init(plugin::InitContext& ctx, const plugin::ParamSet& params) 
   p_step_ = params.get_float("prio_search_step");
   age_step_us_ = params.get_int("age_step_us");
   track_first_ = params.get_string("search_select") == "TRACK-FIRST";
-  if (age_step_us_ <= 0) throw std::invalid_argument("ALG-MWMR-v1: age_step_us must be positive");   // range [1000, ..]
+  if (age_step_us_ <= 0) throw std::invalid_argument("age_step_us must be positive");   // range [1000, ..]
   // 9.1.6: the declared WCET is 0 when the key is not declared (ZERO, ADR-0031).
   decisions_[0].wcet_us = params.has("wcet_revisit_us") ? params.get_int("wcet_revisit_us") : 0;
   meta_.requires_may_change = requires_may_change_of(params);
@@ -117,11 +117,8 @@ void MwmrPlugin::decide_and_request(plugin::L1Context& ctx, const TrackView& v, 
     req.deadline_us = core::time_add(req.release_us, t_rev);
   }
   req.k = 0;
-  const plugin::RequestResult res = ctx.request_look(req);   // a non-OK status is handled by the host (8.6b)
-  TrackState& s = tracks_[v.id];
-  s.job = res.status == plugin::ApiStatus::OK ? res.job : JobId{0};
-  s.job_type = type;
-  s.last_type = type;
+  (void)ctx.request_look(req);   // The host handles a non-OK status (8.6b).
+  tracks_[v.id] = type;
 }
 
 void MwmrPlugin::on_track_confirmed(plugin::L1Context& ctx, const TrackView& v) {
@@ -137,12 +134,10 @@ void MwmrPlugin::on_look_complete(plugin::L1Context& ctx, const LookOutcome& o, 
 void MwmrPlugin::on_track_deleted(plugin::L1Context& /*ctx*/, TrackId id, EndReason /*reason*/) { tracks_.erase(id); }
 
 MwmrPlugin::TrackType MwmrPlugin::type_of_track_job(const plugin::JobView& j) const {
-  // job_type of the requested job; else the last decision of the track (a relook job made without a request,
-  // CH08 EQ-08-029); else non-manoeuvring (ADR-0100). A track has at most one requested job at a time (9.1.4), so
-  // the job of the last request is the only job with a recorded type.
+  // The latest decision sets the track priority (CH09 9.9.2).
   const auto it = tracks_.find(j.track);
   if (it == tracks_.end()) return TrackType::NON_MANEUVERING;
-  return j.id == it->second.job ? it->second.job_type : it->second.last_type;
+  return it->second;
 }
 
 double MwmrPlugin::priority(const plugin::JobView& j, Time now) const {

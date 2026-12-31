@@ -99,27 +99,6 @@ struct WindowState {
   bool seen = false;
 };
 
-// The run whose records the index holds; a different one (new run, replay, other stores) starts the index again.
-struct RunKey {
-  const RecordStores* stores = nullptr;
-  const RunStatic* rs = nullptr;
-  ViewSource source = ViewSource::NONE;
-  std::string scenario;
-  std::string policy;
-  std::int64_t seed = 0;
-  std::uint32_t run = 0;
-
-  bool matches(const ViewModel& vm) const {
-    return stores == vm.stores && rs == vm.rs && source == vm.source && vm.rs != nullptr &&
-           scenario == vm.rs->scenario_id && policy == vm.rs->policy_name && seed == vm.rs->master_seed &&
-           run == vm.rs->run_index;
-  }
-  static RunKey of(const ViewModel& vm) {
-    return RunKey{vm.stores, vm.rs, vm.source, vm.rs->scenario_id, vm.rs->policy_name, vm.rs->master_seed,
-                  vm.rs->run_index};
-  }
-};
-
 // The point the read-out shows and Ctrl+C copies (13.4.4).
 struct Readout {
   bool valid = false;
@@ -155,7 +134,7 @@ class TargetDetailPanel final : public RunObservation {
   void readout_tooltip(const Strings& str, const RunStatic* run) const;
 
   HistoryIndex index_;
-  RunKey run_;
+  std::uint64_t run_ = 0;  // RecordStore::generation() of the run whose records the index holds
   std::map<std::string, WindowState> windows_;
   Readout readout_;
   RefreshGate readout_gate_;
@@ -167,11 +146,10 @@ class TargetDetailPanel final : public RunObservation {
 };
 
 void TargetDetailPanel::sync(const ViewModel& vm) {
-  if (!run_.matches(vm)) {
-    index_.clear();
+  if (const auto run = (*vm.stores)[Ring::LOOK].generation(); run != run_) {  // a new run or another replay
     windows_.clear();
     readout_ = Readout{};
-    run_ = RunKey::of(vm);
+    run_ = run;
   }
   index_.update(*vm.stores);
 }
@@ -277,7 +255,7 @@ void TargetDetailPanel::draw_window(PanelContext& ctx, const WindowKey& key, Win
       auto it = ws.series.try_emplace(k, k, key.target ? key.id : 0).first;
       if (const TrackHistory* h = index_.track(k)) it->second.extend(*vm.stores, *h);
     }
-    // Header and notices: numeric strings change at most at gui.text_refresh_hz (13.3b.7).
+    // Header and notices: numeric strings change at most at GuiParams::text_refresh_hz (13.3b.7).
     const double hz = vm.gui != nullptr ? vm.gui->text_refresh_hz : 4.0;
     if (ws.gate.due(vm.wall_us, hz)) {
       ws.header = window_header(key, vm, ctx.str, index_);
@@ -301,7 +279,7 @@ void TargetDetailPanel::draw_window(PanelContext& ctx, const WindowKey& key, Win
       if (look_table) {
         const auto* history = index_.track(static_cast<TrackId>(key.id));
         if (history && !history->looks.empty() && ImGui::BeginTable("##look_records", 3, ImGuiTableFlags_RowBg)) {
-          ImGui::TableSetupColumn("Look ended (s)");
+          ImGui::TableSetupColumn("Ended (s)");
           ImGui::TableSetupColumn("Job ID");
           ImGui::TableSetupColumn("Status");
           ImGui::TableHeadersRow();
@@ -315,12 +293,19 @@ void TargetDetailPanel::draw_window(PanelContext& ctx, const WindowKey& key, Win
             const auto at = position_of(store, ref.seq);
             if (!at) continue;
             const auto* row = store.row(*at);
+            const auto state = vm.stores->strings.text(row[look_col::kState]);
             ImGui::TableNextRow();
-            const auto time = time_readout(ref.t_us);
-            ImGui::TableNextColumn(); ImGui::TextUnformatted(time.data(), time.data() + time.size() - 2);
-            ImGui::SetItemTooltip("%s", exact_time(ref.t_us).c_str());
+            ImGui::TableNextColumn();
+            if (state == "PENDING" || state == "RELEASED") {
+              ImGui::TextUnformatted("—");
+              ImGui::SetItemTooltip("This job still waited when the run ended.");
+            } else {
+              const auto time = time_readout(ref.t_us);
+              ImGui::TextUnformatted(time.data(), time.data() + time.size() - 2);
+              ImGui::SetItemTooltip("%s", exact_time(ref.t_us).c_str());
+            }
             ImGui::TableNextColumn(); ImGui::TextUnformatted(std::to_string(cell_as_int(row[look_col::kJob])).c_str());
-            ImGui::TableNextColumn(); ImGui::TextUnformatted(inspected_value("job_state", vm.stores->strings.text(row[look_col::kState]), {}).c_str());
+            ImGui::TableNextColumn(); ImGui::TextUnformatted(inspected_value("job_state", state, {}).c_str());
           }
           ImGui::EndTable();
         }
@@ -405,7 +390,7 @@ void TargetDetailPanel::set_readout(PanelContext& ctx, const std::string& window
                                                           {"t", time_readout(cell_as_int(row[look_col::kTerm]))}});
   } else {
     readout_.title = ctx.str.fmt("detail.readout.dwell", {{"job", std::to_string(row[dwell_col::kJob])},
-                                                           {"idx", text(dwell_col::kIdx)},
+                                                           {"idx", inspected_value("idx", text(dwell_col::kIdx), {})},
                                                            {"t", time_readout(cell_as_int(row[dwell_col::kStart]))}});
   }
 }
@@ -428,7 +413,9 @@ void TargetDetailPanel::readout_tooltip(const Strings& str, const RunStatic* run
       ImGui::TextDisabled("%.*s", static_cast<int>(label.label.size()), label.label.data());
       ImGui::TableNextColumn();
       const auto& cell = readout_.cells[i];
-      ImGui::Text("%s %.*s", cell.text.c_str(), static_cast<int>(cell.unit.size()), cell.unit.empty() ? "" : cell.unit.data());
+      const auto text = cell.name == "idx" ? inspected_value(cell.name, cell.text, cell.unit) : cell.text;
+      ImGui::Text("%s %.*s", text.c_str(), static_cast<int>(cell.unit.size()),
+                  cell.unit.empty() ? "" : cell.unit.data());
     }
     ImGui::EndTable();
   }
@@ -457,7 +444,7 @@ void TargetDetailPanel::hover(PanelContext& ctx, const WindowKey& key, PlotId pl
   hovered_ = true;
   const std::string window = key.child_id();
   const Point& p = best_series->track->points(best_series->series)[best->index];
-  // 13.3b.7: the read-out moves to another row at most at gui.text_refresh_hz, unless the mouse entered another plot.
+  // 13.3b.7: the read-out moves to another row at most at GuiParams::text_refresh_hz, unless the mouse entered another plot.
   const bool same_plot = readout_.valid && readout_.window == window && readout_.plot == plot;
   const bool other_row = !same_plot || readout_.point.seq != p.seq || readout_.series != best_series->series;
   const double hz = ctx.vm.gui != nullptr ? ctx.vm.gui->text_refresh_hz : 4.0;

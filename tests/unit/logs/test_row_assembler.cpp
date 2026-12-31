@@ -146,7 +146,7 @@ void dwell_part(RowAssembler& a, const sim::core::RowKey& k, std::int64_t start)
 
 void truth_parts(RowAssembler& a, const sim::core::RowKey& k, std::uint32_t target, bool bound) {
   const sim::core::RowKey tk = rec::dwell_truth_key(k.job, k.track, k.dwell, target);
-  rec::RowCells<cols::Dwells> s;   // sensor: 25 - 45 (rule 1)
+  rec::RowCells<cols::Dwells> s;   // sensor: 25 - 45
   s.set(cols::dwells::truth_in_gate, true);
   s.set_missing(cols::dwells::truth_gate_reason);
   s.set(cols::dwells::truth_t_us, k.dwell.start_us);

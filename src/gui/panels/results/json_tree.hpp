@@ -4,10 +4,8 @@
 // (CH12 12.7.1) in the message-table form of 13.3.4 (class <- code, rule <- rule, path <- key, text <- message,
 // source and value "-").
 //
-// SPEC-GAP: 13.2.14 asks for path search and copy path without a path syntax. Paths here: member names joined by
-// '.' (as the field table of CH12 12.7.1 writes them), array elements as [i]; a member name that is not of the form
-// [A-Za-z_$][A-Za-z0-9_$]* is written as ["<name>"] with JSON string escapes (for example
-// models[0].params["radar.omega0_db"]). The root has the empty path.
+// Search and copy use dotted member names and [i] for array elements. Quote nonidentifiers as JSON
+// strings inside brackets, for example models[0].params["radar.omega0_db"]. The root path is empty.
 #pragma once
 
 #include <cstddef>

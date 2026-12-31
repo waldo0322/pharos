@@ -17,8 +17,8 @@ constexpr Time kExactProductLimit = Time{1} << 40;
 double x_of(const LaneAxis& a, Time t) noexcept {
   const Time span = a.t_r - a.t_l;
   const Time d = t - a.t_l;
-  // (t - t_L) N_px is formed exactly and divided once, so the result is the correctly rounded quotient (as in
-  // tv_gui_gantt.py); far times (never drawn) take the plain binary64 path.
+  // Form (t - t_L) N_px exactly and divide once for a correctly rounded quotient.
+  // Far times (never drawn) take the plain binary64 path.
   const double num = (d > -kExactProductLimit && d < kExactProductLimit)
                          ? static_cast<double>(d * static_cast<Time>(a.n_px))
                          : static_cast<double>(d) * static_cast<double>(a.n_px);

@@ -51,8 +51,13 @@ std::string cell_text(const cp::CampaignFile& f, std::int64_t cell) {
 }  // namespace
 
 TEST_CASE("TV-SCN-005: cells and run IDs of exp_load_ladder.toml (EQ-10-020, EQ-10-021)", "[campaign][tv][TST-SCN-021]") {
-  const cp::CampaignFile f = read_ok(ctest::repo_root() / "campaigns" / "exp_load_ladder.toml");
+  const path file = ctest::repo_root() / "campaigns" / "exp_load_ladder.toml";
+  const cp::CampaignFile f = read_ok(file);
   CHECK(f.id == "LOAD-LADDER");
+  // The vector quotes the whole file.
+  const auto vector = sim::serial::parse_toml(ctest::read_text(ctest::repo_root() / "tests/vectors/TV-SCN-005.toml"));
+  REQUIRE(vector.ok());
+  CHECK(vector.root.find("case")->as_array().at(0).find_path("input.campaign")->as_string() == ctest::read_text(file));
   REQUIRE(f.arms.size() == 3);
   REQUIRE(f.axes.size() == 2);
   CHECK(f.axes[0].zipped);

@@ -56,6 +56,17 @@ bool same(const Kin& a, const Kin& b) {
 
 }  // namespace
 
+TEST_CASE("Hermite time differences survive a large shift of the time origin", "[targets][truthgrid][REQ-EXE-004]") {
+  GridNode a = poly_node(0);
+  GridNode b = poly_node(50000);
+  const Kin expected = hermite5(12345, a, b);
+  // At this origin a binary64 time in seconds cannot preserve the same fractional seconds.
+  constexpr Time origin = (Time{1} << 51) - 50001;
+  a.t_us += origin;
+  b.t_us += origin;
+  CHECK(same(hermite5(origin + 12345, a, b), expected));
+}
+
 TEST_CASE("TV-TGT-001 quintic Hermite reproduces a fifth-degree polynomial", "[targets][truthgrid][TV-TGT-001]") {
   const GridNode na = poly_node(100000);
   const GridNode nb = poly_node(900000);
@@ -129,10 +140,11 @@ TEST_CASE("EQ-05-002 grid restarts at every breakpoint; only the last step of a 
   for (int i = 0; i < 6; ++i) CHECK(tt::bits(end0.y.v[i]) == tt::bits(start1.y.v[i]));
   CHECK(end0.a.v[0] != start1.a.v[0]);
 
-  // a query at b_1 returns the start node of segment 1; at the end, the last node (5.1a.2)
+  // The shared boundary uses segment 1. Its shortened final step reaches xi = 1 at 300000 us,
+  // where the interpolated state matches the stored node for this trajectory (5.1a.7).
   CHECK(same(g.query(m, 120000), kin_of(start1)));
   CHECK(same(g.query(m, 300000), kin_of(e1)));
-  // at a node the stored value, between nodes the Hermite value of the same segment's neighbours
+  // A regular node returns the stored state. An interior query interpolates within its segment.
   CHECK(same(g.query(m, 50000), kin_of(g.node(m, 0, 1))));
   CHECK(same(g.query(m, 110000), hermite5(110000, g.node(m, 0, 2), g.node(m, 0, 3))));
 

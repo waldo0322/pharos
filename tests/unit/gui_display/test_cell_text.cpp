@@ -185,7 +185,8 @@ TEST_CASE("truth_filter: every truth_* column of the CH12 ring tables is a truth
   CHECK_FALSE(truth_column(Ring::DWELL, column_index(Ring::DWELL, "start_us")));
   CHECK(truth_column(Ring::DWELL_TRUTH, column_index(Ring::DWELL_TRUTH, "start_us")));
   CHECK_FALSE(truth_column(Ring::LOOK, -1));
-  CHECK_FALSE(truth_column(Ring::LOOK, 125));
+  CHECK_FALSE(truth_column(Ring::LOOK, column_index(Ring::LOOK, "dwell_us")));
+  CHECK_FALSE(truth_column(Ring::LOOK, 126));
   CHECK(column_shown(Ring::LOOK, 120, true));
   CHECK_FALSE(column_shown(Ring::LOOK, 120, false));
 }

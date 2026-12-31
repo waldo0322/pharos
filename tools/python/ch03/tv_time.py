@@ -31,7 +31,9 @@ out['correct_rounding_sample'] = {'N': N, 'div_not_CR': bad_div, 'mul_not_CR': b
 # 2) round trip llround(to_seconds(t)*1e6) == t
 def llround(x):
     # C llround: half away from zero
-    return int(math.floor(x + 0.5)) if x >= 0 else -int(math.floor(-x + 0.5))
+    q = abs(Fraction(x))
+    n = math.floor(q + Fraction(1, 2))
+    return n if x >= 0 else -n
 def rt(ti):
     s = float(ti) / 1e6
     return llround(s * 1e6) == ti

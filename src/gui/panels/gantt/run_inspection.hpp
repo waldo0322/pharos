@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "gui/app/panel.hpp"
+#include "gui/display/ring_columns.hpp"
 #include "gui/model/display_text.hpp"
 
 namespace sim::gui {
@@ -21,6 +22,25 @@ inline bool queue_at_end(const ViewModel& vm) noexcept {
            (vm.head && vm.head->stop && vm.head->stop->t_us >= 0 ? vm.head->stop->t_us : vm.rs->t_end_us));
 }
 
+// The time of the last snapshot of a live run that ended without a snapshot of its end, as after an error of a policy.
+// The figures of this snapshot are not the final ones.
+inline std::optional<Time> last_update(const ViewModel& vm) noexcept {
+  if (vm.source != ViewSource::LIVE || !vm.head || vm.head->boundary == Boundary::END ||
+      (vm.state != GuiState::FINISHED && vm.state != GuiState::ABORTED)) return std::nullopt;
+  return std::max<Time>(0, vm.head->t_us);
+}
+// The words that name this time beside a figure.
+inline std::string last_update_text(Time t, const Strings& str) {
+  return str.fmt("scene.last_update", {{"t", time_readout(t)}});
+}
+
+// The number in a caption of the waiting jobs. A run stopped below L3 records only the jobs that left the queue before
+// the stop.
+inline std::string waiting_count(const ViewModel& vm, bool at_end) {
+  const auto count = grouped_integer(static_cast<std::int64_t>(vm.unstarted.size()));
+  return vm.waiting_recorded ? count : at_end ? "not recorded" : count + " recorded";
+}
+
 // Owned copies survive both frame changes and eviction from the live record stores.
 struct InspectionField {
   std::string name, value, unit;
@@ -29,6 +49,7 @@ struct InspectionField {
   bool exact_only = false;
   std::string recorded_key;
   std::string copy_unit, missing_hint;
+  std::string explanation = {};  // the tooltip of the value
 };
 
 inline std::string readable_token(std::string_view token) {
@@ -41,13 +62,19 @@ inline std::string readable_token(std::string_view token) {
 }
 
 inline std::string track_end_reason(std::string_view reason) {
-  if (reason == "SCENARIO_END") return "Scenario ended";
-  if (reason == "COVERAGE_EXIT") return "Left coverage";
-  if (reason == "SHED") return "Dropped by the policy";
   if (reason == "DELETED" || reason == "TRACK_DELETE" || reason == "EXISTENCE" || reason == "COUNT_K" ||
-      reason == "SCORE" || reason == "NO_UPDATE" || reason == "COVARIANCE" || reason == "REJECT" ||
-      reason == "INIT_FAIL") return "Deleted by the tracker";
-  return reason.empty() ? "Unavailable" : variant_cell(reason);
+      reason == "SCORE" || reason == "NO_UPDATE" || reason == "COVARIANCE" || reason == "INIT_FAIL")
+    return "Deleted by the tracker";
+  return outcome_cell(reason);
+}
+
+// Whether a detail field in microseconds holds a duration and not a point in time.
+inline bool duration_field(std::string_view name) {
+  if (name == "wait_us") return true;   // composed by the timeline, no recorded column
+  for (const Ring ring : {Ring::LOOK, Ring::OCC})
+    for (const auto& column : display::ring_columns(ring))
+      if (column.name == name) return column.quantity == display::Quantity::DURATION;
+  return false;
 }
 
 inline std::string inspected_value(std::string_view name, std::string_view raw, std::string_view unit) {
@@ -67,12 +94,16 @@ inline std::string inspected_value(std::string_view name, std::string_view raw, 
     if (raw == "SEARCH") return "Search";
   }
   if (name == "clamped") return raw == "1" ? "Yes" : "No";
-  if (const auto entry = variant_text(raw); entry.recognized) return entry.name;
+  // Names that a policy or a scenario defines stay as recorded.
+  if (name == "tag" || name == "Tag" || name == "Counter" || name == "Decision" || name == "Scenario ID") return std::string(raw);
+  const bool outcome = name == "reason" || name == "end_cause";
+  if (const auto entry = outcome ? outcome_text(raw) : variant_text(raw); entry.recognized) return entry.name;
   if (unit == "µs" || name.ends_with("_us")) {
     Time us = 0;
     const auto end = raw.data() + raw.size();
     const auto parsed = std::from_chars(raw.data(), end, us);
-    if (parsed.ec == std::errc{} && parsed.ptr == end) return time_readout(us);
+    if (parsed.ec == std::errc{} && parsed.ptr == end)
+      return name == "dwell_us" ? txt_ms(us) + " ms" : duration_field(name) ? duration_readout(us) : time_readout(us);
   }
   double value = 0;
   const auto end = raw.data() + raw.size();
@@ -83,7 +114,8 @@ inline std::string inspected_value(std::string_view name, std::string_view raw, 
     if (unit == "m") { value /= 1000; unit = "km"; }
     const bool probability = unit == "prob." || name == "Existence probability" || name == "Estimated detection probability";
     if (unit == "prob.") unit = {};
-    if (unit == "s") return time_readout(static_cast<Time>(std::llround(value * 1e6)));
+    // The values in seconds are table texts. A time in them ends at the millisecond, a short duration does not.
+    if (unit == "s") return duration_readout(static_cast<Time>(std::llround(value * 1e6)));
     if (probability || !unit.empty() || raw.find_first_of(".eE") != raw.npos) {
       if (probability) return probability_text(value);
       if (unit == "km" || unit == "°") return decimal_text(value,3) + (unit == "°" ? "°" : " km");
@@ -99,9 +131,10 @@ struct RecordLabel {
 };
 
 inline RecordLabel record_label(std::string_view key, const RunStatic* run = nullptr, bool dwell = false, bool evaluator = false) {
-  if (dwell && key == "start_us") return {key, "Dwell start", "Time this dwell began on the beam."};
+  if (dwell && key == "start_us") return {key, "Dwell start", "Time this dwell began on the antenna."};
   if (dwell && key == "end_us") return {key, "Dwell finish", "Time this dwell ended."};
   if (dwell && key == "idx") return {key, "Dwell", "Position of this dwell within its look, starting at 1."};
+  if (dwell && key == "track_id") return {key, "Scheduled track", "Track that this look was scheduled for."};
   if (evaluator && key == "t_evt_us") return {key, "Outcome decided at", "Time the evaluator decided the target outcome."};
   if (key == "mu_0" || key == "mu_1" || key == "mu_2") {
     std::string_view label = "Model probability · model unavailable";
@@ -135,7 +168,7 @@ inline RecordLabel record_label(std::string_view key, const RunStatic* run = nul
       {"n_rows", "Recorded rows", "Number of target rows for this dwell. At zero, all target fields are empty."},
       {"row", "Row number", "Truth row index within the dwell (0-based)."},
       {"truth_target_id", "Simulated target ID", "ID of the simulated target described by this row."},
-      {"truth_bound", "Target assigned", "1 if the track is associated with this target when the row is written. Zero if there is no track or association."},
+      {"truth_bound", "Target linked to track", "1 for the target linked to the track, even if the look ends the track. 0 for every other target and in a look without a track."},
       {"truth_in_gate", "Target inside gate", "1 if the sensor included this target in the dwell calculation."},
       {"truth_gate_reason", "Gate decision", "First failed inclusion condition. Empty for an in-gate target."},
       {"truth_t_us", "Target sample time", "Time used to sample the target's actual state."},
@@ -150,7 +183,7 @@ inline RecordLabel record_label(std::string_view key, const RunStatic* run = nul
       {"truth_pointing_loss_db", "Pointing loss", "Signal loss attributed to the beam pointing away from the target."},
       {"truth_scan_gain_db", "Scan gain", "Antenna gain at this scan angle."},
       {"truth_doppler_loss_db", "Doppler loss", "Doppler mismatch loss."},
-      {"truth_illum", "Target illuminated", "Illumination sequence number for the fluctuation sample."},
+      {"truth_illum", "Illumination count", "Illumination sequence number for the fluctuation sample."},
       {"truth_bin_det", "Target bin detected", "A detection occurred in the target's bin (with non-coherent integration: the look's decision)."},
       {"truth_det_id", "Target detection ID", "Detection ID of that bin; empty without a detection."},
       {"truth_n_contrib", "Contributing targets", "Number of contributing targets of the bin."},
@@ -171,7 +204,7 @@ inline RecordLabel record_label(std::string_view key, const RunStatic* run = nul
       {"angle_src", "Angle source", "Method used to measure the angles. Sensor detections use monopulse."},
       {"domain_warn", "Angle-domain warning", "1 if the sensor issued an angle-domain warning for this detection, otherwise 0."},
       {"assoc", "Association result", "How the tracker used this detection."},
-      {"assoc_track_id", "Assigned track", "Track the detection was assigned to or created (empty when the detection was not assigned)."},
+      {"assoc_track_id", "Assigned track", "Track that received the detection. Empty when the detection was not assigned."},
       {"truth_provenance", "Detection origin", "ID of the simulated target attributed to this measurement. Empty for a false alarm."},
       {"truth_false_alarm", "False alarm", "1 if the sensor detected noise with no contributing targets, otherwise 0."},
       {"look_no", "Look number", "Sequence number of this completed look on its track, starting at one. Empty for search or unfinished jobs."},
@@ -203,7 +236,7 @@ inline RecordLabel record_label(std::string_view key, const RunStatic* run = nul
       {"y4_lin", "Detection score · dwell 5", "Assigned detection statistic for dwell 5. Empty if no value was recorded for that dwell."},
       {"y5_lin", "Detection score · dwell 6", "Assigned detection statistic for dwell 6. Empty if no value was recorded for that dwell."},
       {"nis", "NIS", "Normalized innovation squared. Measures the measurement residual relative to its predicted uncertainty."},
-      {"nis_dim", "Innovation dimension", "Measurement dimension."},
+      {"nis_dim", "Innovation dimension", "Number of measurement dimensions in the discrepancy statistic (three)."},
       {"meas_t_us", "Measurement time", "Time stamp of the measurement."},
       {"meas_r_m", "Measured range", "Measured range."},
       {"meas_b_rad", "Measured bearing", "Measured bearing."},
@@ -239,25 +272,25 @@ inline RecordLabel record_label(std::string_view key, const RunStatic* run = nul
       {"cov_44", "Covariance 4, 4", "Estimated error variance of north velocity after the update."},
       {"cov_45", "Covariance 4, 5", "Estimated error covariance between north velocity and up velocity after the update."},
       {"cov_55", "Covariance 5, 5", "Estimated error variance of up velocity after the update."},
-      {"cons_miss", "Consecutive looks without detection", "Number of successive looks at this track that ended without a detection."},
+      {"cons_miss", "Consecutive looks without detection", "Consecutive own looks without a detection assigned to this track, this look included. Zero when this look has one. An update from another track's look also restarts the count."},
       {"n_opp_updates", "Opportunistic updates", "Number of other tracks updated with this look's detections."},
       {"deleted", "Track deleted", "The track ended in this look's processing."},
       {"delete_reason", "Deletion reason", "Why this track was deleted. Empty if the look did not end it."},
       {"truth_aim_r_m", "Target range at pointing", "Actual target range at the commanded aim time."},
       {"truth_aim_b_rad", "Target bearing at pointing", "Actual target bearing at the commanded aim time."},
       {"truth_aim_e_rad", "Target elevation at pointing", "Actual target elevation at the commanded aim time."},
-      {"aim_err_r_m", "Range pointing error", "Difference between the target range and the commanded range at the aim time."},
-      {"aim_err_b_rad", "Bearing pointing error", "Angular difference in bearing between the target and the commanded pointing direction, wrapped at half a turn."},
-      {"aim_err_e_rad", "Elevation pointing error", "Angular difference in elevation between the target and the commanded pointing direction."},
+      {"aim_err_r_m", "Range pointing error", "Commanded range minus actual target range at the aim time."},
+      {"aim_err_b_rad", "Bearing pointing error", "Commanded bearing minus actual target bearing at the aim time, wrapped at half a turn."},
+      {"aim_err_e_rad", "Elevation pointing error", "Commanded elevation minus actual target elevation at the aim time."},
       {"aim_err_cross_m", "Cross-range pointing error", "Distance across the line of sight corresponding to the beam's angular pointing error."},
-      {"aim_err_b_bw", "Bearing error in beamwidths", "Bearing pointing error divided by bearing beamwidth."},
-      {"aim_err_e_bw", "Elevation error in beamwidths", "Elevation pointing error divided by elevation beamwidth."},
-      {"truth_p_e_m", "Target position · east", "Simulated position east of the target at this dwell."},
-      {"truth_p_n_m", "Target position · north", "Simulated position north of the target at this dwell."},
-      {"truth_p_u_m", "Target position · up", "Simulated position up of the target at this dwell."},
-      {"truth_v_e_mps", "Target velocity · east", "Simulated velocity east of the target at this dwell."},
-      {"truth_v_n_mps", "Target velocity · north", "Simulated velocity north of the target at this dwell."},
-      {"truth_v_u_mps", "Target velocity · up", "Simulated velocity up of the target at this dwell."},
+      {"aim_err_b_bw", "Bearing error in beamwidths", "Bearing pointing error divided by bearing beamwidth, with the sign of that error."},
+      {"aim_err_e_bw", "Elevation error in beamwidths", "Elevation pointing error divided by elevation beamwidth, with the sign of that error."},
+      {"truth_p_e_m", "Target position · east", "Simulated position east of the target at the time of the compared estimate."},
+      {"truth_p_n_m", "Target position · north", "Simulated position north of the target at the time of the compared estimate."},
+      {"truth_p_u_m", "Target position · up", "Simulated position up of the target at the time of the compared estimate."},
+      {"truth_v_e_mps", "Target velocity · east", "Simulated velocity east of the target at the time of the compared estimate."},
+      {"truth_v_n_mps", "Target velocity · north", "Simulated velocity north of the target at the time of the compared estimate."},
+      {"truth_v_u_mps", "Target velocity · up", "Simulated velocity up of the target at the time of the compared estimate."},
       {"truth_a_mps2", "Target acceleration", "Size of the target's actual acceleration used in the maneuver test."},
       {"est_err_pos_m", "Position error", "Distance between the estimated and actual positions."},
       {"est_err_vel_mps", "Velocity error", "Magnitude of the difference between the estimated and actual velocities."},
@@ -302,27 +335,28 @@ inline RecordLabel record_label(std::string_view key, const RunStatic* run = nul
       {"occ_confirm_us", "Track confirmation time", "Recorded track confirmation time inside this beam-occupancy interval (µs)."},
       {"occ_search_us", "Search time", "Recorded search time inside this beam-occupancy interval (µs)."},
       {"occ_sw_us", "Switching time", "Recorded switching time inside this beam-occupancy interval (µs)."},
-      {"occ_stop_decision_us", "Beam-stop time", "Recorded time the beam was stopped for a decision inside this beam-occupancy interval (µs)."},
+      {"occ_stop_decision_us", "Decision-hold time", "Recorded time spent in decision holds inside this beam-occupancy interval (µs)."},
       {"occ_reserved_us", "Reserved time", "Recorded reserved time inside this beam-occupancy interval (µs)."},
       {"occ_idle_us", "Idle time", "Recorded idle time inside this beam-occupancy interval (µs)."},
       {"job_id", "Job ID", "Identifies the job within this run."},
       {"task_kind", "Job kind", "Job: a request for beam time that the scheduler dispatches."},
       {"job_state", "Job state", "Recorded execution state of this job."},
       {"kind", "Job kind", "Job: a request for beam time that the scheduler dispatches."},
-      {"track_id", "Track ID", "Identifies the associated radar estimate."},
+      {"track_id", "Track ID", "Identifies the track that this record concerns."},
       {"target_id", "Target ID", "Identifies the simulated target."},
-      {"release_req_us", "Requested release", "Time the policy requested before any adjustment for minimum revisit spacing."},
-      {"release_us", "Release", "Time the job became eligible after any adjustment for minimum revisit spacing."},
-      {"start_us", "Start", "Time beam execution began (µs)."},
+      {"release_req_us", "Requested release", "Release time requested for the job, before any adjustment for minimum revisit spacing."},
+      {"release_us", "Release", "Time from which the job may run, after any adjustment for minimum revisit spacing."},
+      {"start_us", "Start", "Time the job started on the antenna (µs)."},
       {"end_us", "Finish", "Time recorded execution finished (µs)."},
       {"planned_end_us", "Planned finish", "The current schedule provides this end time while the recorded finish is pending (µs)."},
       {"deadline_us", "Deadline", "Absolute due time (µs)."},
       {"wait_us", "Wait", "Elapsed time from release until execution began (µs)."},
       {"lateness_us", "Lateness", "Signed finish time minus deadline (µs)."},
       {"k", "Dwells per look", "Dwell: one transmit-receive interval of a look."},
+      {"dwell_us", "Dwell length", "Length of each dwell of this look."},
       {"truth_rcs_m2", "RCS", "Radar cross section (m²). Describes how strongly the simulated target reflects radar energy on this dwell."},
       {"truth_obs_snr_lin", "Target-cell return", "Observed score, including noise, in the simulated target’s cell (linear)."},
-      {"snr_lin", "Assigned detection score", "The assigned detection statistic in this look’s recording context (linear)."},
+      {"snr_lin", "Detection score", "Observed signal-to-noise statistic of this detection, integrated across dwells when applicable (linear)."},
       {"pd_hat_used", "Estimated detection probability", "The tracker’s detection-probability estimate used for this look (probability)."},
       {"p_exist", "Existence probability", "Estimated probability that this track represents an actual target."},
       {"wf0", "First waveform", "Identifies the radar pulse pattern used for the first dwell, recorded when the job finishes."},
@@ -332,12 +366,12 @@ inline RecordLabel record_label(std::string_view key, const RunStatic* run = nul
       {"TRACK", "Track", "Beam time observing established tracks."},
       {"INIT", "Start tracks", "Beam time starting new tracks."},
       {"CONFIRM", "Confirm tracks", "Beam time of Confirm tracks jobs."},
-      {"SEARCH", "Search", "Beam time spent looking for new tracks."},
-      {"DEC", "Beam stops", "Beam time charged to a decision (µs)."},
-      {"STOP", "Beam stops", "Time the beam was stopped for a policy decision."},
+      {"SEARCH", "Search", "Beam time of search jobs."},
+      {"DEC", "Decision holds", "Beam time charged to a decision (µs)."},
+      {"STOP", "Decision holds", "Time the antenna was held for a policy decision."},
       {"BLOCK", "Reserved", "Time reserved in the schedule."},
       {"SWITCH", "Switching", "Time charged for beam switching."},
-      {"Idle", "Idle", "Elapsed time with no recorded beam activity in this interval."},
+      {"Idle", "Idle", "Elapsed time with no recorded antenna activity in this interval."},
       {"RSV", "Reserved", "Time reserved in the schedule (µs)."},
       {"t_sw", "Switching", "Time charged for beam switching (µs)."},
       {"i1", "Integer 1", "Event argument. Meaning and unit depend on the event type."},
@@ -351,6 +385,7 @@ inline RecordLabel record_label(std::string_view key, const RunStatic* run = nul
 
 struct InspectedRecord {
   std::string title, outcome;
+  std::string note;  // one sentence below the fields, empty for none
   Time inspected = 0;
   std::int64_t restamped_wall_us = -1;  // ViewModel::wall_us of the frame that last set inspected to the display time
   TrackId track = 0;
@@ -410,7 +445,19 @@ struct RunInspection {
   std::uint64_t follow_request = 0;
   std::uint64_t selection_revision = 0;
   std::string source;
+  std::string recording;  // manifest hash of the recording that source holds
   std::uint64_t epoch = 0;
+
+  // Recordings at different levels can have the same result hash.
+  static std::string_view recording_id(const auto& folder) noexcept { return folder.manifest_hash; }
+
+  // True when the pane has to start again: another source, another live run of the same source, or another recording in
+  // the same folder. current_recording is empty for a live run and while a recording loads.
+  bool outdated(std::string_view current_source, std::string_view current_recording, std::uint64_t live_epoch,
+                bool live) const {
+    if (source != current_source || (live && epoch != live_epoch)) return true;
+    return !current_recording.empty() && !recording.empty() && recording != current_recording;
+  }
 
   void select(InspectedRecord record) {
     ++selection_revision;

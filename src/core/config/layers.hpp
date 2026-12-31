@@ -48,9 +48,6 @@ struct Merged {
   // Class keys a child class received from its parent (10.2.5): no declarations of the child, so dropping them
   // with an unused child warns nothing (the parent's own declarations are warned where they stand).
   std::set<std::string, std::less<>> inherited;
-  // The parent of every class that declared inherit (child -> parent), kept after inherit is removed: the
-  // REFERENCE_CHANGED comparison of an inheriting class uses the parent's registry values (CH10 10.1.6).
-  std::map<std::string, std::string, std::less<>> class_parents;
 
   // Source of the value or table at key; the registry when no layer set it (CH10 10.5.3).
   Source source_of(std::string_view key) const;

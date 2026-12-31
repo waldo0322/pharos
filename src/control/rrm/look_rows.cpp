@@ -73,6 +73,7 @@ void ResourceManager::fill_look_row(JobId id, Time now) {
   }
   c.rel_deadline_us = j.deadline_us - j.release_us;
   c.k = j.k;
+  c.dwell_us = j.dwell_us;
   c.clamped = j.clamped;
   if (r.next != 0) {
     const JobRecord& n = *jobs_.find(r.next);

@@ -2,12 +2,19 @@
 #include "gui/model/record_store.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <utility>
 
 namespace sim::gui {
 
+std::uint64_t RecordStore::next_generation() noexcept {
+  static std::atomic<std::uint64_t> last{0};  // the replay fills its stores on another thread
+  return ++last;
+}
+
 void RecordStore::reset(Ring ring, std::size_t cap_rows) {
   ring_ = ring;
+  generation_ = next_generation();
   cap_ = cap_rows;
   pages_.clear();
   capacity_ = 0;
@@ -91,6 +98,7 @@ void RecordStores::reset(const GuiParams& p, bool capped) {
     rings[q].reset(r, capped ? static_cast<std::size_t>(history_cap(p, r)) : 0);
   }
   strings.clear();
+  ended_look.clear();
 }
 
 std::uint64_t RecordStores::missed_total() const noexcept {

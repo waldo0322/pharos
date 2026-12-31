@@ -47,6 +47,14 @@ struct RecSink final : TrackManagerSink {
   std::vector<std::string> warns;
   std::vector<DetectionId> unassoc;
   std::vector<DetectionId> consumed_ids;
+  DetectionId last_detection = 0;
+  core::records::Assoc last_use{};
+  TrackId last_user = 0;
+  void detection_use(DetectionId det, core::records::Assoc use, TrackId id, Time) override {
+    last_detection = det;
+    last_use = use;
+    last_user = id;
+  }
   std::set<TrackId> running;
   int pdest_updates = 0;
   void enqueue_track_init(TrackId id, Time t) override { init_q.emplace_back(id, t); }
@@ -304,8 +312,12 @@ TEST_CASE("7.2.2 range-only update of a domain_warn detection", "[tracker][manag
   const TrackRecord& r = s.sink.recs.back();
   CHECK(r.kind == TrackRecordKind::UPDATE);
   CHECK(r.m_dim == 1);
+  // EQ-11-021: the record covers the range alone, the track view keeps the gate statistic over three components.
+  CHECK(tt::rel(r.d2, r.nu_first.v[0] * r.nu_first.v[0] / r.s_first.m[0][0]) < 1e-12);
+  CHECK(r.d2 < r.det_d2.front());
   CHECK(after->n_hits == before.n_hits + 1);
   CHECK(after->nis_dim == 3);
+  CHECK(same_bits(after->nis_last, r.det_d2.front()));
   // meas_last keeps the value of the last ACQUIRE fix (7.6.5).
   REQUIRE(after->meas_last.has_value());
   CHECK(after->meas_last->t_meas_us == before.meas_last->t_meas_us);
@@ -352,6 +364,40 @@ TEST_CASE("7.2.2 range-only update of a domain_warn detection", "[tracker][manag
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+TEST_CASE("EQ-11-021: a flagged first dwell uses range and a later detection uses angles", "[tracker][manager]") {
+  for (int i = 1; i <= 3; ++i) {
+    CAPTURE(i);
+    Scene s(tt::two_look_init());
+    const TrackId id = start_track(s, kT1, 1000000, 0);
+    const LookExec L = s.look(id, core::DwellKind::TRACK, 2000000, 3);
+    auto first = s.det(kT1, L.ts_us, 10, i * 0.2e-3, -0.1e-3);
+    first.range_m += i * 8.0;
+    first.domain_warn = true;
+    auto second = s.det(kT1, L.ts_us + 1000, 10, -0.2e-3, i * 0.3e-3);
+    second.rho_be = -0.2;
+    auto last = s.det(kT1, L.ts_us + 2000, 10);
+    last.domain_warn = true;
+    const std::size_t n = s.sink.recs.size();
+    s.run(L, {{first}, {second}, {last}});
+    REQUIRE(s.sink.recs.size() == n + 2);
+    CHECK(same_bits(s.sink.outcomes.back().nis, s.sink.recs[n].det_d2.front()));
+    CHECK(same_bits(s.tm.view(id)->nis_last, s.sink.recs[n + 1].det_d2.front()));
+    const LookExec next = s.look(id, core::DwellKind::TRACK, 3000000, 1);
+    s.run(next, {{s.det(kT1, next.ts_us, 10, 0.1e-3, -i * 0.2e-3)}});
+    REQUIRE(s.sink.recs.size() == n + 3);
+    const auto& range = s.sink.recs[n];
+    const auto& angles = s.sink.recs[n + 1];
+    const auto& full = s.sink.recs[n + 2];
+    REQUIRE(range.m_dim == 1);
+    REQUIRE(angles.m_dim == 2);
+    REQUIRE(full.m_dim == 3);
+    CHECK(tt::rel(range.d2, range.nu_first.v[0] * range.nu_first.v[0] / range.s_first.m[0][0]) < 1e-12);
+    CHECK(tt::rel(angles.d2, tt::angle_statistic(angles.nu_first, angles.s_first)) < 1e-12);
+    CHECK(same_bits(full.d2, full.det_d2.front()));
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // 7.6.5: one group per dwell with detections, one update per group; later groups gate on the new posterior.
 // ---------------------------------------------------------------------------------------------------------------
 TEST_CASE("7.6.5 two measurement-time groups in one BLAIR-OR look", "[tracker][manager]") {
@@ -374,7 +420,10 @@ TEST_CASE("7.6.5 two measurement-time groups in one BLAIR-OR look", "[tracker][m
   const Track* t = s.tm.track(id);
   REQUIRE(t != nullptr);
   CHECK(t->meas_last->t_meas_us == d0.t_meas_us);
-  CHECK(same_bits(t->nis_last, b.d2));
+  CHECK(same_bits(a.d2, a.det_d2.front()));
+  CHECK(tt::rel(b.d2, tt::angle_statistic(b.nu_first, b.s_first)) < 1e-12);
+  CHECK(b.d2 < b.det_d2.front());
+  CHECK(same_bits(t->nis_last, b.det_d2.front()));
   CHECK(same_bits(s.sink.outcomes.back().nis, a.d2));  // first_gate of the look
   CHECK(t->pdest.window.back().det);
   // The UPDATE record carries the mode probabilities and the existence probability at the record (CH12 12.8.3).
@@ -391,6 +440,8 @@ TEST_CASE("7.6.5 two measurement-time groups in one BLAIR-OR look", "[tracker][m
   CHECK(s.sink.recs[n1 + 1].det_ids.size() == 1);
   CHECK(s.sink.recs[n1].m_dim == 3);
   CHECK(s.sink.recs[n1 + 1].m_dim == 2);
+  const auto& angles = s.sink.recs[n1 + 1];
+  CHECK(tt::rel(angles.d2, tt::angle_statistic(angles.nu_first, angles.s_first)) < 1e-12);
   CHECK(s.sink.recs[n1 + 1].t_post_us == L2.ts_us);
 }
 
@@ -620,7 +671,7 @@ TEST_CASE("TV-TRK-024 M-OF-N and EXISTENCE confirmation through the manager", "[
 // ---------------------------------------------------------------------------------------------------------------
 TEST_CASE("EQ-07-044 existence update with false alarms ON (GNN), k = 1 and k = 3", "[tracker][manager]") {
   // N_z of the GNN case: N(nu_c; 0, S_c) under COMBINED (here with the reference gate: the pinned value,
-  // bit for bit) and N-bar = sum_j mu-_j N(nu_j; 0, S_j) under the default MODE-UNION (7.8 EQ-07-044, 7.15 #28).
+  // bit for bit) and N-bar = sum_j mu-_j N(nu_j; 0, S_j) under the default MODE-UNION (7.8 EQ-07-044).
   for (const bool mode_gate : {false, true}) {
     for (const int k : {1, 3}) {
       TrackerConfig cfg = mode_gate ? tt::two_look_init() : tt::legacy_gate(tt::two_look_init());
@@ -800,8 +851,67 @@ TEST_CASE("7.7.2 W-CUEDUP for a cue on a live track", "[tracker][manager]") {
   CHECK(dup == 1);
 }
 
-TEST_CASE("A LOOK_END whose track ended is processed without an own track", "[tracker][manager]") {
+TEST_CASE("OWN-ECHO restricts acquisition and tracking to the scheduled track", "[tracker][manager][REQ-RAD-038]") {
+  using A = core::records::Assoc;
+  const Target neighbor{Vec<3>{{0.0, 80000.0, 5000.0}}, Vec<3>{}};
+  for (const bool pda : {false, true}) {
+    for (const bool acquire : {false, true}) {
+      for (const bool overlap : {false, true}) {
+        for (const bool own : {false, true}) {
+          CAPTURE(pda, acquire, overlap, own);
+          TrackerConfig cfg = tt::two_look_init();
+          cfg.own_echo = own;
+          if (pda) {
+            cfg.assoc = AssocVariant::IPDA_PDA;
+            cfg.false_alarms_on = true;
+            cfg.opportunistic = false;
+          }
+          Scene s(cfg);
+          const TrackId b = start_track(s, neighbor, 1000000, 0);
+          // In the overlap case the detection is at B, offset in range from A.
+          Target scheduled = overlap ? neighbor : kT2;
+          if (overlap) scheduled.p0.v[1] += acquire ? 30.0 : 150.0;
+          const TrackId a = start_track(s, scheduled, 1500000, 1, acquire ? 0 : 2);
+          REQUIRE(s.tm.view(a) != nullptr);
+          REQUIRE(s.tm.view(a)->status == (acquire ? TrackStatus::INIT : TrackStatus::CONFIRMED));
+          const auto before = *s.tm.view(b);
+          const auto L = s.look(a, acquire ? core::DwellKind::INIT : core::DwellKind::TRACK,
+                                acquire ? 1500000 : 3000000, 1);
+          const auto d = s.det(neighbor, L.ts_us, 10);
+          s.sink.unassoc.clear();
+          s.sink.consumed_ids.clear();
+          s.run(L, {{d}});
+          const auto& o = s.sink.outcomes.back();
+          // PDA reserves A's gate set before GNN, except in acquisition.
+          const bool hit = overlap && (own || (pda && !acquire));
+          const bool to_b = !own && !hit;
+          const bool opportunistic = to_b && !pda;
+          CHECK(o.track_id == a);
+          CHECK(o.detected == hit);
+          CHECK(o.consecutive_misses_after == (hit ? 0 : 1));
+          CHECK(o.n_opp_updates == (opportunistic ? 1 : 0));
+          CHECK(s.sink.last_detection == d.id);
+          const A use = hit ? A::OWN : opportunistic ? A::OPPORTUNISTIC : to_b ? A::CONSUMED : A::NO_ASSOC;
+          CHECK(s.sink.last_use == use);
+          CHECK(s.sink.last_user == (hit ? a : to_b ? b : 0));
+          CHECK(s.sink.unassoc == (own && !overlap ? std::vector{d.id} : std::vector<DetectionId>{}));
+          CHECK(s.sink.consumed_ids == (to_b && pda ? std::vector{d.id} : std::vector<DetectionId>{}));
+          const auto& after = *s.tm.view(b);
+          CHECK(after.n_opp == before.n_opp + (opportunistic ? 1 : 0));
+          CHECK(after.n_looks == before.n_looks);
+          CHECK(after.n_hits == before.n_hits);
+          CHECK(after.consecutive_misses == before.consecutive_misses);
+          CHECK(after.t_last_update_us == (opportunistic ? L.ts_us : before.t_last_update_us));
+        }
+      }
+    }
+  }
+}
+
+TEST_CASE("A LOOK_END whose track ended is processed without an own track", "[tracker][manager][REQ-RAD-038]") {
   TrackerConfig cfg = tt::two_look_init();
+  SECTION("SUPERPOSE-ALL") { cfg.own_echo = false; }
+  SECTION("OWN-ECHO") { cfg.own_echo = true; }
   Scene s(cfg);
   const TrackId a = start_track(s, kT1, 1000000, 0);
   const TrackId b = start_track(s, kT2, 1500000, 1);
@@ -813,8 +923,8 @@ TEST_CASE("A LOOK_END whose track ended is processed without an own track", "[tr
   const Target stray{Vec<3>{{-30000.0, 70000.0, 2000.0}}, Vec<3>{{0.0, 0.0, 0.0}}};
   s.run(L, {{s.det(kT2, L.ts_us, 10), s.det(stray, L.ts_us, 40)}});
   REQUIRE(s.tm.view(b) != nullptr);
-  CHECK(s.tm.view(b)->n_opp == 1);                 // opportunistic update of the other track
-  CHECK(s.sink.unassoc.size() == un0 + 1);         // the stray detection
+  CHECK(s.tm.view(b)->n_opp == (cfg.own_echo ? 0 : 1));
+  CHECK(s.sink.unassoc.size() == un0 + (cfg.own_echo ? 2 : 1));
   CHECK(s.sink.outcomes.size() == out0);           // no LookOutcome
   CHECK(s.sink.hook_deleted.size() == hooks0);
 }

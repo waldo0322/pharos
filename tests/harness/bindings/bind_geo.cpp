@@ -287,6 +287,7 @@ void geo_021(const CaseContext& cx, Actuals& out) {
     if (geo::enu_to_rbe(s, geo::sphere_to_enu(s, mid, 0.0, ht)).range_m < slant) lo = mid;
     else hi = mid;
   }
+  // The flat value uses the 80 km slant range as the horizontal distance.
   out.f64("flat_e_deg", deg(std::atan2(ht, slant)));
   out.f64("arc_m", mid);
   out.f64("curved_e_deg", deg(geo::enu_to_rbe(s, geo::sphere_to_enu(s, mid, 0.0, ht)).e_rad));

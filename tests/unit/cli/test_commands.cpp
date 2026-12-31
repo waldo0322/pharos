@@ -2,8 +2,9 @@
 // The commands of CH02 2.5.1 in-process (run_arguments with captured output): --version (2.5.6), --help, --list,
 // --run (exit codes, OUTPUT_EXISTS, --overwrite, a rejected configuration, an output root that cannot be made, the
 // plug-in of an extension entry), --validate (the cell, message and summary lines of 2.5.3 against the manifest of the
-// same scenario or of the campaign cells' first runs; one read of each input file), --campaign (the campaign folder
-// of CH12 12.10.1), --model-card, GUI mode with and without a GUI entry, and the commands that are not built yet.
+// same scenario or of the campaign cells' first runs; one read of each input file), both on targets that stage S3
+// refuses, --campaign (the campaign folder of CH12 12.10.1), --model-card and its output lock, GUI mode with and without
+// a GUI entry, and the commands that are not built yet.
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -13,6 +14,7 @@
 #include <windows.h>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <atomic>
@@ -37,9 +39,12 @@
 #include "core/serial/json.hpp"
 #include "core/serial/number.hpp"
 #include "core/serial/schema.hpp"
+#include "core/utf8_path.hpp"
 #include "generated/build_info.hpp"
 #include "log/manifest.hpp"
+#include "log/run_folder.hpp"
 #include "unit/cli/cli_test_util.hpp"
+#include "world/scenario/resolver.hpp"
 
 namespace {
 
@@ -47,13 +52,13 @@ namespace fs = std::filesystem;
 using clitest::Result;
 
 std::string scenario(std::string_view name) {
-  return clitest::u8string(clitest::repo_root() / "scenarios" / clitest::u8path(std::string(name) + ".toml"));
+  return clitest::u8string(clitest::repo_root() / "scenarios" / sim::core::path_from_utf8(std::string(name) + ".toml"));
 }
 
 // The only run folder below <out>/<scenario id>/ (CH12 12.1.1).
 fs::path run_folder(const fs::path& out, std::string_view scenario_id) {
   fs::path found;
-  for (const auto& e : fs::directory_iterator(out / clitest::u8path(scenario_id)))
+  for (const auto& e : fs::directory_iterator(out / sim::core::path_from_utf8(scenario_id)))
     if (e.is_directory()) found = e.path();
   return found;
 }
@@ -161,6 +166,77 @@ TEST_CASE("--help and --list", "[cli][list]") {
   CHECK(x.err.rfind("E-CFG CLI_VALUE argv#1 ", 0) == 0);
 }
 
+TEST_CASE("--run protects results left by an interrupted overwrite", "[cli][run]") {
+  const fs::path out = clitest::fresh_dir("cmd_restore");
+  const fs::path dir = out / "SCN-BLAIR-T1" / "s1996-r00000";
+  const fs::path trash = fs::path(dir) += ".trash";
+  const fs::path tmp = fs::path(dir) += ".tmp";
+  fs::create_directories(trash);
+  std::ofstream(trash / "old.txt") << "old";
+  std::ofstream(trash / "DONE") << "old";
+  const auto run = [&](bool overwrite) {
+    std::vector<std::string> args{"--run", scenario("scn_blair_t1"), "--out", clitest::u8string(out)};
+    if (overwrite) args.push_back("--overwrite");
+    return clitest::run_in_process(args);
+  };
+
+  SECTION("a lone .trash is restored before the overwrite check") {
+    CHECK(run(false).code == 2);
+    CHECK(clitest::read_text(dir / "old.txt") == "old");
+    CHECK_FALSE(fs::exists(trash));
+    CHECK(run(false).code == 2);
+    fs::rename(dir, trash);
+    CHECK(run(true).code == 0);
+    CHECK(fs::exists(dir / "DONE"));
+    CHECK_FALSE(fs::exists(dir / "old.txt"));
+    CHECK_FALSE(fs::exists(trash));
+  }
+  SECTION("a blocked restoration leaves the working folder intact") {
+    fs::create_directory(tmp);
+    std::ofstream(tmp / "DONE") << "new";
+    std::ifstream held(trash / "old.txt");
+    REQUIRE(held.is_open());
+    for (bool overwrite : {false, true}) {
+      const Result r = run(overwrite);
+      CHECK(r.code == 3);
+      CHECK(r.err.find("s1996-r00000.trash") != std::string::npos);
+      CHECK(r.err.find("s1996-r00000.tmp") != std::string::npos);
+      CHECK_FALSE(fs::exists(dir));
+      CHECK(clitest::read_text(trash / "old.txt") == "old");
+      CHECK(clitest::read_text(tmp / "DONE") == "new");
+    }
+    fs::remove_all(tmp);
+    CHECK(run(false).err.find(".tmp") == std::string::npos);
+  }
+  SECTION("a .trash without DONE is the rest of a deletion") {
+    fs::remove(trash / "DONE");
+    fs::create_directory(tmp);
+    std::ofstream(tmp / "DONE") << "new";
+    const bool finished = GENERATE(false, true);
+    if (finished) fs::create_directory(dir);
+    CHECK(run(finished).code == 0);
+    CHECK(fs::exists(dir / "manifest.json"));
+    CHECK_FALSE(fs::exists(dir / "old.txt"));
+    CHECK_FALSE(fs::exists(trash));
+    CHECK_FALSE(fs::exists(tmp));
+  }
+  SECTION("the destination reappeared before publication") {
+    fs::create_directory(tmp);
+    std::ofstream(tmp / "DONE") << "new";
+    fs::create_directory(dir);
+    std::ofstream(dir / "other.txt") << "other";
+    const Result r = run(true);
+    CHECK(r.code == 3);
+    CHECK(r.err.find("s1996-r00000,") != std::string::npos);
+    CHECK(r.err.find("Move or delete the folders you do not need") != std::string::npos);
+    CHECK(r.err.find("s1996-r00000.trash") != std::string::npos);
+    CHECK(r.err.find("s1996-r00000.tmp") != std::string::npos);
+    CHECK(clitest::read_text(dir / "other.txt") == "other");
+    CHECK(clitest::read_text(trash / "old.txt") == "old");
+    CHECK(clitest::read_text(tmp / "DONE") == "new");
+  }
+}
+
 TEST_CASE("--run SCN-BLAIR-T1 in-process: exit codes, OUTPUT_EXISTS, --overwrite, --validate lines, --model-card",
           "[cli][run]") {
   const fs::path out = clitest::fresh_dir("cmd_run");
@@ -197,6 +273,7 @@ TEST_CASE("--run SCN-BLAIR-T1 in-process: exit codes, OUTPUT_EXISTS, --overwrite
   const std::string& cell = lines.front();
   CHECK(cell.rfind("cell=- config_hash=", 0) == 0);
   CHECK(field(cell, "config_hash") == text_of(member(manifest, "config", "hash_cell")));
+  CHECK(cell.ends_with(" exploratory=-"));
   const sim::serial::Value* load = member(manifest, "scenario", "load");
   REQUIRE(load != nullptr);
   if (load->is_null()) {
@@ -255,6 +332,158 @@ TEST_CASE("--run: rejected configuration, missing file, output root that cannot 
   CHECK(root.err == "E-IO OUTPUT_ROOT\n");
 }
 
+TEST_CASE("--validate retains findings and continues after a scenario stage throws", "[cli][validate]") {
+  namespace cfg = sim::core::config;
+  struct Stage final : sim::world::IScenarioResolver {
+    mutable int calls = 0;
+
+    sim::world::ResolvedScenario resolve(const cfg::ResolvedConfig& c, std::int64_t seed, std::uint32_t index,
+                                         cfg::ValidationLog& log, const std::atomic<bool>* cancel) const override {
+      ++calls;
+      log.warning(cfg::Stage::kS3, "SCN_HIGHLOAD", cfg::Source::registry(), "-", "-",
+                  "Finding from cell " + std::to_string(calls));
+      if (calls == 1) sim::core::abort_run(sim::core::ErrorClass::NUM, -1, "NONFINITE", "invalid target");
+      sim::world::scenario::ScenarioResolverOptions options;
+      options.schema = &clitest::schema();
+      return sim::world::scenario::ScenarioResolver(options).resolve(c, seed, index, log, cancel);
+    }
+  } stage;
+  clitest::StringOutput io;
+  const sim::app::cli::Process p{clitest::embedded_registry(), clitest::schema(), sim::app::registration_table(),
+                                clitest::deploy_root(), std::string(sim::build_info::kSpecVersion),
+                                std::string(64, 'b'), 0, nullptr, nullptr, io, &stage};
+  std::string file;
+  int cells = 0;
+  SECTION("single scenario") {
+    file = scenario("scn_blair_t1");
+    cells = 1;
+  }
+  SECTION("two campaign cells") {
+    file = clitest::write_two_arm_campaign(clitest::fresh_dir("throw_s3"));
+    cells = 2;
+  }
+  CHECK(sim::app::cli::run_arguments(std::vector<std::string>{"--validate", file}, p) == 2);
+  INFO(io.out_text());
+  CHECK(io.err_text().empty());
+  CHECK(stage.calls == cells);
+  const auto lines = clitest::lines_of(io.out_text());
+  REQUIRE_FALSE(lines.empty());
+  CHECK(lines.front().starts_with(cells == 1 ? "cell=- " : "cell=0 "));
+  CHECK(field(lines.front(), "load_estimate") == "-");
+  CHECK(io.out_text().find("E-CFG NONFINITE ") != std::string::npos);
+  CHECK(io.out_text().find(".toml:1:1 - = -: The scenario check stopped: E-NUM NONFINITE: invalid target") !=
+        std::string::npos);
+  CHECK(io.out_text().find("Finding from cell 1") != std::string::npos);
+  if (cells == 2) {
+    const auto next = std::find_if(lines.begin(), lines.end(), [](const auto& line) { return line.starts_with("cell=1 "); });
+    REQUIRE(next != lines.end());
+    CHECK(field(*next, "load_estimate") != "-");
+    CHECK(io.out_text().find("Finding from cell 2") != std::string::npos);
+  }
+  CHECK(lines.back().starts_with("summary cells=" + std::to_string(cells) + " errors=1 warnings="));
+}
+
+TEST_CASE("--validate and --run of a target that stage S3 refuses: one E-CFG line, exit code 2, REJECTED",
+          "[cli][validate][run]") {
+  const fs::path out = clitest::fresh_dir("cmd_s3_target");
+  std::string base = clitest::read_text(sim::core::path_from_utf8(scenario("scn_arc_single")));
+  REQUIRE(base.find("[[target]]") != std::string::npos);
+  base.resize(base.find("[[target]]"));
+  base += "[[target]]\nname = \"t1\"\nkind = \"AIRCRAFT-SEGMENTS\"\nrcs_mean_m2 = 1.0\ncue_range_rule = \"DECLARED\"\n"
+          "cue_range_m = 200_000.0\nsegments.x0_m = 0.0\nsegments.y0_m = 60_000.0\nsegments.alt_m = 3000.0\n"
+          "segments.speed_mps = 250.0\nsegments.course_deg = 90.0\n";
+  struct Row {
+    const char* name;
+    const char* line;   // added to the target
+    const char* error;  // the start of the only error line
+  };
+  const Row rows[] = {
+      {"order", "segments.a_h = [[0, 0.0], [10_000_000, 10.0], [5_000_000, 0.0]]",
+       "E-CFG SCN_MACRO target[t1]#0@0 target[t1] = -: segments.a_h: breakpoint times must be nonnegative and strictly "
+       "increasing "},
+      {"negative_time",
+       "segments.macros = [ { type = \"TURN\", t_on_us = -5, t_off_us = 9_000_000, dir = \"LEFT\", n_g = 3.0 } ]",
+       "E-CFG SCN_MACRO target[t1]#0@0 target[t1] = -: segments.macros: TURN t_on_us = -5 is negative "},
+      {"magnitude",
+       "segments.macros = [ { type = \"TURN\", t_on_us = 0, t_off_us = 9_000_000, dir = \"LEFT\", a_pl_mps2 = -30.0 "
+       "} ]",
+       "E-CFG SCN_MACRO target[t1]#0@0 target[t1] = -: segments.macros[0]: a_pl_mps2 = -30 is not positive"},
+      {"overflow", "segments.a_h = [[0, 1e308]]", "E-CFG SCN_AIRCRAFT_DOMAIN target[t1]#0@"},
+  };
+  for (const Row& row : rows) {
+    INFO(row.name);
+    const std::string file = clitest::u8string(out / (std::string(row.name) + ".toml"));
+    { std::ofstream(sim::core::path_from_utf8(file), std::ios::binary) << base << row.line << "\n"; }
+    const Result v = clitest::run_in_process({"--validate", file});
+    INFO(v.out);
+    CHECK(v.code == 2);
+    CHECK(v.err.empty());
+    const auto lines = clitest::lines_of(v.out);
+    REQUIRE_FALSE(lines.empty());
+    CHECK(lines.front().ends_with(" exploratory=-"));
+    std::vector<std::string> errors;
+    for (const std::string& l : lines)
+      if (l.rfind("E-", 0) == 0) errors.push_back(l);
+    REQUIRE(errors.size() == 1);
+    CHECK(errors[0].rfind(row.error, 0) == 0);
+    CHECK(field(lines.back(), "errors") == "1");
+
+    const Result r = clitest::run_in_process({"--run", file, "--out", clitest::u8string(out / row.name)});
+    INFO(r.err);
+    CHECK(r.code == 2);
+    const fs::path dir = run_folder(out / row.name, "SCN-ARC-SINGLE");
+    REQUIRE_FALSE(dir.empty());
+    CHECK(clitest::lines_of(clitest::read_text(dir / "DONE")).at(0) == "status=REJECTED");
+    const sim::serial::Value manifest = clitest::read_json(dir / "manifest.json");
+    CHECK(text_of(member(manifest, "results", "result_hash")) == "-");
+  }
+}
+
+TEST_CASE("--validate reports the exploratory reasons of the run manifest", "[cli][validate]") {
+  const auto dir = clitest::fresh_dir("cmd_exploratory");
+  std::vector<std::string> args{scenario("scn_arc_single")};
+  std::string expected;
+  SECTION("reference setting") {
+    args.insert(args.end(), {"--set", "radar_control.pfa_lin=1e-5"});
+    expected = "REFERENCE_CHANGED";
+  }
+  SECTION("unknown keys allowed") {
+    args.push_back("--allow-unknown-keys");
+    expected = "UNKNOWN_KEYS_ALLOWED";
+  }
+  SECTION("several reasons without a base load estimate") {
+    std::string base = clitest::read_text(sim::core::path_from_utf8(args.front()));
+    const auto start = base.find("[alg.edf.aircraft]");
+    REQUIRE(start != std::string::npos);
+    base.erase(start, base.find("[[target]]") - start);
+    std::ofstream(dir / "no_table.toml", std::ios::binary) << base;
+    args = {clitest::u8string(dir / "no_table.toml"), "--allow-unknown-keys", "--set", "radar_control.pfa_lin=1e-5",
+            "--set", "alg.edf.aircraft.band_edges_m=[0.0]", "--set", "alg.edf.aircraft.period_us=[1000000]",
+            "--set", "alg.edf.aircraft.k=[2]"};
+    expected = "UNKNOWN_KEYS_ALLOWED,REFERENCE_CHANGED";
+  }
+  args.insert(args.begin(), "--validate");
+  const Result validation = clitest::run_in_process(args);
+  INFO(validation.out);
+  REQUIRE(validation.code == 0);
+  const auto lines = clitest::lines_of(validation.out);
+  REQUIRE_FALSE(lines.empty());
+  if (args[1] == clitest::u8string(dir / "no_table.toml")) CHECK(field(lines.front(), "load_estimate") == "-");
+  CHECK(lines.front().ends_with(" exploratory=" + expected));
+  args.front() = "--run";
+  args.insert(args.end(), {"--out", clitest::u8string(dir)});
+  const Result run = clitest::run_in_process(args);
+  INFO(run.err);
+  REQUIRE(run.code == 0);
+  const auto manifest = clitest::read_json(run_folder(dir, "SCN-ARC-SINGLE") / "manifest.json");
+  const auto* reasons = member(manifest, "flags", "exploratory_reasons");
+  REQUIRE(reasons != nullptr);
+  REQUIRE(reasons->is_array());
+  std::string joined;
+  for (const auto& reason : reasons->as_array()) joined += (joined.empty() ? "" : ",") + reason.as_string();
+  CHECK(field(lines.front(), "exploratory") == joined);
+}
+
 TEST_CASE("--validate: S0 - S2 stop, campaign files, --seed", "[cli][validate]") {
   // A file that does not exist: the S0 message, every value of the cell line is "-".
   const Result v = clitest::run_in_process({"--validate", clitest::u8string(clitest::fresh_dir("val") / "none.toml")});
@@ -262,7 +491,7 @@ TEST_CASE("--validate: S0 - S2 stop, campaign files, --seed", "[cli][validate]")
   const std::vector<std::string> lines = clitest::lines_of(v.out);
   REQUIRE(lines.size() >= 3);
   CHECK(lines.front() ==
-        "cell=- config_hash=- load_estimate=- load_max=- load_q10=- load_q50=- load_q90=- n_cov=-");
+        "cell=- config_hash=- load_estimate=- load_max=- load_q10=- load_q50=- load_q90=- n_cov=- exploratory=-");
   CHECK(lines[1].rfind("E-CFG ", 0) == 0);
   CHECK(lines.back().rfind("summary cells=1 errors=", 0) == 0);
   CHECK(field(lines.back(), "errors") != "0");
@@ -380,9 +609,352 @@ TEST_CASE("--campaign: the campaign folder of CH12 12.10.1; --validate of the fi
   CHECK(vbad.code == 2);
   const std::vector<std::string> bl = clitest::lines_of(vbad.out);
   REQUIRE(bl.size() >= 3);
-  CHECK(bl.front() == "cell=0 config_hash=- load_estimate=- load_max=- load_q10=- load_q50=- load_q90=- n_cov=-");
+  CHECK(bl.front() ==
+        "cell=0 config_hash=- load_estimate=- load_max=- load_q10=- load_q50=- load_q90=- n_cov=- exploratory=-");
   CHECK(bl.back().rfind("summary cells=2 errors=", 0) == 0);
   CHECK(field(bl.back(), "errors") != "0");
+}
+
+TEST_CASE("--campaign on a FULL base keeps the source hash only without assignments", "[cli][campaign]") {
+  const fs::path dir = clitest::fresh_dir("cmd_full");
+  const auto first = clitest::run_in_process({"--run", scenario("scn_arc_single"), "--out", clitest::u8string(dir),
+                                              "--set", "evaluation.stat.runs_look_metric=10"});
+  INFO(first.err);
+  REQUIRE(first.code == 0);
+  const fs::path source = run_folder(dir, "SCN-ARC-SINGLE");
+  REQUIRE_FALSE(source.empty());
+  const auto base = clitest::read_json(source / "manifest.json");
+  const auto original = text_of(member(base, "config", "hash_cell"));
+  const auto file = source / "arms.toml";
+  std::ofstream(file, std::ios::binary) << R"([meta]
+kind = "CAMPAIGN"
+format_version = "1.0"
+
+[campaign]
+id = "CLI-FULL"
+base = "scenario.resolved.toml"
+master_seed = 1234
+cell_kind = "LOOK"
+
+[[arm]]
+name = "base"
+[[arm]]
+name = "changed"
+set = [{key = "radar_control.pfa_lin", value = 1e-5}]
+)";
+  const auto check = clitest::run_in_process({"--validate", clitest::u8string(file)});
+  INFO(check.out);
+  REQUIRE(check.code == 0);
+  std::vector<std::string> lines;
+  for (const auto& line : clitest::lines_of(check.out))
+    if (line.starts_with("cell=")) lines.push_back(line);
+  REQUIRE(lines.size() == 2);
+  CHECK(lines[0].ends_with(" exploratory=-"));
+  CHECK(lines[1].ends_with(" exploratory=REFERENCE_CHANGED"));
+  const auto run = clitest::run_in_process({"--campaign", clitest::u8string(file), "--out", clitest::u8string(dir)});
+  INFO(run.err);
+  REQUIRE(run.code == 0);
+  for (std::size_t cell = 0; cell < lines.size(); ++cell) {
+    const auto folder = dir / "CLI-FULL" / ("c0000" + std::to_string(cell)) / "r00000";
+    const auto manifest = clitest::read_json(folder / "manifest.json");
+    const auto hash = text_of(member(manifest, "config", "hash_cell"));
+    CHECK(hash == field(lines[cell], "config_hash"));
+    CHECK(hash != original);
+    const auto text = clitest::read_text(folder / "scenario.resolved.toml");
+    CHECK(text.find("\nresolved_from = \"" + (cell == 0 ? original : hash) + "\"\n") != std::string::npos);
+  }
+  std::ofstream(file, std::ios::app | std::ios::binary)
+      << "\n[[exclude]]\nmatch = [{key = \"arm\", value = \"changed\"}]\n";
+  const auto skip = clitest::run_in_process({"--validate", clitest::u8string(file), "--allow-unknown-keys"});
+  INFO(skip.out);
+  REQUIRE(skip.code == 0);
+  CHECK(skip.out.find("cell=1 config_hash=" + field(lines[1], "config_hash") +
+                      " load_estimate=- load_max=- load_q10=- load_q50=- load_q90=- n_cov=- exploratory=-\n") !=
+        std::string::npos);
+}
+
+namespace {
+
+using sim::platform::FileLock;
+
+fs::path lock_of(fs::path folder) { return folder += ".lock"; }
+
+// Tries to take the lock when the command prints, that is while it works.
+struct LockProbe final : sim::app::cli::Output {
+  fs::path lock;
+  FileLock::Status seen = FileLock::Status::held;
+  void out(std::string_view) override {}
+  void err(std::string_view) override { seen = FileLock(lock).status(); }
+};
+
+FileLock::Status lock_during_card(const fs::path& folder, const fs::path& lock) {
+  LockProbe io;
+  io.lock = lock;
+  const std::string sha(64, 'b');
+  // With another registry the command prints W-REGISTRY after it has read the manifest and before it writes the files.
+  const sim::app::cli::Process p{clitest::other_registry(), clitest::schema(), sim::app::registration_table(),
+                                 clitest::repo_root(), std::string(sim::build_info::kSpecVersion), sha, 0, nullptr,
+                                 nullptr, io};
+  const std::vector<std::string> args{"--model-card", clitest::u8string(folder)};
+  CHECK(sim::app::cli::run_arguments(args, p) == 0);
+  return io.seen;
+}
+
+}  // namespace
+
+TEST_CASE("--model-card holds the output lock of the run or of its campaign (CH12 12.1.1)", "[cli][model_card][lock]") {
+  const fs::path dir = clitest::fresh_dir("cmd_card_lock");
+  const std::string out = clitest::u8string(dir / "out");
+  const auto make_card = [](const fs::path& folder) {
+    return clitest::run_in_process({"--model-card", clitest::u8string(folder)});
+  };
+  const std::string wait = " Wait for it to finish or choose another output folder.\n";
+
+  SECTION("a single run") {
+    const std::vector<std::string> command{"--run", scenario("scn_blair_t1"), "--out", out, "--overwrite"};
+    REQUIRE(clitest::run_in_process(command).code == 0);
+    const fs::path run = dir / "out" / "SCN-BLAIR-T1" / "s1996-r00000";
+    const fs::path tex = run / "model_card.tex";   // --run writes only model_card.md
+    REQUIRE(fs::exists(run / "manifest.json"));
+    REQUIRE_FALSE(fs::exists(tex));
+    {
+      // The writer locks the real folder. A link to the run or to a folder above it leads to the same lock.
+      const fs::path to_run = dir / "link_to_run", to_out = dir / "link_to_out";
+      REQUIRE(clitest::make_junction(to_run, run));
+      REQUIRE(clitest::make_junction(to_out, dir / "out"));
+      const FileLock other(lock_of(run));
+      REQUIRE(other.status() == FileLock::Status::held);
+      const std::string line = "E-IO OUTPUT_CREATE SCN-BLAIR-T1/s1996-r00000: Another PHAROS program is writing this run." + wait;
+      for (const fs::path& folder : {run, run / ".", run / "", to_run, to_out / "SCN-BLAIR-T1" / "s1996-r00000"}) {
+        INFO(clitest::u8string(folder));
+        const Result r = make_card(folder);
+        CHECK(r.code == 1);
+        CHECK(r.err == line);
+      }
+      CHECK(fs::remove(to_run));
+      CHECK(fs::remove(to_out));
+      CHECK(fs::exists(run / "manifest.json"));   // the links have gone, not the run
+      if (clitest::exe_self_check().empty()) {   // --run gives the same line on the standard error of its process
+        std::vector<std::wstring> args;
+        for (const std::string& a : command) args.push_back(clitest::wide(a));
+        CHECK(clitest::run_exe(args, dir).err == line);
+      }
+      CHECK_FALSE(fs::exists(tex));
+    }
+    // A file with content is no lock file and stays as it is. Without a lock the command writes nothing.
+    std::ofstream(lock_of(run)) << "notes";
+    const Result blocked = make_card(run);
+    CHECK(blocked.code == 1);
+    CHECK(blocked.err == "E-IO MODELCARD_WRITE\n");
+    CHECK(clitest::read_text(lock_of(run)) == "notes");
+    CHECK_FALSE(fs::exists(tex));
+    fs::remove(lock_of(run));
+
+    CHECK(lock_during_card(run, lock_of(run)) == FileLock::Status::busy);
+    CHECK(fs::exists(tex));
+    CHECK_FALSE(fs::exists(lock_of(run)));
+    { std::ofstream(run / "manifest.json") << "{}"; }
+    CHECK(make_card(run).code == 2);
+    CHECK_FALSE(fs::exists(lock_of(run)));
+  }
+  SECTION("a run of a campaign") {
+    const std::vector<std::string> command{"--campaign", clitest::write_two_arm_campaign(dir), "--out", out,
+                                           "--threads", "3"};
+    REQUIRE(clitest::run_in_process(command).code == 0);
+    const fs::path campaign = dir / "out" / "CLI-TWO-ARMS";
+    const fs::path run = campaign / "c00001" / "r00002";
+    // A run copied without its cell folder takes its own lock.
+    const fs::path copy = dir / "kept" / "r00002";
+    fs::create_directories(copy.parent_path());
+    fs::copy(run, copy);
+    {
+      const FileLock other(lock_of(campaign));
+      REQUIRE(other.status() == FileLock::Status::held);
+      const Result r = make_card(run);
+      CHECK(r.code == 1);
+      CHECK(r.err == "E-IO OUTPUT_CREATE CLI-TWO-ARMS: Another PHAROS program is writing this campaign." + wait);
+      CHECK(clitest::run_in_process(command).err == r.err);
+      CHECK_FALSE(fs::exists(run / "model_card.tex"));
+      CHECK(make_card(copy).code == 0);
+    }
+    CHECK(lock_during_card(run, lock_of(campaign)) == FileLock::Status::busy);
+    CHECK(fs::exists(run / "model_card.tex"));
+    CHECK_FALSE(fs::exists(lock_of(campaign)));
+    CHECK_FALSE(fs::exists(lock_of(run)));
+    CHECK_FALSE(fs::exists(lock_of(copy)));
+    const FileLock other(lock_of(copy));
+    REQUIRE(other.status() == FileLock::Status::held);
+    CHECK(make_card(copy).err ==
+          "E-IO OUTPUT_CREATE CLI-TWO-ARMS/c00001/r00002: Another PHAROS program is writing this run." + wait);
+    CHECK(make_card(run).code == 0);
+  }
+}
+
+TEST_CASE("--model-card writes both cards in the locked folder if a junction changes", "[cli][model_card][lock]") {
+  const fs::path dir = clitest::fresh_dir("cmd_card_switch");
+  REQUIRE(clitest::run_in_process({"--run", scenario("scn_blair_t1"), "--out", clitest::u8string(dir)}).code == 0);
+  const fs::path run = dir / "SCN-BLAIR-T1" / "s1996-r00000";
+  const fs::path other = dir / "other", link = dir / "current";
+  fs::copy(run, other);
+  const std::string original = clitest::read_text(other / "model_card.md");
+  REQUIRE(fs::remove(run / "model_card.md"));
+  REQUIRE(clitest::make_junction(link, run));
+  REQUIRE(clitest::make_junction(dir / "next", other));
+  {
+    const auto lock = sim::log::lock_finished_run(link, clitest::read_text(link / "manifest.json"));
+    REQUIRE(lock.file.status() == FileLock::Status::held);
+    CHECK(lock.dir == fs::canonical(run));
+    CHECK(sim::log::lock_output(link).status() == FileLock::Status::busy);
+  }
+  // The warning comes after generation and before the first write.
+  struct Switch final : sim::app::cli::Output {
+    fs::path dir;
+    void out(std::string_view) override {}
+    void err(std::string_view line) override {
+      if (!line.starts_with("W-REGISTRY")) return;
+      fs::rename(dir / "current", dir / "previous");
+      fs::rename(dir / "next", dir / "current");
+    }
+  } io;
+  io.dir = dir;
+  const FileLock writer(lock_of(other));
+  REQUIRE(writer.status() == FileLock::Status::held);
+  const std::string sha(64, 'b');
+  const sim::app::cli::Process p{clitest::other_registry(), clitest::schema(), sim::app::registration_table(),
+                                 clitest::repo_root(), std::string(sim::build_info::kSpecVersion), sha, 0, nullptr,
+                                 nullptr, io};
+  const std::vector<std::string> args{"--model-card", clitest::u8string(link)};
+  REQUIRE(sim::app::cli::run_arguments(args, p) == 0);
+  CHECK(fs::equivalent(link, other));
+  CHECK(clitest::read_text(run / "model_card.md").find("W-REGISTRY") != std::string::npos);
+  CHECK(fs::exists(run / "model_card.tex"));
+  CHECK((clitest::read_text(other / "model_card.md") == original));
+  CHECK_FALSE(fs::exists(other / "model_card.tex"));
+  CHECK(fs::remove(link));
+  CHECK(fs::remove(dir / "previous"));
+}
+
+TEST_CASE("--model-card shares the campaign lock through a junction at the campaign folder", "[cli][model_card][lock]") {
+  const fs::path dir = clitest::fresh_dir("cmd_card_mounted");
+  const fs::path link = dir / "out" / "CLI-TWO-ARMS", real = dir / "store" / "campaign_data";
+  fs::create_directories(real);
+  fs::create_directories(link.parent_path());
+  REQUIRE(clitest::make_junction(link, real));
+  const std::vector<std::string> command{"--campaign", clitest::write_two_arm_campaign(dir), "--out",
+                                         clitest::u8string(dir / "out"), "--threads", "1"};
+  REQUIRE(clitest::run_in_process(command).code == 0);
+  const fs::path member = fs::path("c00000") / "r00003";
+  const auto make_card = [&](const fs::path& campaign) {
+    return clitest::run_in_process({"--model-card", clitest::u8string(campaign / member)});
+  };
+  REQUIRE(fs::remove(real / member / "model_card.md"));
+  {
+    const auto writer = sim::log::lock_output(link);
+    REQUIRE(writer.status() == FileLock::Status::held);
+    CHECK(fs::exists(lock_of(real)));
+    CHECK_FALSE(fs::exists(lock_of(link)));
+    const std::string line = "E-IO OUTPUT_CREATE CLI-TWO-ARMS: Another PHAROS program is writing this campaign."
+                             " Wait for it to finish or choose another output folder.\n";
+    CHECK(clitest::run_in_process(command).err == line);
+    for (const auto& campaign : {link, real}) {
+      const Result r = make_card(campaign);
+      CHECK(r.code == 1);
+      CHECK(r.err == line);
+      CHECK_FALSE(fs::exists(real / member / "model_card.md"));
+      CHECK_FALSE(fs::exists(real / member / "model_card.tex"));
+      const auto pending = clitest::run_in_process({"--model-card", clitest::u8string(campaign / "c00000" / "r99999")});
+      CHECK(pending.code == 1);
+      CHECK(pending.err.starts_with("E-IO OUTPUT_CREATE campaign_data: Another PHAROS program is writing this campaign."));
+    }
+  }
+  for (const auto& campaign : {link, real}) CHECK(make_card(campaign).code == 0);
+  CHECK(fs::exists(real / member / "model_card.md"));
+  CHECK(fs::exists(real / member / "model_card.tex"));
+  CHECK(fs::remove(link));
+}
+
+TEST_CASE("--model-card ignores unrelated locks without a manifest", "[cli][model_card][lock]") {
+  const fs::path dir = clitest::fresh_dir("cmd_card_unrelated");
+  fs::create_directory(dir / "free");
+  fs::create_directory(dir / "stale");
+  const FileLock writer(dir / "free.lock");
+  REQUIRE(writer.status() == FileLock::Status::held);
+  const FileLock unrelated(dir / "free" / "s-r1.lock");
+  REQUIRE(unrelated.status() == FileLock::Status::held);
+  std::ofstream(dir / "stale.lock").close();
+  for (const auto* name : {"free/a/b", "stale/wrong/folder", "free/s-r1", "free/c/r1", "free/c1/r", "free/c1/r1x",
+                           "free/c1/s1-r1"}) {
+    INFO(name);
+    const auto r = clitest::run_in_process({"--model-card", clitest::u8string(dir / name)});
+    CHECK(r.code == 2);
+    CHECK(r.err.find("MODELCARD_INPUT") != std::string::npos);
+  }
+  CHECK(fs::is_regular_file(dir / "stale.lock"));
+  CHECK_FALSE(fs::exists(dir / "free" / "c1"));
+}
+
+TEST_CASE("--model-card names the same pending run through each alias", "[cli][model_card][lock]") {
+  const fs::path dir = clitest::fresh_dir("cmd_card_pending");
+  const fs::path run = dir / "SCN-USER-TEST" / "s-1101-r00000";
+  const fs::path link = dir / "to_run", parent = dir / "to_parent";
+  fs::create_directories(run);
+  REQUIRE(clitest::make_junction(link, run));
+  REQUIRE(clitest::make_junction(parent, run.parent_path()));
+  const FileLock writer(lock_of(run));
+  REQUIRE(writer.status() == FileLock::Status::held);
+  std::vector<fs::path> paths{run, link, parent / run.filename()};
+  wchar_t short_name[MAX_PATH];
+  const DWORD n = GetShortPathNameW(run.c_str(), short_name, MAX_PATH);
+  if (n > 0 && n < MAX_PATH) paths.emplace_back(short_name);
+  for (const auto& path : paths) {
+    INFO(clitest::u8string(path));
+    const Result r = clitest::run_in_process({"--model-card", clitest::u8string(path)});
+    CHECK(r.code == 1);
+    CHECK(r.err == "E-IO OUTPUT_CREATE SCN-USER-TEST/s-1101-r00000: Another PHAROS program is writing this run."
+                   " Wait for it to finish or choose another output folder.\n");
+  }
+  CHECK(fs::remove(link));
+  CHECK(fs::remove(parent));
+}
+
+TEST_CASE("--model-card names the writer of a run that has no manifest yet (CH12 12.1.1)", "[cli][model_card][lock]") {
+  const fs::path dir = clitest::fresh_dir("cmd_card_writer");
+  const auto make_card = [](const fs::path& folder) {
+    return clitest::run_in_process({"--model-card", clitest::u8string(folder)});
+  };
+  const std::string wait = " Wait for it to finish or choose another output folder.\n";
+  // A run is written into a work folder, so its own folder appears last. Until then only the lock tells of it.
+  const fs::path run = dir / "SCN-BLAIR-T1" / "s1996-r00000";
+  fs::create_directories(run.parent_path());
+  {
+    const FileLock writer(lock_of(run));
+    REQUIRE(writer.status() == FileLock::Status::held);
+    const Result r = make_card(run);
+    CHECK(r.code == 1);
+    CHECK(r.err == "E-IO OUTPUT_CREATE SCN-BLAIR-T1/s1996-r00000: Another PHAROS program is writing this run." + wait);
+  }
+  // A run of a campaign: the lock is the campaign's.
+  const fs::path campaign = dir / "CLI-TWO-ARMS";
+  fs::create_directories(campaign / "c00001");
+  {
+    const FileLock writer(lock_of(campaign));
+    REQUIRE(writer.status() == FileLock::Status::held);
+    const Result r = make_card(campaign / "c00001" / "r00002");
+    CHECK(r.code == 1);
+    CHECK(r.err == "E-IO OUTPUT_CREATE CLI-TWO-ARMS: Another PHAROS program is writing this campaign." + wait);
+  }
+  // Without a writer the folder is a wrong input, and the command creates nothing.
+  for (const fs::path& folder : {run, campaign / "c00001" / "r00002", dir / "no_such" / "a" / "b"}) {
+    INFO(clitest::u8string(folder));
+    const Result r = make_card(folder);
+    CHECK(r.code == 2);
+    CHECK(r.err.find("MODELCARD_INPUT") != std::string::npos);
+    CHECK_FALSE(fs::exists(folder));
+    CHECK_FALSE(fs::exists(lock_of(folder)));
+  }
+  CHECK_FALSE(fs::exists(lock_of(campaign)));
+  CHECK_FALSE(fs::exists(lock_of(dir)));
+  CHECK_FALSE(fs::exists(dir / "no_such"));
 }
 
 namespace {
@@ -463,6 +1035,7 @@ namespace {
 // ALG-EXT-OFFSET-v1 (CH02 2.8.1). Equal dispatch keys preserve the host's NP-EDF order.
 class SameKeyPolicy final : public sim::plugin::IPlugin, public sim::plugin::IDispatchPolicy {
  public:
+  explicit SameKeyPolicy(bool draws) : draws_(draws) {}   // draws: key() draws a random number and ignores it
   static constexpr sim::plugin::ApiVersion kApiRequired{1, 0};
   static sim::plugin::MayChangeMask requires_may_change_of(const sim::plugin::ParamSet&) { return 0; }
   const sim::plugin::PluginMeta& meta() const override { return meta_; }
@@ -471,12 +1044,17 @@ class SameKeyPolicy final : public sim::plugin::IPlugin, public sim::plugin::IDi
     meta_.variant = variant_;
   }
   sim::plugin::IDispatchPolicy* l2() override { return this; }
-  sim::plugin::DispatchKey key(const sim::plugin::ReadContext&, const sim::plugin::JobView&, sim::Time) const override {
+  sim::plugin::DispatchKey key(const sim::plugin::ReadContext& ctx, const sim::plugin::JobView&,
+                               sim::Time) const override {
+    if (draws_) (void)ctx.rng(0).uniform(0.0, 1.0);
     return sim::plugin::DispatchKey{0.0, 0.0};
   }
 
  private:
+  bool draws_;
   std::string variant_;
+  // A cost of the code alone: the policy declares no wcet_source parameter and never reports the decision.
+  static constexpr sim::plugin::DecisionKindDecl kDecisions[] = {{"PICK", 40}};
   sim::plugin::PluginMeta meta_{
       .alg_id = "ALG-EXT-OFFSET-v1",
       .variant = "STANDARD",
@@ -485,7 +1063,7 @@ class SameKeyPolicy final : public sim::plugin::IPlugin, public sim::plugin::IDi
       .api_required = kApiRequired,
       .l2_mode = sim::plugin::L2Mode::KEY,
       .requires_may_change = 0,
-      .decision_kinds = {},
+      .decision_kinds = kDecisions,
       .counters = {},
       .params = {},
       .citations = {},
@@ -495,13 +1073,20 @@ class SameKeyPolicy final : public sim::plugin::IPlugin, public sim::plugin::IDi
   };
 };
 
-std::unique_ptr<sim::plugin::IPlugin> make_same_key() { return std::make_unique<SameKeyPolicy>(); }
+template <bool Draws>
+std::unique_ptr<sim::plugin::IPlugin> make_same_key() { return std::make_unique<SameKeyPolicy>(Draws); }
 
 const sim::plugin::detail::Registration kSameKey{"ALG-EXT-OFFSET-v1",
                                                  SameKeyPolicy::kApiRequired,
-                                                 &make_same_key,
+                                                 &make_same_key<false>,
                                                  &SameKeyPolicy::requires_may_change_of,
                                                  &sim::plugin::detail::validate_none};
+// The same policy with random draws that it does not declare (uses_rng = false).
+const sim::plugin::detail::Registration kSameKeyDraws{"ALG-EXT-OFFSET-v1",
+                                                      SameKeyPolicy::kApiRequired,
+                                                      &make_same_key<true>,
+                                                      &SameKeyPolicy::requires_may_change_of,
+                                                      &sim::plugin::detail::validate_none};
 
 // This fixture holds an extension entry for registry/alg.toml (CH02 2.7a.5) in J form (CH10 EQ-10-002).
 constexpr std::string_view kSameKeyEntry = R"json({
@@ -632,6 +1217,17 @@ TEST_CASE("CH02 2.8.1, CH12 12.7.6: a run with an extension entry whose adr is E
   REQUIRE(adr->is_array());
   REQUIRE(adr->as_array().size() == 1);
   CHECK(text_of(&adr->as_array()[0]) == "EXT:offset");
+  // By convention, a cost without a source counts as DESIGN (CH08 8.13.2).
+  const sim::serial::Value* plugins = manifest.find("plugins");
+  REQUIRE(plugins != nullptr);
+  REQUIRE(plugins->as_array().size() == 2);
+  const sim::serial::Value* kinds = plugins->as_array()[1].find("decision_kinds");
+  REQUIRE(kinds != nullptr);
+  REQUIRE(kinds->as_array().size() == 1);
+  CHECK(text_of(kinds->as_array()[0].find("name")) == "PICK");
+  CHECK(text_of(kinds->as_array()[0].find("wcet_us")) == "40");
+  CHECK(text_of(kinds->as_array()[0].find("source")) == "DESIGN");
+  CHECK(text_of(kinds->as_array()[0].find("basis")).empty());
   std::string schema_error;
   const std::optional<sim::serial::JsonSchema> schema =
       sim::log::load_embedded_schema(sim::log::kManifestSchemaPath, &schema_error);
@@ -647,6 +1243,54 @@ TEST_CASE("CH02 2.8.1, CH12 12.7.6: a run with an extension entry whose adr is E
   const sim::serial::Value alone = clitest::read_json(run_folder(out / "edf", "SCN-ARC-SINGLE") / "manifest.json");
   CHECK(text_of(member(alone, "run", "policy_name")) == "EDF");
   CHECK(text_of(member(manifest, "results", "result_hash")) == text_of(member(alone, "results", "result_hash")));
+}
+
+TEST_CASE("CH12 12.7.5: uses_rng is true for a policy that calls rng() without declaring it", "[cli][run][ext]") {
+  const fs::path out = clitest::fresh_dir("cmd_uses_rng");
+  const sim::core::config::RegistrationTable build = sim::app::registration_table();
+  std::vector<std::string> hashes;
+  for (const bool draws : {false, true}) {
+    INFO("the policy calls rng(): " << draws);
+    std::vector<const sim::plugin::detail::Registration*> table(build.begin(), build.end());
+    table.push_back(draws ? &kSameKeyDraws : &kSameKey);
+    std::sort(table.begin(), table.end(), [](const auto* a, const auto* b) { return a->alg_id < b->alg_id; });
+    const fs::path root = out / (draws ? "draws" : "no_draws");
+    const Result r = clitest::run_in_process(
+        {"--run", scenario("scn_arc_single"), "--out", clitest::u8string(root), "--set",
+         "policy.plugins=[\"ALG-EDF-v1\", \"ALG-EXT-OFFSET-v1\"]"},
+        registry_with_extension(), table);
+    INFO(r.err);
+    REQUIRE(r.code == 0);
+    const fs::path dir = run_folder(root, "SCN-ARC-SINGLE");
+    const sim::serial::Value manifest = clitest::read_json(dir / "manifest.json");
+    const sim::serial::Value* plugins = manifest.find("plugins");
+    REQUIRE(plugins != nullptr);
+    REQUIRE(plugins->is_array());
+    REQUIRE(plugins->as_array().size() == 2);   // plug-in index order: L1 ALG-EDF-v1, L2 ALG-EXT-OFFSET-v1
+    const auto uses_rng = [&](std::size_t i) {
+      const sim::serial::Value* v = plugins->as_array()[i].find("uses_rng");
+      REQUIRE(v != nullptr);
+      REQUIRE(v->is_bool());
+      return v->as_bool();
+    };
+    CHECK_FALSE(uses_rng(0));
+    CHECK(uses_rng(1) == draws);
+    // The last cell of the plug-in's row in the model card (CH12 12.9.1).
+    std::string row;
+    for (const std::string& line : clitest::lines_of(clitest::read_text(dir / "model_card.md")))
+      if (line.rfind("| 1 | ALG-EXT-OFFSET-v1 |", 0) == 0) row = line;
+    REQUIRE_FALSE(row.empty());
+    CHECK(row.substr(row.size() - (draws ? 8 : 7)) == (draws ? " | yes |" : " | no |"));
+    // The ledger of the same manifest lists the policy's draws.
+    const sim::serial::Value* ledger = member(manifest, "rng", "draws");
+    REQUIRE(ledger != nullptr);
+    bool listed = false;
+    for (const sim::serial::Value& d : ledger->as_array()) listed = listed || text_of(d.find("name")) == "PLUGIN";
+    CHECK(listed == draws);
+    hashes.push_back(text_of(member(manifest, "results", "result_hash")));
+  }
+  CHECK(hashes[0].size() == 64);
+  CHECK(hashes[0] == hashes[1]);   // the draws belong to no result stream
 }
 
 TEST_CASE("--validate of a scenario file reads each input file once (CH12 12.7.1, CH10 10.5.4)", "[cli][validate]") {
@@ -667,8 +1311,8 @@ TEST_CASE("--validate of a scenario file reads each input file once (CH12 12.7.1
   CHECK(opens == 2);
   // The same lines as for a plain file of the same name and bytes.
   const fs::path dir = clitest::fresh_dir("validate_once");
-  { std::ofstream(dir / clitest::u8path(name), std::ios::binary) << bytes; }
-  const Result plain = clitest::run_in_process({"--validate", clitest::u8string(dir / clitest::u8path(name))});
+  { std::ofstream(dir / sim::core::path_from_utf8(name), std::ios::binary) << bytes; }
+  const Result plain = clitest::run_in_process({"--validate", clitest::u8string(dir / sim::core::path_from_utf8(name))});
   CHECK(plain.code == 0);
   CHECK(piped.out == plain.out);
   const std::vector<std::string> lines = clitest::lines_of(piped.out);

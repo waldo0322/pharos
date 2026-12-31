@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // tests/unit/scenario/test_generator.cpp: MDL-SCN-MIXGEN-v1 (CH10 10.4): TV-SCN-009, TV-SCN-015, nesting (10.4.5,
-// REQ-SCN-013) and SCN_REDRAW_LIMIT (REQ-SCN-014).
+// REQ-SCN-013), SCN_REDRAW_LIMIT (REQ-SCN-014) and the required maneuver fields of a RANDOM group (10.3.7).
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
@@ -321,7 +321,7 @@ TEST_CASE("10.4.1 course fold: one addition of 360, and a sum that rounds to 360
   CHECK(scn::member_course_deg(170.0, 60.0, 180.0) == 590.0 - 360.0);
   CHECK(scn::member_course_deg(-180.0, -60.0, -45.0) == -105.0 + 360.0);
   CHECK(scn::member_course_deg(0.0, -60.0, -120.0) == 0.0);
-  // ((0 - 60) + 180) - 120.00000000000001 = -1.4e-14; + 360 rounds to 360.0, outside [0, 360) (SPEC-GAP).
+  // ((0 - 60) + 180) - 120.00000000000001 = -1.4e-14; + 360 rounds to 360.0, outside [0, 360).
   CHECK(scn::member_course_deg(0.0, -60.0, -120.00000000000001) == 0.0);
 }
 
@@ -382,12 +382,174 @@ TEST_CASE("10.4.5 nesting / TST-SCN-022: count 50 and 100 of SCN-LOAD-BASE share
 TEST_CASE("REQ-SCN-014: a group that can never spawn inside the coverage is SCN_REDRAW_LIMIT", "[scenario]") {
   scntest::Case c;
   c.scenario = "scn_vv_tv009";
-  c.bytes = tv009_scenario(1, scntest::kCurved, "[140_000.0, 150_000.0]");
+  // [140, 150] km lies beyond the receive window of a 1 ms dwell, [290, 300] km beyond the one of the longest dwell.
+  for (const bool one_length : {true, false}) {
+    INFO("one length: " << one_length);
+    c.bytes = tv009_scenario(1, scntest::kCurved, one_length ? "[140_000.0, 150_000.0]" : "[290_000.0, 300_000.0]");
+    if (one_length) scntest::replace(*c.bytes, "[models]\n", "[models]\n" + std::string(scntest::kOneLength));
+    const scntest::Result r = scntest::resolve(c);
+    REQUIRE(r.s.has_value());
+    CHECK_FALSE(r.s->ok);
+    REQUIRE(r.count("SCN_REDRAW_LIMIT") == 1);
+    CHECK(r.first("SCN_REDRAW_LIMIT")->line().rfind("E-CFG SCN_REDRAW_LIMIT target[ac-0]#65536@", 0) == 0);
+    CHECK(r.s->members.at(0).attempts.size() == 100);
+    CHECK(r.s->groups.at(0).reject_spawn == 100);
+  }
+}
+
+TEST_CASE("A group beyond the window of the shortest dwell spawns with the default dwell rule", "[scenario]") {
+  // FLAT without a horizon: the receive window alone refuses a draw.
+  scntest::Case c;
+  c.scenario = "scn_vv_tv009";
+  c.bytes = tv009_scenario(1, scntest::kFlat, "[140_000.0, 150_000.0]");
+  scntest::replace(*c.bytes, "min_elev_deg = 0.5", "min_elev_deg = 0.0");
   const scntest::Result r = scntest::resolve(c);
+  INFO(r.lines());
   REQUIRE(r.s.has_value());
-  CHECK_FALSE(r.s->ok);
-  REQUIRE(r.count("SCN_REDRAW_LIMIT") == 1);
-  CHECK(r.first("SCN_REDRAW_LIMIT")->line().rfind("E-CFG SCN_REDRAW_LIMIT target[ac-0]#65536@", 0) == 0);
-  CHECK(r.s->members.at(0).attempts.size() == 100);
-  CHECK(r.s->groups.at(0).reject_spawn == 100);
+  REQUIRE(r.s->ok);
+  CHECK(r.s->members.at(0).attempts.size() == 1);
+  CHECK(r.s->groups.at(0).reject_spawn == 0);
+  CHECK_THAT(get_real(element(r, 0), "derived.spawn_range_m", 0.0),
+             WithinRel(140000.0 + 10000.0 * u(65536, scn::kParamRange), 1e-12));
+}
+
+TEST_CASE("SCN_GEN_PARAM: a RANDOM group names each maneuver field that it needs and does not give (10.3.7)",
+          "[scenario]") {
+  const auto resolve = [](std::string_view variant, const scntest::GroupText& g) {
+    return scntest::resolve_bytes(
+        scntest::arc_base(scntest::kCurved, "MDL-TGT-AIRRAND-v1 = \"" + std::string(variant) + "\"\n") + g.text() +
+        scntest::straight_target("t1", 0.0, 60000.0, 90.0));
+  };
+  // A group with this maneuver table; null: without one.
+  const auto random = [](const char* count, const char* key, const char* table) {
+    scntest::GroupText g = scntest::GroupText().set("count", count).set("maneuver", "\"RANDOM\"");
+    if (table != nullptr) g.set(key, table);
+    return g;
+  };
+  struct Row {
+    const char* table;
+    std::vector<const char*> missing;  // the fields without a default that it does not give
+  };
+  // SINGER-LAT: the group is checked once and makes no member.
+  const Row singer[] = {{"{ tau_s = 20.0 }", {"sigma_mps2"}},
+                        {"{ sigma_mps2 = 10.0 }", {"tau_s"}},
+                        {nullptr, {"sigma_mps2", "tau_s"}}};
+  for (const Row& row : singer) {
+    INFO("aircraft.singer = " << (row.table != nullptr ? row.table : "-"));
+    const scntest::Result r = resolve("SINGER-LAT", random("4", "aircraft.singer", row.table));
+    INFO(r.lines());
+    REQUIRE(r.s.has_value());
+    CHECK_FALSE(r.s->ok);
+    CHECK(r.s->members.empty());
+    std::vector<std::string> texts;
+    for (const auto& m : r.log.messages()) {
+      if (!m.error()) continue;
+      CHECK(m.rule == "SCN_GEN_PARAM");
+      CHECK(m.path == "target_group[ac]");
+      texts.push_back(m.text);
+    }
+    std::vector<std::string> expected;
+    for (const char* f : row.missing)
+      expected.push_back("aircraft.singer." + std::string(f) + " is required for maneuver = RANDOM with SINGER-LAT");
+    CHECK(texts == expected);
+  }
+  {
+    // A sigma of 0 that the group gives is valid: its targets fly straight.
+    const scntest::Result r =
+        resolve("SINGER-LAT", random("4", "aircraft.singer", "{ sigma_mps2 = 0.0, tau_s = 20.0 }"));
+    INFO(r.lines());
+    REQUIRE(r.s.has_value());
+    CHECK(r.s->ok);
+    CHECK(r.count("SCN_GEN_PARAM") == 0);
+    CHECK(r.s->targets.size() == 5);
+  }
+  // WEAVE: each member is checked.
+  const Row weave[] = {{"{ freq_radps = 0.5, end_us = 60_000_000 }", {"amp_radps"}},
+                       {"{ amp_radps = 0.05, end_us = 60_000_000 }", {"freq_radps"}},
+                       {"{ amp_radps = 0.05, freq_radps = 0.5 }", {"end_us"}},
+                       {nullptr, {"amp_radps", "freq_radps", "end_us"}}};
+  for (const Row& row : weave) {
+    INFO("aircraft.weave = " << (row.table != nullptr ? row.table : "-"));
+    const scntest::Result r = resolve("WEAVE", random("1", "aircraft.weave", row.table));
+    INFO(r.lines());
+    REQUIRE(r.s.has_value());
+    CHECK_FALSE(r.s->ok);
+    std::vector<std::string> texts;
+    for (const auto& m : r.log.messages()) {
+      if (!m.error()) continue;
+      CHECK(m.rule == "SCN_GEN_PARAM");
+      CHECK(m.path == "target[ac-0]");
+      texts.push_back(m.text);
+    }
+    std::vector<std::string> expected;
+    for (const char* f : row.missing)
+      expected.push_back("aircraft.weave." + std::string(f) + " is required for maneuver = RANDOM with WEAVE");
+    CHECK(texts == expected);
+  }
+  {
+    // Without members there is nothing to check.
+    const scntest::Result r = resolve("WEAVE", random("0", "aircraft.weave", nullptr));
+    INFO(r.lines());
+    REQUIRE(r.s.has_value());
+    CHECK(r.s->ok);
+    CHECK(r.s->targets.size() == 1);
+  }
+}
+
+TEST_CASE("SCN_GEN_PARAM: a member whose weave window ends outside the time range (CH03 3.1.1)", "[scenario]") {
+  const auto resolve = [](std::string_view end_us, const char* count = "1",
+                          const char* range_m = "[20_000.0, 100_000.0]") {
+    return scntest::resolve_bytes(
+        scntest::arc_base(scntest::kCurved, "MDL-TGT-AIRRAND-v1 = \"WEAVE\"\n") +
+        scntest::GroupText()
+            .set("count", count)
+            .set("spawn_us", "[5, 5]")
+            .set("slant_range_m", range_m)
+            .set("maneuver", "\"RANDOM\"")
+            .set("aircraft.weave", "{ amp_radps = 0.05, freq_radps = 0.5, end_us = " + std::string(end_us) + " }")
+            .text() +
+        scntest::straight_target("t1", 0.0, 60000.0, 90.0));
+  };
+  // The window is checked before a position is tried, so a group beyond the coverage gives the same single error.
+  for (const char* range_m : {"[20_000.0, 100_000.0]", "[140_000.0, 150_000.0]"}) {
+    const scntest::Result r = resolve("4611686018427387899", "1", range_m);
+    INFO(r.lines());
+    REQUIRE(r.s.has_value());
+    CHECK_FALSE(r.s->ok);
+    CHECK(r.count("SCN_REDRAW_LIMIT") == 0);
+    REQUIRE(r.count("SCN_GEN_PARAM") == 1);
+    CHECK(r.first("SCN_GEN_PARAM")->line() ==
+          "E-CFG SCN_GEN_PARAM target[ac-0]#65536@5 target[ac-0] = -: aircraft.weave.end_us = 4611686018427387899 plus "
+          "spawn_us = 5 is outside the time range [0, 2^62) us (CH03 3.1.1)");
+  }
+  // The last end inside the range is accepted, and so is any end without members.
+  for (const auto& [end_us, count] : {std::pair{"4611686018427387898", "1"}, std::pair{"4611686018427387899", "0"}}) {
+    const scntest::Result r = resolve(end_us, count);
+    INFO(r.lines());
+    REQUIRE(r.s.has_value());
+    CHECK(r.s->ok);
+  }
+}
+
+TEST_CASE("SCN_AIRCRAFT_DOMAIN: the drawn speed of a member is compared exactly with 50 m/s (CH05 5.2.3)",
+          "[scenario]") {
+  const auto resolve = [](const std::string& speed) {
+    return scntest::resolve_bytes(
+        scntest::arc_base(scntest::kCurved) +
+        scntest::GroupText().set("count", "1").set("speed_mps", "[" + speed + ", " + speed + "]").text());
+  };
+  const scntest::Result below = resolve("49.99999998");
+  INFO(below.lines());
+  REQUIRE(below.s.has_value());
+  CHECK_FALSE(below.s->ok);
+  CHECK(below.count("SCN_AIRCRAFT_DOMAIN") == 1);
+  // The resolved file of a member at 50 m/s is accepted again.
+  const scntest::Result at = resolve("50.0");
+  INFO(at.lines());
+  REQUIRE(at.s.has_value());
+  REQUIRE(at.s->ok);
+  const scntest::Result again = scntest::reresolve(at, scntest::Case{});
+  INFO(again.lines());
+  REQUIRE(again.s.has_value());
+  CHECK(again.s->ok);
 }

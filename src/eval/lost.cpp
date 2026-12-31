@@ -13,14 +13,10 @@
 
 namespace sim::eval {
 
-namespace {
-
-double slant_range(const Vec<3>& p) {   // the expression of CH04 EQ-04-009
-  const double s2 = p.v[0] * p.v[0] + p.v[1] * p.v[1];
-  return std::sqrt(s2 + p.v[2] * p.v[2]);
+double slant_range(const Vec<3>& p_enu) noexcept {   // the expression of CH04 EQ-04-009
+  const double s2 = p_enu.v[0] * p_enu.v[0] + p_enu.v[1] * p_enu.v[1];
+  return std::sqrt(s2 + p_enu.v[2] * p_enu.v[2]);
 }
-
-}  // namespace
 
 bool near_site(const Vec<3>& p_enu) noexcept { return !(slant_range(p_enu) >= 1.0); }   // the test of EQ-04-009
 

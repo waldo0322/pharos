@@ -9,7 +9,8 @@
 // CONFIRMING, two CONFIRM looks confirm it, then periodic TRACK looks of two dwells), EDF on one beam, search looks in
 // the gaps every 20 ms, a 0.7 s decision stop at 5 s that makes jobs expire (DISCARDED rows), a 0.3 s search block at
 // 12 s, misses and the deletion of the track whose target ended, and the run end of CH12 Algorithm 12.1b (tracks
-// deleted with SCENARIO_END, unstarted jobs written as JOB_UNSERVED with their state).
+// deleted with SCENARIO_END, unstarted jobs written as JOB_UNSERVED with their state). With dwell_by_range the dwells
+// of a look are longer for a farther target; two targets cross a boundary, so that the looks of their tracks change.
 #pragma once
 
 #include <filesystem>
@@ -26,6 +27,7 @@ namespace replay_test {
 struct TwinConfig {
   sim::Time t_end_us = 20'000'000;
   sim::Time t_d_us = 1000;
+  bool dwell_by_range = false;     // dwells of one, two or three t_d_us: target below 25 km, below 35 km, farther
   sim::Time period_us = 500'000;   // TRACK revisit period
   sim::gui::GuiParams gui;         // ring sizes, P_snap, wedge count, trail and fade
   sim::gui::ObserverConfig observer;

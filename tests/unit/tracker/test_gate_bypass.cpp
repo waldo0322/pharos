@@ -373,6 +373,27 @@ TEST_CASE("gate_bypass (CH07 7.6, CH14 14.5.1): the own track takes the smallest
   }
 }
 
+TEST_CASE("OWN-ECHO leaves the other detection unassigned after gate bypass", "[tracker][gate_bypass][REQ-RAD-038]") {
+  TrackerConfig cfg = tt::two_look_init();
+  cfg.own_echo = true;
+  Scene s(cfg, true);
+  const TwoTracks k = two_tracks(s);
+  const auto L = s.look(k.t1, core::DwellKind::TRACK, kLook);
+  // Both detections represent the look target. The second falls in the neighbor's gate.
+  const auto first = s.det(kT1, L.ts_us, 10);
+  const auto second = s.det(kT2, L.ts_us, 40);
+  s.run(L, {first, second});
+  const auto* a = s.sink.use_of(first.id);
+  const auto* b = s.sink.use_of(second.id);
+  REQUIRE(a != nullptr);
+  REQUIRE(b != nullptr);
+  CHECK(a->assoc == core::records::Assoc::OWN);
+  CHECK(a->track == k.t1);
+  CHECK(b->assoc == core::records::Assoc::NO_ASSOC);
+  CHECK(b->track == 0);
+  CHECK(s.sink.outcomes.back().n_opp_updates == 0);
+}
+
 TEST_CASE("gate_bypass (CH14 14.5.7): a detection of another origin is a harness error, also beside an own miss; the "
           "seam needs an origin",
           "[tracker][seam][gate_bypass]") {

@@ -7,11 +7,6 @@
 no_run = "Open a saved run folder to inspect its reports."
 no_folder = "No run folder is available."
 no_table = "This report file is unavailable."
-summary_hidden = "{n} more metrics in Analyst view"
-excluded = "Excluded targets · {n}"
-cause_filter = "Table filtered by {cause}; click the bar again to show all."
-track_columns_hidden = "Analyst track fields"
-bands_analyst = "Target lifetimes require Analyst view"
 bands_shown = "Showing {n} of {total} targets"
 
 [panel.results.note]
@@ -32,42 +27,19 @@ targets = "Target outcomes"
 tracks = "Recorded tracks"
 bands = "Target lifetimes"
 
-[panel.results.header]
-status = "Status"
-hash = "Result hash"
-config_hash = "Configuration hash"
-cell_hash = "Export configuration hash"
-policy = "Policy"
-run = "Run"
-level = "Recording level"
-standard = "Standard options only"
-yes = "Yes"
-no = "No"
-untagged = "Untagged"
-flags = "Flags"
-code = "Build revision"
-dirty = "Local changes"
-clean = "Unmodified"
-stop = "Stopped at {t}: {code} {rule}: {message}"
-
 [panel.results.button]
 open_folder = "Show run folder in Explorer"
-model_card = "Create missing model card files"
-copy_hash = "Copy result hash"
 rerun = "Run again with the same settings"
 compare = "Compare with another run..."
 export = "Export displayed series..."
 
 [panel.results.hint]
-compare = "other run folder"
 metric = "e.g. revisit"
 
 [panel.results.filter]
 metric = "Find metric or group"
 
 [panel.results.tip]
-card_present = "model_card.md and model_card.tex are both in the run folder."
-bar = "{cause} ({n} targets). Select this count to show targets with the recorded cause."
 no_out_root = "No output destination is set."
 
 [panel.results.msg]
@@ -105,7 +77,7 @@ tree = "All recorded information"
 validation = "Input checks at start ({n})"
 
 [panel.manifest.hint]
-search = "e.g. dwell time"
+search = "e.g. shortest dwell"
 text = "e.g. separation"
 
 [panel.manifest.button]
@@ -115,10 +87,8 @@ copy_path = "Copy setting path"
 [panel.manifest.col]
 key = "Field"
 value = "Value"
-path = "Path"
 
 [panel.manifest.info]
-hits = "{n} matches"
 hits_more = "First {n} matches; type more to narrow the search."
 no_messages = "No errors or warnings were recorded before this run."
 counts = "{errors}, {warnings}, {shown} shown"
@@ -129,17 +99,11 @@ all = "All"
 errors = "Errors"
 warnings = "Warnings"
 
-[panel.model_card.info]
-absent = "The Markdown model card is missing from this folder."
-
-[panel.model_card.button]
-open_results = "Create missing model card files"
-
 [panel.results.track]
 last_state = "Last state"
 last_state_tip = "The last recorded state. Acquiring includes tracks still being confirmed. Ended (s) and End reason say when and why the track ended."
 
 [panel.results.metric]
-executed_jobs_tip = "Executed jobs (jobs). Counts beam-time requests that ran. Each executed job is one look."
+executed_jobs_tip = "Executed jobs (jobs). Counts beam-time requests that ran on the antenna. Each executed job is one look."
 requested_deadline_miss = "Requested deadline-miss ratio"
 requested_deadline_miss_tip = "Requested deadline-miss ratio (%). Counts tracking jobs that missed their original requested deadline among the jobs scored."

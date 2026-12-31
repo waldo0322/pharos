@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "gui/panels/geo/readout.hpp"
 
+#include <algorithm>
 #include <array>
 #include <optional>
 
@@ -75,6 +76,14 @@ void truth_readout(const TruthMark& m, const ViewModel& vm, const Strings& str, 
   append_record(Ring::TRUTH, vm.truth[m.row].cells.data(), vm.stores->strings, vm.truth_shown, out);
 }
 
+// Adds the length of the dwell after its end, or last. The copied text stays that of the record.
+void add_dwell_length(const WedgeItem& w, Readout& out) {
+  if (w.dwell_us <= 0) return;
+  auto at = std::find_if(out.lines.begin(), out.lines.end(), [](const ReadoutLine& l) { return l.name == "end_us"; });
+  if (at != out.lines.end()) ++at;
+  out.lines.insert(at, ReadoutLine{"dwell_us", std::to_string(w.dwell_us), true, "µs"});
+}
+
 void wedge_readout(const WedgeItem& w, const ViewModel& vm, const Strings& str, Readout& out) {
   const std::string kind = w.kind ? variant_cell(to_token(*w.kind)) : std::string("—");
   if (w.dwell_row != kNoRow && vm.stores != nullptr) {
@@ -84,14 +93,18 @@ void wedge_readout(const WedgeItem& w, const ViewModel& vm, const Strings& str, 
         str.fmt("geo.readout.look", {{"t", time_readout(cell_as_int(start))}, {"kind", kind}});
     out.record_row = std::pair{Ring::DWELL, (*vm.stores)[Ring::DWELL].seq(w.dwell_row)};
     append_record(Ring::DWELL, (*vm.stores)[Ring::DWELL].row(w.dwell_row), vm.stores->strings, vm.truth_shown, out);
+    add_dwell_length(w, out);
     return;
   }
-  // A started dwell of the running look: its dwells.csv row has not arrived; the aim is the engine's value.
-  out.title = str.fmt("geo.readout.running_dwell", {{"t", time_readout(w.t_us)}, {"kind", kind}});
+  // No dwells.csv row: a started dwell of the running look, or a finished look of a recording below L3.
+  out.title = str.fmt(w.running ? "geo.readout.running_dwell" : "geo.readout.dwell",
+                      {{"t", time_readout(w.t_us)}, {"kind", kind}});
   if (w.running && vm.beam && vm.beam->has_running) {
     const auto& job = vm.beam->running.job;
     if (job.id) out.lines.push_back({"job_id", std::to_string(job.id), true, ""});
     out.lines.push_back({"k", std::to_string(job.k), true, ""});
+    if (const Time dwell = job_dwell_us(job, vm.rs->t_sw_us); dwell > 0)
+      out.lines.push_back({"dwell_us", std::to_string(dwell), true, "µs"});
     out.lines.push_back({"task_kind", std::string(to_token(job.kind)), true, ""});
     const auto& look = vm.beam->running;
     const Time start = look.first_dwell_us >= 0 ? look.first_dwell_us :
@@ -106,6 +119,7 @@ void wedge_readout(const WedgeItem& w, const ViewModel& vm, const Strings& str, 
   out.lines.push_back(ReadoutLine{"e_hat_rad", display::shortest_text(w.e_hat_rad), true, "rad"});
   out.lines.push_back(ReadoutLine{"r_hat_m", display::shortest_text(w.r_hat_m), true, "m"});
   finish_copy(out);
+  if (!w.running) add_dwell_length(w, out);
 }
 
 }  // namespace

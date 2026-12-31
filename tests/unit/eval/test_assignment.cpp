@@ -20,7 +20,7 @@ namespace {
 
 struct Step {
   world::TargetId a;   // kNoTarget: none
-  std::int32_t swaps, divs;
+  std::int32_t swaps;
   bool div;
 };
 
@@ -34,7 +34,6 @@ void run_track(const std::vector<std::vector<double>>& dn, const std::vector<Ste
     (void)tam_swap_step(s, y, a_th, d_th);
     CHECK(s.a == expect[k].a);
     CHECK(s.swaps == expect[k].swaps);
-    CHECK(s.divcount == expect[k].divs);
     CHECK(s.div == expect[k].div);
   }
 }
@@ -46,26 +45,26 @@ constexpr world::TargetId kNone = world::kNoTarget;
 TEST_CASE("TV-EVL-017 swap counter (Algorithm 11.2)", "[TV][EVL][assign]") {
   SECTION("S1: the table, A_th = D_th = 1") {
     run_track({{0.30, 2.50}, {0.60, 1.80}, {1.10, 0.70}, {1.40, 0.40}, {0.95, 0.90}, {2.00, 0.50}, {1.20, 1.30}},
-              {{1, 0, 0, false}, {1, 0, 0, false}, {2, 1, 1, false}, {2, 1, 1, false}, {2, 1, 1, false},
-               {2, 1, 1, false}, {2, 1, 2, true}},
+              {{1, 0, false}, {1, 0, false}, {2, 1, false}, {2, 1, false}, {2, 1, false},
+               {2, 1, false}, {2, 1, true}},
               1.0, 1.0);
   }
   SECTION("S2: A_th = 1, D_th = 2") {
     run_track({{0.5, 3.0}, {1.5, 0.8}, {2.5, 0.8}, {2.5, 0.5}, {0.5, 2.5}, {0.5, 2.5}},
-              {{1, 0, 0, false}, {1, 0, 0, false}, {2, 1, 1, false}, {2, 1, 1, false}, {1, 2, 2, false},
-               {1, 2, 2, false}},
+              {{1, 0, false}, {1, 0, false}, {2, 1, false}, {2, 1, false}, {1, 2, false},
+               {1, 2, false}},
               1.0, 2.0);
   }
   SECTION("S3: a false track first; returning to the same target after a divergence is no swap") {
     run_track({{3.0, 5.0}, {0.5, 5.0}, {2.5, 5.0}, {0.5, 5.0}, {5.0, 0.5}},
-              {{kNone, 0, 0, false}, {1, 0, 0, false}, {1, 0, 1, true}, {1, 0, 1, false}, {2, 1, 2, false}}, 1.0,
+              {{kNone, 0, false}, {1, 0, false}, {1, 0, true}, {1, 0, false}, {2, 1, false}}, 1.0,
               1.0);
   }
   SECTION("S4: two tracks, independent counters") {
     run_track({{0.5, 3.0}, {0.5, 0.4}, {2.0, 0.4}, {2.0, 0.4}},
-              {{1, 0, 0, false}, {1, 0, 0, false}, {2, 1, 1, false}, {2, 1, 1, false}}, 1.0, 1.0);
+              {{1, 0, false}, {1, 0, false}, {2, 1, false}, {2, 1, false}}, 1.0, 1.0);
     run_track({{0.6, 3.0}, {0.6, 3.0}, {0.6, 0.5}, {1.5, 0.5}},
-              {{1, 0, 0, false}, {1, 0, 0, false}, {1, 0, 0, false}, {2, 1, 1, false}}, 1.0, 1.0);
+              {{1, 0, false}, {1, 0, false}, {1, 0, false}, {2, 1, false}}, 1.0, 1.0);
   }
   SECTION("the swap record carries the assignment before and after") {
     SwapState s{};
@@ -82,7 +81,7 @@ TEST_CASE("TV-EVL-017 swap counter (Algorithm 11.2)", "[TV][EVL][assign]") {
     CHECK(st.swapped);
     CHECK(s.a == 2);
     CHECK(s.swaps == 1);
-    CHECK(s.divcount == 0);
+    CHECK_FALSE(s.div);
   }
 }
 
@@ -125,7 +124,7 @@ TEST_CASE("TV-EVL-013 GOSPA cases 1 - 4", "[TV][EVL][gospa]") {
 
 TEST_CASE("TST-EVL-022 component decomposition equals the full assignment", "[EVL][gospa]") {
   // Random sets of size 0 - 30 (fixed linear-congruential points): the decomposed GOSPA equals one N10 assignment of
-  // the whole (|X| + |Y|)-padded matrix.
+  // the whole matrix padded to max(|X|, |Y|) with cost c^2/2.
   std::uint64_t st = 20261111;
   const auto next = [&]() {
     st = st * 6364136223846793005ULL + 1442695040888963407ULL;

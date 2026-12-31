@@ -6,6 +6,8 @@ Build a local policy and compare it with a baseline. Use its name with or withou
 .DESCRIPTION
 Replace the baseline plug-ins that own any of the selected policy's roles. If the resulting
 selection lacks L1, the candidate uses ALG-EDF-v1. The comparison reports each arm's selection.
+.PARAMETER Policies
+Policy folders outside the PHAROS checkout, separated by semicolons.
 #>
 param(
   [Parameter(Mandatory)][string]$Name,
@@ -13,7 +15,8 @@ param(
   [string]$Scenario = '',
   [int]$Runs = 1,
   [string]$Tag = 'x_try_policy',
-  [int]$Jobs = 3
+  [int]$Jobs = 3,
+  [string]$Policies
 )
 $ErrorActionPreference = 'Stop'
 try {
@@ -21,6 +24,7 @@ try {
   $python = Get-PolicyPython
   $arguments = @('--name', $Name, '--runs', $Runs, '--tag', $Tag, '--jobs', $Jobs, '--baseline') + $Baseline
   if ($Scenario) { $arguments += @('--scenario', $Scenario) }
+  if ($Policies) { $arguments += @('--policies', $Policies) }
   & $python -I -B (Join-Path $PSScriptRoot 'try_policy.py') @arguments
   exit $LASTEXITCODE
 } catch {

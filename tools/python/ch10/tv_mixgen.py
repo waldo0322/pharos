@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
-# tv_mixgen.py -- CH10 TV-SCN-009 (MDL-SCN-MIXGEN-v1 aircraft member sampling, CH05 5.11.2 procedure with the CH10
-# TargetId blocks, spawn acceptance and the redraw bundles S and M of 10.4.2), TV-SCN-010 (MDL-SCN-MINSEP-v1
-# predicate, EQ-10-017) and TV-SCN-015 (the redraws of a 20-member aircraft group).
+# tv_mixgen.py -- CH10 TV-SCN-009 (MDL-SCN-MIXGEN-v1 aircraft member sampling of 10.4.1 with the CH10 TargetId blocks,
+# the ground point of CH05 5.11.2, spawn acceptance and the redraw bundles S and M of 10.4.2), TV-SCN-010
+# (MDL-SCN-MINSEP-v1 predicate, EQ-10-017) and TV-SCN-015 (the redraws of a 20-member aircraft group).
 # Aircraft groups of kind AIRCRAFT with maneuver NONE: level straight flight at constant speed (CH05 EQ-05-009 with
 # a_t = a_h = q = 0), a great circle at constant height on CURVED-SPHERE and a straight line on FLAT.
 # Every member uses the group's single track_class; parameter index 7 is reserved and draws nothing (10.4.1).
@@ -11,10 +11,11 @@ import json
 import math
 import os
 import sys
-sys.dont_write_bytecode = True  # no __pycache__ under tools/ (appendix F F.4.6)
+from fractions import Fraction
+sys.dont_write_bytecode = True  # no __pycache__ under tools/
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ch10lib import DR, beamwidth_1w, beamwidth_1w_exact, coverage, enu_to_rbe, gauss_radius, sphere_point, stream, \
-    wrap_pi
+from ch10lib import DR, TD, TD_LONGEST, beamwidth_1w, beamwidth_1w_exact, coverage, enu_to_rbe, gauss_radius, \
+    sphere_point, stream, wrap_pi
 
 KD2R = math.pi / 180.0
 EB = 15.0 * KD2R
@@ -57,10 +58,11 @@ def rot(k, th, w):
 
 class Geo:
     """Site at latitude lat_deg, height hs, face azimuth 0; earth CURVED-SPHERE (line of sight SPHERICAL) or FLAT
-    (line of sight NONE)."""
+    (line of sight NONE); coverage with the receive window of the dwell length td."""
 
-    def __init__(self, earth, lat_deg=0.0, hs=0.0):
+    def __init__(self, earth, lat_deg=0.0, hs=0.0, td=TD_LONGEST):
         self.earth = earth
+        self.td = td
         self.hs = hs
         lat = lat_deg * KD2R
         self.RG = gauss_radius(lat)
@@ -103,7 +105,7 @@ class Geo:
 
     def cover(self, p, wf=8):
         return coverage(p, wf, earth='CURVED-SPHERE' if self.earth != 'FLAT' else 'FLAT-NONE', RG=self.RG,
-                        hs=self.hs)[0]
+                        hs=self.hs, td=self.td)[0]
 
 
 def minsep_ok(pa, pb, wfa=8, wfb=8, two_way=False):
@@ -125,14 +127,16 @@ def minsep_ok(pa, pb, wfa=8, wfb=8, two_way=False):
     return ang or rng, dict(db=db, tb=tb, de=de, te=te, dr=dr, thr_r=thr_r)
 
 
-# The TV-SCN-009 group (10.4.6 input); the emitter compares it with the input line of the chapter.
+# The TV-SCN-009 group (10.4.6 input).
 GROUP = dict(spawn_us=(0, 60000000), slant_range_m=(20000.0, 100000.0), bearing_max_deg=60.0,
              alt_m=(790.0, 4570.0), speed_mps=(251.0, 457.0), course_spread_deg=45.0,
              rcs_set_m2=[4.0, 2.0, 1.5, 1.7, 1.2, 1.9], min_elev_deg=0.5, waveform=8)
 
 
 def round_half_away(x):
-    return int(math.floor(x + 0.5)) if x >= 0 else -int(math.floor(-x + 0.5))
+    q = abs(Fraction(x))
+    n = math.floor(q + Fraction(1, 2))
+    return n if x >= 0 else -n
 
 
 class RedrawLimit(Exception):
@@ -264,12 +268,14 @@ def main():
     out['nested_8_of_20'] = all(public(n8[m]) == public(n20[m]) for m in range(8))
     wide = dict(GROUP, slant_range_m=(20000.0, 150000.0))
     out['TV-SCN-009/redraw'] = public(group(M, r, 1, 1, geo, wide)[0])
-    far = dict(GROUP, slant_range_m=(140000.0, 150000.0))
-    try:
-        group(M, r, 0, 1, geo, far)
-        out['TV-SCN-009/redraw_limit'] = None
-    except RedrawLimit as e:
-        out['TV-SCN-009/redraw_limit'] = dict(target=e.tid, attempts=len(e.log))
+    for name, g, lo, hi in (('redraw_limit, 1 ms', Geo('CURVED-SPHERE', td=TD), 140000.0, 150000.0),
+                            ('redraw_limit, 2 ms', geo, 290000.0, 300000.0)):
+        far = dict(GROUP, slant_range_m=(lo, hi))
+        try:
+            group(M, r, 0, 1, g, far)
+            out['TV-SCN-009/' + name] = None
+        except RedrawLimit as e:
+            out['TV-SCN-009/' + name] = dict(target=e.tid, attempts=len(e.log))
     out['TV-SCN-010'] = tv_scn_010()
     out['TV-SCN-015'] = [public(x) for x in group(4242, 0, 0, 20, geo, GROUP)]
     json.dump(out, sys.stdout, indent=1)

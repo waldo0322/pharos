@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Measurements shared by the test vectors and the records (test_records.cpp): the CH04 4.1.3 round trip
-// of TV-GEO-002 and the central differences of TV-GEO-006, 009 and 025.
+// of TV-GEO-002 and the central differences of TV-GEO-006 and 009.
 #pragma once
 
 #include <cmath>

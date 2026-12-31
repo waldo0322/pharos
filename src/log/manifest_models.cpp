@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // src/log/manifest_models.cpp (sim_log). models[], plugins[], registry constants, validation[] and the resolved
-// configuration group of the run manifest (CH12 12.7.1, 12.7.2; appendix E Algorithm E.2).
+// configuration group of the run manifest (CH12 12.7.1, 12.7.2).
 #include "log/manifest_models.hpp"
 
 #include <algorithm>
@@ -11,6 +11,7 @@
 
 #include "core/config/context.hpp"
 #include "core/config/hash.hpp"
+#include "core/config/rules.hpp"
 #include "core/config/writer.hpp"
 #include "core/registry/embedded.hpp"
 #include "core/registry/ids.hpp"
@@ -124,12 +125,12 @@ std::vector<const Value*> active_prms(const Value& deviations) {
 
 bool byte_less(const std::string& a, const std::string& b) noexcept { return std::string_view(a) < std::string_view(b); }
 
-// The default the registry gives a concrete key in this run: class_values for a class key, else the first default_if
-// whose condition holds, else default (CH10 10.1.6a, the rule fill applies). nullptr when there is none.
+// Comparison value of a concrete key: the class reference for a class key, else the first applicable default_if
+// or the registry default (CH10 10.1.6). nullptr when there is none.
 const serial::TomlValue* run_default(const cfg::SchemaMatch& m, const cfg::TreeContext& ctx) {
   if (m.element == nullptr) return nullptr;
   if (!m.cls.empty()) {
-    const std::optional<serial::TomlValue>& d = m.element->class_default(m.cls);
+    const std::optional<serial::TomlValue>& d = m.element->class_reference(m.cls);
     return d ? &*d : nullptr;
   }
   for (const cfg::ConditionalValue& cv : m.element->default_if) {
@@ -165,7 +166,7 @@ void sort_unique(std::vector<std::string>& v) {
 
 }  // namespace
 
-// --- appendix E ---------------------------------------------------------------------------------------------------------
+// --- PRM records ---------------------------------------------------------------------------------------------------------
 
 std::vector<std::pair<std::string, std::vector<std::string>>> run_prm(
     const Value& deviations, std::span<const std::pair<std::string, std::string>> used, const Value& resolved) {
@@ -345,7 +346,7 @@ PluginRecord plugin_record(std::int64_t index, const plugin::PluginMeta& meta, s
   for (std::size_t i = 0; i < meta.decision_kinds.size(); ++i) {
     const plugin::DecisionKindDecl& d = meta.decision_kinds[i];
     p.decision_kinds.push_back(DecisionKindRecord{std::string(d.name), d.wcet_us,
-                                                  i < wcet_source.size() ? wcet_source[i] : std::string("MEASURED"),
+                                                  std::string(cfg::wcet_source_at(wcet_source, i)),
                                                   i < wcet_basis.size() ? wcet_basis[i] : std::string()});
   }
   for (const plugin::CounterDecl& c : meta.counters) p.counters.push_back(CounterRecord{std::string(c.name), c.integer});
@@ -357,7 +358,7 @@ PluginRecord plugin_record(std::int64_t index, const plugin::PluginMeta& meta, s
 
 std::vector<std::string> wcet_strings(const cfg::ResolvedConfig& rc, std::string_view alg_id, std::string_view name) {
   std::vector<std::string> out;
-  const serial::TomlValue* v = rc.find("alg." + reg::short_name(alg_id) + "." + std::string(name));
+  const serial::TomlValue* v = rc.find("alg." + reg::config_prefix(alg_id) + "." + std::string(name));
   if (v == nullptr || !v->is_array()) return out;
   for (const serial::TomlValue& e : v->as_array()) out.push_back(e.is_string() ? e.as_string() : std::string());
   return out;
@@ -434,21 +435,20 @@ void set_config_flags(Flags& f, const cfg::ResolvedConfig& rc) {
   f.oracle = oracle != nullptr && oracle->is_bool() && oracle->as_bool();
   const serial::TomlValue* mode = rc.find("plugins.error_mode");
   f.plugin_lenient = mode != nullptr && mode->is_string() && mode->as_string() == "LENIENT";
-  // SPEC-GAP: CH12 12.7.1 writes an element field of flags.experimental_marks as "<field path>=<VALUE>" or "<field
-  // path>" without saying which path; the resolver names the element (target[r1].kind=AIRCRAFT-RANDOM, CH10 10.5.3),
-  // which the 12.7.6 pattern refuses. The marks are written as key paths (target.kind=AIRCRAFT-RANDOM), the form of the
-  // pattern and of flags.reference_marks; several elements with the same field give one mark.
+  // Strip element selectors and keep each distinct mark once (CH12 12.7.1).
   f.experimental_marks.clear();
   for (const std::string& mark : rc.exploratory.experimental_marks) f.experimental_marks.push_back(key_path_of(mark));
-  sort_unique(f.experimental_marks);
-  // flags.reference_marks: the REFERENCE_CHANGED causes on element fields (the resolver writes them with the element
-  // selector; models[].params holds no element field, so models[].reference_changed never shows them).
+  // Element fields and the scenario keys owned by INF-CONFIG-v1 have no entry in models[].params.
   f.reference_marks.clear();
   for (const cfg::ExploratoryCause& c : rc.exploratory.causes) {
-    if (c.reason == cfg::ExploratoryReason::kReferenceChanged && c.what.find('[') != std::string::npos) {
+    const bool scenario = c.what.starts_with("scenario.");
+    if (c.reason == cfg::ExploratoryReason::kReferenceChanged && (scenario || c.what.find('[') != std::string::npos)) {
       f.reference_marks.push_back(key_path_of(c.what));
+    } else if (c.reason == cfg::ExploratoryReason::kExperimentalVariant && scenario) {
+      f.experimental_marks.push_back(c.what);
     }
   }
+  sort_unique(f.experimental_marks);
   sort_unique(f.reference_marks);
 }
 

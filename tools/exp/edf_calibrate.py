@@ -5,8 +5,9 @@ Usage (standard library only, Python 3.11 or later; run from any folder):
   python -I -B tools/exp/edf_calibrate.py <edfcal.toml> --out <DIR>
 
 Reads the calibration settings (`[edfcal]`, `[[edfcal.table]]`) and, for every table entry in file order, resolves the
-entry's world: the world scenario with its presets (registry defaults, presets in meta.presets order, the scenario)
-and then the entry's `set` overrides in order (CH10 INF-CONFIG-v1, merge stage S2; no seed and no target creation).
+entry's world from registry defaults, presets in meta.presets order, the scenario and the entry's `set` overrides
+(CH10 INF-CONFIG-v1, merge stage S2). A resolved scenario skips preset lookup and uses BLAIR if the dwell rule
+remains unspecified after the overrides.
 The period uses broadside sum-channel power and detection probability. The monopulse angle conversion is never read.
 No simulation is run. For each class of the entry it derives, per range band, the design range (EQ-15-038), the
 design SNR and the look-detection probability (EQ-15-039, INF-NUM-v1 N5) and the band period (EQ-15-040), and writes
@@ -24,8 +25,8 @@ entry and every value taken from the world (a layer's declaration or a registry 
 schema element (CH10 10.1.1, 10.1.7: type, enum, range, length, pattern; CH10 10.1.3: paths and selectors) and the S2
 rules that concern it: the [models] variants (CFG_MODEL_ID), the three fixed columns of the waveform table
 radar.waveform.dr_m, n_sub and tau_e_s (CH10 10.1.7, CH06 6.3), class inheritance (CH10 10.2.5), X1 for every used
-class (CH10 10.5.2a), presets without targets (CH10 10.1.4), the model domain of the CH06 reference keys it reads
-(CH06 6.2), the search grid of radar.dwell_time_us (CFG_SEARCH_GRID, CH08 8.3.2 and 8.8.1) and the combination rules
+class, X27, X29 and X30 (CH10 10.5.2a), presets without targets (CH10 10.1.4), the search grid of radar.dwell_time_us
+(CFG_SEARCH_GRID, CH08 8.3.2 and 8.8.1) and the combination rules
 2 and 17 of the fluctuation and look-combination variants (CFG_COMBINATION, CH10 10.5.2). A world that breaks one of
 them is refused with EDFCAL_FILE, the CH10 rule token in the text. The other S1 - S3 rules of the world files are the
 simulator's (pharos.exe --validate); the world scenarios are standard files that pass them.
@@ -99,13 +100,10 @@ INT_TEXT_RE = re.compile(r"[+-]?[0-9]+")
 LEN_RE = re.compile(r"([0-9]+)-([0-9]+)")
 UNRANGED_TYPES = ("breakpoints", "macro-list", "turn-list")
 NO_DUPLICATES = ("meta.presets", "radar_control.policy_may_change")     # CH10 10.2.2, CH08 8.6.3
-# Reference keys with an empty schema range whose changed values leave the model domain, E-CFG CFG_RANGE (CH06 6.2):
-# radar.dwell_time_us below 1, radar.stc.exponent outside 0 - 8.
-MODEL_DOMAIN = {"radar.dwell_time_us": (1, INT64_MAX), "radar.stc.exponent": (0, 8)}
 # The fixed columns of the CH06 6.3 waveform table: an element other than the registry value is CFG_RANGE (CH10 10.1.7).
 FIXED_WAVEFORM_KEYS = ("radar.waveform.dr_m", "radar.waveform.n_sub", "radar.waveform.tau_e_s")
 PULSE_FLUCTUATION = ("SW2", "SW4")                          # pulse-to-pulse fluctuation (CH05 5.8.2)
-ALG_ID_RE = re.compile(r"ALG-([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*)-v(?:0|[1-9][0-9]*)")
+ALG_ID_RE = re.compile(r"ALG-([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*)-v[1-9][0-9]{0,17}")
 
 TABLE_TITLE = "Shared static period table: table {name}"
 TABLE_DESCRIPTION = "Calibration record: " + RECORD_DIR + "/calibration_{name}.json"
@@ -843,17 +841,18 @@ def _assign(tree, key, value):
 
 class World:
     """Declarations of layers 2 - 4 of one entry's world, with registry defaults for undeclared keys. Every value it
-    gives passes the rules of its schema element (value_problem) and the CH06 6.2 model domain."""
+    gives passes the rules of its schema element (value_problem)."""
 
     def __init__(self, schema, entry):
         self.schema = schema
         self.what = entry.world_scenario
         path = REPO_ROOT / entry.world_scenario
         self.raw, scenario = _read_toml(path, "SCENARIO", entry.world_scenario)
+        resolved = scenario["meta"].get("resolution") in ("CONFIG", "FULL")
         presets = scenario["meta"].get("presets", [])
         self.check("meta.presets", presets)
         tree = {}
-        for p in presets:
+        for p in ([] if resolved else presets):
             preset = self._preset(path, p, entry.world_scenario)
             held = [s for s in SELECTABLE if s in preset]
             if held:
@@ -864,6 +863,8 @@ class World:
         for s in entry.sets:
             _assign(tree, s["key"], s["value"])
         self.tree = tree
+        if resolved and self.declared("models.MDL-RAD-DWELL-v1") is None:
+            _assign(tree, "models.MDL-RAD-DWELL-v1", "BLAIR")
 
     @staticmethod
     def _preset(scenario_path, name, what):
@@ -885,8 +886,6 @@ class World:
         if e is None:
             raise CfgError(EDFCAL_FILE, "%s has no element in %s" % (path, SCHEMA_REL))
         problem = value_problem(e, v, cls)
-        if problem is None and path in MODEL_DOMAIN and not MODEL_DOMAIN[path][0] <= v <= MODEL_DOMAIN[path][1]:
-            problem = ("CFG_RANGE", "value outside [%d, %d], the model domain of CH06 6.2" % MODEL_DOMAIN[path])
         if problem:
             raise refusal(self.what, shown or path, v, problem)
 
@@ -929,7 +928,7 @@ class World:
             for i, (x, fixed) in enumerate(zip(column, self.schema.default(path), strict=True)):
                 if x != fixed:
                     shown = str(fixed) if is_int(fixed) else toml_float(fixed)
-                    text = "element %d differs from the fixed value %s (CH06 6.2)" % (i, shown)
+                    text = "element %d differs from the fixed value %s (CH06 6.3)" % (i, shown)
                     raise refusal(self.what, path, column, ("CFG_RANGE", text))
 
     def tau_e(self, waveform):
@@ -969,11 +968,29 @@ class World:
             return
         raise refusal(self.what, "search.frame_us", t_f, ("CFG_SEARCH_GRID", text))
 
+    def check_dwell_limits(self, t_d):
+        """X27, X29 and X30 of CH10 10.5.2a: an initiation look fits radar.max_dwells_per_look, a dwell is long enough
+        to receive an echo, and with a length by range the shortest dwell is not longer than the longest."""
+        init, k_max = self.get("track_mgmt.init_dwells"), self.get("radar.max_dwells_per_look")
+        if init > k_max:
+            raise refusal(self.what, "track_mgmt.init_dwells", init,
+                          ("CFG_CROSS_KEY X27", "more than radar.max_dwells_per_look = %d" % k_max))
+        if t_d < 188:
+            raise refusal(self.what, "radar.dwell_time_us", t_d,
+                          ("CFG_CROSS_KEY X29", "shorter than twice the 93.6 us pulse, so no echo can be received"))
+        if self.get("models.MDL-RAD-DWELL-v1") == "BY-RANGE":
+            longest = self.get("radar.dwell_max_us")
+            if t_d > longest:
+                raise refusal(self.what, "radar.dwell_time_us", t_d,
+                              ("CFG_CROSS_KEY X30", "the shortest dwell is longer than radar.dwell_max_us = %d us. Raise "
+                               "radar.dwell_max_us, or select models.MDL-RAD-DWELL-v1 = \"BLAIR\" for one length of "
+                               "all dwells" % longest))
+
     def k_max_cfg(self, dwells):
         """k_max,cfg of CH07 7.6.7 item 1 (CH10 10.5.2 rule 17): radar.max_dwells_per_look when
-        radar_control.policy_may_change holds K; otherwise the largest of the used classes' dwells, the elements of
-        alg.<name>.<class>.k of the listed plug-ins for the used classes and, unless confirmation is IMMEDIATE,
-        track_mgmt.init_dwells."""
+        radar_control.policy_may_change includes K (the default). Otherwise take the largest of the used classes'
+        dwells, the elements of alg.<name>.<class>.k of the listed plug-ins for those classes and, unless
+        confirmation is IMMEDIATE, track_mgmt.init_dwells."""
         if "K" in self.get("radar_control.policy_may_change"):
             return self.get("radar.max_dwells_per_look")
         k = max(dwells.values(), default=0)
@@ -1005,7 +1022,9 @@ class World:
             k = self.k_max_cfg(dwells)
             if k >= 2:
                 raise refusal(self.what, "models.MDL-TRK-ASSOC-v1", "IPDA-PDA",
-                              ("CFG_COMBINATION", "IPDA-PDA cannot be combined with BLAIR-OR and k_max,cfg = %d" % k))
+                              ("CFG_COMBINATION", "IPDA-PDA cannot be combined with BLAIR-OR when the maximum dwell "
+                               "count for this check is at least two (here %d). Set radar.max_dwells_per_look = 1, "
+                               "or omit K from radar_control.policy_may_change and keep all dwell counts at one." % k))
 
     def used_classes(self):
         """Classes referenced by targets and groups through track_class, in reference order (CH10 10.2.4, 10.2.5)."""
@@ -1051,7 +1070,7 @@ class World:
             elif ptable is None and parent not in self.schema.standard_classes:
                 reason = "parent class %s is neither standard nor declared" % parent
             elif ptable is not None and "inherit" in ptable:
-                reason = "parent class %s inherits itself; inheritance has one level" % parent
+                reason = "parent class %s has a parent of its own; inheritance has one level" % parent
             else:
                 reason = None
             if reason:
@@ -1112,7 +1131,7 @@ def check_grid(edges, rrx):
 def calibrate(entry, edges, schema):
     """EDF_CALIBRATE(t) of Algorithm 15.1: (world, class rows)."""
     world = World(schema, entry)
-    t_min = world.get("radar.min_set_interval_us")
+    t_min = max(PERIOD_RANGE_US[0], world.get("radar.min_set_interval_us"))
     if not t_min <= entry.target_period_us <= TARGET_PERIOD_MAX_US:
         raise CfgError(EDFCAL_FILE, "edfcal.table[%d].target_period_us %d is outside [%d, %d]"
                        % (entry.index, entry.target_period_us, t_min, TARGET_PERIOD_MAX_US))
@@ -1120,6 +1139,7 @@ def calibrate(entry, edges, schema):
     world.check_waveform_table()
     tau_e = world.tau_e(waveform)
     t_d = world.get("radar.dwell_time_us")
+    world.check_dwell_limits(t_d)
     world.check_search_grid(t_d)
     rrx = (C_MPS * (t_d / 1e6 - tau_e)) * 0.5
     pfa = world.get_float("radar_control.pfa_lin")

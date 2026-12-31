@@ -5,6 +5,7 @@
 #include "app/platform/platform.hpp"
 #include "core/serial/json.hpp"
 #include "core/serial/toml_tree.hpp"
+#include "core/utf8_path.hpp"
 #include <algorithm>
 #include <fstream>
 #include "gui/panels/runctl/run_control_model.hpp"
@@ -33,16 +34,26 @@ const ShellUi::SaveFailureReason& ShellUi::save_failure_reason() {
   reason.retained = "No temporary run folder was found. Choose a writable output destination in Setup and run again.";
   const auto* outcome = core_.session().outcome();
   if (!outcome) return reason;
+  if (!outcome->result.output_error.empty()) {
+    reason.message = "Not saved: " + outcome->result.output_error;
+    reason.retained = "This attempt wrote no run files.";
+    return reason;
+  }
   const auto& attempted = outcome->diagnosis.destination;
   const auto& path = !attempted.empty() ? attempted :
       !outcome->run_folder.empty() ? outcome->run_folder : core_.view().run_folder;
   std::error_code ec;
+  const std::string work = std::string(path) + ".tmp";
+  const fs::path temporary = core::path_from_utf8(work);
+  if (!outcome->result.recovery_error.empty()) {
+    reason.message = "Not saved: " + outcome->result.recovery_error;
+    reason.retained = "You can also choose a different output destination in Setup.";
+    if (!path.empty() && fs::is_directory(temporary, ec)) reason.temporary = work;
+    return reason;
+  }
   if (!path.empty()) {
-    auto temporary = fs::u8path(path);
-    temporary += ".tmp";
     if (fs::is_directory(temporary, ec)) {
-      const auto name = temporary.u8string();
-      reason.temporary.assign(name.begin(), name.end());
+      reason.temporary = work;
       const bool blocked_marker = fs::is_directory(temporary / "DONE", ec);
       const bool blocked_manifest = fs::is_directory(temporary / "manifest.json", ec);
       bool complete = false;
@@ -90,7 +101,7 @@ const ShellUi::SaveFailureReason& ShellUi::save_failure_reason() {
       return reason;
     }
   }
-  if (!core_.view().out_root.empty() && fs::is_regular_file(fs::u8path(core_.view().out_root), ec))
+  if (!core_.view().out_root.empty() && fs::is_regular_file(core::path_from_utf8(core_.view().out_root), ec))
     reason.message = "Not saved: the run folder could not be completed because a file already has the name of the chosen output folder.";
   else if (outcome->result.reject == RejectRule::OUTPUT_EXISTS)
     reason.message = "Not saved: the run folder could not be completed because the destination already contains a run.";
@@ -102,7 +113,7 @@ const ShellUi::SaveFailureReason& ShellUi::save_failure_reason() {
 const ShellUi::FolderFacts& ShellUi::folder_facts(const std::string& path, bool verify) const {
   auto [it, fresh] = folder_facts_.try_emplace(path);
   auto& facts = it->second;
-  auto folder = fs::u8path(path);
+  auto folder = core::path_from_utf8(path);
   if (fresh) {
     facts.saved = saved_time(path);
     std::ifstream input(folder / "manifest.json", std::ios::binary);
@@ -158,10 +169,10 @@ static std::filesystem::path recent_picker_folder(const Session& session, bool s
   const auto& entries = scenario ? session.recent_files : session.recent_results;
   std::error_code ec;
   for (const auto& entry : entries) {
-    const auto parent = fs::u8path(entry).parent_path();
+    const auto parent = core::path_from_utf8(entry).parent_path();
     if (fs::is_directory(parent, ec)) return parent;
   }
-  return platform::deploy_root() / (scenario ? fs::path("scenarios") : fs::u8path(session.out_root));
+  return platform::deploy_root() / (scenario ? fs::path("scenarios") : core::path_from_utf8(session.out_root));
 }
 std::optional<std::string> pick_shell_path(HWND__* owner, ShellCore& core, ShellPicker purpose,
     const fs::path& directory, std::string scenario_id) {
@@ -181,7 +192,7 @@ std::optional<std::string> pick_shell_path(HWND__* owner, ShellCore& core, Shell
   }
   if (purpose == ShellPicker::OutputFolder)
     return pick_path(owner, PickKind::FOLDER, strings.tr("filedlg.out_root"), {},
-                     directory.empty() ? fs::u8path(session.out_root) : directory);
+                     directory.empty() ? core::path_from_utf8(session.out_root) : directory);
   const char* title = nullptr;
   switch (purpose) {
     case ShellPicker::LocateBaseline: title = "Locate Baseline A's run folder"; break;
@@ -240,7 +251,7 @@ WorkspaceSource ShellUi::source() const {
       id.serial = run_serial_;
       id.folder = core_.view().run_folder;
       if (id.folder.empty() && core_.view().rs) {
-        const auto path = (fs::u8path(core_.view().out_root) / fs::u8path(core_.view().rs->run_rel_path)).u8string();
+        const auto path = (core::path_from_utf8(core_.view().out_root) / core::path_from_utf8(core_.view().rs->run_rel_path)).u8string();
         id.folder.assign(path.begin(), path.end());
       }
     }
@@ -263,7 +274,7 @@ bool ShellUi::has_retained_side(const Location& dest) const {
   const auto* outcome = core_.session().outcome();
   if (!outcome || !core_.session().snapshot() || outcome->run_folder.empty() || dest.folder.empty()) return false;
   std::error_code ec;
-  return fs::equivalent(fs::u8path(outcome->run_folder), fs::u8path(dest.folder), ec) &&
+  return fs::equivalent(core::path_from_utf8(outcome->run_folder), core::path_from_utf8(dest.folder), ec) &&
          folder_facts(dest.folder).result_hash == result_hash_hex(outcome->result);
 }
 Eligibility ShellUi::location_eligibility(const Location& dest) const {

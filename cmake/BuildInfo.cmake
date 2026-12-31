@@ -110,13 +110,9 @@ function(pharos_is_commit_id out_var text)
   endif()
 endfunction()
 
-# Code identity of the source tree at root (CH02 2.10.2): git when root holds .git, else the SOURCE_COMMIT file (two
-# LF-terminated lines: the commit of the public tag and the tag name v<s>; dirty false), else the "no git information"
-# values: 40 zeros, no tag, dirty. A commit that is not 40 lower-case hexadecimal digits
-# counts as no information (SPEC-GAP: the spec does not say what a malformed SOURCE_COMMIT means; such a build is
-# reported with unknown identity rather than failing every run's manifest at /tool/code/commit).
-# SPEC-GAP: the spec does not define when a source tree "has git information"; it counts as a git checkout only when
-# its root holds .git itself, so a tree that sits inside another repository does not report that repository's commit.
+# Code identity (CH12 12.7): use Git only when root contains .git, so a surrounding checkout cannot supply
+# its commit. Otherwise read the commit and optional tag from SOURCE_COMMIT. A missing or malformed commit
+# gives 40 zeros, no tag and a dirty tree.
 function(pharos_code_identity root commit_var has_tag_var tag_var dirty_var)
   set(_commit "")
   set(_has_tag 0)

@@ -51,6 +51,7 @@ struct Scene {
     f.add_eval(2, 9, true, 12'000'000);
     f.add_unstarted(2, 40, 3'000'000, 4'000'000);  // deadline before t_disp: late
     f.add_unstarted(3, 41, 4'800'000, 5'800'000);
+    f.add_unstarted(1, 39, 5'200'000, 5'500'000, 3'200);  // the pending job of track 1: switching and two dwells
   }
   std::vector<TrackTableRow> rows(bool truth, sim::Time t = kT) {
     look.update(f.stores[Ring::LOOK], f.stores.strings);
@@ -209,7 +210,8 @@ TEST_CASE("slack uses the remaining beam time and reports missing costs", "[gui_
   CHECK(by_id(scene.rows(false), 1).slack_us == -200);
   CHECK(by_id(scene.rows(false, kT + 300), 1).slack_us == -200);
   scene.f.tracks.front().has_pending = true;
-  scene.f.tracks.front().pending.k = 0;
+  CHECK(by_id(scene.rows(false), 1).slack_us == 496'800);
+  scene.f.unstarted.front().exec_us = 0;
   CHECK_FALSE(by_id(scene.rows(false), 1).slack_us.has_value());
 }
 
@@ -220,15 +222,54 @@ TEST_CASE("Slack uses the pending job while another job is running for the same 
   job.track = 1;
   job.deadline_us = 30'150'200;
   job.end_us = 30'151'000;
-  s.f.rs.t_sw_us = 0;
-  s.f.rs.t_d_us = 1'000;
-  s.f.tracks.front().pending.k = 2;
   s.f.tracks.front().pending.deadline_us = 32'125'680;
+  s.f.unstarted.front().deadline_us = 32'125'680;
+  s.f.unstarted.front().exec_us = 2'000;
   const auto rows = s.rows(false, 30'150'000);
   REQUIRE(by_id(rows,1).slack_us == 1'973'680);
   CHECK(track_cell_text(by_id(rows,1),TrackCol::SLACK) == "1.974");
-  s.f.tracks.front().pending.k = 0;
+  s.f.unstarted.front().exec_us = 0;
   CHECK_FALSE(by_id(s.rows(false,30'150'000),1).slack_us);
+}
+
+TEST_CASE("Slack and policy deadline shorter than a millisecond keep their microseconds", "[gui_tables][tracks]") {
+  Scene s;
+  TrackRow& track = s.f.tracks.front();
+  JobRow& job = s.f.unstarted.front();
+  REQUIRE(job.track == 1);
+  const auto slack = [&](sim::Time left_us) {
+    track.pending.deadline_us = job.deadline_us = kT + job.exec_us + left_us;
+    const auto rows = s.rows(false);
+    REQUIRE(by_id(rows, 1).slack_us == left_us);
+    return track_cell_text(by_id(rows, 1), TrackCol::SLACK);
+  };
+  CHECK(slack(400) == "0.0004");
+  CHECK(slack(-400) == "−0.0004");
+  CHECK(slack(999) == "0.000999");
+  CHECK(slack(0) == "0.000");
+  CHECK(slack(4'800) == "0.005");
+  s.f.add_look({.track = 1, .start_us = 7'000'000, .end_us = 7'002'000, .rel_deadline_us = 250});
+  CHECK(track_cell_text(by_id(s.rows(false, 8'000'000), 1), TrackCol::REL_DEADLINE) == "0.00025");
+}
+
+TEST_CASE("Slack counts the dwells of each waiting look with their own length", "[gui_tables][tracks]") {
+  tt::Fixture f;
+  f.rs.t_sw_us = 100;
+  f.rs.t_d_us = 1'000;
+  // Two dwells of 1.0, 1.5 and 2.0 ms after a beam switch of 0.1 ms.
+  const sim::Time exec[]{2'100, 3'100, 4'100};
+  for (sim::TrackId id = 1; id <= 3; ++id) {
+    TrackRow& t = f.add_track(id, TrackStatus::CONFIRMED, InitPhase::NONE, 0, {0.0, 50'000.0, 0.0}, {0.0, 0.0, 0.0});
+    t.has_pending = true;
+    t.pending = PendingRow{kT, kT + 500'000, 2};
+    f.add_unstarted(id, static_cast<std::uint64_t>(50 + id), kT, kT + 500'000, exec[id - 1]);
+  }
+  const ViewModel vm = f.view(kT, false);
+  const LookIndex look;
+  const auto rows = build_track_rows(TrackBuildInput{vm, look, {}});
+  CHECK(by_id(rows, 1).slack_us == 497'900);
+  CHECK(by_id(rows, 2).slack_us == 496'900);
+  CHECK(by_id(rows, 3).slack_us == 495'900);
 }
 
 TEST_CASE("analyst columns: filled only with truth shown (13.3.2)", "[gui_tables][tracks]") {
@@ -344,7 +385,7 @@ TEST_CASE("filters: class, status, late job, coasting", "[gui_tables][tracks]") 
   CHECK(tracks_with_late_jobs(s.f.view(kT, false)) == V{2});
 }
 
-TEST_CASE("model: strings change at most at gui.text_refresh_hz; sort and filter apply at once", "[gui_tables][tracks]") {
+TEST_CASE("model: strings change at most at text_refresh_hz; sort and filter apply at once", "[gui_tables][tracks]") {
   Scene s;
   TrackTableModel m;
   REQUIRE(m.refresh(s.f.view(kT, false, GuiState::RUNNING, 1'000'000), false));
@@ -381,6 +422,25 @@ TEST_CASE("model: strings change at most at gui.text_refresh_hz; sort and filter
   CHECK(text_of(1, TrackCol::TARGET) == "7");
   CHECK(m.refresh(s.f.view(kT, false, GuiState::RUNNING, 1'250'002), false));
   CHECK(text_of(1, TrackCol::TARGET).empty());
+}
+
+TEST_CASE("The classes of one run do not pass to the next run in the same stores", "[gui_tables][tracks]") {
+  Scene scene;
+  TrackTableModel table;
+  const auto class_of = [&](sim::TrackId id) {
+    const auto rows = table.rows();
+    const auto it = std::find_if(rows.begin(), rows.end(), [id](const TrackTableRow& r) { return r.id == id; });
+    REQUIRE(it != rows.end());
+    return track_cell_text(*it, TrackCol::CLASS);
+  };
+  REQUIRE(table.refresh(scene.f.view(kT, false, GuiState::RUNNING, 1'000'000), false));
+  CHECK(class_of(2) == "fighter");
+  // The next run fills the same stores. Its track 2 has ended before the table sees it, so its class is not known.
+  scene.f.stores[Ring::LOOK].reset(Ring::LOOK, 0);
+  scene.f.tracks.clear();
+  scene.f.add_ended(2, 1'000'000, "TRACK_DELETE", "EXISTENCE");
+  REQUIRE(table.refresh(scene.f.view(kT, false, GuiState::RUNNING, 2'000'000), true));
+  CHECK(class_of(2).empty());
 }
 
 TEST_CASE("A published snapshot changes track membership before the text refresh period", "[gui_tables][tracks]") {

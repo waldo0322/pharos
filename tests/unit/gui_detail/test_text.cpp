@@ -5,12 +5,20 @@
 // numeric strings (13.3b.7, REQ-GUI-017).
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <string>
 #include <vector>
+
+#include <imgui.h>
+#include <imgui_internal.h>
+#include <implot.h>
+#include <implot_internal.h>
 
 #include "detail_fixture.hpp"
 #include "gui/display/cell_text.hpp"
 #include "gui/panels/detail/detail_text.hpp"
+#include "gui/panels/detail/target_detail_panel.hpp"
+#include "unit/gui_tables/imgui_headless.hpp"
 
 using namespace sim::gui;
 using namespace sim::gui::detail;
@@ -70,8 +78,8 @@ TEST_CASE("read-out: every column of the row, exact; the operator view leaves ou
   REQUIRE(row != nullptr);
   const auto op = readout_cells(Ring::LOOK, row, f.rec.stores.strings, false);
   const auto an = readout_cells(Ring::LOOK, row, f.rec.stores.strings, true);
-  CHECK(op.size() == 97);
-  CHECK(an.size() == 125);
+  CHECK(op.size() == 98);
+  CHECK(an.size() == 126);
   const auto value = [](const std::vector<ReadoutCell>& v, std::string_view name) {
     for (const ReadoutCell& c : v) {
       if (c.name == name) return c.text;
@@ -100,6 +108,76 @@ TEST_CASE("read-out: every column of the row, exact; the operator view leaves ou
   REQUIRE(drow != nullptr);
   CHECK(readout_cells(Ring::DWELL_TRUTH, drow, f.rec.stores.strings, false).empty());
   CHECK(readout_cells(Ring::DWELL_TRUTH, drow, f.rec.stores.strings, true).size() == 45);
+}
+
+TEST_CASE("The point tooltip counts the dwells of a look from 1", "[gui_detail]") {
+  tt::HeadlessImGui ui(1600.0f, 2600.0f);
+  struct PlotContext {
+    PlotContext() { ImPlot::CreateContext(); }
+    ~PlotContext() { ImPlot::DestroyContext(); }
+  } plots;
+  Records rec;
+  rec.add(look_row(rec, look(3, 41, 2'000'000)));
+  rec.add(dwell_row(rec, DwellTruth{3, 41, 1'997'950, 0, 2, 7, true, 10.0, true}));
+  rec.add(dwell_row(rec, DwellTruth{3, 41, 1'998'950, 1, 2, 7, true, 100.0, true}));
+  const RunStatic rs = detail_fixture::run_static({detail_fixture::SynthTrack{3, 7}}, 10'000'000);
+  const std::vector<TrackRow> live{detail_fixture::track_row(3, sim::TrackStatus::CONFIRMED, "aircraft")};
+  const std::vector<EvalTrackRow> eval{EvalTrackRow{3, 7, false, -1, false}};
+  const GuiParams gui;
+  Selection sel;
+  sel.targets = {7};
+  tt::RecordingActions act;
+  const Strings str{};
+  const auto panel = panels::make_target_detail_panel();
+  std::int64_t wall = 0;
+  const auto draw = [&] {
+    ViewModel vm;
+    vm.source = ViewSource::REPLAY;
+    vm.state = GuiState::REPLAY;
+    vm.rs = &rs;
+    vm.t_disp_us = 2'000'000;
+    vm.wall_us = wall += 400'000;  // every frame may refresh its strings
+    vm.tracks = live;
+    vm.eval_tracks = eval;
+    vm.stores = &rec.stores;
+    vm.selection = &sel;
+    vm.truth_shown = true;
+    vm.gui = &gui;
+    std::string text;
+    ui.frame([&] {
+      PanelContext ctx{vm, str, act, ScreenId::TARGET_DETAIL, 1.0f, false};
+      ImGui::LogToBuffer(0);
+      panel->draw(ctx);
+      text = GImGui->LogBuffer.c_str();
+      ImGui::LogFinish();
+    });
+    return text;
+  };
+  for (int i = 0; i < 4; ++i) draw();
+  // The plot of the dwell records is the second from the top.
+  std::vector<ImPlotPlot*> shown;
+  auto& all = ImPlot::GetCurrentContext()->Plots;
+  for (int i = 0; i < all.GetBufSize(); ++i)
+    if (auto* p = all.GetByIndex(i); p != nullptr && p->PlotRect.GetWidth() > 0.0f) shown.push_back(p);
+  REQUIRE(shown.size() == kPlotCount);
+  std::sort(shown.begin(), shown.end(),
+            [](const ImPlotPlot* a, const ImPlotPlot* b) { return a->PlotRect.Min.y < b->PlotRect.Min.y; });
+  for (int idx = 0; idx < 2; ++idx) {
+    CAPTURE(idx);
+    // The dwells lie at 10 dB and 20 dB and one millisecond apart.
+    ui.mouse_at(shown[1]->XAxis(0).PlotToPixels(1.99795 + 0.001 * idx),
+                shown[1]->YAxis(0).PlotToPixels(10.0 + 10.0 * idx));
+    draw();
+    draw();
+    const auto text = draw();
+    INFO(text);
+    const std::string number = std::to_string(idx + 1);
+    CHECK(text.find("job 41 · dwell " + number + " · started at ") != text.npos);
+    const auto cell = text.find("Dwell number");
+    REQUIRE(cell != text.npos);
+    const auto value = text.find_first_not_of(" |\t\r\n", cell + 12);   // the next cell of the table
+    CHECK(text.substr(value, 1) == number);
+  }
 }
 
 TEST_CASE("Ctrl+C on a point copies the CSV text of its cell (REQ-GUI-045)", "[gui_detail]") {
@@ -178,12 +256,25 @@ TEST_CASE("window headers in English; history notices", "[gui_detail]") {
   vm.stores = &f.rec.stores;
   vm.t_disp_us = 10'000'000;
   const Strings en{};
-  CHECK(window_header(WindowKey{false, 3, {3}}, vm, en, f.idx) == "Track 3 · Confirmed · Aircraft · 3 looks");
+  CHECK(window_header(WindowKey{false, 3, {3}}, vm, en, f.idx) == "Track 3 · Confirmed · Aircraft · 3 jobs ended");
   vm.t_disp_us = 2'250'000;  // replay before the last row: rows after the display time are not counted
-  CHECK(window_header(WindowKey{false, 3, {3}}, vm, en, f.idx) == "Track 3 · Confirmed · Aircraft · 2 looks");
+  CHECK(window_header(WindowKey{false, 3, {3}}, vm, en, f.idx) == "Track 3 · Confirmed · Aircraft · 2 jobs ended");
+  vm.t_disp_us = 2'000'000;
+  CHECK(window_header(WindowKey{false, 3, {3}}, vm, en, f.idx) == "Track 3 · Confirmed · Aircraft · 1 job ended");
+  vm.t_disp_us = 1'999'999;  // the first job is still running
+  CHECK(window_header(WindowKey{false, 3, {3}}, vm, en, f.idx) == "Track 3 · Confirmed · Aircraft · 0 jobs ended");
   vm.t_disp_us = 10'000'000;
-  CHECK(window_header(WindowKey{false, 5, {5}}, vm, en, f.idx) == "Track 5 · Confirming · 0 looks");
-  CHECK(window_header(WindowKey{false, 8, {8}}, vm, en, f.idx) == "Track 8 · Outside current track list · 0 looks");
+  CHECK(window_header(WindowKey{false, 5, {5}}, vm, en, f.idx) == "Track 5 · Confirming · 0 jobs ended");
+  CHECK(window_header(WindowKey{false, 8, {8}}, vm, en, f.idx) == "Track 8 · Outside current track list · 0 jobs ended");
+  // The end of a track has the words of the other views, not the names of the permissions.
+  const Cell deleted = f.rec.token("TRACK_DELETE");
+  const std::vector<EndedTrackRow> ended{{8, 9'000'000, deleted, f.rec.token("REJECT")},
+                                         {9, 9'100'000, deleted, f.rec.token("SHED")},
+                                         {10, 9'200'000, deleted, f.rec.token("SCENARIO_END")}};
+  vm.ended = ended;
+  CHECK(window_header(WindowKey{false, 8, {8}}, vm, en, f.idx) == "Track 8 · Ended (Refused by the policy) · 0 jobs ended");
+  CHECK(window_header(WindowKey{false, 9, {9}}, vm, en, f.idx) == "Track 9 · Ended (Dropped by the policy) · 0 jobs ended");
+  CHECK(window_header(WindowKey{false, 10, {10}}, vm, en, f.idx) == "Track 10 · Ended (Scenario ended) · 0 jobs ended");
   CHECK(window_header(WindowKey{true, 7, {3, 4}}, vm, en, f.idx) == "Target T7 (7) · Aircraft · tracks 3, 4");
   CHECK(window_header(WindowKey{true, 7, {}}, vm, en, f.idx) == "Target T7 (7) · Aircraft · tracks none yet");
   RunStatic unlabelled = *vm.rs;  // a [[target]] without a label shows its class alone
@@ -202,7 +293,7 @@ TEST_CASE("window headers in English; history notices", "[gui_detail]") {
         "looks.csv · history from 1.750000 s   looks.csv · 2 records missed");
 }
 
-TEST_CASE("13.3b.7: numeric strings change at most gui.text_refresh_hz times per second", "[gui_detail]") {
+TEST_CASE("13.3b.7: numeric strings change at most text_refresh_hz times per second", "[gui_detail]") {
   CHECK(refresh_period_us(4.0) == 250'000);
   CHECK(refresh_period_us(60.0) == 16'667);
   CHECK(refresh_period_us(1.0) == 1'000'000);

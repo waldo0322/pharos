@@ -186,6 +186,28 @@ TEST_CASE("Changing to radar observations clears inspected aircraft and their co
   CHECK(inspection.pinned->track == 11);
 }
 
+TEST_CASE("The records of a look name its scheduled track and the track that received a detection", "[gui_geo]") {
+  CHECK(record_label("track_id", nullptr, true).label == "Scheduled track");
+  CHECK(record_label("assoc_track_id", nullptr, true).label == "Assigned track");
+  CHECK(record_label("track_id").label == "Track ID");
+}
+
+TEST_CASE("The truth columns of a look name a count and the time of the compared estimate", "[gui_geo]") {
+  CHECK(record_label("truth_illum").label == "Illumination count");
+  for (const char* column : {"truth_p_e_m", "truth_p_n_m", "truth_p_u_m", "truth_v_e_mps", "truth_v_n_mps",
+                             "truth_v_u_mps"}) {
+    CAPTURE(column);
+    CHECK(record_label(column).description.ends_with(" at the time of the compared estimate."));
+  }
+}
+
+TEST_CASE("The end of a track says whether the tracker or the policy ended it", "[gui_geo]") {
+  CHECK(track_end_reason("REJECT") == "Refused by the policy");
+  CHECK(track_end_reason("SHED") == "Dropped by the policy");
+  CHECK(track_end_reason("EXISTENCE") == "Deleted by the tracker");
+  CHECK(track_end_reason("SCENARIO_END") == "Scenario ended");
+}
+
 TEST_CASE("Model probability readouts use the run's configured IMM mode ordering", "[gui_geo]") {
   RunStatic run;
   run.models.push_back({"MDL-TRK-IMM-v1", "CV-CA"});

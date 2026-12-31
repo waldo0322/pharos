@@ -18,6 +18,7 @@
 #include "app/unit_config.hpp"
 #include "control/policy_name.hpp"
 #include "control/rrm/threshold.hpp"
+#include "core/config/rules.hpp"
 #include "core/hash/sha256.hpp"
 #include "core/registry/embedded.hpp"
 #include "generated/build_info.hpp"
@@ -63,7 +64,7 @@ log::PluginRecord plugin_record(std::int64_t index, const ph::MetaCopy& meta, co
   for (std::size_t i = 0; i < meta.decision_kinds.size(); ++i) {
     const ph::MetaCopy::Decision& d = meta.decision_kinds[i];
     p.decision_kinds.push_back(log::DecisionKindRecord{d.name, d.wcet_us,
-                                                       i < wcet_source.size() ? wcet_source[i] : std::string("MEASURED"),
+                                                       std::string(core::config::wcet_source_at(wcet_source, i)),
                                                        i < wcet_basis.size() ? wcet_basis[i] : std::string()});
   }
   for (const ph::MetaCopy::Counter& c : meta.counters) p.counters.push_back(log::CounterRecord{c.name, c.integer});
@@ -220,6 +221,7 @@ void RunManifest::set_plugins(const RunContext& rc, const core::config::Resolved
                                         log::wcet_strings(c, meta.alg_id, "wcet_source"),
                                         log::wcet_strings(c, meta.alg_id, "wcet_basis")));
     log::PluginRecord& p = in_.plugins.back();
+    p.uses_rng = meta.uses_rng || host.called_rng(i);   // declared or used
     if (host.uses_policy_interface(i)) {   // role owners are `layers`; the events the plug-in receives
       p.policy_interface = true;
       constexpr std::pair<plugin::PolicyEvent, std::string_view> kEvents[] = {

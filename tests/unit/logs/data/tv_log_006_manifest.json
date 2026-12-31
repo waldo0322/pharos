@@ -49,7 +49,7 @@
       "PRM-013"
     ]
   },
-  "plugin_api": "1.0",
+  "plugin_api": "1.1",
   "schemas": {
     "csv": {
       "detections": "1.0",
@@ -58,7 +58,7 @@
       "events": "1.0",
       "gospa": "1.0",
       "grid_err": "1.0",
-      "looks": "1.0",
+      "looks": "1.1",
       "quant": "1.0",
       "summary": "1.0",
       "targets": "1.0",
@@ -546,5 +546,5 @@
     "wall_s": 2.25,
     "perf": {}
   },
-  "manifest_digest": "b13dbf3b2b3a520bb27ae66851e5b3621a4f553aa3891d2751e0accf0284784d"
+  "manifest_digest": "b87cae8eb6a35056b38fe83f24e212dab77bc56b2942c9a313ab0a7dbc4ef15f"
 }

@@ -54,7 +54,7 @@ struct RuleInfo {
   std::string_view warning_class;  // "W-<category>" or empty
 };
 
-// Every token of the 10.5.2 table, in table order.
+// Rule tokens of CH10 10.5.2, by stage.
 std::span<const RuleInfo> rule_catalog() noexcept;
 const RuleInfo* find_rule(std::string_view token) noexcept;
 

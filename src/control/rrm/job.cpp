@@ -8,7 +8,7 @@
 namespace sim::control::rrm {
 
 Time exec_time(int k, Time dwell_us, Time beam_switch_us) {
-  // k <= 5 and t_d, t_sw are validated configuration values, so the product and sum stay far below 2^62.
+  // k <= 5 and the limits of t_d,J and t_sw are validated, so the product and sum stay far below 2^62.
   return core::time_add_or_abort(core::time_mul_or_abort(k, dwell_us, kNoTime), beam_switch_us, kNoTime);
 }
 

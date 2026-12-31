@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // src/control/rrm/timeline.hpp (sim_control, internal). The resource manager of CH08: job model and state machine
 // (8.2), single-beam non-preemptive timeline with its engine procedures (8.3, Algorithms 8.1, 8.3 - 8.11, 8.13, 8.14,
-// 8.17, 8.18), pointing (8.3a), default dispatch (8.4), release and overload rules (8.5), search load as beam-time
-// occupation (8.8, SCHEDULED and RESERVED), thresholds (8.10), relook (8.11), host jobs (8.12), decision overhead
+// 8.17, 8.18), pointing (8.3a), default dispatch (8.4), periodic releases (8.5), search load as beam-time
+// occupation (8.8, SCHEDULED and RESERVED), thresholds (8.10), host jobs (8.12), decision overhead
 // (8.13, ZERO and the experimental HOLD-DECLARED and RESERVE-ONLY) and accounting (8.15). It implements
 // control::IResourceManager (CH02 2.4.3). The PLANNED timeline (8.3.5) keeps its code; the registry
 // does not offer the variant in this version.
@@ -47,6 +47,14 @@ struct UpdatePreview {
   int k = 0;
 };
 
+// Antenna time of a look: the length of its dwells (EQ-06-092), C_J (EQ-08-001) and the predicted range that the
+// length was chosen for. No range: the length was not chosen by a range.
+struct LookCost {
+  Time dwell_us = 0;
+  Time exec_us = 0;
+  std::optional<double> range_m;
+};
+
 class ResourceManager final : public control::IResourceManager {
  public:
   // Product form (CH02 2.4.6 member 9): the track side and the record side through the CH02 interfaces.
@@ -75,8 +83,8 @@ class ResourceManager final : public control::IResourceManager {
   void on_scenario_end(Time t_end) override;                            // CH03 3.3.3 SCENARIO_END step 3
   [[nodiscard]] std::optional<plugin::JobView> job(JobId id) const override;   // host view, track not masked
   [[nodiscard]] std::span<const plugin::JobView> host_jobs() const override;
-  // looks.csv (CH12 12.5.1, 12.5.2): the dispatcher's columns 2 - 37 of the row of `job`, and 38 - 97 empty for a
-  // job without a LookOutcome (every job but a DONE TRACK, INIT or CONFIRM look), through IRecordSink::row_part
+  // looks.csv (CH12 12.5.1, 12.5.2): the dispatcher's columns 2 - 37 and 126 of the row of `job`, and 38 - 97 empty
+  // for a job without a LookOutcome (every job but a DONE TRACK, INIT or CONFIRM look), through IRecordSink::row_part
   // with looks_key(job, its TrackId). The terminal processing of a job runs from its JOB record
   // (IEvalTap::job_record) to this call: next_* is the first job requested for the same track in that span,
   // n_decisions the report_decision calls in it. A job without an open row (none, written already, or left from an
@@ -92,6 +100,14 @@ class ResourceManager final : public control::IResourceManager {
   JobId request_look(const plugin::LookRequest& req, Time now);         // Algorithm 8.1
   [[nodiscard]] UpdatePreview preview_update(TrackId, const plugin::PendingUpdate& upd, Time now) const;
   void update_pending(TrackId, const plugin::PendingUpdate& upd, Time now);   // Algorithm 8.17
+  // Cost of a look of k dwells with the effective release r, at the time now: the length follows the range of the
+  // track predicted for max(r, now). It has no effect on the track, the records or the counters. A search look and a
+  // run with one length use the shortest dwell without a prediction. A prediction that gives no range leads to the
+  // longest dwell.
+  [[nodiscard]] LookCost look_cost(JobKind kind, TrackId track, Time r, int k, Time now) const;
+  // The same for the unstarted job j after an update to the effective release r and k dwells: the length changes only
+  // with the release.
+  [[nodiscard]] LookCost updated_cost(const JobRecord& j, Time r, int k, Time now) const;
   void cancel_pending(TrackId, Time now);                               // Algorithm 8.18, cause PLUGIN
   [[nodiscard]] PlanVerdict plan_conflicts(std::span<const plugin::PlanEntry> entries, Time now) const;   // EQ-08-007
   void submit_plan(std::span<const plugin::PlanEntry> entries, std::uint16_t plugin_index, Time now);   // 8.3.5
@@ -99,8 +115,6 @@ class ResourceManager final : public control::IResourceManager {
   // report_decision effect (8.13.1): wcet_us is the declared WCET of that decision kind (metadata copy after init).
   void report_decision(std::uint16_t plugin_index, std::uint16_t kind, std::string_view kind_name, Time wcet_us,
                        Time now);
-  // MDL-RRM-RELOOK-v1 for the TRACK look `look_job` of a visible track that ended with a miss (Algorithm 8.12).
-  void apply_relook(TrackId, std::int32_t consecutive_misses_after, JobId look_job, Time now);
 
   // Jobs with a JOB record whose looks.csv columns are not written yet (0 between two processings, apart from a DONE
   // look waiting for its HOOK_LOOK_COMPLETE).
@@ -115,7 +129,7 @@ class ResourceManager final : public control::IResourceManager {
   [[nodiscard]] bool track_look_running(TrackId) const noexcept;        // a look of this track is RUNNING
   [[nodiscard]] std::optional<Time> s_prev(TrackId) const;
   [[nodiscard]] BeamState beam() const noexcept { return beam_; }
-  [[nodiscard]] Time busy_until(Time now) const noexcept;               // u(t) of 8.3.5
+  [[nodiscard]] Time busy_until(Time now) const noexcept;               // u(t) of 8.3.1
   [[nodiscard]] Time pending_overhead_us() const noexcept { return w_pending_; }
   [[nodiscard]] Time declared_overhead_us() const noexcept { return o_decl_; }   // O^decl of EQ-08-032
   [[nodiscard]] std::uint64_t decision_reports() const noexcept { return n_reports_; }
@@ -126,8 +140,7 @@ class ResourceManager final : public control::IResourceManager {
   [[nodiscard]] const ThresholdTable& thresholds() const noexcept { return thresholds_; }
   [[nodiscard]] int k_decl(TrackId) const;                              // TrackView.k_decl (8.2.5)
 
-  // SPEC-GAP: test support. The TV harness of 8.16.1 starts some vectors with a track whose last host look already
-  // started (TV-RRM-018 s_prev = 1 000 000); there is no run path that sets s_prev without a look. Tests only.
+  // Tests can supply a previous start time without dispatching the preceding look.
   void seed_s_prev(TrackId track, Time s_prev_us) { s_prev_[track] = s_prev_us; }
 
  private:

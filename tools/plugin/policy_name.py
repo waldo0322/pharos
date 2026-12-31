@@ -13,7 +13,7 @@ def reserved_name(value):
 
 
 def config_prefix(ident):
-    # Match core::registry::short_name, including the extension prefix.
+    # Match core::registry::config_prefix, including the extension prefix.
     return "alg." + ident.removeprefix("ALG-").rsplit("-v", 1)[0].lower().replace("-", "_") + "."
 
 

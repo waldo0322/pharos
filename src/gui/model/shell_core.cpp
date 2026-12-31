@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "app/platform/platform.hpp"
+#include "core/utf8_path.hpp"
 #include "gui/model/observation_history.hpp"
 #include "gui/panels/runctl/run_folder.hpp"
 
@@ -84,7 +85,7 @@ std::string ShellCore::start_blocker() const {
   if (preparing_candidate() && !policy_changed()) return "Choose a different policy";
   if (protects_baseline({})) return "Choose another output destination to protect Baseline A.";
   if (!config_hash().empty()) {
-    const auto root = std::filesystem::u8path(session_file_.out_root);
+    const auto root = core::path_from_utf8(session_file_.out_root);
     std::error_code ec;
     auto path = root.is_absolute() ? root : platform::deploy_root() / root;
     while (!path.empty() && !std::filesystem::exists(path, ec) && !ec && path != path.parent_path()) path = path.parent_path();
@@ -97,12 +98,12 @@ PendingDialog::Destination ShellCore::destination(const std::string& root) const
   namespace fs = std::filesystem;
   PendingDialog::Destination result;
   const auto id = editor().identity();
-  auto path = fs::u8path(root);
+  auto path = core::path_from_utf8(root);
   if (path.is_relative()) path = platform::deploy_root() / path;
   const auto bytes = path.u8string();
   const auto folder = runctl::run_folder(std::string(bytes.begin(), bytes.end()), config_hash(), id.scenario_id, id.master_seed, id.run_index);
   if (!folder) return result;
-  path = fs::u8path(*folder).lexically_normal();
+  path = core::path_from_utf8(*folder).lexically_normal();
   const auto name = path.u8string();
   result.folder.assign(name.begin(), name.end());
   std::error_code ec;
@@ -309,8 +310,7 @@ void ShellCore::answer_dialog(bool yes, Choice choice, const std::string& other_
         }
         d.args.choice = choice;
         d.args.path = other_root;
-        // SPEC-GAP: the other root becomes session.out_root, so RUN-CONTROL shows
-        // where the run goes and a second collision is asked and overwritten in that root.
+        // Keep the selected root for the retry and any subsequent overwrite prompt.
         if (choice == Choice::OTHER_ROOT && !other_root.empty() && session_file_.out_root != other_root) {
           session_file_.out_root = other_root;
           session_changed_ = true;
@@ -594,7 +594,7 @@ void ShellCore::process_user(GuiEvent e, UserEventArgs args) {
       if (s == GuiState::COMPARE) {
         if (args.path != candidate_folder_ && args.path != replay_folder_) {
           std::error_code error;
-          if (!std::filesystem::is_directory(std::filesystem::u8path(args.path), error)) {
+          if (!std::filesystem::is_directory(core::path_from_utf8(args.path), error)) {
             recording_error_ = RecordingError{args.path, "Select a saved run folder.", args.replay_destination};
             return;
           }
@@ -682,6 +682,7 @@ void ShellCore::start_run(const UserEventArgs& args) {
   // root the existing-folder question gave.
   req.out_root = args.choice == Choice::OTHER_ROOT && !args.path.empty() ? args.path : session_file_.out_root;
   display_.selection = Selection{};
+  display_.seek_us = -1;  // a jump in the last run says nothing about this one
   step_boundary_.clear();
   present_start_ = true;
   std::map<std::int64_t, std::string> names;

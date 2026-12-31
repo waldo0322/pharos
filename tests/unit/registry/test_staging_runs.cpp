@@ -35,6 +35,7 @@
 #include "core/registry/registry.hpp"
 #include "core/serial/jcs.hpp"
 #include "core/serial/toml_tree.hpp"
+#include "core/utf8_path.hpp"
 #include "world/scenario/resolver.hpp"
 
 extern const sim::plugin::detail::Registration sim_reg_dm;
@@ -64,9 +65,6 @@ const pl::detail::Registration* const kTable[] = {&sim_reg_dm,  &sim_reg_edf, &s
                                                   &sim_reg_wb,  &sim_reg_wedd, &sim_reg_wmdd};
 
 fs::path repo_root() { return fs::path(PILOT_REPO_ROOT_U8); }
-
-// A path from UTF-8 text (never through the ANSI code page, CH02 2.10.4).
-fs::path u8path(std::string_view s) { return fs::path(std::u8string(s.begin(), s.end())); }
 
 std::string read_bytes(const fs::path& p) {
   std::ifstream in(p, std::ios::binary);
@@ -118,7 +116,7 @@ struct Decl {
   friend bool operator==(const Decl&, const Decl&) = default;
 };
 
-// CH08 8.6.4: the ParamDecl canonical form of a registry parameter of the entry with short name s.
+// CH08 8.6.4: the ParamDecl canonical form of a registry parameter of the entry with configuration prefix s.
 Decl canonical(const reg::Param& p, const std::string& s) {
   Decl d;
   const std::string prefix = "alg." + s + ".";
@@ -135,7 +133,7 @@ Decl canonical(const reg::Param& p, const std::string& s) {
 
 std::vector<Decl> registry_decls(const reg::Entry& e) {
   std::vector<Decl> out;
-  const std::string s = reg::short_name(e.id);
+  const std::string s = reg::config_prefix(e.id);
   for (const reg::Param& p : e.params) out.push_back(canonical(p, s));
   std::sort(out.begin(), out.end(), [](const Decl& a, const Decl& b) {
     return std::tie(a.key, a.scope) < std::tie(b.key, b.scope);   // key bytes, PLUGIN before CLASS
@@ -165,7 +163,7 @@ pl::LayerMask layer_mask(const reg::Entry& e) {
 // The ParamSet of the registry defaults (condition 6): every plug-in-scope parameter with an unconditional default,
 // typed by its registry type (CH10 10.1.7: int64, float64, bool, string, enum{...} and one-level arrays of them).
 void set_defaults(cfg::ConfigParamSet& ps, const reg::Entry& e) {
-  const std::string prefix = "alg." + reg::short_name(e.id) + ".";
+  const std::string prefix = "alg." + reg::config_prefix(e.id) + ".";
   for (const reg::Param& p : e.params) {
     if (!p.default_value || p.scope == reg::Scope::kClass) continue;
     INFO(p.key << " : " << p.type);
@@ -455,10 +453,10 @@ TEST_CASE("staging: every shipped campaign resolves through stages S0 - S3 with 
   };
   constexpr ShippedCampaign shipped[] = {
       {"blair96_all.toml", 6, 6, "1b95dd7c95703d3e7a7a9a5099d1e96e4f8a2bbe6950ac2739f5b26970d4fb6d"},
-      {"exp_load_ladder.toml", 90, 18, "3b13552cc0ba2c936ea65ab40b9a6fde315924424694347862586b1e49f79376"},
+      {"exp_load_ladder.toml", 90, 18, "ff469eb7cd835891e357e8460a764d2e8a85c82b02a4abfad7eb2d6e136cec34"},
       {"perf_reference.toml", 90, 18, "1ccc5df9dcf915b6dd3a9a326a7e21cf632b08660d0a87fbd68bcd16e2504891"},
-      {"exp_alg_ladder_paper.toml", 30, 12, "65ff93ad3aad77380d68226e8a38470562c42f99e18a19e10f72fca54108f83b"},
-      {"exp_alg_sched_paper.toml", 30, 12, "48a103345a3fe4ab41461391450402d604e460e5c815b1d17cee2f6c2e0ce82f"}};
+      {"exp_alg_ladder_paper.toml", 30, 12, "380c973295439848acc28c55a5adebe09cbedc1e9a6d46d3994f993b83e715b6"},
+      {"exp_alg_sched_paper.toml", 30, 12, "e0e9da4b90f67c0adeafdca27e596a0ba6c430c2dd19c3dfaf64bf2fc39cbec7"}};
   for (const auto& [name, expected_cells, expected_s3, sha256] : shipped) {
     INFO(name);
     const fs::path f = repo_root() / "campaigns" / name;
@@ -471,7 +469,7 @@ TEST_CASE("staging: every shipped campaign resolves through stages S0 - S3 with 
     REQUIRE(campaign.find_path("meta.kind") != nullptr);
     CHECK(campaign.find_path("meta.kind")->as_string() == "CAMPAIGN");
     const fs::path dir = f.parent_path();
-    const fs::path base = (dir / u8path(campaign.find_path("campaign.base")->as_string())).lexically_normal();
+    const fs::path base = (dir / sim::core::path_from_utf8(campaign.find_path("campaign.base")->as_string())).lexically_normal();
     const TomlValue* r0 = campaign.find_path("campaign.run_index_base");
     const auto cells = expand_cells(campaign);
     CHECK(cells.size() == expected_cells);

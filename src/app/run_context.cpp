@@ -55,7 +55,6 @@ WorldRecorder::Setup recorder_setup(const UnitConfigs& u) {
   s.geo = u.geo;
   s.tau_e_s = u.rrm.waveform_tau_e_s;
   s.waveform_id = u.rrm.waveform_id;
-  s.dwell_us = u.rrm.dwell_us;
   return s;
 }
 
@@ -67,7 +66,7 @@ std::vector<ph::PluginSpec> plugin_specs(const UnitConfigs& u, const cfg::Resolv
   for (const PluginUnit& p : u.plugins) {
     const plugin::detail::Registration* reg = shared.find_plugin(p.alg_id);
     if (reg == nullptr) internal(-1, "a plug-in of policy.plugins is not in the registration table");
-    params.push_back(std::make_unique<cfg::ConfigParamSet>(c.tree, shared.schema(), p.short_name, c.classes));
+    params.push_back(std::make_unique<cfg::ConfigParamSet>(c.tree, shared.schema(), p.config_prefix, c.classes));
     cfg::ConfigParamSet& set = *params.back();
     ph::PluginSpec spec;
     spec.reg = reg;
@@ -137,8 +136,11 @@ void RunContext::wire() {
 RunStatic RunContext::run_static() const {
   RunStatic r = build_run_static(config_, scenario_, units_);
   r.policy_name = plugins_impl_.policy_name();
-  for (std::size_t i = 0; i < r.plugins.size() && i < plugins_impl_.plugin_count(); ++i)
-    for (const ph::MetaCopy::Counter& k : plugins_impl_.meta_of(i).counters) r.plugins[i].counter_names.push_back(k.name);
+  for (std::size_t i = 0; i < r.plugins.size() && i < plugins_impl_.plugin_count(); ++i) {
+    const auto& meta = plugins_impl_.meta_of(i);
+    r.plugins[i].short_name = meta.short_name;
+    for (const ph::MetaCopy::Counter& k : meta.counters) r.plugins[i].counter_names.push_back(k.name);
+  }
   return r;
 }
 
@@ -276,11 +278,16 @@ core::DispatchResult RunContext::dispatch(Time now) {
     // sensor call belongs to the run assembler. A SEARCH look has no dwell commands (CH08 8.3a.3).
     if (const control::StartedLook* look = rrm_.started_look()) {
       live_.n_running_dwells = 0;
-      if (!look->cmd.empty()) sensor_.begin_look(look->exec.ts_us, look->exec.k);
+      if (!look->cmd.empty())
+        sensor_.begin_look(look->exec.ts_us, look->exec.k, look->exec.dwell_us, target_of(look->exec.track));
     }
   }
   close_pending_look_rows(now);
   return r;
+}
+
+world::TargetId RunContext::target_of(TrackId track) const noexcept {
+  return track < track_target_.size() ? track_target_[track] : world::kNoTarget;
 }
 
 bool RunContext::idle_hook_due(Time now) { return rrm_.idle_hook_due(now); }
@@ -325,6 +332,7 @@ void RunContext::on_cue(world::TargetId id, Time t) {
   std::optional<world::CueEvent> ev = targets_.cue(id);
   if (!ev || ev->t_us != t) internal(t, "CUE item without the target's cue");
   ev->cue.cue_id = cue_counter_++;   // run cue counter, in processing order (CH05 5.9.2)
+  cue_target_.push_back(id);
   recorder_.cue(*ev);
   evaluator_.on_cue(*ev);            // (TargetId, cue_id) for the evaluator
   tracks_.on_cue(ev->cue, t);        // the Cue alone for the control software: no target identity
@@ -382,7 +390,7 @@ void RunContext::on_scenario_end(Time t) {   // CH03 3.3.3, CH12 Algorithm 12.1b
 // management sent its columns inside the LOOK_END processing.
 
 void RunContext::close_look_row(JobId job, TrackId track, Time now) {
-  rrm_.fill_look_row(job, now);                  // 2 - 37, and 38 - 97 empty unless track management sent them
+  rrm_.fill_look_row(job, now);                  // 2 - 37 and 126, and 38 - 97 empty unless track management sent them
   evaluator_.fill_look_row(job, track, now);     // 98 - 125
   bus_.row_close(fid::kLooks, rec::looks_key(job, track));
 }
@@ -420,6 +428,10 @@ void RunContext::track_record(const core::TrackRecordView& r) {
   evaluator_.on_track_record(r);
   if (r.kind == core::TrackRecordKind::TRACK_INIT) {
     track_ids_.push_back(r.track_id);
+    if (r.cause != core::records::InitCause::CUE || r.source_id >= cue_target_.size())
+      internal(r.t_us, "TRACK_INIT without a cue of this run");
+    track_target_.resize(std::size_t{r.track_id} + 1, world::kNoTarget);   // track IDs ascend in creation order
+    track_target_[r.track_id] = cue_target_[r.source_id];
     live_.add(LiveState::N_TRACKS);
   } else if (r.kind == core::TrackRecordKind::TRACK_UPDATE && !fix) {
     // updates.csv (CH12 12.5.4): the tracker's and the evaluator's columns are in; the row closes right away.

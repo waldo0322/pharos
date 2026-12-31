@@ -8,15 +8,32 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
+#include <optional>
 #include <thread>
+#include <vector>
 
 #include "app/plugin_table.hpp"
 #include "app/run_launcher.hpp"
+#include "core/hash/sha256.hpp"
+#include "core/serial/json.hpp"
+#include "core/utf8_path.hpp"
 #include "gui/model/shell_core.hpp"
+#include "log/run_folder.hpp"
 #include "unit/app/app_test_util.hpp"
 #include "unit/gui_engine/engine_test_util.hpp"
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <winioctl.h>
 
 namespace {
 
@@ -29,6 +46,28 @@ using E = gui::GuiEvent;
 std::string u8(const fs::path& p) {
   const std::u8string s = p.u8string();
   return std::string(s.begin(), s.end());
+}
+
+void make_junction(const fs::path& link, const fs::path& target) {
+  // NTFS mount point with an absolute substitute name and an empty print name.
+  const std::wstring name = L"\\??\\" + fs::absolute(target).make_preferred().wstring();
+  const auto bytes = static_cast<WORD>(name.size() * sizeof(wchar_t));
+  const DWORD tag = IO_REPARSE_TAG_MOUNT_POINT;
+  const WORD fields[]{static_cast<WORD>(8 + bytes + 4), 0, 0, bytes, static_cast<WORD>(bytes + 2), 0};
+  std::vector<std::byte> data(16 + bytes + 4);
+  std::memcpy(data.data(), &tag, sizeof(tag));
+  std::memcpy(data.data() + 4, fields, sizeof(fields));
+  std::memcpy(data.data() + 16, name.data(), bytes);
+  REQUIRE(fs::create_directory(link));
+  const HANDLE h = CreateFileW(link.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+                               FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+  REQUIRE(h != INVALID_HANDLE_VALUE);
+  DWORD returned = 0;
+  const BOOL ok = DeviceIoControl(h, FSCTL_SET_REPARSE_POINT, data.data(), static_cast<DWORD>(data.size()), nullptr, 0,
+                                  &returned, nullptr);
+  CloseHandle(h);
+  REQUIRE(ok);
+  REQUIRE(fs::equivalent(link, target));
 }
 
 struct Shell : gui::IRunLauncher {
@@ -126,7 +165,7 @@ TEST_CASE("The shell on the real editor and engine: Q2 / Q5 rows with the engine
   CHECK(first.result.status == sim::log::RunStatus::OK);
   CHECK(first.result.result_hash == run.result.result_hash);   // REQ-ARC-011 through the shell
   CHECK(first.perf.size() == 4);
-  CHECK(fs::exists(fs::path(std::u8string(first.run_folder.begin(), first.run_folder.end())) / "DONE"));
+  CHECK(fs::exists(sim::core::path_from_utf8(first.run_folder) / "DONE"));
   CHECK(sh.transitions(E::START_OK) == 1);
   CHECK(sh.transitions(E::SCENARIO_END) == 1);
   CHECK(sh.transitions(E::FINALIZED) == 1);
@@ -277,6 +316,164 @@ TEST_CASE("Opening another scenario verifies the requested file before discardin
   CHECK(core.identity().scenario_id == "SCN-BLAIR-T1");
 }
 
+TEST_CASE("The saved copy of a resolved scenario passes the input checks and repeats the run", "[gui_engine][setup]") {
+  const auto root = gtest::test_out_root() / "resolved-copy";
+  fs::remove_all(root);
+  fs::create_directories(root);
+  const auto run = [](const char* tag, const std::optional<fs::path>& file) {
+    apptest::Case c;
+    c.observe = false;
+    c.tag = tag;
+    c.scenario = "scn_load_base";
+    c.scenario_file = file;
+    if (!file) c.set_list = {"target_group[ac].count=4", "run.end_us=30000000"};
+    return apptest::run(c);
+  };
+  const auto original = run("resolved_original", {});
+  REQUIRE(original.status() == "OK");
+  // A run of a file that lists the targets writes them with their records into config.resolved.toml too.
+  const auto repeated = run("resolved_repeated", original.run_dir / "scenario.resolved.toml");
+  REQUIRE(repeated.status() == "OK");
+  struct Source {
+    fs::path file;
+    bool group;   // the file declares the group instead of its members
+  };
+  int number = 0;
+  for (const Source& source : {Source{original.run_dir / "config.resolved.toml", true},
+                               Source{original.run_dir / "scenario.resolved.toml", false},
+                               Source{repeated.run_dir / "config.resolved.toml", false}}) {
+    CAPTURE(u8(source.file));
+    CHECK((apptest::read_text(source.file).find("origin.group = \"ac\"\n") == std::string::npos) == source.group);
+    Shell sh(root / "runs");
+    auto& core = *sh.core;
+    const auto& editor = *core.editor_screens().editor;
+    // The preview names every target and leads to the entry that the document holds: the group or the target itself.
+    const auto check_preview = [&] {
+      REQUIRE(editor.preview());
+      REQUIRE(editor.preview()->targets.size() == 4);
+      for (std::size_t i = 0; i < 4; ++i)
+        CHECK(std::string(editor.preview()->targets[i].label) == "ac-" + std::to_string(i));
+      CHECK(editor.last_validation()->source_groups.size() == (source.group ? 4u : 0u));
+    };
+    gui::UserEventArgs open;
+    open.path = u8(source.file);
+    core.raise(E::OPEN_SCENARIO, open);
+    REQUIRE(sh.until(S::READY));
+    CHECK_FALSE(core.has_unsaved_edits());
+    check_preview();
+    CHECK(editor.save_requires_copy());  // the file of a run stays as it is
+    const auto recorded = apptest::read_text(source.file);
+    auto parsed = sim::serial::parse_toml(recorded);
+    REQUIRE(parsed.ok());
+    CHECK(gui::editor::recent_scenario_title(core.strings(), parsed.root) ==
+          "Load ladder base: n aircraft, k = 2, shared static periods, scheduled search");
+    parsed.root.find("meta")->erase("title");
+    CHECK(gui::editor::recent_scenario_title(core.strings(), parsed.root).empty());
+    parsed.root.find("meta")->erase("resolution");
+    CHECK(gui::editor::recent_scenario_title(core.strings(), parsed.root) == "100 targets sharing one antenna");
+
+    gui::UserEventArgs edit;
+    edit.key = "meta.title";
+    edit.text = "\"A copy\"";
+    core.raise(E::EDIT_VALUE, edit);
+    sh.frame();
+    for (int i = 0; i < 20 && core.validating(); ++i) sh.frame();
+    REQUIRE_FALSE(core.validating());
+    std::string messages;
+    for (const auto& m : editor.last_validation()->messages) messages += m.line() + "\n";
+    INFO(messages);
+    CHECK(editor.last_validation()->valid);
+    check_preview();
+
+    gui::UserEventArgs save;
+    save.path = u8(root / ("copy" + std::to_string(number++) + ".toml"));
+    save.text = "SCN-RESOLVED-COPY";
+    core.raise(E::SAVE, save);
+    sh.frame();
+    REQUIRE(sh.until(S::READY));
+    CHECK(core.identity().scenario_id == save.text);
+    check_preview();
+    CHECK(apptest::read_text(sim::core::path_from_utf8(save.path)).find("resolution = ") == std::string::npos);
+    CHECK(apptest::read_text(sim::core::path_from_utf8(save.path)).find("presets") == std::string::npos);
+    CHECK(apptest::read_text(source.file) == recorded);
+    const auto copy = run("resolved_copy", sim::core::path_from_utf8(save.path));
+    REQUIRE(copy.status() == "OK");
+    CHECK(copy.result_hash() == original.result_hash());
+  }
+}
+
+TEST_CASE("Save and Save As protect both resolved inputs even after saving an ordinary copy", "[gui_engine][setup]") {
+  const auto root = gtest::test_out_root() / "save-destinations";
+  fs::remove_all(root);
+  fs::create_directories(root);
+  const auto input = root / "user.toml";
+  auto source = apptest::read_text(apptest::repo_root() / "scenarios/scn_arc_single.toml");
+  constexpr std::string_view id = R"("SCN-ARC-SINGLE")";
+  source.replace(source.find(id), id.size(), R"("SCN-USER-TEST")");
+  std::ofstream(input, std::ios::binary) << source;
+  const auto run = apptest::run({.tag = "save_destinations", .observe = false, .scenario_file = input});
+  REQUIRE(run.status() == "OK");
+  const auto scenario = run.run_dir / "scenario.resolved.toml";
+  const auto config = run.run_dir / "config.resolved.toml";
+  const auto full = apptest::read_text(scenario);
+  const auto settings = apptest::read_text(config);
+  REQUIRE_FALSE(settings.empty());
+  Shell sh(root / "runs");
+  auto& editor = sh.services->editor_service();
+  REQUIRE(editor.open(u8(scenario)));
+  REQUIRE(editor.doc()->from_run());
+  REQUIRE_FALSE(editor.doc()->standard_origin());
+  gui::UserEventArgs save;
+  save.text = "SCN-USER-NEW";
+  SECTION("Save As to the companion file with a new ID") {
+    save.path = u8(config);
+    editor.save(save);
+    CHECK(editor.last_save().error == gui::editor::SaveError::STANDARD_FILE);
+    CHECK(editor.doc()->file() == scenario);
+    CHECK(editor.doc()->meta_id() == "SCN-USER-TEST");
+  }
+  SECTION("The companion file allows replacement but cannot be read") {
+    const HANDLE held = CreateFileW(config.c_str(), GENERIC_READ, FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+    REQUIRE(held != INVALID_HANDLE_VALUE);
+    save.path = u8(config);
+    editor.save(save);
+    CloseHandle(held);
+    CHECK_FALSE(editor.last_save().ok());
+    CHECK(editor.doc()->file() == scenario);
+  }
+  SECTION("An ordinary copy may replace ordinary files only") {
+    const auto copy = root / "copy.toml";
+    save.path = u8(copy);
+    editor.save(save);
+    REQUIRE(editor.last_save().ok());
+    REQUIRE_FALSE(editor.save_requires_copy());
+    gui::UserEventArgs edit;
+    edit.key = "meta.title";
+    edit.text = R"("Edited copy")";
+    editor.edit(edit);
+    editor.save({});
+    REQUIRE(editor.last_save().ok());
+    const auto saved = apptest::read_text(copy);
+    REQUIRE(saved.find("Edited copy") != saved.npos);
+    save.text.clear();
+    SECTION("direct path") { save.path = u8(scenario); }
+    SECTION("junction to the run") {
+      make_junction(root / "alias", run.run_dir);
+      save.path = u8(root / "alias" / scenario.filename());
+    }
+    editor.save(save);
+    CHECK(editor.last_save().error == gui::editor::SaveError::STANDARD_FILE);
+    CHECK(editor.doc()->file() == copy);
+    CHECK(apptest::read_text(copy) == saved);
+    save.path = u8(input);
+    editor.save(save);
+    CHECK(editor.last_save().ok());
+    CHECK(apptest::read_text(input) == saved);
+  }
+  CHECK(apptest::read_text(scenario) == full);
+  CHECK(apptest::read_text(config) == settings);
+}
+
 TEST_CASE("The policy selector and the executable registration table agree in every layer", "[gui_engine][policy]") {
   Shell sh(gtest::test_out_root());
   const auto& policy = sh.services->editor_service().policy();
@@ -339,7 +536,7 @@ TEST_CASE("paired trials verify archived inputs, protect A, retry B and restore 
   c.raise(E::START, {});
   REQUIRE(sh.until(S::FINISHED));
   const auto folder = c.session().outcome()->run_folder;
-  const auto marker = fs::u8path(folder) / "DONE";
+  const auto marker = sim::core::path_from_utf8(folder) / "DONE";
   const auto original_done = apptest::read_text(marker);
   const auto untouched = [&] {
     CHECK(apptest::read_text(source) == bytes);
@@ -367,6 +564,28 @@ TEST_CASE("paired trials verify archived inputs, protect A, retry B and restore 
     untouched();
   }
 
+  SECTION("a baseline whose source has other settings in this program names the remedy") {
+    // As recorded by a version with other settings: the same inputs, another configuration hash.
+    auto manifest = sim::serial::parse_json(apptest::read_text(sim::core::path_from_utf8(folder) / "manifest.json"));
+    REQUIRE(manifest.ok);
+    manifest.value.find("config")->set("hash", sim::serial::Value::string(std::string(64, '0')));
+    std::string recorded;
+    REQUIRE(sim::serial::write_json(manifest.value, recorded).ok());
+    std::ofstream(sim::core::path_from_utf8(folder) / "manifest.json", std::ios::binary) << recorded;
+    std::ofstream(marker, std::ios::binary) << sim::log::done_text("OK", manifest.value.find("results")->find("result_hash")->as_string(),
+        sim::hash::to_hex(sim::hash::sha256(recorded)));
+    c.change_policy_for_comparison(folder);
+    REQUIRE(c.choosing_policy());
+    CHECK_FALSE(c.locate_trial_source(u8(source)));
+    const std::string other_settings =
+        "Baseline A's source gives other settings in this version of PHAROS. Run it again and use the new run as Baseline A.";
+    CHECK(c.trial_issue() == other_settings);
+    std::ofstream(preset, std::ios::app) << "# changed\n";
+    CHECK_FALSE(c.locate_trial_source(u8(source)));
+    CHECK(c.trial_issue() == "This source or its presets do not reproduce Baseline A.");
+    CHECK_FALSE(c.preparing_candidate());
+  }
+
   SECTION("an unrelated dirty editor survives a failed source lookup, protected copy and discard") {
     Args other;
     other.path = u8(apptest::repo_root() / "scenarios/scn_blair_t1.toml");
@@ -382,6 +601,7 @@ TEST_CASE("paired trials verify archived inputs, protect A, retry B and restore 
     CHECK_FALSE(c.preparing_candidate());
     CHECK_FALSE(c.locate_trial_source(other.path));
     CHECK_FALSE(c.locate_trial_source(u8(source)));
+    CHECK(c.trial_issue() == "This source or its presets do not reproduce Baseline A.");
     CHECK(c.has_unsaved_edits());
     std::ofstream(preset, std::ios::binary) << preset_bytes;
     REQUIRE(c.locate_trial_source(u8(source)));
@@ -398,11 +618,11 @@ TEST_CASE("paired trials verify archived inputs, protect A, retry B and restore 
     CHECK_FALSE(c.make_candidate_copy(copy));
     copy.path = u8(marker.parent_path() / "copy.toml");
     CHECK_FALSE(c.make_candidate_copy(copy));
-    CHECK_FALSE(fs::exists(fs::u8path(copy.path)));
+    CHECK_FALSE(fs::exists(sim::core::path_from_utf8(copy.path)));
     copy.path = u8(dir / "other" / "copy.toml");
     fs::create_directories(dir / "other");
     CHECK_FALSE(c.make_candidate_copy(copy));
-    CHECK_FALSE(fs::exists(fs::u8path(copy.path)));
+    CHECK_FALSE(fs::exists(sim::core::path_from_utf8(copy.path)));
     copy.path = u8(dir / "copy.toml");
     copy.text = "SCN-ARC-SINGLE";
     CHECK_FALSE(c.make_candidate_copy(copy));
@@ -412,9 +632,9 @@ TEST_CASE("paired trials verify archived inputs, protect A, retry B and restore 
     REQUIRE(copied);
     ready();
     CHECK(c.modified_trial());
-    CHECK(fs::equivalent(fs::u8path(c.file_path()), fs::u8path(copy.path)));
-    CHECK(apptest::read_text(fs::u8path(copy.path)).find("paired_test") != std::string::npos);
-    CHECK(apptest::read_text(fs::u8path(copy.path)).find("[logging]") == std::string::npos);
+    CHECK(fs::equivalent(sim::core::path_from_utf8(c.file_path()), sim::core::path_from_utf8(copy.path)));
+    CHECK(apptest::read_text(sim::core::path_from_utf8(copy.path)).find("paired_test") != std::string::npos);
+    CHECK(apptest::read_text(sim::core::path_from_utf8(copy.path)).find("[logging]") == std::string::npos);
     Args save_as;
     save_as.path = u8(source);
     c.raise(E::SAVE, save_as);
@@ -423,7 +643,7 @@ TEST_CASE("paired trials verify archived inputs, protect A, retry B and restore 
     save_as.path = u8(dir / "another-copy.toml");
     c.raise(E::SAVE, save_as);
     ready();
-    CHECK(fs::equivalent(fs::u8path(c.file_path()), fs::u8path(save_as.path)));
+    CHECK(fs::equivalent(sim::core::path_from_utf8(c.file_path()), sim::core::path_from_utf8(save_as.path)));
     c.raise(E::EDIT_VALUE, edit);
     sh.frame();
     c.leave_trial();
@@ -435,7 +655,7 @@ TEST_CASE("paired trials verify archived inputs, protect A, retry B and restore 
     CHECK_FALSE(c.choosing_policy());
     CHECK(c.state() == S::EDIT);
     CHECK(c.has_unsaved_edits());
-    CHECK(fs::equivalent(fs::u8path(c.file_path()), fs::u8path(other.path)));
+    CHECK(fs::equivalent(sim::core::path_from_utf8(c.file_path()), sim::core::path_from_utf8(other.path)));
     REQUIRE(c.editor_screens().editor->doc()->find("meta.title"));
     CHECK(c.editor_screens().editor->doc()->find("meta.title")->as_string() == "Uncommitted draft");
     untouched();
@@ -588,7 +808,7 @@ TEST_CASE("paired trials verify archived inputs, protect A, retry B and restore 
     REQUIRE(sh.until(S::READY));
     c.leave_trial();
     CHECK_FALSE(c.choosing_policy());
-    CHECK(fs::equivalent(fs::u8path(c.file_path()), fs::u8path(other.path)));
+    CHECK(fs::equivalent(sim::core::path_from_utf8(c.file_path()), sim::core::path_from_utf8(other.path)));
     untouched();
   }
 }

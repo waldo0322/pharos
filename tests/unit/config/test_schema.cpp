@@ -27,7 +27,7 @@ TEST_CASE("the embedded schema loads with every condition parsed", "[config][sch
   for (const cfg::Element& e : s.elements()) {
     if (e.item.empty() || !reg::is_extension_id(e.item[0])) ++builtin;
   }
-  CHECK(builtin == 328);
+  CHECK(builtin == 331);
   const cfg::Element* p = s.find("radar_control.pfa_lin");
   REQUIRE(p);
   CHECK(p->type.kind == cfg::TypeSpec::Kind::kFloat);

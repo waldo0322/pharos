@@ -155,21 +155,7 @@ static OpenError check_folder_records(const fs::path& dir, const serial::JsonSch
   }
 
   // (4) schema MAJOR of every CSV log the folder holds
-  const Value* csv_versions = member(f.manifest, "schemas", "csv");
-  for (const Value& e : files.as_array()) {
-    const std::string& path = e.find("path")->as_string();
-    const std::optional<core::FileId> id = csv_log_of(path);
-    if (!id) continue;
-    const core::records::FileSchema& s = *core::records::log_schema(*id);
-    const std::optional<std::uint32_t> mine = replay::version_major(s.version);
-    const std::string* in_schemas = string_member(csv_versions, s.schema);
-    const std::string* in_entry = string_member(&e, "schema");
-    for (const std::string* v : {in_schemas, in_entry}) {
-      if (v == nullptr || replay::version_major(*v) != mine) {
-        return fail(OpenFailure::SCHEMA_MAJOR, path, v != nullptr ? *v : std::string());
-      }
-    }
-  }
+  if (std::optional<OpenError> e = replay::csv_versions_check(f.manifest, f)) return *e;
 
   out.time_axis_block = time_axis_check(dir, *level, listed, out);
   out.time_axis = out.time_axis_block.ok();

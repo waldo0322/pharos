@@ -84,13 +84,13 @@ class IRecordSink {                                           // CH12 12.0.3 Rec
   virtual void row_part(FileId, const RowKey&, const RowPart& columns) = 0;       // some columns of a row that
                                                   // several components fill (2.2.4); a column sent twice for one
                                                   // key is E-RES INTERNAL
-  virtual void row_close(FileId, const RowKey&) = 0;   // RunContext only, at the CH12 12.5.1, 12.6.1, 12.4.1 time;
-                                                       // a column still unset is E-RES INTERNAL. Every key that
-                                                       // got a part is closed before ILogSink::emit_run_metrics:
-                                                       // a row still open there is E-RES INTERNAL
+  // RunContext closes looks, updates and tracks. WorldRecorder closes dwells and detections.
+  // An unset column at close or a row still open at emit_run_metrics gives E-RES INTERNAL.
+  virtual void row_close(FileId, const RowKey&) = 0;
   // 2.4b.2. args is a complete 17-column events.csv row (CH12 12.3.3): the caller sets `source`, the ID cells that
-  // CH12 12.3.2 allows for a WARNING, tag, i1, i2 and f1 - f3 and leaves every other cell missing; the bus sets run,
-  // t_us, event = WARNING and code = w_class (CH12 Algorithm 12.0). A missing source is E-RES INTERNAL.
+  // CH12 12.3.2 allows for a WARNING, `reason` (only W-PLG), tag, i1, i2 and f1 - f3 and leaves every other cell
+  // missing; the bus sets run, t_us, event = WARNING and code = w_class (CH12 Algorithm 12.0). A missing source is
+  // E-RES INTERNAL.
   virtual void warn(std::string_view w_class, Time t_us, const RowView& args) = 0;
 };
 
@@ -151,8 +151,8 @@ struct TrackRecordView {
   std::span<const DetectionId> det_ids;   // every detection that this APPLY_UPDATE used; valid during the call
   Vec<6> x_upd;                        // ENU m, m/s
   Mat<6, 6> p_upd;
-  double d2;
-  std::int32_t m_dim;
+  double d2;                           // nu^T S^-1 nu over exactly the m_dim components that the update used
+  std::int32_t m_dim;                  // 3: range and angles, 2: angles, 1: range
 };
 
 struct JobRecordView {                 // CH11 11.0.3 row JOB (CH08 8.5.2); sent when the job enters a terminal state,
@@ -164,10 +164,10 @@ struct JobRecordView {                 // CH11 11.0.3 row JOB (CH08 8.5.2); sent
   Time release_req_us;
   Time release_us;
   Time deadline_req_us;                // deadline set when the request was accepted; not changed by update_pending
-                                       // or a relook advance
   Time deadline_us;                    // last deadline
   Time start_us, end_us;               // plugin::kNoTime if the job never started
   std::int8_t k;
+  Time dwell_us;                       // length of each dwell of the job, in every state (EQ-06-092)
   std::int8_t waveform[6];             // per dwell; all equal radar.waveform.id (CH08 8.2.1); unused entries 0
   plugin::JobState state;              // DONE, DISCARDED, CANCELLED, PENDING or RELEASED
   records::JobEndCause end_cause;      // EXPIRY, PLUGIN, TRACK_END, SCENARIO_END; NONE for DONE (CH12 12.5.2)
@@ -185,7 +185,10 @@ enum class PolicyAction : std::uint8_t { SHED = 1, REJECT = 2,     // CH11 11.0.
                                                                    // a deferred track was admitted (no termination)
 using StopKind = plugin::StopKind;   // CH08 8.6.4: DECISION = 1 = CH12 12.8.2 stop_kind code
 
-struct DwellAim { double r_hat_m, b_hat_rad, e_hat_rad; };   // first DwellCommand of the look after CH08 EQ-08-011
+struct DwellAim {                      // first DwellCommand of the look after CH08 EQ-08-011
+  double r_hat_m, b_hat_rad, e_hat_rad;
+  Time dwell_us = 1000;                // length of the dwells of the look: its receive window (EQ-04-037)
+};
 
 class IEvalTap {               // CONTROL -> evaluator, one way; implemented by RunContext, forwards to the evaluator
  public:

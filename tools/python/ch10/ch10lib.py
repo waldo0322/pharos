@@ -100,17 +100,18 @@ def los_spherical(p, RG, hs):
 
 TAU_E = [1.35e-6, 2.25e-6, 4.05e-6, 5.85e-6, 11.70e-6, 23.40e-6, 46.8e-6, 93.6e-6]
 DR = [22.5, 22.5, 22.5, 22.5, 22.5, 22.5, 90.0, 90.0]
-TD = 1000 / 1e6  # 1 ms
+TD = 1000 / 1e6  # 1 ms, the one dwell length of BLAIR
+TD_LONGEST = 2000 / 1e6  # 2 ms, the longest dwell of BY-RANGE: its window is that of the coverage
 
-def range_window(wf):
+def range_window(wf, td=TD):
     tau = TAU_E[wf - 1]
-    return (C * tau) * 0.5, (C * (TD - tau)) * 0.5
+    return (C * tau) * 0.5, (C * (td - tau)) * 0.5
 
-def coverage(p, wf, earth='CURVED-SPHERE', RG=None, hs=0.0, eb=15.0 * DEG, bmax=60.0 * DEG, ebmax=60.0 * DEG, eps=1e-9, margin=0.0):
+def coverage(p, wf, earth='CURVED-SPHERE', RG=None, hs=0.0, eb=15.0 * DEG, bmax=60.0 * DEG, ebmax=60.0 * DEG, eps=1e-9, margin=0.0, td=TD):
     r, B, E = enu_to_rbe(p)
     if not (abs(B) <= bmax + eps and abs(E - eb) <= ebmax + eps):
         return False, 'FOV_ANGLE'
-    rmin, rmax = range_window(wf)
+    rmin, rmax = range_window(wf, td)
     if r < rmin + margin or r > rmax - margin:
         return False, 'RANGE_WINDOW'
     if earth == 'CURVED-SPHERE' and not los_spherical(p, RG, hs):

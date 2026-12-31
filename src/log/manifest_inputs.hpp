@@ -39,7 +39,10 @@ struct ToolInfo {                          // tool.*
   std::optional<std::string> tag;          // tool.code.tag; nullopt = null (untagged)
   std::string commit;                      // 40 lower-case hexadecimal digits
   bool dirty = true;
+  serial::Value policy_folders;            // null when the build has no policy folders
 };
+
+ToolInfo executable_tool();
 
 struct BuildInfo {                         // build.*
   std::string config;                      // Release | Debug
@@ -115,7 +118,7 @@ struct ModelRecord {
   std::string basis;                       // SOURCE | CORRECTED | DERIVED | DESIGN
   std::vector<std::string> deviations;
   std::vector<std::string> adr;
-  std::vector<std::string> deviations_run; // appendix E Algorithm E.2, ascending number
+  std::vector<std::string> deviations_run; // applicable PRMs in ascending numeric order
   std::vector<std::string> citations;
   std::vector<std::string> equations;
   std::vector<std::string> tv;
@@ -231,7 +234,7 @@ struct ScenarioInputs {                    // known after S3
 };
 
 struct ManifestInputs {
-  ToolInfo tool;                           // constants of the executable
+  ToolInfo tool = executable_tool();       // constants of the executable
   BuildInfo build;
   RegistryInfo registry;
   RunIdentity run;                         // RunSpec: set before the bus exists

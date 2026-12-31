@@ -17,13 +17,14 @@
 #include "core/config/messages.hpp"
 #include "core/config/path.hpp"
 #include "core/serial/toml_tree.hpp"
+#include "gui/model/strings.hpp"
 
 namespace sim::gui::editor {
 
 namespace cfg = sim::core::config;
 using serial::TomlValue;
 
-// The two arrays of tables of a scenario file (CH10 10.2.1 rows 24, 25).
+// The two arrays of tables of a scenario file (CH10 10.2.1).
 enum class Section : std::uint8_t { TARGET, GROUP };
 std::string_view section_key(Section s) noexcept;  // "target", "target_group"
 
@@ -43,8 +44,25 @@ struct EditResult {
 };
 
 // Standard scenario IDs of CH10 10.6.1 (reserved, 10.2.2): SCN-BLAIR-T1 - T6, SCN-BLAIR-ALL, SCN-ARC-SINGLE,
-// SCN-LOAD-BASE, SCN-LOAD-<n>, SCN-LOAD-W2-BASE, SCN-LOAD-W2-<n>, SCN-OVERLOAD-DEMO.
+// SCN-LOAD-BASE, SCN-LOAD-<n>, SCN-LOAD-W2-BASE, SCN-LOAD-W2-<n>, SCN-OVERLOAD-DEMO, SCN-DEMO-50AC.
 bool is_standard_scenario_id(std::string_view id) noexcept;
+
+inline bool is_resolved_scenario(const TomlValue& tree) {
+  const auto* resolution = tree.find_path("meta.resolution");
+  return resolution && resolution->is_string() &&
+         (resolution->as_string() == "CONFIG" || resolution->as_string() == "FULL");
+}
+
+// An empty title leaves the file name as the caption in Recent scenarios.
+inline std::string recent_scenario_title(const Strings& strings, const TomlValue& tree) {
+  const auto* id = tree.find_path("meta.id");
+  if (id && id->is_string() && !is_resolved_scenario(tree)) {
+    if (const auto* title = supplied_example_title(strings, id->as_string())) return title;
+    if (const auto* title = supplied_template_text(id->as_string())) return title;
+  }
+  const auto* stored = tree.find_path("meta.title");
+  return stored && stored->is_string() ? stored->as_string() : std::string{};
+}
 
 // True when the TOML text has a comment (a '#' outside every string form of TOML 1.0).
 bool has_toml_comment(std::string_view bytes) noexcept;
@@ -53,7 +71,7 @@ class ScenarioDoc {
  public:
   ScenarioDoc() = default;
   // A document from a parsed tree (the result of S0 of the file at path).
-  ScenarioDoc(TomlValue tree, std::filesystem::path path, bool has_comments);
+  ScenarioDoc(TomlValue tree, std::filesystem::path path, bool has_comments, bool from_run = false);
 
   // "New from template" (13.2.1): the template's tree with meta.id = new_id and logging.level = "L3"
   // (CH12 12.1a); never saved, its virtual path is the template's path.
@@ -79,6 +97,8 @@ class ScenarioDoc {
   // meta.id is allowed (13.2.1).
   bool standard_edited() const noexcept { return standard_ && edited_; }
   bool standard_origin() const noexcept { return standard_; }
+  // The opened file is a resolved file. It belongs to the record of a run, which no save may change.
+  bool from_run() const noexcept { return from_run_; }
 
   // EDIT_VALUE: path of CH10 10.1.3 and the TOML text of one value.
   EditResult set_value(std::string_view path, std::string_view value_text);
@@ -132,6 +152,7 @@ class ScenarioDoc {
   bool had_comments_ = false;
   bool comments_confirmed_ = false;
   bool standard_ = false;
+  bool from_run_ = false;
   bool edited_ = false;
   std::uint64_t revision_ = 0;
 };

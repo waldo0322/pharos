@@ -3,13 +3,13 @@
 #error "truth firewall: a WORLD/EVAL header was included from a CONTROL or plugin translation unit (CH02 2.3)"
 #endif
 #pragma once
-// src/eval/stats/target_terms.hpp (sim_eval). Target-level metrics of CH11 11.10.12 item 8: the metric table of
-// 11.10.10 (form per metric number e), the per-target numerator / denominator table of 11.12, run sums of one target
+// src/eval/stats/target_terms.hpp (sim_eval). Target-level metrics of CH11 11.10.12: the metric table of
+// 11.10.10 (form per metric number e), the per-target terms (target_term in target_terms.cpp), run sums of one target
 // class (class rows, CH12 12.10.4), the survival samples of the KM / AJ forms, and the record of the common survival
 // sets K_{A,B} and K^all_{A,B,e} of EQ-11-023 that paired accuracy comparisons fill (paired.hpp pair_survivors).
 //
 // TargetRow is this unit's own input record: the fields of EvalTargetRecord (11.12, written by the evaluator unit
-// at the same time) that the table reads, with the same names. Absent times are -1 as in 11.12.
+// at the same time) that the terms read, with the same names. Absent times are -1 as in 11.12.
 
 #include <cstdint>
 #include <optional>
@@ -90,13 +90,13 @@ struct TargetRow {
 struct MetricInfo {
   bool known = false;
   Form form = Form::kRatio;
-  bool target_level = false;  // 11.10.12 item 8: also written per target class
+  bool target_level = false;  // 11.10.12: also written per target class
   double p = -1.0;
   bool no_interval = false;
 };
 [[nodiscard]] MetricInfo metric_info(std::int64_t e) noexcept;
 
-// a_i and b_i of the 11.12 table for target row t (MEAN metric 8: a is the value added to y_rho, b is 1). nullopt:
+// a_i and b_i of metric e for target row t (MEAN metric 8: a is the value added to y_rho, b is 1). nullopt:
 // the row is not in the metric's target set, or the metric has no per-target term (form KM / AJ, or a run-level
 // metric). Each term is one binary64 operation; integer differences are exact in int64 first (CH12 12.10.4).
 struct TargetTerm {
@@ -118,7 +118,7 @@ struct TargetTerm {
 // The sorted, de-duplicated class_id values of the evaluated rows (state != EXCLUDED).
 [[nodiscard]] std::vector<std::string> classes_of(std::span<const TargetRow> rows);
 
-// Survival samples of the KM / AJ forms (11.12 table: rows 74, 75, 100 - 249) of one run's rows of class cls.
+// Survival samples of the KM / AJ forms (metrics 74, 75, 100 - 249) of one run's rows of class cls.
 // e = 74: acquisition delay; 75: deletion delay after F1; 100 - 249: (T_i, delta_i, J_i) in microseconds.
 [[nodiscard]] std::vector<SurvivalSample> survival_samples(std::int64_t e, std::span<const TargetRow> rows,
                                                            std::string_view cls);

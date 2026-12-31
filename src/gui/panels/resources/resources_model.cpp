@@ -22,7 +22,7 @@ namespace {
 namespace rec = core::records;
 namespace dsp = display;
 
-// ceil(10^6 / hz) us for gui.text_refresh_hz ([1, 60], 13.6.1); outside the range the default 4 Hz.
+// ceil(10^6 / hz) us for GuiParams::text_refresh_hz ([1, 60], 13.6.1); outside the range the default 4 Hz.
 std::int64_t period_us(double hz) noexcept {
   if (!(hz >= 1.0 && hz <= 60.0)) hz = 4.0;
   return static_cast<std::int64_t>(std::ceil(1e6 / hz));
@@ -129,13 +129,13 @@ TextCell rt_count_cell(const Ctx& c, std::string_view name, std::string_view gro
       std::int64_t count = 0;
       const auto [end, error] = std::from_chars(row->value.data(), row->value.data() + row->value.size(), count);
       if (error == std::errc{} && end == row->value.data() + row->value.size())
-        return TextCell{duration ? time_readout(count) : grouped_integer(count), row->value, false, false};
+        return TextCell{duration ? duration_readout(count) : grouped_integer(count), row->value, false, false};
       return {};
     }
   }
   if (!v) return {};
   if (duration) {
-    return TextCell{time_readout(*v),
+    return TextCell{duration_readout(*v),
                     dsp::display_copy_text(static_cast<double>(*v), eq), false, true};
   }
   return TextCell{grouped_integer(*v), dsp::display_copy_text(static_cast<double>(*v), eq), false, true};
@@ -156,6 +156,10 @@ std::optional<std::int64_t> rt_side(const RtResult* last, std::string_view name)
 TextCell label(std::string text) { return TextCell{std::move(text), "", false, false}; }
 TextCell token_cell(std::string_view t) { return TextCell{std::string(t), std::string(t), true, false}; }
 TextCell exact_int(std::int64_t v) { return TextCell{grouped_integer(v), std::to_string(v), false, false}; }
+// The number of jobs that waited at the end of the run.
+TextCell waiting_cell(const ViewModel& vm, std::int64_t v) {
+  return vm.waiting_recorded ? exact_int(v) : TextCell{"Not recorded", "", true, false};
+}
 
 std::string counter_name(std::string_view code, const Strings& str) {
   for (const auto& [token, key] : {std::pair{"N_TRACKS", "tracks"}, {"N_LOOKS", "looks"},
@@ -200,7 +204,7 @@ TextTable unom_table(const Ctx& c, const ViewModel& vm) {
       {label(c.str.tr("compare.metric.u_nom_mean_frac")), token_cell(metric_token(42)), metric_cell(c, 42)});
   t.rows.push_back(
       {label(c.str.tr("compare.metric.u_nom_end_frac")), token_cell(metric_token(43)), metric_cell(c, 43)});
-  // SPEC-GAP: 13.2.9 / CH11 11.8 write the EXPLICIT share; rt_metrics gives the count only, so the count is shown.
+  // Show the number of explicit requests (N_TRACK_JOBS_EXPLICIT) when L3 rows are available.
   const std::optional<std::int64_t> n_explicit = c.l3 ? rt_side(c.last, "N_TRACK_JOBS_EXPLICIT") : std::nullopt;
   t.rows.push_back({label(c.str.tr("panel.resources.row.explicit")), token_cell("N_TRACK_JOBS_EXPLICIT"),
                     c.l3 ? rt_count_cell(c, "N_TRACK_JOBS_EXPLICIT", "", n_explicit, "EQ-11-032", false)
@@ -316,6 +320,13 @@ TextTable deadlines_table(const Ctx& c, const ViewModel& vm) {
   return t;
 }
 
+// The name of the number of waiting jobs. It carries the time of the number if the run ended after the last update.
+std::string waiting_name(const ViewModel& vm, const Strings& str) {
+  const auto t = last_update(vm);
+  return t ? str.fmt("panel.resources.counter.unserved_last", {{"t", time_readout(*t)}}) :
+             counter_name("N_JOBS_UNSERVED", str);
+}
+
 TextTable jobs_table(const Ctx& c, const ViewModel& vm, bool ended) {
   TextTable t;
   t.id = "jobs";
@@ -324,13 +335,13 @@ TextTable jobs_table(const Ctx& c, const ViewModel& vm, bool ended) {
   constexpr std::string_view kNames[] = {"N_LOOKS", "N_JOBS_DISCARDED", "N_JOBS_CANCELLED", "N_JOBS_UNSERVED"};
   for (std::size_t r = 0; r < (ended ? 4u : 3u); ++r) {
     auto label = token_cell(kNames[r]);
-    label.text = counter_name(kNames[r], c.str);
+    label.text = r == 3 ? waiting_name(vm, c.str) : counter_name(kNames[r], c.str);
     std::vector<TextCell> row{std::move(label)};
     for (const std::size_t k : {3u, 1u, 2u, 0u}) {
       if (r == 3) {
         const auto count = std::count_if(vm.unstarted.begin(), vm.unstarted.end(),
             [k](const JobRow& job) { return static_cast<unsigned>(job.kind) == k + 1; });
-        row.push_back(exact_int(count));
+        row.push_back(waiting_cell(vm, count));
       } else {
         row.push_back(rt_count_cell(c, kNames[r], count_group(r * 4 + k), rt_count(c.last, r * 4 + k),
                                     "EQ-11-029", false));
@@ -414,7 +425,7 @@ TextTable plugins_table(const Ctx& c, const ViewModel& vm) {
     }
     const std::string_view name = vm.stores->strings.text(r.name);
     t.rows.push_back({TextCell{plugin, component_id, false, false},
-                      TextCell{counter_name(name, c.str), vm.stores->strings.has(r.name) ? std::string(name) : "", true, false},
+                      TextCell{std::string(name), vm.stores->strings.has(r.name) ? std::string(name) : "", true, false},
                       TextCell{dsp::shortest_text(r.sum), dsp::shortest_text(r.sum), false, false}});
   }
   return t;
@@ -541,6 +552,7 @@ void ResourcesModel::new_run(std::uint64_t key) {
   sampled_seq_ = 0;
   submitted_version_ = ~std::uint64_t{0};
   submitted_t_cut_ = -1;
+  submitted_running_.reset();
   final_submitted_ = false;
   failed_ = false;
   submit_armed_ = false;
@@ -561,15 +573,24 @@ void ResourcesModel::submit_if_due(const ViewModel& vm) {
     final = !live && t_cut >= rs.t_end_us;
   }
   if (in_flight_ || t_cut <= 0 || (live && final_submitted_)) return;
+  // The look on the beam when the run is over: no row of it follows.
+  const JobRow* running = (final || queue_at_end(vm)) && vm.beam != nullptr && vm.beam->has_running
+                              ? &vm.beam->running.job : nullptr;
+  const auto running_id = running != nullptr ? std::optional(running->id) : std::nullopt;
   const double hz = vm.gui != nullptr ? vm.gui->text_refresh_hz : rs.gui.text_refresh_hz;
   const bool due = !submit_armed_ || vm.wall_us - last_submit_wall_ >= period_us(hz);
-  const bool changed = log_.version() != submitted_version_ || t_cut != submitted_t_cut_ || (live && final);
+  const bool changed = log_.version() != submitted_version_ || t_cut != submitted_t_cut_ ||
+                       running_id != submitted_running_ || (live && final);
   if (!due || !changed || !worker_.idle()) return;
-  if (!worker_.submit(make_request(log_, rs, vm.unstarted, t_cut, final, run_key_))) return;
+  RtRequest request = make_request(log_, rs, vm.unstarted, t_cut, final, run_key_);
+  request.waiting_recorded = vm.waiting_recorded;
+  if (running != nullptr) request.running = running_job_record(*running, rs.t_sw_us, t_cut);
+  if (!worker_.submit(std::move(request))) return;
   in_flight_ = true;
   ++submissions_;
   submitted_version_ = log_.version();
   submitted_t_cut_ = t_cut;
+  submitted_running_ = running_id;
   last_submit_wall_ = vm.wall_us;
   submit_armed_ = true;
   if (live && final) final_submitted_ = true;
@@ -601,11 +622,7 @@ void ResourcesModel::update(const ViewModel& vm, const Strings& str, const Summa
     submit_armed_ = false;
     submitted_t_cut_ = -1;
   }
-  // A new run: another RunStatic, or the stores started again (their receive counters went down).
-  if (st[Ring::LOOK].received() < look_received_ || st[Ring::EVENT].received() < event_received_ ||
-      st[Ring::OCC].received() < occ_received_) {
-    ++key_serial_;
-  }
+  // A new run: another RunStatic, or the rows of another run in the same stores.
   std::uint64_t key = 0xCBF29CE484222325ull;
   key = mix(key, reinterpret_cast<std::uintptr_t>(&rs));
   key = mix(key, std::hash<std::string>{}(rs.scenario_id));
@@ -613,12 +630,9 @@ void ResourcesModel::update(const ViewModel& vm, const Strings& str, const Summa
   key = mix(key, rs.run_index);
   key = mix(key, static_cast<std::uint64_t>(rs.t_end_us));
   key = mix(key, static_cast<std::uint64_t>(vm.source));
-  key = mix(key, key_serial_);
+  for (const Ring r : {Ring::LOOK, Ring::EVENT, Ring::OCC}) key = mix(key, st[r].generation());
   if (key == 0) key = 1;
   if (key != run_key_) new_run(key);
-  look_received_ = st[Ring::LOOK].received();
-  event_received_ = st[Ring::EVENT].received();
-  occ_received_ = st[Ring::OCC].received();
 
   log_.observe_classes(vm.tracks);
   // 13.2.9: class from live TrackRow::cls or replay tracks.csv class_id (every track of the folder, so a track the
@@ -628,13 +642,12 @@ void ResourcesModel::update(const ViewModel& vm, const Strings& str, const Summa
   }
   log_.ingest(st);
   occ_.ingest(st[Ring::OCC]);
-  // 13.2.9: the EVENT store holds events up to max(L2, gui.console.level) of the run (live); a replay reads the files.
-  // SPEC-GAP: the spec does not say how the screen knows; live: the run's gui.console.level, replay: its log level.
+  // 13.2.9: the EVENT store holds events up to max(L2, GuiParams::console_level) of the run (live); a replay reads the files.
   l3_rows_ = vm.source == ViewSource::REPLAY ? rs.log_level == "L3" : rs.gui.console_level == ConsoleLevel::L3;
 
   if (vm.source == ViewSource::LIVE && vm.head != nullptr && vm.beam != nullptr && vm.head->seq != sampled_seq_) {
     sampled_seq_ = vm.head->seq;
-    // SPEC-GAP: 13.2.9 samples the plug-in view per snapshot without a sample time: the header t_us is used.
+    // Use the snapshot time for the plug-in sample, with zero before the first instant.
     const Time t = std::max<Time>(vm.head->t_us, 0);
     if (!plugin_unom_.empty() && plugin_unom_.back().first == t) plugin_unom_.back().second = vm.beam->u_nom;
     else if (plugin_unom_.empty() || plugin_unom_.back().first < t) plugin_unom_.emplace_back(t, vm.beam->u_nom);
@@ -675,11 +688,23 @@ void ResourcesModel::build_view(const ViewModel& vm, const Strings& str, const S
     v.source = str.tr(in_flight_ && occ_.closed().empty() && vm.occ_open.empty() ?
         K("panel.resources.source.computing") : K("panel.resources.source.none"));
   }
-  if (!l3_rows_ && !from_summary) v.notes.push_back(str.tr("panel.resources.note.no_l3"));
+  if (!l3_rows_ && !from_summary) {
+    const bool run_ended = vm.state == GuiState::FINISHED || vm.state == GuiState::ABORTED;
+    v.notes.push_back(str.tr(vm.source != ViewSource::LIVE ? K("panel.resources.note.no_l3") :
+                             run_ended ? K("panel.resources.note.live_ended") : K("panel.resources.note.live")));
+  }
   const RecordStores& st = *vm.stores;
   const std::uint64_t lost = st[Ring::LOOK].missed() + st[Ring::LOOK].dropped() + st[Ring::EVENT].missed() +
                              st[Ring::EVENT].dropped();
   if (lost > 0) v.notes.push_back(str.fmt("panel.resources.note.lost", {{"n", std::to_string(lost)}}));
+  if (const auto t = last_update(vm))
+    v.notes.push_back(str.fmt("panel.resources.note.last_update", {{"t", time_readout(*t)}}));
+  if (!vm.waiting_recorded)
+    v.notes.push_back(str.fmt("panel.resources.note.waiting", {{"level", vm.rs->log_level}}));
+  if (last_ && last_->unom_until < last_->t_cut)
+    v.notes.push_back(str.fmt(vm.waiting_recorded ? K("panel.resources.note.dwell_count")
+                                                  : K("panel.resources.note.waiting_unom"),
+                              {{"t", time_readout(last_->unom_until)}}));
   if (failed_) v.notes.push_back(str.tr("panel.resources.note.failed"));
   if (vm.state == GuiState::FINISHED && summary == nullptr && last_ && last_->final) {
     v.notes.push_back(str.tr("panel.resources.note.no_summary"));
@@ -698,8 +723,10 @@ void ResourcesModel::build_view(const ViewModel& vm, const Strings& str, const S
       }))
     counters.rows.push_back({{counter_name("N_JOBS_UNSERVED", str), "N_JOBS_UNSERVED"}, {}});
   for (auto& row : counters.rows) {
-    if (row.front().copy == "N_JOBS_UNSERVED")
-      row[1] = ended ? exact_int(static_cast<std::int64_t>(vm.unstarted.size())) : TextCell{"Pending", "", true, false};
+    if (row.front().copy == "N_JOBS_UNSERVED") {
+      row.front().text = waiting_name(vm, str);
+      row[1] = ended ? waiting_cell(vm, static_cast<std::int64_t>(vm.unstarted.size())) : TextCell{"Pending", "", true, false};
+    }
     row.emplace_back();
   }
   auto merge_counts = [&](const Ctx& source, std::size_t column) {

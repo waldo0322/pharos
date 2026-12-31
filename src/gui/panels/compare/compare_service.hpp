@@ -4,9 +4,8 @@
 // this service in place of replay::ReplayService; ShellCore calls open_run (rows 3, 33), open_pair (rows 4, 33),
 // close (row 35) and fill once per frame in REPLAY and COMPARE.
 //
-// In COMPARE, fill() puts run A at the shared replay time into the shell's view model, so the docked screens show run A
-// (SPEC-GAP: 13.2.13 shows the two replays only inside COMPARE; what the other screens show is not said), and sets
-// ViewModel::compare to the pair for the COMPARE screen.
+// In COMPARE, fill() supplies run A at the shared replay time to the shell. The COMPARE screen
+// receives both views through ViewModel::compare.
 #pragma once
 
 #include <optional>
@@ -51,8 +50,7 @@ class CompareService final : public IReplayService {
   CompareSession& pair() noexcept { return *pair_; }
   // Validate and index a prospective pair before releasing the open investigation.
   std::string stage_replacement(const std::string& a, const std::string& b, bool keep_baseline = true);
-  // gui.* to apply at OPEN_RUN / OPEN_PAIR (13.3.1): the run's, or run A's for a pair; nullptr until indexed.
-  // SPEC-GAP: 13.3.1 says "that run's config.resolved.toml values" for OPEN_PAIR without saying which of the two runs.
+  // GuiParams to apply at OPEN_RUN / OPEN_PAIR (13.3.1): the run's, or run A's for a pair; nullptr until indexed.
   const GuiParams* run_gui() const noexcept override;
 
  private:

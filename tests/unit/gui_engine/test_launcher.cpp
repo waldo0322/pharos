@@ -14,6 +14,9 @@
 #include "app/platform/platform.hpp"
 #include "app/plugin_table.hpp"
 #include "app/run_launcher.hpp"
+#include "core/utf8_path.hpp"
+#include "gui/panels/compare/compare_folder.hpp"
+#include "gui/replay/open_checks.hpp"
 #include "log/run_folder.hpp"
 #include "unit/app/app_test_util.hpp"
 #include "unit/gui_engine/engine_test_util.hpp"
@@ -47,7 +50,7 @@ TEST_CASE("TV-GUI-003 rows 1 - 2, REQ-GUI-023: <out_root>/h<hex12(H_cfg)>/<scena
   CHECK(app::gui_out_folder("D:/runs/", kHcfg, base).generic_u8string() == u8"D:/runs/hd7b8592f5c02");
   // A non-ASCII root keeps its bytes (UTF-8 in, wide path out).
   CHECK(app::gui_out_folder("D:/\uACB0\uACFC", kHcfg, base).generic_u8string() == u8"D:/\uACB0\uACFC/hd7b8592f5c02");
-  // Without a recorded H_cfg the root itself (SPEC-GAP in run_launcher.hpp).
+  // An empty configuration hash selects the output root itself.
   CHECK(app::gui_out_folder("D:/runs", "", base) == fs::path(u8"D:/runs"));
 }
 
@@ -194,8 +197,78 @@ TEST_CASE("An output file obstructing a GUI run carries the worker diagnosis wit
   CHECK(outcome.diagnosis.scenario == req.scenario_id);
   CHECK(outcome.diagnosis.seed == 1996);
   CHECK(outcome.diagnosis.run_index == 7);
-  CHECK(fs::u8path(outcome.diagnosis.destination) ==
+  CHECK(sim::core::path_from_utf8(outcome.diagnosis.destination) ==
         app::gui_out_folder(req.out_root, kHcfg, apptest::repo_root()) / sim::log::single_run_folder(req.scenario_id, 1996, 7));
+}
+
+TEST_CASE("RunLauncher shows the reason when another program is writing the run", "[gui_engine][launcher][lock]") {
+  gtest::GuiRunCase c;
+  c.tag = "busy_launcher";
+  c.config_hash = kHcfg;
+  c.keep_out = true;
+  c.overwrite = true;
+  const fs::path parent = gtest::test_out_root() / c.tag / "hd7b8592f5c02" / "SCN-BLAIR-T1";
+  fs::create_directories(parent);
+  const sim::platform::FileLock lock(parent / "s1996-r00000.lock");
+  REQUIRE(lock.status() == sim::platform::FileLock::Status::held);
+  const auto outcome = gtest::run_gui(c).outcome;
+  CHECK(outcome.result.status == sim::log::RunStatus::ABORT_IO);
+  CHECK(outcome.run_folder.empty());
+  REQUIRE(outcome.diagnosis.stop);
+  CHECK(outcome.diagnosis.operation == "OUTPUT_CREATE");
+  CHECK(outcome.diagnosis.stop->code == "E-IO");
+  CHECK(outcome.diagnosis.stop->message ==
+        "Another PHAROS program is writing this run. Wait for it to finish or choose another output folder.");
+}
+
+TEST_CASE("Replay and comparison can read a finished run during an overwrite", "[gui_engine][launcher][lock]") {
+  const auto run = apptest::run(apptest::Case{.set_list = {"logging.level=\"L2\"", "run.end_us=2000000"},
+                                               .tag = "locked_read", .observe = false});
+  REQUIRE(run.result.status == sim::log::RunStatus::OK);
+  const auto lock = sim::log::lock_output(run.run_dir);
+  REQUIRE(lock.status() == sim::platform::FileLock::Status::held);
+  const auto schema = gui::replay::embedded_manifest_schema();
+  REQUIRE(schema);
+  gui::replay::RunFolder replay;
+  gui::compare::CompareFolder comparison;
+  CHECK(gui::replay::check_run_folder(run.run_dir, *schema, replay).ok());
+  CHECK(gui::compare::check_compare_folder(run.run_dir, *schema, comparison).ok());
+}
+
+TEST_CASE("RunLauncher: folders of an interrupted overwrite are the recorded reason", "[gui_engine][launcher]") {
+  const fs::path root = gtest::test_out_root() / "launcher_conflict";
+  fs::remove_all(root);
+  app::RunLauncher launcher(gtest::shared_data(), {apptest::repo_root(), true});
+  gui::StartRequest req;
+  req.scenario_file = u8(apptest::repo_root() / "scenarios" / "scn_blair_t1.toml");
+  req.scenario_id = "SCN-BLAIR-T1";
+  req.display_policy = "Static+EDF";
+  req.master_seed = 1996;
+  req.run_index = 7;
+  req.out_root = u8(root);
+  req.config_hash = kHcfg;
+  req.overwrite = true;
+  const fs::path dir = app::gui_out_folder(req.out_root, kHcfg, apptest::repo_root()) /
+                       sim::log::single_run_folder(req.scenario_id, 1996, 7);
+  fs::create_directories(dir);
+  for (const fs::path& folder : {sim::log::trash_folder(dir), sim::log::work_folder(dir)}) {
+    fs::create_directory(folder);
+    std::ofstream(folder / "DONE") << "done";
+  }
+  gtest::GuiRunCase c;
+  c.tag = "conflict_launcher";
+  c.run_fn = launcher.make_run(req);
+  const auto outcome = gtest::run_gui(c).outcome;
+  REQUIRE(outcome.result.status == sim::log::RunStatus::ABORT_IO);
+  CHECK(outcome.run_folder.empty());
+  REQUIRE(outcome.diagnosis.stop);
+  CHECK(outcome.diagnosis.stop->code == "E-IO");
+  CHECK(outcome.diagnosis.stop->rule.empty());
+  CHECK(outcome.diagnosis.stop->message == outcome.result.recovery_error);
+  CHECK(outcome.diagnosis.stop->message.starts_with("conflicting run folders "));
+  CHECK(outcome.diagnosis.operation.empty());
+  CHECK(fs::exists(sim::log::trash_folder(dir) / "DONE"));
+  CHECK(fs::exists(sim::log::work_folder(dir) / "DONE"));
 }
 
 TEST_CASE("WorldScenarioStage: an edited policy without ALG-EDF-v1 keeps the declared tables of the load (CH10 10.5.4)",

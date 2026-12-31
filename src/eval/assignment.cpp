@@ -36,7 +36,6 @@ SwapStep tam_swap_step(SwapState& s, std::span<const SwapCandidate> y, double as
   } else if (cur == nullptr) {                           // assigned target left the evaluation interval
     if (best != nullptr && best->dn < assign_thr) reassign(best->target);
   } else if (cur->dn > diverge_thr) {
-    if (!s.div) ++s.divcount;
     s.div = true;
     if (best->dn < assign_thr) reassign(best->target);
   } else {

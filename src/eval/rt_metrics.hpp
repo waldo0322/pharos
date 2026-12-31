@@ -25,7 +25,7 @@ struct BlockSpan { std::uint64_t block; Time start_us, end_us; };
 struct ClampRec  { JobId job; Time release_req_us, release_us; };
 struct TrackSpan { TrackId track; Time confirm_us; bool l3_rejected; std::optional<Time> end_us;
                    std::span<const Time> post_us; };   // post-update times after confirmation, ascending, unique
-struct RtParams  { Time t_d_us, t_sw_us; double rho_s; std::span<const double> quantiles; };
+struct RtParams  { Time t_sw_us; double rho_s; std::span<const double> quantiles; };
 
 // Run values of CH11 metrics 27-31, 36-44, 69, 70, 76-79, 83-87, the count rows and side values (CH11 11.8; the
 // members of the CH02 2.4.4 block).

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
 // CH09 9.12.1 vectors of ALG-EDF-v1 and the host NP-EDF: TV-ALG-001 (a) band selection, (b) release chain with the
 // start delays 10 000, 200 000, 0, 290 000 (made with PLANNED fixed starts), the EDF rows of TV-ALG-002 and
-// TV-ALG-020, and plain-EDF runs (REQ-ALG-006, the SKIP first request of 9.2.2, the registration of CH02 2.7a.1).
+// TV-ALG-020, and plain-EDF runs (REQ-ALG-006, the first request of 9.2.2, the registration of CH02 2.7a.1).
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
 #include <vector>
 
 #include "control/rrm/dispatch.hpp"
+#include "core/errors.hpp"
 #include "harness.hpp"
 #include "plugins/edf/edf.hpp"
 
@@ -114,6 +115,23 @@ TEST_CASE("The default select_next and key of the API header equal the host NP-E
   CHECK(starts({"ALG-EXT-TL1-v1", "ALG-EXT-TL2S-v1"}) == base);
 }
 
+TEST_CASE("ALG-EDF-v1 stops the run at a track whose class has no band table", "[edf]") {
+  RunSpec s = default_spec(300000);
+  s.plugins = {"ALG-EDF-v1"};
+  s.params["ALG-EDF-v1"] = edf_params("c1", {0.0}, {250000}, {1});
+  s.tracks = {{.id = 1, .t_conf = 1000, .cls = "c2"}};
+  Harness h(s);
+  try {
+    h.run();
+    FAIL("the run did not stop");
+  } catch (const sim::core::RunAbort& e) {
+    CHECK(e.error().cls == sim::core::ErrorClass::PLG);
+    CHECK(e.error().rule == "PLUGIN_EXCEPTION");
+    CHECK(e.error().message.view() ==
+          "ALG-EDF-v1 threw in on_track_confirmed: no band table for the class of the track");
+  }
+}
+
 TEST_CASE("ALG-EDF-v1 plain EDF closed loop with the host NP-EDF (REQ-ALG-006)", "[edf]") {
   RunSpec s = default_spec(3000000);
   s.plugins = {"ALG-EDF-v1"};
@@ -142,9 +160,8 @@ TEST_CASE("ALG-EDF-v1 plain EDF closed loop with the host NP-EDF (REQ-ALG-006)",
   for (const pl::JobView& v : {rrm::to_view(j1, true)}) CHECK(v.k == 1);
 }
 
-TEST_CASE("ALG-EDF-v1 under SKIP: first request with latest_start, discard hook requests (9.2.2)", "[edf]") {
+TEST_CASE("ALG-EDF-v1: a late first request completes and releases its successor (9.2.2)", "[edf]") {
   RunSpec s = default_spec(1000000);
-  s.rrm.overload = sim::control::rrm::OverloadVariant::SKIP;
   s.rrm.search = {.variant = sim::control::rrm::SearchVariant::RESERVED, .phase_us = 0, .block_us = 600000,
                   .block_period_us = 10000000};
   s.plugins = {"ALG-EDF-v1"};
@@ -152,17 +169,19 @@ TEST_CASE("ALG-EDF-v1 under SKIP: first request with latest_start, discard hook 
   s.tracks = {{.id = 1, .t_conf = 2000, .s_prev = 0}};
   Harness h(s);
   h.run();
-  const JobRecord& j1 = h.job(1);   // r_1 = 0 + T, x_1 = d_1 through latest_start = r + T - 1
+  const JobRecord& j1 = h.job(1);
   CHECK(j1.release_us == 250000);
   CHECK(j1.deadline_us == 500000);
-  CHECK(j1.latest_start_us == 499999);
-  CHECK(j1.expiry_us == 500000);
-  CHECK(j1.state == pl::JobState::DISCARDED);   // the block holds the beam until 600 000
-  const JobRecord& j2 = h.job(2);   // PERIODIC from on_job_discarded: basis DISCARDED -> (d_q, d_q + T)
+  CHECK(j1.latest_start_us == kNoTime);
+  CHECK(j1.expiry_us == kNoTime);
+  CHECK(j1.state == pl::JobState::DONE);
+  CHECK(j1.start_us == 600000);
+  CHECK(h.count("JOB_DISCARD") == 0);
+  const JobRecord& j2 = h.job(2);
   CHECK(j2.mode == pl::ReleaseMode::PERIODIC);
-  CHECK(j2.release_us == 500000);
-  CHECK(j2.deadline_us == 750000);
-  CHECK(j2.start_us == 600000);
+  CHECK(j2.release_us == 700000);
+  CHECK(j2.deadline_us == 950000);
+  CHECK(j2.start_us == 700000);
 }
 
 TEST_CASE("ALG-EDF-v1 registration and requires_may_change_of (CH02 2.7a.1, CH09 9.1.3)", "[edf]") {

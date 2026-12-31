@@ -6,6 +6,8 @@ Create an external policy and its registration test, or remove one by name.
 .PARAMETER Name
 Use 1-32 lower-case letters, digits and single internal underscores, starting with a letter.
 The names x and ext_x both create src/plugins/ext_x.
+.PARAMETER Policies
+Create or remove the policy in one folder outside the PHAROS checkout.
 .PARAMETER Id
 Defaults to ALG-EXT-<NAME>-v1. An explicit extension ID also determines the alg.* configuration prefix.
 .PARAMETER From
@@ -29,7 +31,8 @@ param(
   [Parameter(ParameterSetName='Add')][ValidateSet('example','template')][string]$From = 'example',
   [Parameter(ParameterSetName='Add')][string[]]$Layers,
   [Parameter(ParameterSetName='Add')][string[]]$Roles,
-  [Parameter(Mandatory,ParameterSetName='Remove')][string]$Remove
+  [Parameter(Mandatory,ParameterSetName='Remove')][string]$Remove,
+  [ValidateNotNullOrEmpty()][string]$Policies
 )
 $ErrorActionPreference = 'Stop'
 try {
@@ -41,6 +44,10 @@ try {
   if ($PSBoundParameters.ContainsKey('Roles')) { $arguments += "--roles=$($Roles -join ',')" }
   if ($PSCmdlet.ParameterSetName -eq 'Remove') { $arguments = @('remove', $Remove) }
   $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..')).ToUpperInvariant()
+  if ($Policies) {
+    $arguments += @('--policies', $Policies)
+    $root = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Policies).ToUpperInvariant()
+  }
   $hash = [Security.Cryptography.SHA256]::Create()
   try { $key = [BitConverter]::ToString($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes($root))) }
   finally { $hash.Dispose() }

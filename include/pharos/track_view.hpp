@@ -47,7 +47,10 @@ struct TrackView {
   TrackStatus status;
   Time t_created_us, t_confirmed_us;    // t_confirmed_us = -1 while INIT
   double p_exist;                       // NaN if the track keeps no existence probability
-  double pd_hat;                        // Estimate at the last event that changed the track. NaN for INIT or an empty window.
+  double pd_hat;                        // Estimate at the last event that changed the track. NaN unless the track is
+                                        // confirmed, its predicted range is at least 1 m and the selected estimator
+                                        // gives a value. CMLE-LB needs a valid fit, MEDIAN5 at least one look sample,
+                                        // DESIGN neither.
   std::int32_t consecutive_misses, n_looks, n_hits, n_opp;
   Time t_last_look_us;                  // First dwell start after the beam switch for the last own look, or -1 before any own look.
   Time t_last_update_us;                // t_post
@@ -58,8 +61,8 @@ struct TrackView {
   double mu[3];                         // unused entries NaN
   Vec<10> mode_x[3];                    // union state (EQ-07-018); absent components and unused entries NaN
   Mat<10,10> mode_p[3];
-  double nis_last;                      // NaN before the first IMM update
-  std::int32_t nis_dim;                 // 0 before the first IMM update
+  double nis_last;                      // Gate statistic over range, bearing and elevation. NaN before the first IMM update.
+  std::int32_t nis_dim;                 // Dimension of nis_last: 0 before the first IMM update, then 3 even for partial updates.
   double range_upd_m, b_upd_rad, e_upd_rad, b_bs_upd_rad, e_bs_upd_rad;
   std::uint8_t n_snr_hist;              // number of valid entries, 0..20
   SnrSample snr_hist[20];               // oldest first; entries [n_snr_hist, 20) are unused

@@ -7,13 +7,16 @@
 
 #include <algorithm>
 #include <map>
+#include <regex>
 #include <set>
 #include "gui/editor/doc_writer.hpp"
 #include "gui/panels/editor/scenario_model.hpp"
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/config/values.hpp"
+#include "core/registry/ids.hpp"
 #include "gui/panels/editor/field_input.hpp"
 #include "gui/panels/editor/key_rows.hpp"
 #include "gui/panels/editor/screen_rows.hpp"
@@ -66,6 +69,11 @@ TEST_CASE("key rows of SCN-ARC-SINGLE: value, resolved value and its layer (13.2
   CHECK_FALSE(pfa.revertable());
   CHECK(layer_text(pfa, {}, en) == "registry");  // SCN-ARC-SINGLE has no presets (CH10 10.7.6)
   CHECK(resolved_text(pfa) == "1e-06");  // the canonical real text (CH10 10.1.8 rule 4, CH12 12.2.4)
+  const KeyRow permissions = key_row(v, field(e, "radar_control.policy_may_change"));
+  CHECK(permissions.doc_value == nullptr);
+  CHECK(layer_text(permissions, {}, en) == "registry");
+  REQUIRE(effective_value(permissions));
+  CHECK(cfg::value_text(*effective_value(permissions)) == "[\"K\", \"SHED\", \"REJECT\"]");
   const KeyRow lat = key_row(v, field(e, "site.lat_deg"));
   CHECK(layer_text(lat, {}, en) == "registry");
   const KeyRow face = key_row(v, field(e, "site.face_azimuth_deg"));
@@ -215,6 +223,117 @@ TEST_CASE("row groups: SETTINGS sections in CH10 10.2.1 order, POLICY plug-in fo
   for (const KeyRow& r : build_rows(v, *t1)) CHECK(r.path.rfind("target[t1].", 0) == 0);
 }
 
+TEST_CASE("Radar settings identify the echo choices and the validation variant", "[gui_editor_panels][rows][echo]") {
+  ed::EditorService e(editor_config());
+  std::int64_t wall = 0;
+  open_settled(e, scenario_file("scn_arc_single"), wall);
+  const auto view = make_view(e, GuiState::EDIT);
+  const auto row = key_row(view, field(e, "models.MDL-RAD-MULTITGT-v1"));
+  CHECK(field_label(row, Strings{}) == "Target echoes");
+  REQUIRE(effective_value(row) != nullptr);
+  CHECK(display_field_value(row, *effective_value(row)) == "Combine all returns");
+  CHECK(display_field_value(row, sim::serial::TomlValue::string("OWN-ECHO")) == "Own echo only");
+  const auto* entry = test_registry().find(models_item(row));
+  REQUIRE(entry != nullptr);
+  const auto model = ed::model_field(*entry);
+  REQUIRE(model.choices.size() == 2);
+  CHECK(model.choices[0].is_default);
+  CHECK(model.choices[1].selectable);
+  CHECK(model.choices[1].cls == sim::core::registry::VariantClass::kValidation);
+}
+
+TEST_CASE("The dwell length rule stands before the four values it uses", "[gui_editor_panels][rows]") {
+  ed::EditorService e(editor_config());
+  std::int64_t w = 0;
+  open_settled(e, scenario_file("scn_arc_single"), w);
+  const EditorView v = make_view(e, GuiState::EDIT);
+  REQUIRE_FALSE(v.show_all);  // the page as it opens
+  const auto groups = settings_groups(v);
+  const auto timing = std::find_if(groups.begin(), groups.end(),
+                                   [](const RowGroup& g) { return g.title == "Beam timing and pointing"; });
+  REQUIRE(timing != groups.end());
+  CHECK(timing->page == ed::SetupPage::Radar);
+  const auto rows = build_rows(v, *timing);
+  struct Expected { const char *path, *label, *unit, *value; };
+  const Expected want[]{{"models.MDL-RAD-DWELL-v1", "Dwell length rule", "", "Dwell length by range"},
+                        {"radar.dwell_time_us", "Shortest dwell", "µs", "0.001 s"},
+                        {"radar.dwell_step_us", "Dwell length step", "µs", "0.0005 s"},
+                        {"radar.dwell_max_us", "Longest dwell", "µs", "0.002 s"},
+                        {"radar.dwell_margin_m", "Range margin of a dwell", "m", "5000 m"}};
+  REQUIRE(rows.size() > std::size(want));
+  for (std::size_t i = 0; i < std::size(want); ++i) {
+    CAPTURE(want[i].path);
+    CHECK(rows[i].path == want[i].path);
+    CHECK(field_label(rows[i], Strings{}) == want[i].label);
+    CHECK(unit_label(*rows[i].field) == want[i].unit);
+    REQUIRE(effective_value(rows[i]) != nullptr);
+    CHECK(display_field_value(rows[i], *effective_value(rows[i])) == want[i].value);
+  }
+  CHECK(display_field_value(rows[0], sim::serial::TomlValue::string("BLAIR")) == "One length for all dwells");
+}
+
+TEST_CASE("Recording shows the unavailable performance probe only when the file sets it", "[gui_editor_panels][rows]") {
+  const fs::path root = own_root("perf_probe");
+  ed::EditorService e(config_at(root));
+  UserEventArgs args;
+  args.path = utf8(scenario_file("scn_arc_single"));
+  e.create(args);
+  REQUIRE(e.doc() != nullptr);
+  const auto probe_rows = [](const EditorView& view) {
+    std::vector<KeyRow> rows;
+    for (const auto& group : settings_groups(view)) {
+      if (group.page != ed::SetupPage::Recording) continue;
+      for (const auto& row : build_rows(view, group))
+        if (row.path == "logging.perf_probe") rows.push_back(row);
+    }
+    return rows;
+  };
+  auto fresh = make_view(e, GuiState::EDIT);
+  CHECK(probe_rows(fresh).empty());
+  fresh.show_all = true;
+  CHECK(probe_rows(fresh).empty());
+
+  const auto file = root / "scenarios" / "probe.toml";
+  write_text(file, read_text(scenario_file("scn_arc_single")) + "\n[logging]\nperf_probe = \"FULL\"\n");
+  std::int64_t wall = 0;
+  open_settled(e, file, wall);
+  const auto view = make_view(e, GuiState::EDIT);
+  const auto rows = probe_rows(view);
+  REQUIRE(rows.size() == 1);
+  const auto& probe = rows.front();
+  REQUIRE(probe.doc_value != nullptr);
+  constexpr std::string_view help = "Not available in this version. The setting has no effect.";
+  CHECK(field_tip(probe, Strings{}, &test_registry()) == help);
+  CHECK(display_field_value(probe, *probe.doc_value) == "Full");
+  CHECK(models_item(probe).empty());
+  for (const auto* code : {"LOOK", "FULL"}) {
+    const auto option = sim::gui::variant_text(code, variant_owner(probe));
+    CHECK(std::string_view(option.tooltip) == help);
+  }
+  const auto resolution = key_row(view, field(e, "meta.resolution"));
+  CHECK(display_field_value(resolution, *probe.doc_value) == "Fully resolved scenario");
+}
+
+TEST_CASE("Setup displays symbols for the units of all schema fields", "[gui_editor_panels][rows]") {
+  ed::EditorService e(editor_config());
+  const std::set<std::string> symbols{"m", "s", "deg", "rad"};
+  for (const auto& f : e.form().fields()) {
+    CAPTURE(f.path, f.unit);
+    if (!symbols.contains(f.unit)) CHECK(unit_label(f) != f.unit);
+  }
+  ed::FieldSpec rate;
+  rate.unit = "per_s";
+  CHECK(unit_label(rate) == "s⁻¹");
+  CHECK(unit_label(field(e, "track_mgmt.exist.lambda_per_s")).empty());
+  CHECK(unit_label(field(e, "geo.los.dndh_perm")) == "m⁻¹");
+  CHECK(unit_label(field(e, "radar.monopulse.km0_prad")) == "rad⁻¹");
+  CHECK(unit_label(field(e, "tracker.imm.zero_fill_var_acc_m2ps4")) == "m²/s⁴");
+  CHECK(unit_label(field(e, "tracker.imm.zero_fill_var_omega_rad2ps2")) == "rad²/s²");
+  CHECK(unit_label(field(e, "target.segments.a_h")) == "µs, m/s²");
+  CHECK(unit_label(field(e, "target.segments.a_t")) == "µs, m/s²");
+  CHECK(unit_label(field(e, "target.segments.q")) == "µs, rad/s");
+}
+
 TEST_CASE("Every scenario pattern and concrete input has exactly one Setup owner", "[gui_editor_panels][ownership]") {
   using P = ed::SetupPage;
   ed::EditorService e(editor_config());
@@ -241,36 +360,51 @@ TEST_CASE("Every scenario pattern and concrete input has exactly one Setup owner
   CHECK(unit_label(field(e,"target.cue_pd")).empty());
   CHECK(unit_label(field(e,"target_group.rcs_set_m2")) == "m²");
   const std::map<P,int> counts{{P::Details,16},{P::Presets,1},{P::Flights,58},{P::Search,9},
-      {P::Site,10},{P::AircraftModels,10},{P::Radar,40},{P::Tracking,43},{P::Classes,11},
-      {P::Policy,70},{P::Evaluation,33},{P::Run,3},{P::Recording,2},{P::Audit,1}};
+      {P::Site,10},{P::AircraftModels,10},{P::Radar,45},{P::Tracking,43},{P::Classes,11},
+      {P::Policy,68},{P::Evaluation,33},{P::Run,3},{P::Recording,2},{P::Audit,1}};
   std::map<P,int> actual;
   std::map<std::string,std::set<P>> owners;
   std::set<std::string> concrete, pass_through;
   std::map<std::string,P> destinations;
+  const std::regex reference(R"(\b(CH[0-9]+|EQ-[0-9]+-[0-9]+)\b)");
   for (const auto& groups : {settings_groups(view),scenario_groups(view),policy_groups(view,plugins)}) {
     for (const auto& g : groups) for (const auto& r : build_rows(view,g)) {
       CAPTURE(r.path,g.title);
       REQUIRE(concrete.insert(r.path).second);
       destinations.emplace(r.path,g.page);
       if (!r.field) { CHECK(g.page == P::Repair); continue; }
-      CHECK(field_label(r,Strings{}) != r.path);
+      // The string table has no names for the settings of an added policy. They show their key.
+      const auto& item = r.field->element->item;
+      const bool added = !item.empty() && reg::is_extension_id(item.front());
+      CHECK((field_label(r,Strings{}) == r.path) == added);
+      const auto tip = field_tip(r, Strings{}, &test_registry());
+      CAPTURE(tip);
+      CHECK_FALSE(std::regex_search(tip, reference));
       owners[r.field->path].insert(g.page);
       if (r.section == ed::Section::GROUP && r.field->path.starts_with("target.")) pass_through.insert(r.rel);
     }
   }
   int outside = 0, conditional = 0;
+  std::size_t extension_fields = 0;
   for (const auto& f : e.form().fields()) {
     CAPTURE(f.path);
-    if (!f.element->allows(cfg::kFileScenario)) { ++outside; CHECK_FALSE(owners.contains(f.path)); continue; }
+    const auto& item = f.element->item;
+    const bool builtin = item.empty() || !reg::is_extension_id(item.front());
+    if (!f.element->allows(cfg::kFileScenario)) {
+      if (builtin) ++outside;
+      CHECK_FALSE(owners.contains(f.path));
+      continue;
+    }
     REQUIRE(owners[f.path].size() == 1);
     CHECK(*owners[f.path].begin() == ed::field_owner(f.path).page);
+    if (!builtin) { ++extension_fields; continue; }
     ++actual[*owners[f.path].begin()];
     conditional += f.hidden;
   }
   CHECK(actual == counts);
-  CHECK(owners.size() == 307);
+  CHECK(owners.size() == 310 + extension_fields);
   CHECK(outside == 21);
-  CHECK(conditional == 6);
+  CHECK(conditional == 7);
   CHECK(pass_through.size() == 16);
   CHECK(concrete.contains("alg.edf.extra.k"));
   CHECK(concrete.contains("alg.wb.lambda"));

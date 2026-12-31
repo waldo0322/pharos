@@ -50,9 +50,8 @@ static_assert(kTrack >= 0 && kJobState >= 0 && kEnd >= 0 && kRelDeadline >= 0 &&
 class LookIndex {
  public:
   void clear();
-  // Indexes the rows of looks that arrived since the last call. A different store object, or a store whose received
-  // count, last sequence number or oldest kept sequence number went back (a new run, a replay load), restarts the
-  // index. A row whose job_state string has not arrived yet (13.3b.6 "?") is not a DONE row.
+  // Indexes the rows of looks that arrived since the last call. The rows of another run restart the index. A row whose
+  // job_state string has not arrived yet (13.3b.6 "?") is not a DONE row.
   void update(const RecordStore& looks, const StringTable& strings);
   // The last DONE row of track id with end_us <= t that looks still keeps, or nullptr.
   const Cell* last_done(const RecordStore& looks, TrackId id, Time t) const;
@@ -64,10 +63,8 @@ class LookIndex {
     std::uint64_t seq;
   };
   std::vector<std::vector<Entry>> by_track_;  // index: TrackId (1, 2, ...); entries in record order
-  const RecordStore* store_ = nullptr;
+  std::uint64_t generation_ = 0;  // of the store
   std::uint64_t last_seq_ = 0;
-  std::uint64_t received_ = 0;
-  std::uint64_t first_seq_ = 0;
   std::size_t n_indexed_ = 0;
 };
 

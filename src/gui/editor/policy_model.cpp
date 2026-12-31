@@ -6,6 +6,8 @@
 #include <memory>
 #include <utility>
 
+#include <xmmintrin.h>
+
 #include "core/config/path.hpp"
 #include "core/registry/ids.hpp"
 #include "gui/editor/form_model.hpp"
@@ -39,6 +41,19 @@ std::string id_name_part(std::string_view id) {  // "ALG-EDF-v1" -> "EDF"
   const auto v = id.rfind("-v");
   if (id.substr(0, 4) != "ALG-" || v == std::string_view::npos || v < 4) return std::string(id);
   return std::string(id.substr(4, v - 4));
+}
+
+bool inspect_plugin(const auto& fn) noexcept {
+  const unsigned mxcsr = _mm_getcsr();
+  bool ok = false;
+  try {
+    fn();
+    ok = true;
+  } catch (...) {
+    // The inspector can still show the registry entry.
+  }
+  _mm_setcsr(mxcsr);   // after the temporary object and the exception handler
+  return ok;
 }
 
 std::string text_at(const TomlValue* t, std::string_view path) {
@@ -127,13 +142,13 @@ std::vector<std::string> PolicyModel::plugins() const {
 }
 
 std::string PolicyModel::short_name(std::string_view alg_id) const {
+  std::string name = id_name_part(alg_id);   // used when the short name is unavailable
   if (const plugin::detail::Registration* r = registration(plugins_, alg_id); r != nullptr && r->factory != nullptr) {
-    if (const std::unique_ptr<plugin::IPlugin> obj = r->factory(); obj != nullptr) {
-      return std::string(obj->meta().short_name);
-    }
+    inspect_plugin([&] {
+      if (const auto obj = r->factory()) name = obj->meta().short_name;
+    });
   }
-  // SPEC-GAP: without a factory object the name part of the ALG ID stands in for PluginMeta::short_name.
-  return id_name_part(alg_id);
+  return name;
 }
 
 std::string PolicyModel::policy_name() const {
@@ -142,9 +157,13 @@ std::string PolicyModel::policy_name() const {
     const auto& id = chosen_[i];
     if (id.empty()) continue;
     const auto* reg = registration(plugins_, id);
-    const auto instance = reg && reg->factory ? reg->factory() : nullptr;
-    owners[i] = {id, instance ? std::string(instance->meta().short_name) : id_name_part(id),
-                 instance && instance->policy() != nullptr};
+    owners[i] = {id, id_name_part(id), false};
+    if (reg && reg->factory) {
+      inspect_plugin([&] {
+        if (const auto obj = reg->factory())
+          owners[i] = {id, std::string(obj->meta().short_name), obj->policy() != nullptr};
+      });
+    }
   }
   if (chosen_[0].empty()) owners[0].short_name = "?";
   return app::display_policy_name(std::move(owners));
@@ -156,6 +175,31 @@ std::optional<MetaRow> PolicyModel::meta_row(std::string_view alg_id, const Scen
   if (r == nullptr) return std::nullopt;
   const reg::Entry* e = reg_->find(alg_id);
   MetaRow row;
+  const bool ok = inspect_plugin([&] {
+    const auto obj = r->factory != nullptr ? r->factory() : nullptr;
+    plugin::MayChangeMask required_mask = 0;
+    if (obj != nullptr) {
+      const plugin::PluginMeta& m = obj->meta();  // construction fields only (CH08 8.6.5)
+      row.short_name = std::string(m.short_name);
+      if ((m.layers & static_cast<plugin::LayerMask>(plugin::Layer::L2)) != 0) {
+        row.l2_mode = m.l2_mode == plugin::L2Mode::KEY ? "KEY" : "SELECT";
+      }
+      required_mask = m.requires_may_change;
+      for (const plugin::DecisionKindDecl& d : m.decision_kinds) row.decision_kinds.push_back({std::string(d.name), d.wcet_us});
+      for (const plugin::CounterDecl& k : m.counters) row.counters.emplace_back(k.name);
+      row.uses_rng = m.uses_rng;
+      for (std::string_view x : m.citations) row.citations.emplace_back(x);
+      row.admission_release_rule = std::string(m.admission_release_rule);
+    }
+    if (c != nullptr && r->requires_may_change_of != nullptr) {
+      const cfg::ConfigParamSet params(*c, schema, reg::config_prefix(alg_id), classes);
+      required_mask = r->requires_may_change_of(params);
+      row.requires_from_validation = !params.violated();
+    }
+    row.requires_may_change = may_change_tokens(required_mask);
+  });
+  if (!ok) row = {};
+  if (row.short_name.empty()) row.short_name = id_name_part(alg_id);
   row.alg_id = std::string(alg_id);
   row.variant = text_at(&doc.tree(), "models." + row.alg_id);
   if (row.variant.empty() && e != nullptr) row.variant = e->default_variant;
@@ -174,33 +218,6 @@ std::optional<MetaRow> PolicyModel::meta_row(std::string_view alg_id, const Scen
     if (const reg::Entry* d = reg_->find("MDL-RRM-DECOVH-v1"); d != nullptr) decovh = d->default_variant;
   }
   row.decision_overhead_zero = decovh == "ZERO";
-  row.short_name = id_name_part(alg_id);
-  const std::unique_ptr<plugin::IPlugin> obj = r->factory != nullptr ? r->factory() : nullptr;
-  plugin::MayChangeMask required_mask = 0;
-  if (obj != nullptr) {
-    const plugin::PluginMeta& m = obj->meta();  // fields fixed at construction (CH08 8.6.5); init is not called
-    row.short_name = std::string(m.short_name);
-    if ((m.layers & static_cast<plugin::LayerMask>(plugin::Layer::L2)) != 0) {
-      row.l2_mode = m.l2_mode == plugin::L2Mode::KEY ? "KEY" : "SELECT";
-    }
-    required_mask = m.requires_may_change;
-    for (const plugin::DecisionKindDecl& d : m.decision_kinds) row.decision_kinds.push_back({std::string(d.name), d.wcet_us});
-    for (const plugin::CounterDecl& k : m.counters) row.counters.emplace_back(k.name);
-    row.uses_rng = m.uses_rng;
-    for (std::string_view x : m.citations) row.citations.emplace_back(x);
-    row.admission_release_rule = std::string(m.admission_release_rule);
-  }
-  if (c != nullptr && r->requires_may_change_of != nullptr) {
-    // The S2 value of Algorithm 2.6, computed from C as the validation did.
-    try {
-      const cfg::ConfigParamSet params(*c, schema, reg::short_name(alg_id), classes);
-      required_mask = r->requires_may_change_of(params);
-      row.requires_from_validation = true;
-    } catch (...) {
-      row.requires_from_validation = false;  // the validation reported CFG_PLUGIN for this call
-    }
-  }
-  row.requires_may_change = may_change_tokens(required_mask);
   return row;
 }
 

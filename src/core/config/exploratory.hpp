@@ -39,9 +39,8 @@ struct ExploratoryCause {
 
 struct ExploratoryMarks {
   std::vector<ExploratoryCause> causes;         // ascending by (reason, what), no duplicates
-  // CH12 12.7.1 flags.experimental_marks: the EXPERIMENTAL_VARIANT causes that the manifest's models[].class and
-  // models[].experimental_values do not show (experimental keys, element fields of experimental class or value,
-  // SCN_BLAIRGEO). ASCII order, no duplicates.
+  // Experimental keys, experimental element fields and values, and SCN_BLAIRGEO, sorted without duplicates.
+  // The manifest also takes global values outside models[].params from causes (CH12 12.7.1).
   std::vector<std::string> experimental_marks;
 
   bool exploratory() const noexcept { return !causes.empty(); }

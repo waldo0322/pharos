@@ -165,7 +165,7 @@ std::string cell_screen_text(std::string_view cell, const ColumnDef& col) {
   }
   if (cell == "NONE" && (col.name == "cause" || col.name == "target_cause" || col.name == "sub")) return "—";
   if (col.name == "end_reason" || col.name == "del_reason") {
-    if (cell == "SHED" || cell == "REJECT") return "Dropped by the policy";
+    if (cell == "SHED" || cell == "REJECT") return outcome_cell(cell);
     if (cell == "EXISTENCE" || cell == "COUNT_K" || cell == "SCORE" || cell == "NO_UPDATE" ||
         cell == "COVARIANCE" || cell == "INIT_FAIL" || cell == "DELETED" || cell == "TRACK_DELETE") return "Deleted by the tracker";
   }
@@ -181,6 +181,11 @@ std::string cell_screen_text(std::string_view cell, const ColumnDef& col) {
   return std::string(cell);
 }
 
+VariantText cell_meaning(std::string_view cell, const ColumnDef& col) {
+  const bool outcome = col.name == "end_reason" || col.name == "del_reason" || col.name == "sub" || col.name == "target_sub";
+  return outcome ? outcome_text(cell) : variant_text(cell);
+}
+
 std::string column_head_text(const ColumnDef& col) {
   static const std::pair<std::string_view, std::string_view> labels[]{
       {"e", "Recorded metric index"}, {"metric", "Metric"}, {"group", "Group"}, {"form", "Statistic"},
@@ -192,7 +197,7 @@ std::string column_head_text(const ColumnDef& col) {
       {"init_cause", "Initiation reason"}, {"t_create_us", "Created"}, {"t_confirm_us", "Confirmed"},
       {"t_end_us", "Ended"}, {"end_reason", "End reason"}, {"end_status", Strings{}.tr("panel.results.track.last_state")},
       {"n_looks", "Looks"}, {"n_hits", "Looks with detection"}, {"n_misses", "Looks without detection"},
-      {"n_opp", "Opportunistic updates"}, {"n_cancelled", "Canceled jobs"}, {"n_discarded", "Discarded jobs"},
+      {"n_opp", "Updating looks of other tracks"}, {"n_cancelled", "Canceled jobs"}, {"n_discarded", "Discarded jobs"},
       {"max_cons_miss", "Longest miss streak"}, {"max_interval_us", "Longest look interval"},
       {"mean_interval_us", "Mean look interval"}, {"beam_us", "Beam time"}, {"energy_j", "Energy"},
       {"p_exist_end", "Final existence probability"}, {"bind_target_id", "Linked target"},

@@ -26,8 +26,7 @@ inline constexpr double kLlaHMax = 1.0e8;
 inline constexpr double kFovMaxDeg = 60.0;
 
 // (M v)_i = (M_i0 v_0 + M_i1 v_1) + M_i2 v_2   (CH04 4.1.1).
-// SPEC-GAP: CH03 EQ-03-026 (INF-NUM-v1 N1, num's linalg::mul) starts every sum from 0.0, CH04 4.1.1
-// does not; the two differ only in the sign of a zero result. CH04's form is used for all geo products.
+// Start each dot product with the first product to preserve the sign of zero (CH04 4.1.1).
 inline Vec<3> mul(const Mat<3, 3>& m, const Vec<3>& x) noexcept {
   Vec<3> r{};
   for (int i = 0; i < 3; ++i) r.v[i] = (m.m[i][0] * x.v[0] + m.m[i][1] * x.v[1]) + m.m[i][2] * x.v[2];

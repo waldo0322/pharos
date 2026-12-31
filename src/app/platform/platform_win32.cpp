@@ -79,9 +79,94 @@ std::optional<std::vector<std::string>> utf16_to_utf8(int argc, const wchar_t* c
   return out;
 }
 
+void FileLock::Close::operator()(void* handle) const noexcept { CloseHandle(handle); }
+
+FileLock::FileLock(const std::filesystem::path& file) noexcept {
+  // Delete-on-close at creation is safe only for a new file. Check a leftover through the exclusive handle
+  // before marking that same file for deletion. Never follow a link to a different file.
+  constexpr DWORD access = GENERIC_READ | DELETE;
+  // The other writer can finish between two of these calls. Try again when its file has gone.
+  for (int attempt = 0; attempt < 3; ++attempt) {
+    HANDLE h = CreateFileW(file.c_str(), access, 0, nullptr, CREATE_NEW,
+                           FILE_FLAG_DELETE_ON_CLOSE | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (h != INVALID_HANDLE_VALUE) {
+      handle_.reset(h);
+      return;
+    }
+    DWORD error = GetLastError();
+    if (error == ERROR_FILE_EXISTS || error == ERROR_ALREADY_EXISTS) {
+      h = CreateFileW(file.c_str(), access, 0, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+      if (h != INVALID_HANDLE_VALUE) {
+        BY_HANDLE_FILE_INFORMATION info{};
+        FILE_DISPOSITION_INFO remove{TRUE};
+        if (GetFileInformationByHandle(h, &info) && !(info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) &&
+            info.nFileSizeHigh == 0 && info.nFileSizeLow == 0 &&
+            SetFileInformationByHandle(h, FileDispositionInfo, &remove, sizeof(remove))) {
+          handle_.reset(h);
+        } else {
+          CloseHandle(h);
+        }
+        return;
+      }
+      error = GetLastError();
+      if (error == ERROR_FILE_NOT_FOUND) continue;
+    }
+    // A file marked for deletion with FileDispositionInfo gives ACCESS_DENIED instead of a sharing violation.
+    // Its directory entry remains visible even when Windows refuses to open the file for its attributes.
+    if (io_failure(error).status != IoStatus::busy) return;
+    WIN32_FIND_DATAW data{};
+    const HANDLE entry = FindFirstFileW(file.c_str(), &data);
+    if (entry == INVALID_HANDLE_VALUE) continue;
+    FindClose(entry);
+    if (!(data.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_READONLY)) &&
+        data.nFileSizeHigh == 0 && data.nFileSizeLow == 0) {
+      failure_ = Status::busy;
+    }
+    return;
+  }
+}
+
 IoResult rename_write_through(const std::filesystem::path& from, const std::filesystem::path& to) noexcept {
   if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_WRITE_THROUGH) != 0) return IoResult{};
   return io_failure(GetLastError());
+}
+
+IoResult replace_write_through(const std::filesystem::path& from, const std::filesystem::path& to) noexcept {
+  if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return {};
+  return io_failure(GetLastError());
+}
+
+IoResult write_temporary_file(const std::filesystem::path& target, std::string_view bytes,
+                              std::filesystem::path& temporary) {
+  static std::atomic<std::uint64_t> sequence{0};
+  HANDLE h;
+  for (;;) {
+    // A short name of its own: the name of the target plus a suffix could exceed the path limit of the system.
+    temporary = target.parent_path() /
+                (L"~" + std::to_wstring(GetCurrentProcessId()) + L"." + std::to_wstring(sequence++) + L".tmp");
+    h = CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h != INVALID_HANDLE_VALUE) break;
+    const DWORD error = GetLastError();
+    if (error != ERROR_FILE_EXISTS && error != ERROR_ALREADY_EXISTS) return io_failure(error);
+  }
+  DWORD error = ERROR_SUCCESS;
+  while (!bytes.empty()) {
+    const DWORD count = bytes.size() > MAXDWORD ? MAXDWORD : static_cast<DWORD>(bytes.size());
+    DWORD written = 0;
+    if (!WriteFile(h, bytes.data(), count, &written, nullptr)) {
+      error = GetLastError();
+      break;
+    }
+    if (!written) {
+      error = ERROR_WRITE_FAULT;
+      break;
+    }
+    bytes.remove_prefix(written);
+  }
+  if (!CloseHandle(h) && error == ERROR_SUCCESS) error = GetLastError();
+  if (error == ERROR_SUCCESS) return {};
+  DeleteFileW(temporary.c_str());
+  return io_failure(error);
 }
 
 IoResult flush_file(const std::filesystem::path& file) noexcept {
@@ -127,8 +212,7 @@ bool detach_console_if_sole_user() noexcept {
 bool install_interrupt_handler(std::atomic<int>* counter) noexcept {
   if (counter == nullptr) return false;
   if (g_interrupt_counter.exchange(counter) != nullptr) return true;  // handler already registered
-  // SPEC-GAP: a process started with CREATE_NEW_PROCESS_GROUP inherits "ignore Ctrl+C"; it is left as the
-  // parent chose (Ctrl+Break still arrives).
+  // Leave the process's inherited Ctrl+C setting in place when installing the handler.
   if (SetConsoleCtrlHandler(&on_console_signal, TRUE) != 0) return true;
   g_interrupt_counter.store(nullptr);
   return false;

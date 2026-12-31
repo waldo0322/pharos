@@ -274,8 +274,8 @@ int wmain(int argc, wchar_t** argv) {
       const auto* table = results.model().targets();
       std::optional<std::int64_t> first_aircraft;
       if (table) for (std::size_t row = 0; row < table->rows(); ++row) {
-        const auto id = cell_int(table->csv().at(row, "target_id"));
-        if (id && (!first_aircraft || *id < *first_aircraft)) first_aircraft = id;
+        const auto target_id = cell_int(table->csv().at(row, "target_id"));
+        if (target_id && (!first_aircraft || *target_id < *first_aircraft)) first_aircraft = target_id;
       }
       check(copied && first_aircraft && actions.copies.back() == std::to_string(*first_aircraft),
             f.name + ": Ctrl+C away from the selected target ID copied \"" +

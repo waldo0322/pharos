@@ -30,16 +30,18 @@ std::optional<CueSnr> cue_snr_required(double p_star, double pfa, num::Fluct flu
 struct CueRange {
   double r_m = 0.0;      // R_cue after the clamp
   double raw_m = 0.0;    // EQ-10-013 before the clamp
-  bool clamped = false;  // outside [1000, 200000] m (W-CUECLAMP)
+  bool clamped = false;  // outside [kCueRangeMinM, max_m] (W-CUECLAMP)
 };
+
+// The limits of the PD-LEVEL range. The upper one depends on the dwell rule (MDL-RAD-DWELL-v1): BLAIR, BY-RANGE.
+inline constexpr double kCueRangeMinM = 1000.0;    // CH05 target.cue_range_m range
+inline constexpr double kCueRangeMaxM = 200000.0;
+inline constexpr double kCueRangeMaxByRangeM = 500000.0;
 
 // EQ-10-013 range from S_req: K = (Omega0 * tau_e) * sigma, R4 = (K / S_req)^(1/4), R4 when R4 >= R_stc; inside
 // the STC range the second line with n_stc = radar.stc.exponent: K / (S_req * ((R_stc * R_stc) * R_stc)) for the
-// reference value 3.
+// reference value 3. max_m is the upper limit of the range.
 CueRange cue_range_from_snr(double s_req, double omega0, double tau_e_s, double sigma_m2, double r_stc_m,
-                            std::int64_t n_stc);
-
-inline constexpr double kCueRangeMinM = 1000.0;    // CH05 target.cue_range_m range
-inline constexpr double kCueRangeMaxM = 200000.0;
+                            std::int64_t n_stc, double max_m = kCueRangeMaxM);
 
 }  // namespace sim::world::scenario

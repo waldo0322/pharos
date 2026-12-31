@@ -57,14 +57,23 @@ struct CsvError {
   std::string detail;         // English, fixed template
 };
 
+// The last column of a schema that files of an earlier minor version lack, and the value of its cells for such a file.
+// In a file that has the column every cell must hold a value.
+struct AddedColumn {
+  std::string_view name;
+  Cell value;
+  bool may_be_absent = true;  // false: the file is recorded as a version that has the column
+};
+
 // The data rows of one CSV log file, one cell per schema column. row receives each row in file order. The header must
-// be the schema's header row, every row must have the schema's column count and end with LF. cancel (may be null) is
-// polled every few thousand rows; a cancelled parse returns a CsvError with detail "cancelled". bytes_done (may be
-// null) is advanced by the bytes consumed.
+// be the schema's header row, or that row without `added` (may be null) where the column may be absent. Every row must
+// have as many cells as the header and end with LF. cancel (may be null) is polled every few thousand rows; a
+// cancelled parse returns a CsvError with detail "cancelled". bytes_done (may be null) is advanced by the bytes
+// consumed.
 using RowFn = std::function<void(std::span<const Cell>)>;
 std::optional<CsvError> parse_csv(std::string_view content, const core::records::FileSchema& schema,
                                   StringInterner& strings, const RowFn& row, const std::atomic<bool>* cancel = nullptr,
-                                  std::atomic<std::uint64_t>* bytes_done = nullptr);
+                                  std::atomic<std::uint64_t>* bytes_done = nullptr, const AddedColumn* added = nullptr);
 
 // Rows of a CSV log file that no ring holds (tracks.csv, targets.csv, truth.csv grid samples, summary.csv, ...).
 struct CsvTable {

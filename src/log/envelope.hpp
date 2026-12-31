@@ -5,9 +5,10 @@
 // truth life: the truth/1 SAMPLE set), and the tokens of the axes whose minimum or maximum lies outside the source
 // target bounds (closed intervals, degree bounds converted with K_d2r, exact comparison, no tolerance).
 //
-// The values are the truth.csv columns range_m, b_rad and e_rad (CH12 12.6.3). The bus collects them from the
-// truth.csv rows it receives before the file filter (CH02 2.8.7); the bus hands those rows to its single
-// tap (ILogSink::attach), so EnvelopeTap sits there and passes everything on to the GUI tap, if any.
+// The values are the truth.csv columns range_m, b_rad and e_rad (CH12 12.6.3), which are empty at a range below 1 m;
+// such a sample does not count. The bus collects them from the truth.csv rows it receives before the file filter
+// (CH02 2.8.7); the bus hands those rows to its single tap (ILogSink::attach), so EnvelopeTap sits there and passes
+// everything on to the GUI tap, if any.
 #pragma once
 
 #include <cstdint>

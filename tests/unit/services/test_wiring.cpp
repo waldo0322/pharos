@@ -516,10 +516,10 @@ TEST_CASE("FakeBus records every breach of the multi-producer row protocol", "[s
   namespace rec = sim::core::records;
   fk::Log log;
   fk::FakeBus bus(log);
-  const std::array<sim::core::Cell, 124> all{};   // looks.csv columns 2 - 125
+  const std::array<sim::core::Cell, 125> all{};   // looks.csv columns 2 - 126
   const std::array<sim::core::Cell, 36> head{};   // 2 - 37
   const std::array<sim::core::Cell, 60> mid{};    // 38 - 97
-  const std::array<sim::core::Cell, 28> tail{};   // 98 - 125
+  const std::array<sim::core::Cell, 29> tail{};   // 98 - 126
 
   SECTION("a complete row in three ranges closes without a violation") {
     bus.row_part(fid::kLooks, rec::looks_key(7, 3), part(2, head));

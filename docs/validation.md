@@ -1,26 +1,26 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # Validation and verification report
 
-Describes PHAROS v1.0.1.
+Describes PHAROS v1.1.0.
 
 ## What this report shows
 
 This report describes the checks behind PHAROS policy comparisons and shows how to repeat them.
 
-**Verification** checks PHAROS against its rules, worked examples and independent calculations within the project. PHAROS matched a second scheduler on every job start compared. Repeating two samples of runs from the PHAROS paper reproduced their archived result hashes.
+**Verification** checks PHAROS against its rules, worked examples and independent calculations within the project. PHAROS matched a second scheduler on every job start compared. Repeating all 1,800 runs of the PHAROS paper reproduced the archived hash prefixes of their target worlds, schedules, measurements and tracks.
 
 **Validation** compares individual models with outside references. Signal strength matched Table 2.2 of Blair and Watson (1996) within rounding. Detection probabilities in the test code differed from MATLAB's by less than 1e-10. Required signal-to-noise ratios differed by less than 0.12 dB. Given the same simulated measurements, PHAROS had lower overall tracking errors than a stock MATLAB filter. Most of that advantage came at track startup, within the first 10 s of each run. During maneuvers the stock filter usually had lower errors.
 
 When a policy changes the time of an observation, it can change the measurement, the track estimate and the next request. **This [closed loop](model_guide.md#the-loop-in-one-page) as a whole has no outside reference.** The checks support comparisons under the modeled conditions. They cannot predict how often a real radar would lose a target.
 
-The [v1.0.0 records](../results/VALIDATION/README.txt) cover detection, the comparison with the MATLAB filter and closed-loop runs with a single target. The executable used for the single-target runs also produced the [paper results](../results/EXP-PAPER/provenance.txt). The v1.0.1 records include test output and hash comparisons for both paper samples. The filter comparison and the single-target runs give identical results with v1.0.1.
+The [v1.0.0 records](../results/VALIDATION/README.txt) cover detection, the comparison with the MATLAB filter and closed-loop runs with a single target. The executable used for the single-target runs also produced the [paper results](../results/EXP-PAPER/provenance.txt). The v1.1.0 records hold the test output and the comparison of all 1,800 paper runs with the archive. With v1.1.0, the three files of the filter comparison and the single-target summary match their v1.0.0 counterparts byte for byte.
 
 ## Summary of the checks
 
 | Check | Reference | Recorded result |
 |---|---|---|
-| [Release tests](#how-to-rerun-a-check) | Stored inputs and expected outputs (test vectors) | `pharos.exe` ran 62 of 67 files with no failures. The other 5 ran in CTest, where all 102 entries passed. |
-| [Repeatability](#repeatability-and-paper-results) | Command-line runs and archived paper results | All 3 GUI comparisons passed. Result hashes matched in both paper samples (30 of 30 and 60 of 60 runs). |
+| [Release tests](#how-to-rerun-a-check) | Stored inputs and expected outputs (test vectors) | `pharos.exe` ran 62 of 67 files with no failures. The other 5 ran in CTest, where all 104 entries passed. |
+| [Repeatability](#repeatability-and-paper-results) | Command-line runs and archived paper results | All 3 GUI comparisons passed. In all 1,800 paper runs the hash prefixes of the target world, schedule, measurements and tracks matched. |
 | [Scheduling](#scheduling) | A separate earliest-deadline-first (EDF) scheduler and the supplied policy rules | Job starts agreed in all 500 task sets. Both policy test suites passed. |
 | [Scoring](#evaluation-and-statistics) | Worked examples | All 3 evaluation suites passed, including 9 recorded cases covering loss, accuracy and assignment. |
 | [Target motion](#target-trajectories) | Fit to the figures and Table 6.1 of Blair and Watson (1996), plus a second solver | All 6 trajectories met the duration, path and peak acceleration limits. One (T1) needed a lower bound of −6% instead of −5% for peak acceleration. The two solvers differed by at most 1.199e-5 m in position on the 4 trajectories checked. |
@@ -54,7 +54,7 @@ $bin = ".\out\build\_units\x_pub\win-release\bin"
 $exe = "$bin\pharos.exe"
 ```
 
-Expect `100% tests passed, 0 tests failed out of 102` on a clean default build. A suite can pass with a [skipped test](#what-is-not-validated). For Catch2 commands, look for `All tests passed` and the requested cases.
+Expect `100% tests passed, 0 tests failed out of 104` on a clean default build. With NumPy, SciPy and mpmath in the Python that CMake finds, two more tests run. A suite can pass with a skipped test. For example, `pu_runctx_tests` skips the [statistical part of `TV-VV-013`](../tests/unit/app/test_harness_vv.cpp) because the test cannot inject a confirmed track. For Catch2 commands, look for `All tests passed` and the requested cases.
 
 ## Repeatability and paper results
 
@@ -83,20 +83,21 @@ The [command-line and campaign suites passed](../results/VALIDATION/ctest_summar
 & "$bin\pu_campaign_tests.exe" "A resumed campaign equals*"
 ```
 
-*Checkout.* The [v1.0.0 paper archive](../results/EXP-PAPER/run_hashes.csv) lists 1,800 runs, all `OK`. The [spot check](../tools/exp/paper_rehash.py) compares policy, status and full result hash for two overlapping samples. Each cell fixes the policy, target count and search setting.
+*Checkout.* The [v1.0.0 paper archive](../results/EXP-PAPER/stream_hashes.csv) lists 1,800 runs, all `OK`. In both campaigns every dwell lasts 1 ms at any range, as in the paper. All 1,800 were repeated with v1.1.0. In [every run](../results/VALIDATION/paper_rehash.txt), the policy, the status and the first 16 hex digits of four digests match the archive. The digests cover the target world (`truth`), schedule (`timeline`), measurements (`meas`) and tracks (`track`).
 
-| Sample | Runs repeated with v1.0.1 | [Recorded matches](../results/VALIDATION/paper_rehash.txt) |
-|---|---|---:|
-| `cell30` | Every run of Static+EDF with 100 targets and search disabled | 30 of 30 |
-| `run0` | Run index 0 of every cell in both campaigns | 60 of 60 |
+The full result hash also covers the evaluation. From v1.1.0 on, [`NIS_MEAN`](spec/11_evaluation_metrics.md#eq-11-021) covers only the components used in each update. An evaluated range-only or angles-only update can therefore change the full result hash, as in 1,798 of the 1,800 runs. In [those 1,798 runs](../results/VALIDATION/paper_rehash.txt), the only evaluation values that changed were `sum_nis` in `targets.csv` and the numerator and value of `NIS_MEAN` in `summary.csv`. In the other two runs, these values matched v1.0.0.
 
-Allow a few minutes for `cell30`. Without `--mode cell30` the script also runs `run0`, which takes hours.
+The paper tables keep all their estimates. Some confidence intervals follow the [new conditions](spec/11_evaluation_metrics.md#eq-11-058) of v1.1.0. Failure causes with few failures have wider limits, and the paired difference of the largest revisit interval has none.
+
+To check v1.0.0 or v1.0.1, use a checkout of that release. Its scripts compare full result hashes.
+
+The [spot check](../tools/exp/paper_rehash.py) repeats only a sample. `cell30` holds all 30 runs of Static+EDF with 100 targets and search disabled, and `run0` holds run index 0 of each policy, target count and search setting. Allow a few minutes for `cell30`. Without `--mode cell30` the script also runs `run0`, which takes hours.
 
 ```powershell
 python tools/exp/paper_rehash.py --mode cell30 --exe $exe
 ```
 
-Expect `cell30: matched=30 mismatched=0 missing=0 total=30`. Only the sampled runs have a recorded match. The [full procedure](../README.md#reproduce-the-paper-results) covers all 1,800.
+Expect `cell30: matched=30 mismatched=0 missing=0 total=30`. The [full procedure](../README.md#reproduce-the-paper-results) repeats all 1,800 runs.
 
 ## Scheduling
 
@@ -108,7 +109,7 @@ The [test passed](../results/VALIDATION/unit_tests.txt) on 500 random task sets 
 
 In the blocking test, a job holds the antenna from 0 to 5,000 µs. A job released at 1 µs with an earlier deadline must wait until 5,000 µs. Tests for ties, overload, reserved blocks and scheduled search also passed.
 
-The [job tests](../tests/unit/rrm/test_job_rules.cpp) check the minimum revisit interval, execution time and requested utilization. After a missed detection the default `NOMINAL` rule leaves the schedule unchanged. The `FAST` option requests an earlier look. [Static policy tests](../tests/unit/rrm/test_edf.cpp) cover range bands, releases and EDF order.
+The [job tests](../tests/unit/rrm/test_job_rules.cpp) check the minimum revisit interval, execution time and requested utilization. The [resource manager tests](../tests/unit/rrm/test_manager.cpp) check that after a missed detection the queue contains exactly the jobs the policy left there. [Static policy tests](../tests/unit/rrm/test_edf.cpp) cover range bands, releases and EDF order.
 
 Both policy suites [passed](../results/VALIDATION/ctest_summary.txt) on examples of the [supplied rules](policy_guide.md#the-policies-in-the-tree).
 
@@ -215,7 +216,7 @@ The check has two steps. First, [tests](../tests/unit/radar/test_matlab_oracle.c
 
 For a given SNR, what is the probability of detection? Each of 132 rows of [MATLAB values](../tests/unit/radar/tv_rad_matlab_data.hpp) combines a false-alarm probability per bin decision (1e-3, 1e-6 or 1e-12), a dwell count (1, 2, 3 or 5) and one of 11 SNRs from −10 to 50 dB. Each row covers both look rules and Swerling cases 0 through 4, which describe how the echo fluctuates.
 
-The [v1.0.1 maxima](../results/VALIDATION/unit_tests.txt) met the common limit of 1e-9 and the tighter bounds below. These bounds come from earlier results and guard against regressions.
+The [v1.1.0 maxima](../results/VALIDATION/unit_tests.txt) met the common limit of 1e-9 and the tighter bounds below. These bounds come from earlier results and guard against regressions. The test adds 1e-15 to each tabulated bound because MATLAB printed the probabilities with 15 digits.
 
 | Look rule | Swerling cases | Maximum absolute probability difference | Bound |
 |---|---|---:|---:|
@@ -223,7 +224,7 @@ The [v1.0.1 maxima](../results/VALIDATION/unit_tests.txt) met the common limit o
 | `BLAIR-OR` | 1 and 3 | 4.46509e-11 | 4.5e-11 |
 | `BLAIR-OR` | 0, 2 and 4 | 8.99281e-15 | 1e-14 |
 
-For the inverse calculation, MATLAB's `detectability` gives 60 required SNRs for `NCI`. The inputs are four Swerling cases, detection probabilities of 0.5, 0.9 and 0.99, one to five dwells and a false-alarm probability of 1e-6 per bin decision.
+For the inverse calculation, MATLAB's `detectability` gives 60 required SNRs for `NCI`. The inputs are four Swerling cases, detection probabilities of 0.5, 0.9 and 0.99, one to five dwells and a false-alarm probability of 1e-6 per bin decision. The test adds 0.0005 dB to each bound below because the bounds are rounded to three decimal places.
 
 | Swerling case | Maximum absolute SNR difference (dB) | Bound (dB) |
 |---:|---:|---:|
@@ -271,7 +272,7 @@ A [static revisit table](model_guide.md#real-time-terms-in-radar-words) sets how
 
 The [calibration test](../tools/exp/test_edf_calibrate.py) regenerates the paper's ladder table and three others from [edfcal.toml](../experiments/exp_cal/edfcal.toml). Every preset and CSV file [matched](../results/VALIDATION/ctest_summary.txt) its archived copy byte for byte.
 
-A [second calculation](../tools/python/ch15/ch15_edfcal_check.py) in the project uses 40-digit arithmetic and Swerling 3 formulas. All four tables matched exactly on periods and dwell counts. SNR agreed within 0.0001 dB and probability within 1e-6. Calibration assumes a 1 m² target at broadside.
+A [second calculation](../tools/python/ch15/ch15_edfcal_check.py) in the project uses 40-digit arithmetic and Swerling 3 formulas. All four tables matched exactly on periods and dwell counts. SNR agreed within 0.0001 dB and probability within 1e-6. Calibration assumes a 1 m² target at broadside. The final design point is the 1 ms dwell's receive limit, about 135.9 km. The [last band](spec/09_scheduling_algorithms.md#921-class-and-range-band-tables) also applies beyond the calibrated range.
 
 *Checkout.* Use a full Git clone with Git on PATH to check the recorded revisions. The second command needs NumPy and mpmath available to Python in isolated mode.
 
@@ -315,7 +316,7 @@ The [120 PHAROS runs](../results/VALIDATION/outcomes.csv) had no scored failures
 *Build.* The [IMM tests](../tests/unit/tracker/test_imm.cpp) compare filter updates with stored results from a separate Python implementation. [All four cases passed](../results/VALIDATION/unit_tests.txt).
 
 ```powershell
-& "$bin\pu_tracker_tests.exe" "[TV-TRK-006],[TV-TRK-007],*against trk_ref.py"
+& "$bin\pu_tracker_tests.exe" "[TV-TRK-006],[TV-TRK-007],*against the Python reference"
 ```
 
 *MATLAB.* Use a fresh Git clone with the build prerequisites above. The [three stages](../tools/exp/tracker_replay.ps1) build under `out/tracker_replay`, record runs and replay them. Replay needs MATLAB R2026b with Sensor Fusion and Tracking Toolbox. For a nonstandard installation, add `-MatlabExe` with the full path.
@@ -326,7 +327,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/exp/tracker_replay.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/exp/tracker_replay.ps1 -Stage Replay
 ```
 
-Compare `paired_ratios.csv`, `accuracy.csv` and `outcomes.csv` under `results/TRACKER-REPLAY` with the files in `results/VALIDATION`. With v1.0.1 all three match byte for byte. To repeat the comparison without startup, keep rows with `time_us >= 10000000` in `out/tracker_replay/per_look.csv`.
+Compare `paired_ratios.csv`, `accuracy.csv` and `outcomes.csv` under `results/TRACKER-REPLAY` with the files in `results/VALIDATION`. With v1.1.0 all three match byte for byte. To repeat the comparison without startup, keep rows with `time_us >= 10000000` in `out/tracker_replay/per_look.csv`.
 
 ## Single-target closed loop
 
@@ -357,7 +358,7 @@ In [single-summary.csv](../results/VALIDATION/single-summary.csv), `mean_s` meas
 | WB+EDF | T5 | 0 | 1.306 | 67.46 | 102.94 |
 | WB+EDF | T6 | 0 | 0.804 | 29.16 | 42.79 |
 
-**VKB+EDF had the longest mean revisit interval and the largest gap between grid and update RMSE on every trajectory.** In all eight failures (F2B), the tracker deleted the primary track while the target was still in coverage. The estimate was unavailable or its errors exceeded the evaluator's [visibility limits](model_guide.md#39-what-the-evaluator-records).
+**VKB+EDF had the longest mean revisit interval and the largest gap between grid and update RMSE on every trajectory.** In all eight failures (F2B), the tracker deleted the primary track while the target was still in coverage. The errors of the estimate exceeded the evaluator's [visibility limits](model_guide.md#39-what-the-evaluator-records).
 
 The default accuracy sample set, `MAINTAINED`, excludes failed targets from both RMSE columns. For VKB+EDF on T3, T5 and T6, that leaves 29, 25 and 28 runs, respectively.
 
@@ -386,7 +387,15 @@ The [model guide](model_guide.md#what-is-modeled-simplified-and-not-modeled) des
 - **Tracking outcomes.** The PHAROS records do not measure how [false alarms, search detections, reacquisition or separating merged returns](model_guide.md#four-simplifications-a-radar-reader-asks-about-first) would change tracking outcomes.
 - **Close targets.** For closely spaced parallel targets, [paired tests](../tools/exp/gate_confirm.py) compared the default [association gate](model_guide.md#37-association-and-update) with a narrower one. In some cases the upper confidence bounds exceeded the [limits](../registry/trk.toml) on increases in failure probability and track swaps per run. A track swap occurs when a track switches targets. The [experiment](../tests/campaigns/gate_confirm_gc3_par.toml) has no public result files.
 - **Angle conversion.** No archived result shows how choosing [`BLAIR-CAL` or `BLAIR-SIGNAL`](../tests/campaigns/mono_cmp_e2.toml) changes tracking outcomes.
-- **Deletion.** The closed-loop rate of false deletions is unknown. The [test](../tests/unit/app/test_harness_vv.cpp) skips because it cannot inject a confirmed track. A [separate test](../tests/unit/tracker/test_exist.cpp) checks the rate calculated from the [existence rule](model_guide.md#existence-probability).
+- **Deletion.** A target scores F2A if its first failure is deletion of its primary track while the target is still within the [beam and range gate centered on the estimate](model_guide.md#39-what-the-evaluator-records). In the 180 s [paper runs](../results/EXP-PAPER/causes.csv), the share of evaluated targets with this failure (`FAIL_F2A_FRAC`) ranged from 0.1% to 0.8% with Static revisits, 0.6% to 1.6% with VKB and 5.6% to 21% with WB.
+
+  After a miss, WB can request another look just 0.1 s after the previous start if predicted uncertainty already exceeds its limit. Each miss lowers the [existence probability](model_guide.md#existence-probability), so three misses can end the track in 0.2 s even when the radar detects the target but assigns the detection to another track.
+
+  In the [overload scenario](../scenarios/scn_overload_demo.toml) with 300 targets, each combination of policy and deletion rule had 1,199 evaluated targets across four 60 s runs (indexes 0 to 3). With `EXISTENCE`, WB+EDF had 105 failures, including 70 F2A, and Static+EDF had 31, including 2 F2A. With [`NO-UPDATE`](policy_guide.md#comparing-policies-with-different-revisit-intervals), the totals were 34 and 32 respectively, with no F2A failures in either arm.
+
+  In overload run 0, `EXISTENCE` ended 31 WB tracks. For 23 of them the last accepted detection came from merged echoes. Ten of the 31 targets had flown straight for the full 5 s before the deletion.
+
+  The paper runs do not isolate the effects of range, revisit period and dwell count. The [campaigns](../tests/campaigns/gate_confirm_gc6_w2_c00.toml) for that comparison have no public result files. A [separate test](../tests/unit/tracker/test_exist.cpp) checks the rate calculated from the existence rule.
 - **Echo fluctuations.** No comparison with real targets tests the fit of the Swerling models.
 
 ## Finding a test
@@ -401,7 +410,7 @@ Read the assertions for expected values. [unit_tests.txt](../results/VALIDATION/
 ctest --test-dir out/build/_units/x_pub/win-release -N
 ```
 
-Expect `Total Tests: 102` for the default build.
+Expect `Total Tests: 104` for the default build, or 106 with the three Python packages.
 
 ## Sources
 

@@ -105,7 +105,6 @@ void WorldRecorder::truth_end(world::TargetId id, Time t, world::TruthEndReason 
 void WorldRecorder::truth_sample(const world::TruthStateEnu& s, Time t) {
   hash(rec::TruthSampleRec{s.target_id, t, s.p_enu_m, s.v_enu_mps, s.a_enu_mps2});
   // truth.csv (CH12 12.6.3): the query_enu values bit for bit, their BE form and the coverage of CH11 EQ-11-001.
-  const geo::Rbe rbe = geo::enu_to_rbe(setup_.geo.site, s.p_enu_m);
   rec::RowCells<rec::cols::Truth> c;
   c.set(tr::t_us, t);
   c.set(tr::target_id, s.target_id);
@@ -118,10 +117,16 @@ void WorldRecorder::truth_sample(const world::TruthStateEnu& s, Time t) {
   c.set(tr::a_e_mps2, s.a_enu_mps2.v[0]);
   c.set(tr::a_n_mps2, s.a_enu_mps2.v[1]);
   c.set(tr::a_u_mps2, s.a_enu_mps2.v[2]);
-  c.set(tr::range_m, rbe.range_m);
-  c.set(tr::b_rad, rbe.b_rad);
-  c.set(tr::e_rad, rbe.e_rad);
-  c.set(tr::in_cov, geo::coverage(setup_.geo, s.p_enu_m, setup_.tau_e_s, 0.0).inside);
+  const Vec<3>& p = s.p_enu_m;
+  // CH04 4.4.6: the BE conversion is defined from 1 m (GEO_R_MIN); nearer, the cells stay empty.
+  if (p.v[0] * p.v[0] + p.v[1] * p.v[1] + p.v[2] * p.v[2] >= 1.0) {
+    const geo::Rbe rbe = geo::enu_to_rbe(setup_.geo.site, p);
+    c.set(tr::range_m, rbe.range_m);
+    c.set(tr::b_rad, rbe.b_rad);
+    c.set(tr::e_rad, rbe.e_rad);
+  }
+  c.set_missing_range(tr::range_m, tr::e_rad);
+  c.set(tr::in_cov, geo::coverage(setup_.geo, p, setup_.tau_e_s, 0.0).inside);
   c.set(tr::rcs_mean_m2, s.rcs_mean_m2);
   sink_.row(fid::kTruth, c.view());
 }
@@ -142,7 +147,7 @@ void WorldRecorder::scenario_end(Time t, std::int64_t live_targets, std::int64_t
 // One look
 
 void WorldRecorder::dwell_start(const control::LookExec& exec, const core::DwellCommand& cmd) {
-  const Time end_us = core::time_add_or_abort(cmd.key.start_us, setup_.dwell_us, cmd.key.start_us);
+  const Time end_us = core::time_add_or_abort(cmd.key.start_us, cmd.dwell_us, cmd.key.start_us);
   const auto combine = static_cast<rec::Combine>(exec.combine);   // LookExec.combine is the CH12 code
   rec::TimelineDwellRec x{};
   x.start_us = cmd.key.start_us;
@@ -162,9 +167,7 @@ void WorldRecorder::dwell_start(const control::LookExec& exec, const core::Dwell
   hash(x);
 
   // dwells.csv columns 2 - 16 (CH12 12.4.1): the DwellCommand as it goes to the sensor.
-  // SPEC-GAP: the fill table gives these columns to the dispatcher "when it hands the command to the sensor". The
-  // command is handed over here, in the DWELL_START processing of the run assembler (CH02 Algorithm 2.1), where the
-  // timeline DWELL record of the same command is made; the resource manager is not called at DWELL_START.
+  // The run assembler records the command at DWELL_START together with the timeline DWELL record (CH12 12.8.4).
   rec::RowCells<rec::cols::Dwells> c;
   c.set(dw::start_us, cmd.key.start_us);
   c.set(dw::end_us, end_us);
@@ -299,8 +302,8 @@ void WorldRecorder::look_returned(const control::StartedLook& look, const core::
     hash(x);
   }
 
-  // dwells.csv: the DwellReturn columns (17 - 20) of every dwell and the TruthSidecar columns (25 - 46) of every
-  // truth row (CH12 12.4.1 rule 1).
+  // dwells.csv: the DwellReturn columns (17 - 20) of every dwell and the TruthSidecar columns (25 - 45) of every
+  // truth row (CH12 12.4.1).
   const bool nci = ret.combine == core::Combine::NCI;
   for (std::size_t i = 0; i < look.cmd.size() && i < ret.used_dwells().size(); ++i) {
     const core::DwellCommand& cmd = look.cmd[i];
@@ -364,9 +367,12 @@ void WorldRecorder::look_returned(const control::StartedLook& look, const core::
 void WorldRecorder::look_closed(const control::StartedLook& look, const world::TruthSidecar& side,
                                 const eval::IEvalReadView& eval, const world::ITargetSim& targets) {
   const control::LookExec& exec = look.exec;
-  // The binding of the look's track as it stands when the rows are written (CH11 EQ-11-003, CH12 12.4.1).
-  const std::optional<world::TargetId> bound =
-      exec.track != 0 ? eval.bound_target(exec.track) : std::optional<world::TargetId>();
+  // The evaluator keeps the binding even when this look ends the track (CH11 EQ-11-003, CH12 12.4.1).
+  std::optional<world::TargetId> bound;
+  if (exec.track != 0) {
+    const world::TargetId target = eval.track_eval(exec.track).target;
+    if (target != world::kNoTarget) bound = target;
+  }
   for (std::size_t i = 0; i < look.cmd.size(); ++i) {
     const core::DwellCommand& cmd = look.cmd[i];
     bool bound_has_row = false;
@@ -380,9 +386,9 @@ void WorldRecorder::look_closed(const control::StartedLook& look, const world::T
                      c.part(dw::truth_bound));
     }
     if (bound && !bound_has_row) {
-      // Rule 2: the bound target was not computed by the sensor in this dwell. The reason is the first test of
-      // CH06 6.13.3 EXECUTE_DWELL that fails: alive, coverage (field of view, receive window, line of sight), gate.
-      const Time t_truth = world::radar::dwell_start_us(exec.ts_us, static_cast<int>(cmd.key.idx), setup_.dwell_us);
+      // Added row: the sensor omitted the bound target. Report the first failed condition in CH12 12.4.1
+      // order (alive, coverage, gate).
+      const Time t_truth = world::radar::dwell_start_us(exec.ts_us, static_cast<int>(cmd.key.idx), exec.dwell_us);
       const world::TruthStateEnu s = targets.query_enu(*bound, t_truth);
       rec::RowCells<rec::cols::Dwells> c;
       c.set(dw::truth_bound, true);
@@ -391,7 +397,9 @@ void WorldRecorder::look_closed(const control::StartedLook& look, const world::T
       if (!s.alive) {
         c.set(dw::truth_gate_reason, rec::GateReason::NOT_ALIVE);
       } else {
-        const geo::Coverage cov = world::radar::sensor_target_coverage(setup_.geo, s.p_enu_m, setup_.waveform_id);
+        geo::GeoConfig look_geo = setup_.geo;
+        look_geo.td_s = to_seconds(exec.dwell_us);   // the receive window of this look, as in the sensor
+        const geo::Coverage cov = world::radar::sensor_target_coverage(look_geo, s.p_enu_m, setup_.waveform_id);
         c.set(dw::truth_gate_reason, cov.inside ? rec::GateReason::RANGE_GATE : gate_reason(cov.reason));
         const Vec<3>& p = s.p_enu_m;
         // CH04 4.4.6: the BE conversion is defined from 1 m (GEO_R_MIN); nearer, the cells stay empty.

@@ -25,7 +25,7 @@ namespace reg = sim::core::registry;
 
 namespace {
 
-// The built-in counts in registry_index.md section 13 exclude ALG-EXT- entries (CH02 2.7a.5).
+// Built-in entries only, without ALG-EXT- (CH00 0.6.3).
 bool built_in(const reg::Entry& e) { return !reg::is_extension_id(e.id); }
 
 const reg::Registry& registry() {
@@ -87,7 +87,7 @@ class TargetElement final : public reg::CondContext {
 
 }  // namespace
 
-TEST_CASE("the embedded registry loads, matches H_reg and holds every entry of registry_index.md",
+TEST_CASE("the embedded registry loads, matches H_reg and holds every built-in entry",
           "[registry][embedded]") {
   const reg::Registry& r = registry();
   CHECK(r.hash_hex() == reg::embedded::registry_hash_hex());
@@ -103,18 +103,22 @@ TEST_CASE("the embedded registry loads, matches H_reg and holds every entry of r
       case reg::Status::kDeprecated: ++deprecated; break;
     }
   }
-  // registry_index.md section 13
+  // Built-in entries only, without ALG-EXT- (CH00 0.6.3).
   CHECK(active == 91);
   CHECK(deferred == 2);
   CHECK(deprecated == 0);
   CHECK(std::is_sorted(r.entries().begin(), r.entries().end(),
                        [](const reg::Entry& a, const reg::Entry& b) { return a.id < b.id; }));
-  // the planned items (registry_index.md section 12): not selectable, without used_if
+  // the planned items: not selectable, without used_if
   for (std::string_view id : {"ALG-QRAM-v1", "INF-PERF-v1"}) {
     INFO(id);
     REQUIRE(r.find(id) != nullptr);
     CHECK(r.find(id)->status == reg::Status::kDeferred);
     CHECK(r.find(id)->used_if.empty());
+    CHECK(r.find(id)->validation_tv.empty());
+    CHECK(r.find(id)->validation_tst.empty());
+    CHECK(r.find(id)->code.empty());
+    CHECK(r.find(id)->equations.empty());
   }
   // these items, variants and keys are not in the registry
   for (std::string_view id : {"MDL-RAD-SEARCH-v1", "MDL-RRM-POWER-v1", "MDL-EVL-HYP-v1", "MDL-EVL-EXPSTAT-v1",
@@ -130,11 +134,17 @@ TEST_CASE("embedded entries follow CH02 2.8.1 and the area-file rule", "[registr
   REQUIRE(dwell);
   CHECK(dwell->file == "registry/rad.toml");
   CHECK(dwell->title == "Dwell length, dwell-set size and set interval");   // the CH02 2.8.1 example
-  CHECK(dwell->default_variant == "BLAIR");
+  CHECK(dwell->default_variant == "BY-RANGE");
   CHECK(dwell->used_if == "always");
   CHECK(dwell->deviation == std::vector<std::string>{"PRM-604"});
-  CHECK(dwell->equations == std::vector<std::string>{"EQ-06-012"});
-  CHECK(dwell->code == std::vector<std::string>{"src/world/radar/dwell.cpp"});
+  CHECK(dwell->equations == std::vector<std::string>{"EQ-06-012", "EQ-06-092"});
+  CHECK(dwell->code == std::vector<std::string>{"src/core/dwell_rule.hpp", "src/world/radar/dwell.cpp"});
+  REQUIRE(dwell->variants.size() == 2);
+  for (const reg::Variant& v : dwell->variants) {
+    INFO(v.name);
+    CHECK(v.implemented);
+    CHECK(v.cls == reg::VariantClass::kStandard);
+  }
   CHECK(r.find("INF-REGISTRY-v1")->file == "registry/arc.toml");
   CHECK(r.find("INF-RNG-v1")->file == "registry/exe.toml");
   CHECK(r.find("INF-VVSTAT-v1")->file == "registry/vv.toml");
@@ -184,11 +194,31 @@ TEST_CASE("parameter values: J undone by type, per-class values, conditions", "[
   REQUIRE(td->default_value);
   CHECK(td->default_value->is_int());
   CHECK(td->default_value->as_int() == 1000);
-  CHECK(td->range.empty());   // CH10 10.1.7: a fixed CH06 scalar is a locked default, not a range
+  CHECK(td->range == "[1, 1000000]");
   CHECK(td->unit == "us");
   CHECK(td->tag == "P");
   CHECK(td->layer == reg::Layer::kReference);
   CHECK(r.entry_of(*td)->id == "MDL-RAD-DWELL-v1");
+  CHECK(td->variants == std::vector<std::string>{"*"});   // the shortest dwell of BY-RANGE and the only one of BLAIR
+  struct DwellKeyRow {
+    std::string_view key, unit, range;
+    std::int64_t value;
+  };
+  for (const DwellKeyRow& k : {DwellKeyRow{"radar.dwell_step_us", "us", "[1, 1000000]", 500},
+                               DwellKeyRow{"radar.dwell_max_us", "us", "[1, 1000000]", 2000},
+                               DwellKeyRow{"radar.dwell_margin_m", "m", "[0, 100000]", 5000}}) {
+    INFO(k.key);
+    const reg::Param* p = r.find_param(k.key);
+    REQUIRE(p);
+    REQUIRE(p->default_value);
+    CHECK((p->default_value->is_int() ? static_cast<double>(p->default_value->as_int()) : p->default_value->as_float()) ==
+          static_cast<double>(k.value));
+    CHECK(p->unit == k.unit);
+    CHECK(p->range == k.range);
+    CHECK(p->layer == reg::Layer::kReference);
+    CHECK(p->variants == std::vector<std::string>{"BY-RANGE"});
+    CHECK(r.entry_of(*p)->id == "MDL-RAD-DWELL-v1");
+  }
   CHECK(r.find_param("radar.waveform.id")->range == "8");   // the CH06 key whose fixed value is a range (10.1.7)
   const reg::Param* gain = r.find_param("radar.gain_lin");
   REQUIRE(gain);
@@ -256,7 +286,7 @@ TEST_CASE("parameter values: J undone by type, per-class values, conditions", "[
     REQUIRE(r.find_param(k));
     CHECK(r.find_param(k)->tag == "A");
   }
-  // the Markov manoeuvre distribution is a registry default of AIRCRAFT-RANDOM targets (CH10 10.6.2, 10.1.6a)
+  // the Markov maneuver distribution is a registry default of AIRCRAFT-RANDOM targets (CH10 10.6.5, 10.1.6a)
   const reg::Param* straight = r.find_param("target.aircraft.markov.mean_straight_s");
   REQUIRE(straight);
   REQUIRE(straight->default_if.size() == 1);
@@ -318,7 +348,7 @@ TEST_CASE("parameter values: J undone by type, per-class values, conditions", "[
     INFO(gone);
     CHECK(r.find_param(gone) == nullptr);
   }
-  // every param key is a registry key and appears once; 223 keys of the built-in entries
+  // every param key is a registry key and appears once; 226 keys of the built-in entries
   std::vector<std::string_view> keys;
   std::size_t built_in_keys = 0;
   for (const reg::Entry& e : r.entries()) {
@@ -327,12 +357,12 @@ TEST_CASE("parameter values: J undone by type, per-class values, conditions", "[
   }
   std::sort(keys.begin(), keys.end());
   CHECK(std::adjacent_find(keys.begin(), keys.end()) == keys.end());
-  CHECK(built_in_keys == 223);
+  CHECK(built_in_keys == 226);
 }
 
 TEST_CASE("variant classes, parameter layers and value classes (CH00 0.6.3, 0.7; CH02 2.8.1)", "[registry][embedded]") {
   const reg::Registry& r = registry();
-  // registry_index.md section 13: variants by class
+  // Variants by class. Built-in entries only, without ALG-EXT- (CH00 0.6.3).
   std::map<reg::VariantClass, int> by_class;
   int variants = 0;
   for (const reg::Entry& e : r.entries()) {
@@ -342,10 +372,10 @@ TEST_CASE("variant classes, parameter layers and value classes (CH00 0.6.3, 0.7;
       ++variants;
     }
   }
-  CHECK(variants == 144);
-  CHECK(by_class[reg::VariantClass::kStandard] == 102);
+  CHECK(variants == 143);
+  CHECK(by_class[reg::VariantClass::kStandard] == 103);
   CHECK(by_class[reg::VariantClass::kValidation] == 9);
-  CHECK(by_class[reg::VariantClass::kExperimental] == 33);
+  CHECK(by_class[reg::VariantClass::kExperimental] == 31);
   // the gate (CH07 MDL-TRK-GATE-v1)
   const reg::Entry* gate = r.find("MDL-TRK-GATE-v1");
   REQUIRE(gate);
@@ -354,7 +384,7 @@ TEST_CASE("variant classes, parameter layers and value classes (CH00 0.6.3, 0.7;
   CHECK(gate->find_variant("COMBINED")->cls == reg::VariantClass::kValidation);
   CHECK(gate->find_variant("COMMON-MAX")->cls == reg::VariantClass::kExperimental);
   CHECK(gate->find_variant("CHI2") == nullptr);
-  // marks of chapters and registry_index.md
+  // marks of chapters
   CHECK(r.find("MDL-RAD-LOOKCOMB-v1")->find_variant("BLAIR-OR")->cls == reg::VariantClass::kValidation);
   // the calibrated monopulse conversion (ADR-9029): the standard default
   const reg::Entry* mono = r.find("MDL-RAD-MONOPULSE-v1");
@@ -368,7 +398,7 @@ TEST_CASE("variant classes, parameter layers and value classes (CH00 0.6.3, 0.7;
   CHECK(r.find("MDL-GEO-EARTH-v1")->find_variant("FLAT")->cls == reg::VariantClass::kValidation);
   CHECK(r.find("MDL-RAD-LINK-v1")->find_variant("EXACT")->cls == reg::VariantClass::kExperimental);
   CHECK(r.find("MDL-TGT-RCSFLUCT-v1")->find_variant("SW1")->cls == reg::VariantClass::kStandard);
-  // ALG-MWMR-v1 is the one item whose default variant is experimental (registry_index.md rules)
+  // ALG-MWMR-v1 is the one item whose default variant is experimental
   int experimental_defaults = 0;
   for (const reg::Entry& e : r.entries()) {
     if (!built_in(e)) continue;
@@ -387,7 +417,7 @@ TEST_CASE("variant classes, parameter layers and value classes (CH00 0.6.3, 0.7;
   }
   CHECK(by_layer[reg::Layer::kExperiment] == 81);
   CHECK(by_layer[reg::Layer::kScenario] == 14);
-  CHECK(by_layer[reg::Layer::kReference] == 125);
+  CHECK(by_layer[reg::Layer::kReference] == 128);
   CHECK(by_layer[reg::Layer::kUserPreference] == 3);
   CHECK(by_layer[reg::Layer::kFileFormat] == 0);
   // key class and value classes
@@ -447,6 +477,9 @@ TEST_CASE("keys of one variant name it in variants (CH00 0.7, CH10 10.1.6a)", "[
       {"search.block_us", {"RESERVED"}},
       {"search.block_period_us", {"RESERVED"}},
       {"search.phase_us", {"SCHEDULED", "RESERVED"}},
+      {"radar.dwell_step_us", {"BY-RANGE"}},
+      {"radar.dwell_max_us", {"BY-RANGE"}},
+      {"radar.dwell_margin_m", {"BY-RANGE"}},
       {"geo.los.dndh_perm", {"EFFECTIVE-EARTH"}},
       {"radar.range.snr_k_lin", {"SNR-GAUSS"}},
       {"radar.range.snr_fixed_frac_lin", {"SNR-GAUSS"}},
@@ -490,12 +523,11 @@ TEST_CASE("keys of one variant name it in variants (CH00 0.7, CH10 10.1.6a)", "[
 TEST_CASE("template lines, variant sources, run.* file kinds", "[registry][embedded]") {
   const reg::Registry& r = registry();
   using V = std::vector<std::string>;
-  // every entry that is not DEPRECATED names its code; every ACTIVE entry its validation and numeric methods
+  // Every ACTIVE entry names its code, validation and numeric methods.
   for (const reg::Entry& e : r.entries()) {
     INFO(e.id);
-    if (e.status == reg::Status::kDeprecated) continue;
+    if (e.status != reg::Status::kActive) continue;
     CHECK_FALSE(e.code.empty());
-    if (e.status == reg::Status::kDeferred) continue;
     CHECK_FALSE((e.validation_tv.empty() && e.validation_tst.empty()));
     CHECK_FALSE(e.numeric.empty());
   }
@@ -551,17 +583,18 @@ TEST_CASE("template lines, variant sources, run.* file kinds", "[registry][embed
       {"MDL-GEO-LOS-v1", "SPHERICAL", "", "D"},
       {"MDL-RAD-DWELLTIMING-v1", "SEQUENTIAL", "", "A"},
       {"MDL-RAD-MULTITGT-v1", "SUPERPOSE-ALL", "", "A"},
+      {"MDL-RAD-MULTITGT-v1", "OWN-ECHO", "", "A"},
       {"MDL-RAD-FA-v1", "OFF", "", "A"},
       {"MDL-RRM-TIMELINE-v1", "WORK-CONSERVING", "", "A"},
       {"MDL-RAD-SCANLOSS-v1", "BLAIR", "", "P"},
       {"MDL-TRK-GATE-v1", "COMBINED", "", "A"},
       {"MDL-TRK-GATE-v1", "MODE-UNION", "", "A"},
       {"MDL-RAD-DWELL-v1", "BLAIR", "blair1996tr, p. 2-1, p. 5-1, p. 6-1", "P"},
+      {"MDL-RAD-DWELL-v1", "BY-RANGE", "", "A"},
       // variant tables under other headers and behind a section number of the Variants line (CH02 2.8.1 source cell)
       {"MDL-RAD-MONOPULSE-v1", "BLAIR-SIGNAL", "blair1996tr, eq. (2.24)–(2.51)", "P"},
       {"MDL-TRK-MEAS-v1", "SPHERICAL-EKF", "blair1996tr, eq. (2.49)–(2.50)", "D"},
       {"MDL-RRM-RELOOK-v1", "NOMINAL", "", "A"},
-      {"MDL-RRM-RELOOK-v1", "FAST", "mw-mpar-sat-example; kirubarajan1998immpdaf, sec. II-E, p. 1122", "P"},
       {"ALG-WMDD-v1", "PERIODIC", "", "A"},
       {"ALG-WEDD-v1", "PERIODIC", "", "A"},
       // variants whose parts the evidence-type line assigns per variant state their own citation and tag in the
@@ -587,8 +620,7 @@ TEST_CASE("template lines, variant sources, run.* file kinds", "[registry][embed
       {"MDL-TRK-EXIST-v1", "IPDA", "mw-trackerjpda", "A"},
       // the same for "DESIGN [A] (ADR-0098). Parts: SOURCE [P] + DERIVED [D] (...) + DESIGN [A] (...)" (CH09 9.7)
       {"ALG-WB-v1", "IMM-TRACE", "watson1994tracking, sec. 4, sec. 7.2, eq. (4.1)–(4.11), p. 162, p. 164", "A"},
-      // the default rests on an unread standard (SHA-256 [B] until open item U-17 is closed, CH02 INF-REGISTRY-v1):
-      // B stays
+      // SHA-256 carries tag B in the registry.
       {"INF-HASH-v2", "SHA256-RECORDS", "nist-fips180-4", "B"},
   };
   for (const Src& s : srcs) {
@@ -634,8 +666,8 @@ TEST_CASE("template lines, variant sources, run.* file kinds", "[registry][embed
     INFO(id);
     CHECK(r.find(id)->basis == reg::Basis::kDesign);
   }
-  // CH00 0.6.3 standard-option rule 2: an ACTIVE entry whose basis is not SOURCE cites an ADR or a PRM; the evidence lines
-  // of these five give the ADRs (CH02 2.8.1 adr row)
+  // An ACTIVE entry whose basis is not SOURCE cites an ADR or a PRM.
+  // Otherwise each run that uses the entry is marked UNDOCUMENTED_BASIS.
   for (const reg::Entry& e : r.entries()) {
     INFO(e.id);
     if (e.status != reg::Status::kActive || e.basis == reg::Basis::kSource) continue;
@@ -703,7 +735,7 @@ TEST_CASE("every item that every run uses has its default variant bound", "[regi
 TEST_CASE("the embedded registry follows tools/registry/staging.toml", "[registry][embedded]") {
   namespace fs = std::filesystem;
   const reg::Registry& r = registry();
-  std::ifstream in(fs::path(PILOT_REPO_ROOT_U8) / "tools" / "registry" / "staging.toml", std::ios::binary);
+  std::ifstream in(fs::path(PILOT_STAGING_U8), std::ios::binary);
   REQUIRE(in);
   const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   const sim::serial::TomlParseResult parsed = sim::serial::parse_toml(text);
@@ -744,7 +776,7 @@ TEST_CASE("the embedded registry follows tools/registry/staging.toml", "[registr
       implemented += v.implemented && built_in(e) ? 1 : 0;
     }
   }
-  CHECK(implemented == 136);   // of the 144 variants of the built-in entries
+  CHECK(implemented == 135);   // of the 143 variants of the built-in entries
 }
 
 TEST_CASE("binding bijection self-check (CH02 2.8.3)", "[registry][bindings]") {
@@ -850,7 +882,11 @@ TEST_CASE("embedded config schema: models elements, layers and classes (CH10 10.
   for (const sim::serial::TomlValue& el : schema.find("element")->as_array()) {
     INFO(el.find("path")->as_string());
     CHECK(el.find("layer") != nullptr);
-    if (el.find("scope")->as_string() == "MODELS") ++models;
+    if (el.find("scope")->as_string() == "MODELS") {
+      const auto& items = el.find("item")->as_array();
+      REQUIRE(items.size() == 1);
+      if (!reg::is_extension_id(items.front().as_string())) ++models;
+    }
   }
   CHECK(models == 33);
   // a structure key with a value class and a string length (CH10 10.1.7 len of "at most N characters")

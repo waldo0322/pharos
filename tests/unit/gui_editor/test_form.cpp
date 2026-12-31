@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "core/registry/ids.hpp"
 #include "gui/editor/doc_writer.hpp"
 #include "gui/editor/form_model.hpp"
 #include "unit/gui_editor/editor_test_util.hpp"
@@ -57,7 +58,7 @@ TEST_CASE("TST-GUI-023: one field per embedded schema element, its kind from the
     CHECK(f.element == &e);
     CHECK(f.path == e.path);
     CHECK(f.kind == expected_kind(e.type.text));
-    ++kinds[f.kind];
+    if (e.item.empty() || !reg::is_extension_id(e.item.front())) ++kinds[f.kind];
     if (f.kind == FieldKind::ARRAY) {  // the element field is the row of T (array<enum{...}> is a list per element)
       REQUIRE(f.item != nullptr);
       CHECK(f.item->kind == expected_kind(e.type.element->text));
@@ -110,7 +111,7 @@ TEST_CASE("TST-GUI-023: every GLOBAL default entered through its field keeps SCN
   const FormModel form(schema());
   ed::ScenarioDoc doc = arc_single();
   // The eligible paths, read from the text of schemas/config.schema.toml alone: scope GLOBAL, files with SCENARIO,
-  // an unconditional default and no default_if, not a writer-only key of 13.2.1, not set by SCN-ARC-SINGLE.
+  // an unconditional default and no default_if, shown by default and absent from SCN-ARC-SINGLE.
   std::vector<std::string> eligible;
   {
     const sim::serial::TomlParseResult parsed =
@@ -127,7 +128,7 @@ TEST_CASE("TST-GUI-023: every GLOBAL default entered through its field keeps SCN
         scenario_file = scenario_file || f.as_string() == "SCENARIO";
       }
       if (el.find("scope")->as_string() != "GLOBAL" || !scenario_file || el.find("default") == nullptr ||
-          el.find("default_if") != nullptr || writer_only || doc.find(path) != nullptr) {
+          el.find("default_if") != nullptr || writer_only || path == "logging.perf_probe" || doc.find(path) != nullptr) {
         continue;
       }
       eligible.push_back(path);
@@ -278,8 +279,6 @@ TEST_CASE("[models] variant lists: default first, only ACTIVE implemented varian
       CHECK(c.cls == v->cls);   // 13.2.2: the registry class goes with the choice
     }
   }
-  // 13.2.2 / 13.2.3 labels of the common policy variants (registry/rrm.toml classes): OVERLOAD SKIP and CATCHUP
-  // experimental, RELOOK FAST validation, the defaults standard.
   const auto class_of = [](std::string_view id, std::string_view variant) {
     const reg::Entry* e = registry().find(id);
     REQUIRE(e != nullptr);
@@ -289,10 +288,6 @@ TEST_CASE("[models] variant lists: default first, only ACTIVE implemented varian
     FAIL("no variant " << variant);
     return reg::VariantClass::kStandard;
   };
-  CHECK(class_of("MDL-RRM-OVERLOAD-v1", "SKIP") == reg::VariantClass::kExperimental);
-  CHECK(class_of("MDL-RRM-OVERLOAD-v1", "CATCHUP") == reg::VariantClass::kExperimental);
-  CHECK(class_of("MDL-RRM-OVERLOAD-v1", "DEFER-MINREV") == reg::VariantClass::kStandard);
-  CHECK(class_of("MDL-RRM-RELOOK-v1", "FAST") == reg::VariantClass::kValidation);
   CHECK(class_of("MDL-RRM-DECOVH-v1", "HOLD-DECLARED") == reg::VariantClass::kExperimental);
   CHECK(ed::class_label_key(reg::VariantClass::kExperimental) == "editor.models.experimental");
   CHECK(ed::class_label_key(reg::VariantClass::kValidation) == "editor.models.validation");

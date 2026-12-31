@@ -30,6 +30,14 @@ template <class... Args>
   core::abort_run_from(Source::PLUGIN, cls, t, rule, tmpl, args...);
 }
 
+// A message with `text` in the last "{}" of tmpl. A text without enough room ends with "...", so that the rest of the
+// message stays whole.
+template <class... Args>
+core::MessageText message_with(std::string_view text, std::string_view tmpl, const Args&... args) noexcept {
+  const std::size_t rest = core::format_message(tmpl, args..., "").size();
+  return core::format_message(tmpl, args..., core::shortened(text, core::kMessageMax - rest).view());
+}
+
 int layer_index(Layer l) noexcept { return l == Layer::L1 ? 0 : (l == Layer::L2 ? 1 : 2); }
 
 std::uint64_t lowest_layer(plugin::LayerMask m) noexcept {
@@ -153,28 +161,33 @@ void PluginHost::guarded(std::size_t plugin, std::string_view hook, F&& f) {
     // the one conversion of the tree (core/failure.hpp); the plugin is the source.
     if (std::optional<core::RunError> e = core::run_error_of_current_exception(t)) {
       e->src = Source::PLUGIN;
-      if (e->message.size() == 0) e->message = core::format_message("{} {}", alg, hook);
+      e->message = message_with(e->message.view(), "{} {}: {}", core::plugin_id(alg).view(), hook);
       throw core::RunAbort(*e);
     }
     // Any other exception: E-PLG in both modes (8.6b).
+    const core::PluginText what = core::current_exception_text();
     events_.record({.token = "PLUGIN_ERROR", .t_us = t, .i1 = static_cast<std::int64_t>(plugin),
                     .reason = "EXCEPTION", .tag = hook});
-    abort_plugin(ErrorClass::PLG, t, "PLUGIN_EXCEPTION", "{} threw in {}", alg, hook);   // rule of 8.6b
+    abort_plugin(ErrorClass::PLG, t, "PLUGIN_EXCEPTION", "{}",   // rule of 8.6b
+                 message_with(what.view(), "{} threw in {}{}{}", core::plugin_id(alg).view(), hook,
+                              what.size() == 0 ? "" : ": ").view());
   }
   call_ = outer;
   if (outer == nullptr) {   // outermost call returned: per-call read buffers are no longer referenced
     timeline_.unstarted_.clear();
+    timeline_.deleted_.clear();
     visible_cache_.clear();
     view_cache_.clear();
   }
   if (st.fatal) {
     // The zero-delay timer limit was passed inside the call and the plug-in caught the abort: the run stops here.
-    abort_plugin(ErrorClass::PLG, t, "PLUGIN_ZERO_TIMER_LIMIT", "{}: more than {} zero-delay timers in a chain", alg,
-                 kZeroTimerChainMax);
+    abort_plugin(ErrorClass::PLG, t, "PLUGIN_ZERO_TIMER_LIMIT", "{}: more than {} zero-delay timers in a chain",
+                 core::plugin_id(alg).view(), kZeroTimerChainMax);
   }
   if (st.failed && cfg_.error_mode == ErrorMode::STRICT) {
     // 8.6b STRICT: the abort rule token is PLUGIN_ERROR.
-    abort_plugin(ErrorClass::PLG, t, "PLUGIN_ERROR", "{} {}: an action returned an error", alg, hook);
+    abort_plugin(ErrorClass::PLG, t, "PLUGIN_ERROR", "{} {}: {} returned {}", core::plugin_id(alg).view(), hook,
+                 st.failed_action, st.failed_status);
   }
   check_mxcsr_after(plugin, hook, t);   // E-PLG MXCSR_PLUGIN
   // Tracks admitted after a deferral inside this call: the confirmation hooks of the other recipients follow the call.
@@ -200,11 +213,22 @@ std::size_t PluginHost::current_plugin() const {
 void PluginHost::create_plugins() {
   // Plugin index: lowest owned layer, L1 < L2 < L3 (8.6.2). Layer composition was checked at S2 (E-CFG).
   for (Slot& s : slots_) {
-    s.obj = s.spec.reg->factory();   // a new object for this run (REQ-ARC-023)
+    try {
+      s.obj = s.spec.reg->factory();   // a new object for this run (REQ-ARC-023)
+    } catch (...) {
+      const core::PluginText what = core::current_exception_text();
+      abort_plugin(ErrorClass::RES, now_, "PLUGIN_META", "{}",
+                   message_with(what.view(), "{}: the factory threw{}{}", core::plugin_id(s.spec.reg->alg_id).view(),
+                                what.size() == 0 ? "" : ": ").view());
+    }
+    if (s.obj == nullptr)
+      abort_plugin(ErrorClass::RES, now_, "PLUGIN_META", "{}: the factory returned no object",
+                   core::plugin_id(s.spec.reg->alg_id).view());
     s.meta = copy_meta(s.obj->meta());
     if (s.meta.alg_id != s.spec.reg->alg_id || s.meta.api_required.major != s.spec.reg->api.major ||
         s.meta.api_required.minor != s.spec.reg->api.minor || s.meta.layers == 0) {
-      abort_plugin(ErrorClass::RES, now_, "PLUGIN_META", "{}: metadata differs from the registration", s.meta.alg_id);
+      abort_plugin(ErrorClass::RES, now_, "PLUGIN_META", "{}: metadata differs from the registration",
+                   core::plugin_id(s.meta.alg_id).view());
     }
     s.entity = lowest_layer(s.meta.layers);
   }
@@ -222,7 +246,8 @@ void PluginHost::create_plugins() {
     s.policy = s.obj->policy();
     if (s.policy != nullptr) {   // policy interface: l1(), l2(), l3() are not used
       if ((s.meta.events & ~plugin::kAllPolicyEvents) != 0)
-        abort_plugin(ErrorClass::RES, now_, "PLUGIN_META", "{}: unknown event in the subscription", s.meta.alg_id);
+        abort_plugin(ErrorClass::RES, now_, "PLUGIN_META", "{}: unknown event in the subscription",
+                     core::plugin_id(s.meta.alg_id).view());
       subscribed_ |= s.meta.events;
       routed_ = true;
       s.counters.assign(s.meta.counters.size(), 0.0);
@@ -230,16 +255,16 @@ void PluginHost::create_plugins() {
     }
     if (s.meta.events != 0)
       abort_plugin(ErrorClass::RES, now_, "PLUGIN_META", "{}: events declared without the policy interface",
-                   s.meta.alg_id);
+                   core::plugin_id(s.meta.alg_id).view());
     s.l1 = (m & static_cast<plugin::LayerMask>(Layer::L1)) ? s.obj->l1() : nullptr;
     s.l2 = (m & static_cast<plugin::LayerMask>(Layer::L2)) ? s.obj->l2() : nullptr;
     s.l3 = (m & static_cast<plugin::LayerMask>(Layer::L3)) ? s.obj->l3() : nullptr;
-    // SPEC-GAP: a plugin that declares a layer but returns nullptr from l1()/l2()/l3() is not covered by the spec;
-    // it is treated as a metadata contract violation.
+    // CH08 8.6.1: a layer plug-in must supply the interface for each layer it declares.
     if (((m & static_cast<plugin::LayerMask>(Layer::L1)) && s.l1 == nullptr) ||
         ((m & static_cast<plugin::LayerMask>(Layer::L2)) && s.l2 == nullptr) ||
         ((m & static_cast<plugin::LayerMask>(Layer::L3)) && s.l3 == nullptr)) {
-      abort_plugin(ErrorClass::RES, now_, "PLUGIN_META", "{}: declared layer without its interface", s.meta.alg_id);
+      abort_plugin(ErrorClass::RES, now_, "PLUGIN_META", "{}: declared layer without its interface",
+                   core::plugin_id(s.meta.alg_id).view());
     }
     s.counters.assign(s.meta.counters.size(), 0.0);
   }
@@ -261,16 +286,22 @@ void PluginHost::init_all(Time t0) {
       s.obj->init(ctx, params);
     });
     if (access.violated()) {   // CH02 2.7.2: after init returns
-      abort_plugin(ErrorClass::PLG, t0, "PARAM_ACCESS", "{}: init read an undeclared parameter or another type",
-                   s.meta.alg_id);
+      abort_plugin(ErrorClass::PLG, t0, "PARAM_ACCESS", "{}",
+                   message_with(access.refused_key(), "{}: init read {}, which is absent, undeclared or has another type",
+                                core::plugin_id(s.meta.alg_id).view()).view());
     }
     s.meta = copy_meta(s.obj->meta());   // the host uses only this copy from now on (8.6.5)
     bool wcet_ok = true;
     for (const auto& d : s.meta.decision_kinds) wcet_ok = wcet_ok && d.wcet_us >= 0 && d.wcet_us <= 10000000;
-    if (s.meta.variant != s.spec.alg_variant || s.meta.requires_may_change != s.spec.requires_may_change ||
-        !wcet_ok || !construction_fields_equal(s.meta, construction)) {
-      abort_plugin(ErrorClass::PLG, t0, "PLUGIN_META", "{}: metadata after init breaks the contract", s.meta.alg_id);
-    }
+    std::string_view defect;   // the first broken rule of 8.6.5
+    if (s.meta.variant != s.spec.alg_variant) defect = "variant is not the selected one";
+    else if (s.meta.requires_may_change != s.spec.requires_may_change)
+      defect = "requires_may_change is not the result of requires_may_change_of";
+    else if (!wcet_ok) defect = "a wcet_us is not from 0 to 10000000";
+    else if (!construction_fields_equal(s.meta, construction)) defect = "a field changed that is fixed at construction";
+    if (!defect.empty())
+      abort_plugin(ErrorClass::PLG, t0, "PLUGIN_META", "{}: metadata after init: {}",
+                   core::plugin_id(s.spec.reg->alg_id).view(), defect);
     initialized_ = i + 1;
   }
 }
@@ -285,8 +316,7 @@ void PluginHost::finalize_all(Time t_end) {
   }
   for (const CounterRow& r : counter_rows()) {   // only when every finalize returned normally
     const std::string_view name = slots_[r.plugin_index].meta.counters[r.counter].name;
-    events_.record({.token = "PLUGIN_COUNT", .t_us = t_end, .i1 = r.plugin_index, .i2 = r.counter, .f1 = r.value,
-                    .tag = name});
+    events_.record({.token = "PLUGIN_COUNT", .t_us = t_end, .i1 = r.plugin_index, .f1 = r.value, .tag = name});
     events_.count_record(r.plugin_index, name, r.value);   // timeline/1 COUNT (CH12 12.8.4)
   }
 }
@@ -306,12 +336,6 @@ std::vector<CounterRow> PluginHost::counter_rows() const {
       out.push_back({static_cast<std::uint16_t>(p), static_cast<std::uint16_t>(c), slots_[p].meta.counters[c].name,
                      slots_[p].counters[c]});
   return out;
-}
-
-std::string compose_policy_name(const std::array<std::string, 3>& names) {
-  std::array<PolicyOwnerName, 3> owners;
-  for (std::size_t i = 0; i < owners.size(); ++i) owners[i].short_name = names[i];
-  return control::compose_policy_name(owners);
 }
 
 std::string PluginHost::policy_name() const {   // 8.6.2
@@ -494,8 +518,7 @@ void PluginHost::deliver_confirmed(HookSlot& s) {
     tracks_.terminate_by_policy(trk, core::PolicyAction::REJECT, now_);
     return;
   }
-  if (tracks_.view(trk) == nullptr) return;   // SPEC-GAP: track ended inside the L3 hook (not reachable: drop of
-                                              // the confirmed track itself is ERR_FORBIDDEN_FOR_LAYER)
+  if (tracks_.view(trk) == nullptr) return;   // Guard against admitting a track that ended in the L3 hook.
   accepted_.insert(trk);
   const int o1 = owner_[0];
   if (o1 >= 0) {
@@ -508,7 +531,6 @@ void PluginHost::deliver_confirmed(HookSlot& s) {
 }
 
 void PluginHost::deliver_look_complete(HookSlot& s) {
-  const TrackId trk = s.track;
   const LookOutcome o = s.outcome;
   const plugin::JobView job = s.job;
   if (owner_[0] >= 0) {
@@ -524,10 +546,6 @@ void PluginHost::deliver_look_complete(HookSlot& s) {
       L3Ctx ctx(*this, p, Layer::L3);
       slots_[p].l3->on_look_complete(ctx, o, job);
     });
-  }
-  // Host relook rule after the plugin hooks; skipped if the track was deleted at LOOK_END or dropped here (8.11).
-  if (visible(trk) && o.kind == LookKind::TRACK && !o.detected) {
-    rrm_.apply_relook(trk, o.consecutive_misses_after, o.job_id, now_);
   }
 }
 
@@ -686,7 +704,8 @@ void PluginHost::build_routes() {
       for (std::size_t i = 0; i < slots_.size(); ++i)
         if (slots_[i].meta.alg_id == id) p = i;
       if (p == slots_.size() || seen[p])   // stage S2 checks the key (E-CFG); the host does not run with another list
-        abort_plugin(ErrorClass::RES, now_, "PLUGIN_META", "policy.order: {} is not one plug-in of the policy", id);
+        abort_plugin(ErrorClass::RES, now_, "PLUGIN_META", "policy.order: {} is not one plug-in of the policy",
+                     core::plugin_id(id).view());
       seen[p] = true;
       seq.push_back(p);
     }
@@ -810,10 +829,6 @@ void PluginHost::route_look_end(HookSlot& s, bool policy_only) {
         slots_[p].l3->on_look_complete(ctx, o, job);
       });
     }
-  }
-  // Host relook rule after the plugin hooks; skipped if the track was deleted at LOOK_END or dropped here (8.11).
-  if (!policy_only && visible(trk) && o.kind == LookKind::TRACK && !o.detected) {
-    rrm_.apply_relook(trk, o.consecutive_misses_after, o.job_id, now_);
   }
 }
 
@@ -978,8 +993,8 @@ bool PluginHost::stale(const core::QueueItem& item) const {
 }
 
 // policy.admission_defer_max_us after a deferral without a decision: the host admits the track at this microsecond
-// and writes a W-PLG warning (i1 = index of the L3 owner, i2 = the ERR_NOT_ADMITTED code, tag = "admission_timeout:
-// <TrackId>"). The other recipients of the confirmation then get their hook, as after an admit.
+// and writes a W-PLG warning (i1 = index of the L3 owner, reason = ERR_NOT_ADMITTED, i2 = its code, tag =
+// "admission_timeout:<TrackId>"). The other recipients of the confirmation then get their hook, as after an admit.
 void PluginHost::deliver_admission_timeout(const core::QueueItem& item) {
   if (stale(item)) return;   // the run assembler drops stale items before delivery
   const auto trk = static_cast<TrackId>(core::target_of(item.key));
@@ -991,7 +1006,8 @@ void PluginHost::deliver_admission_timeout(const core::QueueItem& item) {
                     rrm::AdmissionDetails{.owner = static_cast<std::uint16_t>(owner_[2]), .automatic = true});
   tag_buf_ = "admission_timeout:" + std::to_string(trk);
   events_.record({.token = "W-PLG", .t_us = now_, .i1 = static_cast<std::int64_t>(owner_[2]),
-                  .i2 = static_cast<std::int64_t>(plugin::ApiStatus::ERR_NOT_ADMITTED), .tag = tag_buf_});
+                  .i2 = static_cast<std::int64_t>(plugin::ApiStatus::ERR_NOT_ADMITTED), .reason = "ERR_NOT_ADMITTED",
+                  .tag = tag_buf_});
   admitted_pending_.push_back(trk);
   drain_admitted();
 }

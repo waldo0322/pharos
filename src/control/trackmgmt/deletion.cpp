@@ -22,7 +22,7 @@ CovGuard cov_guard(const Mat<3, 3>& s_p, double theta_b_rad, double theta_e_rad,
   g.sigma_b_rad = std::sqrt(s_p.m[1][1]);
   g.sigma_e_rad = std::sqrt(s_p.m[2][2]);
   // D S D with D = diag(1/theta_B, 1/theta_E) on the (B, E) block.
-  // SPEC-GAP: EQ-07-058 gives no order for D S D; the products (D S) D of N1 (EQ-03-026) are used.
+  // EQ-07-058: scale the angular covariance as (D S) D.
   Mat<2, 2> d{};
   d.m[0][0] = 1.0 / theta_b_rad;
   d.m[1][1] = 1.0 / theta_e_rad;

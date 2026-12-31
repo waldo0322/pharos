@@ -59,11 +59,11 @@ validation = { tv = ["TV-ALG-001"], tst = ["TST-ALG-006"] }
 approx = "None (a definition item)."
 code = ["src/plugins/edf/edf.cpp"]
 equations = ["EQ-09-001", "EQ-09-004"]
-citations = ["jeffay1991nonpreemptive, sec. 4, p. 5, thm. 4.3"]
+citations = ["jeffay1991nonpreemptive, sec. 4, p. 5–6, thm. 4.3, for the host dispatch"]
 
   [[entry.variant]]
   name = "STATIC"
-  source = "jeffay1991nonpreemptive, sec. 4, p. 5, thm. 4.3"
+  source = "jeffay1991nonpreemptive, sec. 4, p. 5–6, thm. 4.3, for the host dispatch; ADR-0092"
   tag = "A"
   implemented = true
   class = "STANDARD"
@@ -296,7 +296,7 @@ chapter = "CH09"
 domain = "maneuver_mode = CT needs a CT mode in the IMM mode set and NON-CV a CV mode; otherwise E-CFG before the run (CFG_COMBINATION, CH10 10.5.2 combination rule 19)."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-ALG-017"], tst = [] }
+validation = { tv = ["TV-ALG-017"], tst = ["TST-ALG-016"] }
 approx = "None (a rule definition item). The 20 Hz task slots of the source are not used: MWMR selects among the eligible jobs whenever the host dispatches, search aging counts waiting time in steps of 50 000 us (the default, one 20 Hz slot) instead of slots in which a track job is selected, and confirmation looks follow the host job rules [A]."
 code = ["src/plugins/mwmr/mwmr.cpp"]
 equations = ["EQ-09-056", "EQ-09-057", "EQ-09-058"]
@@ -311,7 +311,7 @@ citations = ["mw-managed-radar-example"]
 
   [[entry.param]]
   key = "alg.mwmr.wcet_revisit_us"
-  meaning_en = "declared WCET of VKB-REVISIT, WB-REVISIT and MWMR-REVISIT"
+  meaning_en = "declared WCET of MWMR-REVISIT"
   unit = "us"
   type = "int64"
   range = "[0, 10000000]"
@@ -439,7 +439,8 @@ citations = ["mw-managed-radar-example"]
   default = "CT"
   range = ""
   source = "mw-managed-radar-example"
-  tag = "P"
+  tag = "A"
+  tags = ["P", "A"]
   layer = "EXPERIMENT"
   class = "EXPERIMENTAL"
   card = true
@@ -564,7 +565,8 @@ citations = ["mw-managed-radar-example"]
   default = "TRACK-FIRST"
   range = ""
   source = "mw-managed-radar-example"
-  tag = "P"
+  tag = "A"
+  tags = ["P", "A"]
   layer = "EXPERIMENT"
   class = "EXPERIMENTAL"
   card = true
@@ -614,10 +616,10 @@ chapter = "CH09"
 domain = "The set-point periods form a harmonic set (strictly increasing, each element an integer multiple of the one before). R_i > 0, v_i >= 0, a_i >= 0. With ALG-QRAM-v1 in policy.plugins every used class (CH10 10.2.4) needs alg.qram.<class>.gamma, kt_s and kr_m, else CFG_REQUIRED."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-ALG-011", "TV-ALG-013", "TV-ALG-014", "TV-ALG-015"], tst = [] }
-approx = "The source says its error formulas are not claimed to be exact [P] (ghosh2004integrated, app. A); this item uses them only as a planning model, and performance is measured by the common evaluator."
-code = ["src/plugins/qram/"]
-equations = ["EQ-09-030", "EQ-09-031", "EQ-09-032", "EQ-09-033", "EQ-09-034", "EQ-09-035", "EQ-09-036", "EQ-09-037", "EQ-09-038", "EQ-09-040", "EQ-09-041", "EQ-09-042", "EQ-09-043", "EQ-09-044"]
+validation = { tv = [], tst = [] }
+approx = "Not implemented in this version. The source makes no claim that its error formulas are exact [P] (ghosh2004integrated, app. A). The design reserves them for planning and leaves performance measurement to the common evaluator."
+code = []
+equations = []
 citations = ["ghosh2004integrated, sec. 2.1–2.4, sec. 3.3, sec. 4, sec. 5.1–5.3, eq. (1)–(25), tab. 1–4", "ghosh2006integrated, sec. 2.3–2.4, sec. 4.3.1, sec. 5.1, sec. 5.3, eq. (13)–(22), eq. (31)–(32), tab. 1–4", "hansen2006resource, sec. III-A, sec. IV-A, tab. I–IV", "hansen2004resource, sec. 2"]
 
   [[entry.variant]]
@@ -629,7 +631,7 @@ citations = ["ghosh2004integrated, sec. 2.1–2.4, sec. 3.3, sec. 4, sec. 5.1–
 
   [[entry.param]]
   key = "alg.qram.wcet_reconfig_us"
-  meaning_en = "declared WCET of QRAM-RECONFIG and QRAM-ADMIT"
+  meaning_en = "declared WCET of QRAM-RECONFIG"
   unit = "us"
   type = "int64"
   range = "[0, 10000000]"
@@ -647,7 +649,7 @@ citations = ["ghosh2004integrated, sec. 2.1–2.4, sec. 3.3, sec. 4, sec. 5.1–
 
   [[entry.param]]
   key = "alg.qram.wcet_admit_us"
-  meaning_en = "declared WCET of QRAM-RECONFIG and QRAM-ADMIT"
+  meaning_en = "declared WCET of QRAM-ADMIT"
   unit = "us"
   type = "int64"
   range = "[0, 10000000]"
@@ -905,20 +907,20 @@ role = "CONTROL"
 result_impact = "RESULT"
 status = "ACTIVE"
 basis = "DESIGN"
-deviation = ["PRM-922"]
+deviation = ["PRM-922", "PRM-933"]
 adr = ["ADR-0099"]
 default_variant = "CAYIR2018"
 used_if = "plugin ALG-TB-v1"
 layers = ["L2"]
 chapter = "CH09"
-domain = "Jobs from L1 have d - r > 0."
+domain = "Jobs have d - r_req >= 0. The effective release r can be later than d."
 numeric = ["NONE"]
 rng = []
-validation = { tv = ["TV-ALG-016"], tst = [] }
+validation = { tv = ["TV-ALG-016"], tst = ["TST-ALG-015"] }
 approx = "none"
 code = ["src/plugins/tb/tb.cpp"]
 equations = ["EQ-09-053", "EQ-09-054", "EQ-09-055"]
-citations = ["cayir2018performance, sec. I, sec. II-A", "stafford1990multifunction", "cayir2018performance"]
+citations = ["cayir2018performance, sec. I, sec. II-A"]
 
   [[entry.variant]]
   name = "CAYIR2018"
@@ -1002,11 +1004,11 @@ chapter = "CH09"
 domain = "V_0 > 0 and T_rev,min <= T_rev,max. When a predicted broadside angle at a future time during root finding leaves the domain of the beamwidth table (+-60 deg, CH06 6.4.5), the beamwidth is computed with that axis angle clipped at 60 deg (ADR-0098); the end of the track is decided separately by the coverage exit rule (CH07 7.11). With ANALYTIC, r <= 0 or a NaN T_A makes the plug-in throw, and the host stops the run with E-PLG (exception in a hook, rule PLUGIN_EXCEPTION, CH08 8.6b); the plug-in API has no path for a plug-in to raise E-NUM itself."
 numeric = ["N7", "EQ-03-041"]
 rng = []
-validation = { tv = ["TV-ALG-008", "TV-ALG-009", "TV-ALG-018"], tst = [] }
+validation = { tv = ["TV-ALG-008", "TV-ALG-009", "TV-ALG-018"], tst = ["TST-ALG-013"] }
 approx = "The difference between the BE normalization and the u, v space of the source (CH09 9.6.2); the resolution of the revisit interval is 1 us."
 code = ["src/plugins/vkb/vkb.cpp"]
 equations = ["EQ-09-045", "EQ-09-046", "EQ-09-047", "EQ-09-048", "EQ-09-049", "EQ-09-001", "EQ-09-002"]
-citations = ["vankeuk1993phased, eq. (1), (10), (19), (21), p. 186–193", "cox2025split"]
+citations = ["vankeuk1993phased, eq. (1), (10), (19), (21), p. 186–193"]
 
   [[entry.variant]]
   name = "COVARIANCE"
@@ -1023,7 +1025,7 @@ citations = ["vankeuk1993phased, eq. (1), (10), (19), (21), p. 186–193", "cox2
 
   [[entry.param]]
   key = "alg.vkb.wcet_revisit_us"
-  meaning_en = "declared WCET of VKB-REVISIT, WB-REVISIT and MWMR-REVISIT"
+  meaning_en = "declared WCET of VKB-REVISIT"
   unit = "us"
   type = "int64"
   range = "[0, 10000000]"
@@ -1187,7 +1189,7 @@ citations = ["vankeuk1993phased, eq. (1), (10), (19), (21), p. 186–193", "cox2
   type = "float64"
   range = "(0, 1000]"
   source = "vankeuk1993phased, eq. (9)"
-  tag = "U"
+  tag = "A"
   layer = "EXPERIMENT"
   class = "EXPERIMENTAL"
   card = false
@@ -1208,7 +1210,7 @@ citations = ["vankeuk1993phased, eq. (1), (10), (19), (21), p. 186–193", "cox2
   type = "float64"
   range = "(0, 1000]"
   source = "vankeuk1993phased, eq. (9)"
-  tag = "U"
+  tag = "A"
   layer = "EXPERIMENT"
   class = "EXPERIMENTAL"
   card = false
@@ -1239,11 +1241,11 @@ chapter = "CH09"
 domain = "lambda_WB,0 > 0 and lambda_adj > 0. Measurement records follow the rules of CH09 9.7.2."
 numeric = ["N7"]
 rng = []
-validation = { tv = ["TV-ALG-010"], tst = [] }
+validation = { tv = ["TV-ALG-010"], tst = ["TST-ALG-014"] }
 approx = "The threshold keeps the measurement covariance approximation of the source, with trace sigma_R^2 + R^2 (sigma_B^2 + sigma_E^2) [P] (watson1994tracking, eq. (4.6), p. 162); the first-order trace for a local horizontal bearing has cos^2 E sigma_B^2 in place of sigma_B^2, so for sigma_B = sigma_E the threshold is larger by a factor that approaches 2 / (1 + cos^2 E) as the angle terms dominate, 1.015 at 10 deg and 1.874 at 75 deg elevation [D]. The predicted covariance is the combined IMM prediction of the tracker, evaluated directly instead of through the polynomial expansion of the source and with mode probabilities predicted over the interval where the source uses the current ones, which differs during maneuver transitions [D]; the resolution of the revisit interval is 1 us."
 code = ["src/plugins/wb/wb.cpp"]
 equations = ["EQ-09-050", "EQ-09-051", "EQ-09-052", "EQ-09-046"]
-citations = ["watson1994tracking, sec. 4, sec. 7.2, eq. (4.1)–(4.11), p. 162, p. 164", "watson1993revisit"]
+citations = ["watson1994tracking, sec. 4, sec. 7.2, eq. (4.1)–(4.11), p. 162, p. 164"]
 
   [[entry.variant]]
   name = "IMM-TRACE"
@@ -1254,7 +1256,7 @@ citations = ["watson1994tracking, sec. 4, sec. 7.2, eq. (4.1)–(4.11), p. 162, 
 
   [[entry.param]]
   key = "alg.wb.wcet_revisit_us"
-  meaning_en = "declared WCET of VKB-REVISIT, WB-REVISIT and MWMR-REVISIT"
+  meaning_en = "declared WCET of WB-REVISIT"
   unit = "us"
   type = "int64"
   range = "[0, 10000000]"

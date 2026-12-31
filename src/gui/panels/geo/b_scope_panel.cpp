@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// B-SCOPE (CH13 13.2.6): B (deg) across [-B_max, B_max], slant range (km) up [0, gui.ppi.max_range_m]; the PPI layers,
+// B-SCOPE (CH13 13.2.6): B (deg) across [-B_max, B_max], slant range (km) up [0, MapRanges::beam_m]; the PPI layers,
 // the B-scope ellipse EQ-13-030. The screen is the shared scope panel (scope_panel.cpp) on the B-scope axes.
 #include <memory>
 

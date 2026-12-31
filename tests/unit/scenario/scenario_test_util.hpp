@@ -73,6 +73,10 @@ Result resolve_bytes(std::string bytes, bool keep_grids = false, std::vector<std
 inline constexpr std::string_view kCurved = "";
 inline constexpr std::string_view kFlat = "[\"blair96_geometry\"]";
 
+// The [models] line of one length for all dwells: coverage with the receive window of a 1 ms dwell (135 865.9 m)
+// instead of the one of the longest dwell of BY-RANGE (2 ms, 285 762.2 m).
+inline constexpr std::string_view kOneLength = "MDL-RAD-DWELL-v1 = \"BLAIR\"\n";
+
 // Adds the line meta.presets = <presets> to a scenario that names no preset (SCN-ARC-SINGLE, 10.7.6); nothing for an
 // empty presets.
 void add_presets(std::string& s, std::string_view presets);

@@ -8,11 +8,8 @@
 // The cells a, b, y follow the 12.6.4 form table whatever the row holds: a and b for RATIO and RMS, y for MEAN, none
 // for QUANT and COUNT. The METRIC encoder (core/records/eval_records.cpp) applies the same table, so a summary.csv row
 // and its METRIC record agree by construction (REQ-LOG-015).
-// SPEC-GAP: EvalMetricRec (the METRIC record) has no `value` field, and the QUANT value Q_p of EQ-12-015 cannot be
-// computed from a, b, y. Convention of this tree: in a QUANT row handed to emit_run_metrics, `y` carries v_r = Q_p;
-// the bus writes it in the value column, leaves the y column empty, and the encoder writes the METRIC record with y
-// absent (0.0), as TV-LOG-003 has it. The other forms take v_r from EQ-12-015 (RATIO a/b, RMS sqrt(a/b), MEAN y,
-// COUNT n).
+// For QUANT, emit_run_metrics receives Q_p in EvalMetricRec::y. The bus puts it in value and leaves the
+// CSV y column empty. The METRIC encoder writes zero for y (CH12 12.6.4, 12.8.3).
 #pragma once
 
 #include <cstddef>

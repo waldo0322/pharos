@@ -198,23 +198,22 @@ class Checklist(unittest.TestCase):
         # Stage-1 pairs 0..9: discordant 1, 5 (0.5 s only) and 7 (1 s only): n_d = 3, n_+ = 2, p = 4/8.
         fails = {("UNION-16", "T1", 500000): {1, 2, 5, 12}, ("UNION-16", "T1", 1000000): {2, 7}}
         gc1_like(self.root, "GATE-CONFIRM-GC1", fails, stage2={("UNION-16", "T1", 500000)})
-        relook = lambda t: ("NOMINAL", "FAST")
-        gc2_like(self.root, "GATE-CONFIRM-GC2A", "models.MDL-RRM-RELOOK-v1", relook,
-                 {("T3", "FAST"): {0, 1, 2, 3, 4}})
         rcs = lambda t: (str(gc.DECLARED_RCS[t]), str(10.0 * gc.DECLARED_RCS[t]))
-        gc2_like(self.root, "GATE-CONFIRM-GC2B", "target[t].rcs_mean_m2", rcs, {("T6", "1.9"): {4}})
+        gc2_like(self.root, "GATE-CONFIRM-GC2B", "target[t].rcs_mean_m2", rcs, {("T3", str(10.0 * gc.DECLARED_RCS["T3"])): {0, 1, 2, 3, 4},
+                                                                         ("T6", "1.9"): {4}})
         summary = gc.checklist(self.root, self.out)
         rows = self.read("item2_mcnemar.csv")
         t1 = [r for r in rows if r["comparison"] == "period 0.5 s vs 1 s" and r["target"] == "T1"][0]
         self.assertEqual((t1["pairs_stage1"], t1["n_d"], t1["n_plus"]), ("10", "3", "2"))
         self.assertEqual(float(t1["p_one_sided"]), 0.5)
-        t3 = [r for r in rows if r["comparison"] == "relook FAST vs NOMINAL" and r["target"] == "T3"][0]
+        self.assertEqual(len(rows), 12)
+        t3 = [r for r in rows if r["comparison"] == "mean RCS tenfold vs declared" and r["target"] == "T3"][0]
         self.assertEqual((t3["n_d"], t3["n_plus"], float(t3["p_one_sided"]), t3["verdict"]), ("5", "5", 1 / 32,
                                                                                              "fail"))
         t6 = [r for r in rows if r["comparison"] == "mean RCS tenfold vs declared" and r["target"] == "T6"][0]
         self.assertEqual((t6["n_d"], t6["n_plus"], float(t6["p_one_sided"]), t6["verdict"]), ("1", "0", 1.0, "pass"))
         by = {(r[0], r[1]): r for r in summary}
-        self.assertEqual(by[("2", "relook FAST vs NOMINAL UNION-16 (w=0)")][7], "not met")
+        self.assertEqual(by[("2", "mean RCS tenfold vs declared UNION-16 (w=0)")][7], "not met")
         self.assertEqual(by[("2", "period 0.5 s vs 1 s UNION-16 (w=0)")][7], "met")
         self.assertEqual(by[("1", "GC-1 UNION-16 (w=0)")][5], "22 of 24")   # T1 at 0.5 s and at 1 s fail
         self.assertEqual(by[("1", "GC-1 UNION-16 (w=0)")][7], "not met")
@@ -422,8 +421,10 @@ class Checklist(unittest.TestCase):
         rows = self.read("item4_gc6.csv")
         self.assertEqual([r["existence_verdict"] for r in rows], ["pass"] * 64)
         row = rows[0]
-        self.assertEqual((row["verdict"], row["cp_upper_0.05"]), (row["historical_total_verdict"], row["total_upper95"]))
-
+        self.assertNotIn("verdict", row)
+        self.assertNotIn("cp_upper_0.05", row)
+        self.assertEqual(row["historical_total_verdict"], "fail")
+        self.assertGreater(float(row["total_upper95"]), 0.01)
 
     def test_item4_aborted_and_rejected_runs(self):
         for c, (status, column) in enumerate((("ABORT_USER", "n_abort"), ("REJECTED", "n_rejected"))):

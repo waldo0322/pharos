@@ -166,7 +166,12 @@ void SettingsPanel::draw(PanelContext& ctx) {
   const auto* nav = f.env.navigation;
   const auto search_method = page == ed::SetupPage::Search ? setting_choice(view,"models.MDL-RRM-SEARCH-v1") : std::string_view{};
   const auto cue_spacing = page == ed::SetupPage::Search ? setting_choice(view,"cue.beam_spacing_mode") : std::string_view{};
-  const auto inactive_search = [&](std::string_view key) {
+  const auto dwell_rule =
+      page == ed::SetupPage::Radar ? setting_choice(view,"models.MDL-RAD-DWELL-v1") : std::string_view{};
+  const auto inactive = [&](std::string_view key) {
+    if (page == ed::SetupPage::Radar)
+      return dwell_rule == "BLAIR" &&
+             (key == "radar.dwell_step_us" || key == "radar.dwell_max_us" || key == "radar.dwell_margin_m");
     if (page != ed::SetupPage::Search) return false;
     if (key == "search.block_us" || key == "search.block_period_us") return search_method != "RESERVED";
     if (key == "search.dwells_per_frame" || key == "search.frame_us") return search_method != "SCHEDULED";
@@ -189,7 +194,7 @@ void SettingsPanel::draw(PanelContext& ctx) {
   for (const auto& group : groups) {
     if (group.page != page || (group.kind == GroupKind::CLASS && group.cls != active_class)) continue;
     for (const auto& row : build_rows(view,group)) {
-      if (is_reference(row) && !inactive_search(row.path))
+      if (is_reference(row) && !inactive(row.path))
         reference.count(!default_view_field(view,*row.field,row.cls) && !(location && nav->to.path == row.path));
     }
   }
@@ -236,12 +241,10 @@ void SettingsPanel::draw(PanelContext& ctx) {
       return !(target && nav->to.path == r.path) && !default_view_field(view, *r.field, r.cls);
     });
     if (g.kind == GroupKind::CLASS && g.cls != selected_class_) continue;
-    if (page == ed::SetupPage::Search) {
-      std::erase_if(rows,[&](const KeyRow& row) {
-        return inactive_search(row.path) && !(target && nav->to.path == row.path);
-      });
-      for (auto& row : rows) if (inactive_search(row.path)) row.locked = true;
-    }
+    std::erase_if(rows,[&](const KeyRow& row) {
+      return inactive(row.path) && !(target && nav->to.path == row.path);
+    });
+    for (auto& row : rows) if (inactive(row.path)) row.locked = row.inactive = true;
     if (rows.empty()) continue;
     const auto marks = group_marks(view, g);
     std::string label = g.title;
@@ -266,6 +269,7 @@ void SettingsPanel::draw(PanelContext& ctx) {
       text_wrapped("Source file   " + std::string(file.begin(),file.end()));
       tooltip_last_item(e.file_path());
     }
+    if (g.title == "Beam timing and pointing") text_wrapped(str.tr("editor_panels.settings.dwell_rule"));
     if (g.kind == GroupKind::CLASS && f.view.editable && std::find(declared.begin(), declared.end(), g.cls) != declared.end()) {
       ImGui::BeginDisabled(!f.view.editable);
       if (ImGui::Button(str.tr("editor_panels.class.delete"))) {
@@ -389,7 +393,7 @@ void SettingsPanel::audit(PanelContext& ctx, const ScreenFrame& f) {
           row_selected = true;
           audit_copyable_ = ImGui::IsItemVisible() && (column != 1 || value != nullptr);
         }
-        const auto variant = value && value->is_string() ? variant_text(value->as_string(), models_item(r)) : VariantText{};
+        const auto variant = value && value->is_string() ? variant_text(value->as_string(), variant_owner(r)) : VariantText{};
         if (column == 1 && supplied)
           tooltip_last_item(r.doc_value ? "Stored text: " + copy_text(*r.doc_value) : "The example file has no stored text for this field.");
         else tooltip_last_item(column == 2 ? source : column == 1 && shown == "—" ? "This setting has no applicable value." : column == 1 && variant.recognized ? variant.tooltip : field_tip(r,ctx.str,f.env.registry));

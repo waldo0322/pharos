@@ -116,7 +116,7 @@ bool is_standard_scenario_id(std::string_view id) noexcept {
   static constexpr std::string_view kFixed[] = {
       "SCN-BLAIR-T1", "SCN-BLAIR-T2",  "SCN-BLAIR-T3",   "SCN-BLAIR-T4",  "SCN-BLAIR-T5",
       "SCN-BLAIR-T6", "SCN-BLAIR-ALL", "SCN-ARC-SINGLE", "SCN-LOAD-BASE", "SCN-LOAD-W2-BASE",
-      "SCN-OVERLOAD-DEMO"};
+      "SCN-OVERLOAD-DEMO", "SCN-DEMO-50AC"};
   for (std::string_view f : kFixed) {
     if (id == f) return true;
   }
@@ -168,7 +168,7 @@ OpenResult open_scenario(std::optional<std::string> bytes, fs::path path, std::s
   src.rank = cfg::SourceRank::kScenario;
   src.where = std::move(rel_source);
   if (!bytes) {
-    // SPEC-GAP: CH10 names no rule for an unreadable scenario file; the resolver uses CFG_TOML_SYNTAX too.
+    // An unreadable scenario file gives CFG_TOML_SYNTAX at S0 (CH10 10.5.2).
     r.log.error(cfg::Stage::kS0, "CFG_TOML_SYNTAX", src, "-", "-", "the file cannot be read");
     return r;
   }
@@ -182,12 +182,29 @@ OpenResult open_scenario(std::optional<std::string> bytes, fs::path path, std::s
     r.log.error(cfg::Stage::kS0, i.rule, std::move(s), i.path.empty() ? "-" : i.path, "-", i.detail);
   }
   r.log.sort();
-  if (parsed.ok()) r.doc.emplace(std::move(parsed.root), std::move(path), has_toml_comment(*bytes));
+  if (!parsed.ok()) return r;
+  // The saved document is an ordinary scenario without meta.resolution. A resolved file that names no dwell rule describes
+  // a run with one length of all dwells (CH10 10.1.6), so the document must name that rule. The records origin and derived
+  // of a target belong to resolved files only (CH10 10.1.8), so the document has none. Nor does it name the presets, whose
+  // values the file holds.
+  const bool from_run = is_resolved_scenario(parsed.root);
+  if (from_run) {
+    parsed.root.find("meta")->erase("presets");
+    if (parsed.root.find_path("models.MDL-RAD-DWELL-v1") == nullptr)
+      set_below(parsed.root, {"models", "MDL-RAD-DWELL-v1"}, TomlValue::string("BLAIR"));
+    if (TomlValue* targets = parsed.root.find("target"); targets != nullptr && targets->is_array()) {
+      for (TomlValue& target : targets->as_array()) {
+        target.erase("origin");
+        target.erase("derived");
+      }
+    }
+  }
+  r.doc.emplace(std::move(parsed.root), std::move(path), has_toml_comment(*bytes), from_run);
   return r;
 }
 
-ScenarioDoc::ScenarioDoc(TomlValue tree, fs::path path, bool has_comments)
-    : tree_(std::move(tree)), file_(path), base_(std::move(path)), had_comments_(has_comments) {
+ScenarioDoc::ScenarioDoc(TomlValue tree, fs::path path, bool has_comments, bool from_run)
+    : tree_(std::move(tree)), file_(path), base_(std::move(path)), had_comments_(has_comments), from_run_(from_run) {
   standard_ = is_standard_scenario_id(meta_id());
   saved_ = std::make_shared<ScenarioDoc>(*this);
 }
@@ -206,7 +223,8 @@ ScenarioDoc ScenarioDoc::from_template(const ScenarioDoc& tmpl, std::string_view
 }
 
 const char* ScenarioDoc::supplied_text(std::string_view field) const {
-  if (!standard_origin() || (field != "meta.title" && field != "meta.description")) return nullptr;
+  // The settings of a run can differ from those of the supplied example with the same ID.
+  if (!standard_origin() || from_run_ || (field != "meta.title" && field != "meta.description")) return nullptr;
   const auto id = meta_id();
   if (field == "meta.title") {
     if (const char* title = supplied_example_title(Strings{}, id)) return title;
@@ -232,6 +250,7 @@ void ScenarioDoc::saved_as(const fs::path& path) {
   base_ = path;
   had_comments_ = false;  // the saved file holds no comment (13.3.3)
   standard_ = is_standard_scenario_id(meta_id());
+  from_run_ = false;
   edited_ = false;
   saved_.reset();
   saved_ = std::make_shared<ScenarioDoc>(*this);

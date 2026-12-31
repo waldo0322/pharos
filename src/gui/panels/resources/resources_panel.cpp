@@ -42,6 +42,11 @@ namespace resources {
 
 namespace {
 
+// The run whose records the page shows; 0 without one.
+std::uint64_t run_of(const ViewModel& vm) noexcept {
+  return vm.stores != nullptr ? (*vm.stores)[Ring::LOOK].generation() : 0;
+}
+
 namespace dsp = display;
 using dsp::Color;
 using dsp::TimelineMark;
@@ -63,7 +68,7 @@ constexpr std::array<StackKind, 7> kStack{{
 }};
 const char* occupancy_name(const StackKind& kind) {
   switch (kind.mark) {
-    case TimelineMark::STOP_DECISION: return "Beam stops";
+    case TimelineMark::STOP_DECISION: return "Decision holds";
     case TimelineMark::RESERVED: return "Reserved";
     case TimelineMark::SWITCH: return "Switching";
     default: return variant_text(kind.token).name;
@@ -95,8 +100,8 @@ void draw_part(ImDrawList* dl, ImVec2 a, ImVec2 b, TimelineMark k, Theme theme, 
   }
 }
 
-// The missed-bin mark: a dashed outline over the whole height and a cross, in the muted line colour.
-// SPEC-GAP: 13.4.2 has no row for a missed or an open bin; shape, not colour, carries the meaning.
+// The missed-bin mark in the muted line color: a dotted outline over the whole height, with a cross if the bin is at
+// least 6 pixels wide at screen scale 1.
 void draw_missed(ImDrawList* dl, ImVec2 a, ImVec2 b, Theme t, float s) {
   const ImU32 col = im(t == Theme::DARK ? Color::MUTED_DARK : Color::GREY_40);
   const ImVec2 c(b.x, a.y);
@@ -137,7 +142,7 @@ class ResourcesPanel final : public Panel {
   double x_max_ = 1.0;
   bool follow_ = true;
   bool fit_ = true;        // next frame: show the whole run
-  const RunStatic* rs_ = nullptr;
+  std::uint64_t run_ = 0;  // the run on the page
   std::string selected_copy_;  // the value clicked last
   int selected_id_ = -1;
   std::optional<std::pair<Time,Time>> selected_bin_;
@@ -147,8 +152,8 @@ class ResourcesPanel final : public Panel {
 
 void ResourcesPanel::x_range(const ViewModel& vm) {
   const double t_end = static_cast<double>(vm.rs->t_end_us) / 1e6;
-  if (rs_ != vm.rs) {
-    rs_ = vm.rs;
+  if (const auto run = run_of(vm); run_ != run) {
+    run_ = run;
     follow_ = true;
     fit_ = false;
     x_min_ = 0;
@@ -271,7 +276,7 @@ void ResourcesPanel::occupancy_plot(PanelContext& ctx, Theme theme, float h) {
           });
           ImGui::TextUnformatted(kind == kStack.end() ? str.tr("panel.resources.legend.idle") : occupancy_name(*kind));
         ImGui::TableNextColumn();
-        ImGui::TextUnformatted(time_readout(hit->o[k]).c_str());
+        ImGui::TextUnformatted(duration_readout(hit->o[k]).c_str());
         ImGui::TableNextColumn();
         const std::string fr = share_text(hit->fraction(k));
         ImGui::TextColored(dsp::im_color4(dsp::muted_text(theme)), "%s", fr.c_str());
@@ -304,7 +309,7 @@ void ResourcesPanel::legend(PanelContext& ctx, Theme theme, const OccFrame& fram
     item(name, "Beam time for this job kind. Only activities present in this window are listed.", [&](auto dl, auto a, auto b) { draw_part(dl, a, b, lane.mark, theme, ctx.scale); });
   }
   if (present[app::kOccIdle])
-    item("Idle", "Time when the beam was idle.", [&](auto dl, auto a, auto b) { dl->AddRect(a, b, im(dsp::muted_text(theme))); });
+    item("Idle", "Time when the antenna was idle.", [&](auto dl, auto a, auto b) { dl->AddRect(a, b, im(dsp::muted_text(theme))); });
   if (std::any_of(frame.columns.begin(), frame.columns.end(), [](const OccColumn& c) { return c.open; }))
     item("Current interval (incomplete)", "The last bar covers only the part of this interval simulated so far.",
          [&](auto dl, auto a, auto b) { dsp::draw_dotted_line(dl, a, b, im(dsp::body_text(theme)), ctx.scale); });
@@ -320,14 +325,14 @@ void ResourcesPanel::unom_plot(PanelContext& ctx, float h) {
   const Strings& str = ctx.str;
   ImGui::TextWrapped("%s", str.tr("panel.resources.plot.unom"));
   ImGui::SetItemTooltip("%s", str.tr("panel.resources.plot.unom_tip"));
-  std::vector<double> xs, ys;   // rt_metrics U_nom steps on [0, t_cut), closed at t_cut for the stairs
+  std::vector<double> xs, ys;   // rt_metrics U_nom steps, closed at the end of the known values for the stairs
   if (const std::optional<RtResult>& r = model_.last()) {
     for (const auto& [t, u] : r->all.u_nom_steps) {
       xs.push_back(static_cast<double>(t) / 1e6);
       ys.push_back(100.0 * u);
     }
     if (!ys.empty()) {
-      xs.push_back(static_cast<double>(r->t_cut) / 1e6);
+      xs.push_back(static_cast<double>(r->unom_until) / 1e6);
       ys.push_back(ys.back());
     }
   }
@@ -458,7 +463,8 @@ void ResourcesPanel::table(PanelContext& ctx, const TextTable& source, Theme the
         }
         const bool estimate = counters ? i == 2 : summary ? i > 2 :
                               (source.id == "revisit" && i <= 2) || value.display;
-        const char* recorder = value.text == "Unavailable" || value.text.empty() ? "—" : estimate ? "GUI estimate" : "Engine";
+        const bool missing = value.text == "Unavailable" || value.text == "Not recorded" || value.text.empty();
+        const char* recorder = missing ? "—" : estimate ? "GUI estimate" : "Engine";
         compact.rows.push_back({std::move(name), {recorder, row.front().copy}, value});
       }
     }
@@ -522,7 +528,7 @@ void ResourcesPanel::table(PanelContext& ctx, const TextTable& source, Theme the
       if (measured && k == 1 && compact.id.empty()) shown = {t.rows[r][2].copy.empty() ? "" : t.rows[r][2].display ? "GUI estimate" : "Engine", "", false, false};
       if (measured && k == 1 && t.id != "plugins") shown.copy.clear();
       cell(shown, theme, base + static_cast<int>(r * 64 + k), ctx.vm.t_disp_us);
-      if (shown.text == "Unavailable" && ctx.vm.rs)
+      if ((shown.text == "Unavailable" || shown.text == "Not recorded") && ctx.vm.rs)
         ImGui::SetItemTooltip("%s", missing_readout({}, ctx.vm.rs->log_level).hint.c_str());
       else if (k == 0) {
         const auto& key = t.rows[r][k].copy;
@@ -540,6 +546,8 @@ void ResourcesPanel::table(PanelContext& ctx, const TextTable& source, Theme the
           const auto& token = measured ? t.rows[r][1].copy : key;
           for (const char ch : token) tip_key += ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : ch;
           if (token == "CLAMP_FRAC") ImGui::SetItemTooltip("%s", ctx.str.tr("panel.resources.row.clamp_frac_tip"));
+          else if (token == "N_JOBS_UNSERVED" && last_update(ctx.vm))
+            ImGui::SetItemTooltip("%s", ctx.str.tr("panel.resources.counter.unserved_last_tip"));
           else if (const auto* meaning = ctx.str.find(tip_key)) ImGui::SetItemTooltip("%s", meaning->en);
         }
       }
@@ -577,7 +585,7 @@ void ResourcesPanel::draw(PanelContext& ctx) {
 
 void ResourcesPanel::draw_contents(PanelContext& ctx) {
   const ViewModel& vm = ctx.vm;
-  if (last_truth_ != vm.truth_shown || rs_ != vm.rs ||
+  if (last_truth_ != vm.truth_shown || run_ != run_of(vm) ||
       (vm.source == ViewSource::REPLAY && selected_cutoff_ > vm.t_disp_us)) {
     selected_copy_.clear();
     selected_bin_.reset();
@@ -659,7 +667,7 @@ void ResourcesPanel::draw_contents(PanelContext& ctx) {
 bool ResourcesPanel::on_shortcut(PanelShortcut k, PanelContext& ctx) {
   switch (k) {
     case PanelShortcut::COPY: {
-      if (last_truth_ != ctx.vm.truth_shown || rs_ != ctx.vm.rs ||
+      if (last_truth_ != ctx.vm.truth_shown || run_ != run_of(ctx.vm) ||
           (ctx.vm.source == ViewSource::REPLAY && selected_cutoff_ > ctx.vm.t_disp_us)) return false;
       const std::string& text = selected_copy_;
       if (text.empty()) return false;

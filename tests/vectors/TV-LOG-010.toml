@@ -8,7 +8,7 @@ tag = "D"
 
 [meta.generator]
 script = "tools/python/ch12/tv_log.py"
-script_sha256 = "12a5c52eb1b5acfbc97c8027586f9868d206686e548c41f370b3d7256fbdd6ee"
+script_sha256 = "8ce66e3afef1b3fe380e8643c12506aba8f920854bffb7b975c855ccd26230c5"
 env = { python = "3.12.7" }
 
 [[case]]
@@ -20,10 +20,10 @@ manifest = "tests/vectors/data/tv-log-010_campaign_manifest.json"
 schema = "schemas/campaign_manifest.schema.json"
 
 [case.expected]
-bytes = 3942
-sha256 = "a8992b91ce7c80365c03bced61314ae248941a673f2fe6093ddf98077da9f330"
-rewritten_sha256 = "a8992b91ce7c80365c03bced61314ae248941a673f2fe6093ddf98077da9f330"
-manifest_digest = "c304f77682314cff09ad8aa484337c0c032fedbec59b0ef4d97926b945602936"
+bytes = 4119
+sha256 = "9e4c7e93f834f3fa8a70f813ab372bf910f12ba7453c843082f20c6eab374dc4"
+rewritten_sha256 = "9e4c7e93f834f3fa8a70f813ab372bf910f12ba7453c843082f20c6eab374dc4"
+manifest_digest = "6195c9729fc825f87ade20575f28dbd4a3e3952573937232cd405eba0ed1f5db"
 schema_valid = true
 
 [case.tolerance]
@@ -42,7 +42,7 @@ edits = [
 ]
 
 [case.expected]
-manifest_digest = "c304f77682314cff09ad8aa484337c0c032fedbec59b0ef4d97926b945602936"
+manifest_digest = "6195c9729fc825f87ade20575f28dbd4a3e3952573937232cd405eba0ed1f5db"
 
 [case.tolerance]
 mode = "EXACT"
@@ -86,5 +86,5 @@ basis = "EXACT"
 
 [[data]]
 path = "tests/vectors/data/tv-log-010_campaign_manifest.json"
-sha256 = "a8992b91ce7c80365c03bced61314ae248941a673f2fe6093ddf98077da9f330"
+sha256 = "9e4c7e93f834f3fa8a70f813ab372bf910f12ba7453c843082f20c6eab374dc4"
 format = "JSON"

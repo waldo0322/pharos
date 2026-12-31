@@ -2,7 +2,8 @@
 // tests/unit/scenario/test_rules.cpp: S3 rules of CH10 10.5.2 on names and generated aircraft groups: SCN_TARGET_NAME
 // (10.3.1, 10.3.7), the SCN_GEN_PARAM conditions of 10.3.7, SCN_TRACK_CLASS of a group, the member warnings W-NOCUE
 // and W-CUECLAMP, the per-target defaults of a member (10.4.1) with the re-reading of its FULL file (REQ-SCN-015)
-// under SINGER-LAT and WEAVE, groups of count 0 and the edges of the absolute check grid (10.2.3).
+// under SINGER-LAT and WEAVE, groups of count 0, the place that a group message names (10.5.3) and the edges of the
+// absolute check grid (10.2.3).
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdint>
@@ -153,7 +154,7 @@ TEST_CASE("SCN_GEN_PARAM: the interval and combination conditions of 10.3.7", "[
        "slant_range_m = [1e+05, 20000] has lo > hi"},  // shortest round-trip text of std::to_chars
       {"spawn lo > hi", GroupText().set("spawn_us", "[60_000_000, 0]"), "spawn_us = [60000000, 0] has lo > hi"},
       {"R_lo not above the altitude difference", GroupText().set("slant_range_m", "[4570.0, 100_000.0]"),
-       "slant_range_m lower bound 4570 is not above the altitude difference 4570 (CH05 5.11.2)"},
+       "slant_range_m lower bound 4570 is not above the altitude difference 4570 (CH10 10.3.7)"},
       {"rcs_set_m2 and rcs_mean_m2", GroupText().set("rcs_set_m2", "[1.0, 2.0]"),
        "rcs_set_m2 and rcs_mean_m2 are both given"},
       {"turn_g_set length", GroupText().drop("rcs_mean_m2").set("rcs_set_m2", "[1.0, 2.0]").set("turn_g_set", "[3.0]"),
@@ -234,6 +235,34 @@ TEST_CASE("SCN_TRACK_CLASS: a group class nobody declares (10.2.5)", "[scenario]
   CHECK(r.first("SCN_TRACK_CLASS")->text == "track class nosuch is not declared (CH10 10.2.5)");
 }
 
+TEST_CASE("A message on a group names the file and the line and column of its header (10.5.3)", "[scenario]") {
+  const std::string base = scntest::arc_base();
+  const std::string first = GroupText().set("count", "2").text();
+  const std::pair<const char*, std::string> inputs[] = {
+      {"SCN_GEN_PARAM", GroupText().set("name", "\"ac2\"").set("alt_m", "[4570.0, 790.0]").text()},
+      {"SCN_TRACK_CLASS", GroupText().set("name", "\"ac2\"").set("track_class", "\"nosuch\"").text()},
+      {"SCN_TARGET_NAME", first},
+      // A field that S2 misses: the earlier stages name the same place.
+      {"CFG_REQUIRED", GroupText().set("name", "\"ac2\"").drop("slant_range_m").text()},
+  };
+  // The second header follows the base text and the first group, each of which ends its last line.
+  std::int64_t line = 1;
+  for (const char ch : base + first) line += ch == '\n' ? 1 : 0;
+  for (const auto& [rule, second] : inputs) {
+    INFO(rule);
+    const auto r = scntest::resolve_bytes(base + first + second);
+    INFO(r.lines());
+    REQUIRE(r.count(rule) == 1);
+    const sim::core::config::Message* m = r.first(rule);
+    CHECK(m->severity == "E-CFG");
+    CHECK(m->source.where == "scenarios/scn_vv_unit.toml");
+    CHECK(m->source.line == line);
+    CHECK(m->source.column == 1);
+    CHECK(m->line().rfind("E-CFG " + std::string(rule) + " scenarios/scn_vv_unit.toml:" + std::to_string(line) + ":1 ",
+                          0) == 0);
+  }
+}
+
 TEST_CASE("Member warnings: W-NOCUE and W-CUECLAMP once per accepted member", "[scenario]") {
   {
     const auto r = scntest::resolve_bytes(scntest::arc_base() + GroupText().set("cue_range_m", "1000.0").text());
@@ -243,26 +272,29 @@ TEST_CASE("Member warnings: W-NOCUE and W-CUECLAMP once per accepted member", "[
     CHECK(r.count("SCN_NOCUE") == 4);
     CHECK(r.first("SCN_NOCUE")->severity == "W-NOCUE");
   }
-  {
-    const auto r = scntest::resolve_bytes(scntest::arc_base() + GroupText()
-                                                                    .drop("cue_range_m")
-                                                                    .set("rcs_mean_m2", "10000.0")
-                                                                    .set("cue_range_rule", "\"PD-LEVEL\"")
-                                                                    .set("cue_pd", "0.9")
-                                                                    .text());
+  // The upper end of an automatic cue range is 200 km with one dwell length and 500 km with BY-RANGE (EQ-10-005).
+  for (const bool one_length : {true, false}) {
+    INFO("one length: " << one_length);
+    const auto r = scntest::resolve_bytes(scntest::arc_base(scntest::kCurved, one_length ? scntest::kOneLength : "") +
+                                          GroupText()
+                                              .drop("cue_range_m")
+                                              .set("rcs_mean_m2", "10000.0")
+                                              .set("cue_range_rule", "\"PD-LEVEL\"")
+                                              .set("cue_pd", "0.9")
+                                              .text());
     INFO(r.lines());
     REQUIRE(r.s.has_value());
     CHECK(r.s->ok);
     CHECK(r.count("SCN_CUECLAMP") == 4);
     CHECK(r.first("SCN_CUECLAMP")->severity == "W-CUECLAMP");
     for (std::size_t i = 0; i < 4; ++i) {
-      CHECK(get_real(element(r, i), "cue_range_m", 0.0) == 200000.0);
+      CHECK(get_real(element(r, i), "cue_range_m", 0.0) == (one_length ? 200000.0 : 500000.0));
       CHECK(get_string(element(r, i), "origin.cue_range_rule", "") == "PD-LEVEL");
     }
   }
   {
-    // Algorithm 10.2 resolves PD-LEVEL for the accepted member: a member that reaches SCN_REDRAW_LIMIT has no
-    // W-CUECLAMP. Two members drawn from one point: the second always violates EQ-10-017 with the first.
+    // Algorithm 10.2 converts PD-LEVEL before placement and keeps the warning only for an accepted member.
+    // The second member here always violates EQ-10-017 and reaches SCN_REDRAW_LIMIT without W-CUECLAMP.
     const auto r = scntest::resolve_bytes(scntest::arc_base() + scntest::point_group(2)
                                                                     .drop("cue_range_m")
                                                                     .set("rcs_mean_m2", "10000.0")

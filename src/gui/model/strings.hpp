@@ -28,6 +28,11 @@ VariantText variant_text(std::string_view code);
 std::string variant_cell(std::string_view recorded, std::string_view owner = {});
 VariantText variant_text(std::string_view code, std::string_view owner);
 
+// The name and the tooltip of a recorded outcome: the reason of an event, the end of a look or of a track, and the
+// details of a failed target. A setting with the same code keeps the text of variant_text(code).
+VariantText outcome_text(std::string_view recorded);
+std::string outcome_cell(std::string_view recorded);
+
 // Marks a key literal kept in a table (for example a screen title key) for the key check. Identity at run time.
 constexpr std::string_view K(std::string_view key) noexcept { return key; }
 

@@ -11,12 +11,6 @@ namespace sim::gui::replay {
 
 namespace fs = std::filesystem;
 
-fs::path path_from_utf8(std::string_view utf8) {
-  std::u8string u(utf8.size(), u8'\0');
-  for (std::size_t i = 0; i < utf8.size(); ++i) u[i] = static_cast<char8_t>(utf8[i]);
-  return fs::path(u);
-}
-
 std::string path_to_utf8(const fs::path& p) {
   const std::u8string u = p.u8string();
   std::string s(u.size(), '\0');

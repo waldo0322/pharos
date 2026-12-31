@@ -8,6 +8,7 @@
 #include "gui/model/display_text.hpp"
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <optional>
 #include <string>
 #include <utility>
@@ -47,42 +48,6 @@ constexpr std::array<std::string_view, kValidationColCount> kValidationSamples{
 std::string_view string_at(const Cell* row, int c, const StringTable& s) noexcept {
   return cell_empty(row[c]) ? std::string_view() : s.text(row[c]);
 }
-
-std::string event_title(const Cell* row, const EventRowView& view, const ViewModel& vm,
-                        std::size_t event_row, const RunObservation::SeparationPartner& partner, const Strings& labels) {
-  const auto& strings = vm.stores->strings;
-  const auto kind = string_at(row, kEvEvent, strings);
-  const auto code = string_at(row, kEvCode, strings);
-  if ((kind == "WARNING" || kind == "CFG_WARNING") && !view.blanked(kEvCode)) {
-    if (code == "W-MINSEP") {
-      const std::string title = labels.tr("finding.separation_event");
-      if (partner && kind == "CFG_WARNING" && !cell_empty(row[kEvTarget])) {
-        if (const auto other = partner(vm, event_row))
-          return title + ": " + target_label(vm.rs, cell_as_int(row[kEvTarget])) + " and " +
-                 target_label(vm.rs, *other);
-      }
-      return !view.blanked(kEvTarget) && !cell_empty(row[kEvTarget]) ?
-          title + ": " + target_label(vm.rs, cell_as_int(row[kEvTarget])) : title;
-    }
-    const auto warning = variant_text(code);
-    if (warning.recognized) return warning.name;
-    if (kind == "CFG_WARNING") {
-      static constexpr std::pair<std::string_view, std::string_view> causes[]{
-          {"W-LAMBDA", "the run duration differs from the 180 s reference for the false-deletion bound"},
-          {"W-CFGUNKNOWN", "an unrecognized setting was ignored"}, {"W-CFGINACTIVE", "a setting is inactive"},
-          {"W-QRAMK", "the Q-RAM model has multiple dwell counts with little effect on signal-to-noise ratio"},
-          {"W-PLGRULE", "a policy component reported a configuration warning"},
-          {"W-CAMPDUP", "two campaign entries have the same configuration"},
-          {"W-SPAWNOUT", "a target appears outside coverage"}, {"W-NOCUE", "a target has no cue"},
-          {"W-CUECLAMP", "the cue range was limited"}, {"W-BLAIRGEO", "the Blair preset uses a curved Earth model"},
-          {"W-HIGHLOAD", "estimated beam demand reaches or exceeds capacity"}};
-      for (const auto& [key, message] : causes)
-        if (key == code) return "Input warning · " + std::string(message);
-    }
-  }
-  return event_display_name(kind);
-}
-
 
 // 13.3.2: in the analyst view a row is a truth element when the operator view would hide it or blank a filled cell.
 bool truth_row(const Cell* row, const StringTable& s) noexcept {
@@ -207,11 +172,12 @@ void EventsPanel::draw(PanelContext& ctx) {
   const auto previous_filter = filter_;
   const bool go = draw_filters(ctx);
   if (!(previous_filter == filter_)) goto_error_.clear();
-  const EventView view = event_view_of(vm);
+  const EventView view = view_of(vm);
   const double hz = vm.gui != nullptr ? vm.gui->text_refresh_hz : 0.0;
-  // New rows join at gui.text_refresh_hz (13.3b.7); a filter or view change rebuilds at once.
-  if (!index_.built_for(view, filter_) || clock_.due(vm.wall_us, hz)) {
-    index_.update((*vm.stores)[Ring::EVENT], vm.stores->strings, view, filter_);
+  const RecordStore& events = (*vm.stores)[Ring::EVENT];
+  // New rows join at GuiParams::text_refresh_hz (13.3b.7); a new run and a filter or view change rebuild at once.
+  if (!index_.built_for(events, view, filter_) || clock_.due(vm.wall_us, hz)) {
+    index_.update(events, vm.stores->strings, view, filter_, labels_of(vm));
     clock_.mark(vm.wall_us);
   }
   if (go) go_to_time(ctx);
@@ -289,11 +255,11 @@ bool EventsPanel::draw_filters(PanelContext& ctx) {
     if (index_combo("##severity", cls, severity, input_width)) filter_.cls = static_cast<EventFilter::Class>(cls);
     field_label("Issue code");
     ImGui::SetNextItemWidth(input_width);
-    const auto issue = event_display_name(filter_.code);
+    const auto issue = variant_cell(filter_.code);
     if (ui::value_combo("##code", filter_.code.empty() ? all : issue.c_str())) {
       if (ImGui::Selectable(all, filter_.code.empty())) filter_.code.clear();
       for (const auto& code : index_.codes())
-        if (ImGui::Selectable(event_display_name(code).c_str(), filter_.code == code)) filter_.code = code;
+        if (ImGui::Selectable(variant_cell(code).c_str(), filter_.code == code)) filter_.code = code;
       ImGui::EndCombo();
     }
     auto id_box = [&](const char* label, std::string& value) {
@@ -317,7 +283,8 @@ bool EventsPanel::draw_filters(PanelContext& ctx) {
   ui::label_control(s.tr("panel.events.filter.search"));
   if (focus_filter_) { ImGui::SetKeyboardFocusHere(); focus_filter_ = false; }
   text_box("##search", filter_.text, s.tr("panel.events.filter.search_hint"), std::max(w, ImGui::GetContentRegionAvail().x));
-  ImGui::SetItemTooltip("Search event names, original codes, reporting components, reasons and tags.");
+  ImGui::SetItemTooltip("Search the shown columns and the reporting component, reason, issue code and tag of each event.\n"
+                        "Both the texts shown here and the recorded values match.");
   const std::string go = with_id(s.tr("panel.events.filter.go"), "go");
   ImGui::AlignTextToFramePadding();
   ImGui::TextUnformatted(s.tr("panel.events.filter.go_to"));
@@ -367,16 +334,28 @@ bool EventsPanel::find_event(PanelContext& ctx, Time time) {
   return true;
 }
 
+EventView EventsPanel::view_of(const ViewModel& vm) const noexcept {
+  auto view = event_view_of(vm);
+  view.columns = vm.truth_shown ? columns_ : columns_ & ~(1u << kEvTarget);
+  return view;
+}
+
+EventLabels EventsPanel::labels_of(const ViewModel& vm) const {
+  EventLabels labels{vm.rs, {}};
+  if (separation_partner) labels.partner = [this, &vm](std::size_t row) { return separation_partner(vm, row); };
+  return labels;
+}
+
 bool EventsPanel::includes_event(const ViewModel& vm, std::size_t row) const {
   if (!vm.stores || row >= (*vm.stores)[Ring::EVENT].size()) return false;
-  const auto* cells = (*vm.stores)[Ring::EVENT].row(row);
-  const auto& strings = vm.stores->strings;
-  return event_passes(cells, event_row_view(cells, strings, event_view_of(vm)), strings, filter_);
+  const auto& events = (*vm.stores)[Ring::EVENT];
+  index_.update(events, vm.stores->strings, view_of(vm), filter_, labels_of(vm));
+  return index_.position_of(events.seq(row)).has_value();
 }
 
 bool EventsPanel::reveal_event(PanelContext& ctx, std::uint64_t sequence) {
   if (!ctx.vm.stores) return false;
-  index_.update((*ctx.vm.stores)[Ring::EVENT], ctx.vm.stores->strings, event_view_of(ctx.vm), filter_);
+  index_.update((*ctx.vm.stores)[Ring::EVENT], ctx.vm.stores->strings, view_of(ctx.vm), filter_, labels_of(ctx.vm));
   const auto position = index_.position_of(sequence);
   if (!position) return false;
   scroll_to_ = position;
@@ -403,8 +382,9 @@ void EventsPanel::select_event(PanelContext& ctx, std::size_t k, int col, bool s
     auto radar_view = event_view_of(vm);
     radar_view.truth_shown = false;
     const auto radar = event_row_view(row, strings, radar_view);
-    record.outcome = event_title(row, rv, vm, *at, separation_partner, ctx.str);
-    record.analyst = !radar.visible || record.outcome != event_title(row, radar, vm, *at, separation_partner, ctx.str);
+    const auto labels = labels_of(vm);
+    record.outcome = event_shown_text(row, kEvEvent, rv, strings, labels, *at);
+    record.analyst = !radar.visible || record.outcome != event_shown_text(row, kEvEvent, radar, strings, labels, *at);
     if (!rv.blanked(kEvTrack) && !cell_empty(row[kEvTrack]))
       record.track = static_cast<TrackId>(cell_as_int(row[kEvTrack]));
     if (vm.truth_shown && !rv.blanked(kEvTarget) && !cell_empty(row[kEvTarget]))
@@ -428,25 +408,17 @@ void EventsPanel::select_event(PanelContext& ctx, std::size_t k, int col, bool s
         continue;
       }
       const auto raw = event_cell_copy(row, c, rv, strings).text;
-      auto value = event_cell_text(row, c, rv, strings);
+      auto value = c == kEvEvent ? raw : event_shown_text(row, c, rv, strings, labels, *at);
       const auto heading = c == kEvTime ? std::string("Time") : event_column_head(c, event, string_at(row, kEvCode, strings));
       bool exact_only = c == 0 || c == kEvQclass || c == kEvEvent || heading == "Tag" ||
                         heading.starts_with("Integer ") || heading.starts_with("Value ");
       if (c == kEvTime) value = time_readout(record.inspected);
-      if (c == kEvSource) value = event_display_name(raw);
-      if (c == kEvTarget) value = target_label(vm.rs, cell_as_int(row[c]));
-      if (c == kEvTag && event != "RUN_START") value = event_display_name(raw);
-      if (c == kEvReason || c == kEvCode) {
-        const auto display = variant_text(raw);
-        if (display.recognized) value = display.name;
-        else exact_only = true;
-      }
-      if (event == "TRACK_CONFIRM" && raw == "IMMEDIATE") {
-        value = "Confirmed as soon as acquisition finished";
-        exact_only = false;
-      }
+      const auto explanation = event_explanation(row, c, rv, strings);
+      // Codes without an explanation belong to the exact values, but not a status of the policy interface: the text of
+      // the warning refers to it.
+      if (explanation.empty() && (c == kEvCode || (c == kEvReason && !raw.starts_with("ERR_")))) exact_only = true;
       record.fields.push_back({heading, value, {}, raw, radar.blanked(c), exact_only,
-                               std::string(display::ring_columns(Ring::EVENT)[c].name)});
+                               std::string(display::ring_columns(Ring::EVENT)[c].name), {}, {}, std::string(explanation)});
     }
     record.fields.push_back({"Event number", std::to_string(e.seq), {}, std::nullopt, false, false, "sequence"});
     investigation->select(std::move(record));
@@ -471,6 +443,7 @@ void EventsPanel::draw_table(PanelContext& ctx, float height) {
   const ViewModel& vm = ctx.vm;
   const RecordStore& store = (*vm.stores)[Ring::EVENT];
   const StringTable& strings = vm.stores->strings;
+  const EventLabels labels = labels_of(vm);
   constexpr auto defaults = (1u << kEvTime) | (1u << kEvEvent) | (1u << kEvTrack) | (1u << kEvTarget);
   const bool compact = (columns_ & ~defaults) == 0;
   const auto previous_widths = std::exchange(visible_widths_, {});
@@ -495,6 +468,20 @@ void EventsPanel::draw_table(PanelContext& ctx, float height) {
     if (!(columns_ & (1u << field)) || (field == kEvTarget && !vm.truth_shown)) f |= ImGuiTableColumnFlags_Disabled;
     const float width = compact && field == kEvEvent ? 1.f : initial_width(field, head);
     ImGui::TableSetupColumn(head.c_str(), f, width);
+  }
+  // Reasons and codes differ in length: their columns grow with the values on screen. A width that the user sets stays
+  // until a wider value appears.
+  const float widest = 24.f * ImGui::GetFontSize();
+  if (const auto* table = ImGui::GetCurrentTable(); table->MinColumnWidth > 0.f) {  // 0 before the first layout
+    // Make room for a column that joins the standard ones.
+    if (std::exchange(compact_, compact) && !compact)
+      ImGui::TableSetColumnWidth(slot(kEvEvent), std::min(initial_width(kEvEvent, {}), widest));
+    for (const int c : {kEvReason, kEvCode}) {
+      const float width = std::ceil(std::min(previous_widths[c], widest));
+      if (width <= grown_widths_[c]) continue;
+      grown_widths_[c] = width;
+      if (table->Columns[slot(c)].WidthGiven < width) ImGui::TableSetColumnWidth(slot(c), width);
+    }
   }
   ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
   for (int c = 0; c <= kEventColumns; ++c) {
@@ -527,33 +514,26 @@ void EventsPanel::draw_table(PanelContext& ctx, float height) {
       if (selected) ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, ImGui::GetColorU32(ImGuiCol_Header));
       for (int c = 0; c <= kEventColumns; ++c) {
         if (!ImGui::TableSetColumnIndex(slot(c))) continue;
-        const auto raw = c == kEventColumns ? std::to_string(e.seq) : event_cell_text(row, c, rv, strings);
-        std::string value = raw;
-        if (c == kEvEvent) value = event_title(row, rv, vm, *at, separation_partner, ctx.str);
-        else if (c == kEvTarget && !rv.blanked(c) && !cell_empty(row[c])) value = target_label(vm.rs, cell_as_int(row[c]));
-        else if (c == kEvSource || c == kEvReason || c == kEvCode || (c == kEvTag && variant_text(raw).recognized))
-          value = event_display_name(raw);
+        std::string value = c == kEventColumns ? std::to_string(e.seq) : event_shown_text(row, c, rv, strings, labels, *at);
         const bool target_missing = c == kEvTarget && !rv.blanked(c) && cell_empty(row[c]) && !cell_empty(row[kEvTrack]);
         if (target_missing) value = "Unavailable";
         else if (value.empty()) value = "—";
         ImGui::PushID(c);
-        const auto fitted = c == kEvEvent ? display::fit_text(value, ImGui::GetContentRegionAvail().x,
+        const bool text = c == kEvEvent || c == kEvReason || c == kEvCode;
+        const auto fitted = text ? display::fit_text(value, ImGui::GetContentRegionAvail().x,
             [](std::string_view s) { return ImGui::CalcTextSize(s.data(), s.data() + s.size()).x; }) :
             display::FittedText{value, false};
         if (ImGui::Selectable((fitted.text + "###cell").c_str(), selected && chosen_col_ == c))
           select_event(ctx, static_cast<std::size_t>(k), c);
-        if (ImGui::IsItemVisible() && (c == kEvTime || c == kEvEvent || c == kEvTrack || c == kEvTarget)) {
+        if (ImGui::IsItemVisible() && (text || c == kEvTime || c == kEvTrack || c == kEvTarget)) {
           visible_widths_[c] = std::max(visible_widths_[c], ImGui::CalcTextSize(value.c_str()).x);
         }
-        if (c == kEvEvent && string_at(row, kEvCode, strings) == "W-MINSEP")
-          ImGui::SetItemTooltip("%s\nInput warning: these targets start closer than the minimum separation.", value.c_str());
-        else if (fitted.truncated) ImGui::SetItemTooltip("%s", value.c_str());
-        else if (target_missing) ImGui::SetItemTooltip("This event does not record the target.");
-        else if (c == kEvEvent && value == "Initial cue")
-          ImGui::SetItemTooltip("Cue: a report of a new target's position lets the radar begin tracking it.");
-        else if (c == kEvEvent && variant_text(string_at(row, c, strings)).recognized)
-          ImGui::SetItemTooltip("%s", variant_text(string_at(row, c, strings)).tooltip);
-        else ImGui::SetItemTooltip("%s", value.c_str());
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
+          std::string tip(target_missing ? "This event does not record the target." : event_explanation(row, c, rv, strings));
+          if (tip.empty()) tip = value;
+          else if (fitted.truncated) tip = value + "\n" + tip;
+          ImGui::SetTooltip("%s", tip.c_str());
+        }
         ImGui::PopID();
       }
       if (vm.truth_shown && truth_row(row, strings)) ctx.truth_drawn = true;

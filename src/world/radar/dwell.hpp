@@ -5,7 +5,7 @@
 #pragma once
 // src/world/radar/dwell.hpp (sim_world). MDL-RAD-DWELL-v1 (CH06 6.3): the dwells of a look in radar time. Integer
 // microseconds only; every Time addition and multiplication goes through the sim_core helpers (CH03 3.7.1 rule 13). An
-// overflow ends the run (E-RES). t_d is radar.dwell_time_us.
+// overflow ends the run (E-RES). t_d is the length of the dwells of the look (EQ-06-092, core/dwell_rule.hpp).
 
 #include <cstdint>
 

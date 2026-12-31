@@ -171,7 +171,7 @@ void TargetJudge::exclude(Time t, rec::Sub reason) {
 
 void TargetJudge::instant(const Instant& in) {
   if (st_ != JudgeState::OPEN) return;   // PRE, HELD (GRACE) or closed
-  if (in.t < t_in_) return;        // 11.1.1: judgements use [t_in, t_evt) only
+  if (in.t < t_in_) return;        // Enforce t >= t_in. The state check above ends judgment at t_evt.
   if (in.kind == InstantKind::TERM && primary_ != 0 && in.track != primary_) return;   // no target event
   if (!in.in_cov) {                // CLOSE_OR_DEFER
     if (primary_ != 0)

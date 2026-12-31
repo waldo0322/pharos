@@ -15,9 +15,7 @@
 namespace sim::gui {
 
 // Manifest run.stop of a stopped run (13.1.3 StopInfo). ABORT_USER: code = null, rule = STOP_USER.
-// SPEC-GAP: the members of sim::app::StopInfo (app/run_observer.hpp, CH13 13.1.3 as printed), kept as a GUI copy
-// because the printed struct has no member initialisers and the snapshot header and the replay index default-construct
-// it (t_us must start at -1, "no instant").
+// The GUI copy starts with no recorded instant so snapshots and replay can default-construct it.
 struct StopInfo {
   Time t_us = -1;
   std::optional<std::string> code;

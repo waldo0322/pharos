@@ -121,8 +121,8 @@ std::int64_t HpedfPlugin::priority_of(const plugin::ReadContext& ctx, const plug
 
 std::optional<JobId> HpedfPlugin::select_next(plugin::L2SelectContext& ctx, std::span<const plugin::JobView> eligible,
                                               Time /*now*/) {
-  // (1) Deferred commit of the previous pick (EQ-09-064, 9.1.5): it counts only if it started, so a held job that
-  // lost its eligibility (CH08 Algorithm 8.4) is not counted.
+  // (1) The dispatcher starts the chosen job immediately. Guard the deferred count by checking
+  // the recorded start (EQ-09-064, CH09 9.1.5).
   if (last_) {
     const std::optional<plugin::JobView> jl = ctx.job(last_->id);
     if (jl && jl->start_us != plugin::kNoTime && jl->kind == JobKind::TRACK) {

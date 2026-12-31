@@ -138,14 +138,14 @@ std::string Scenes::capture(const char* name, const ShellCore& c, const ShellUi&
     const auto& r = *vm.compare->report();
     out << "per_target_available=" << (r.verdict.crn ? "true" : "false") << "\n";
     if (!r.verdict.crn) out << compare::pairs_blocked_text(c.strings(), r.verdict) << "\n";
-    out << c.strings().tr("compare.summary.note") << "\n";
+    out << "One run per side. No confidence interval is shown.\n";
     for (const auto& h : r.runs)
       out << h.folder_path << "  " << h.result_hash << "  " << h.scenario_id << "  " << h.policy_name << "  " << h.master_seed << "  " << h.run_index << "  " << h.status << "\n";
     for (const auto& b : compare::banners(c.strings(), r)) {
       out << b.text << "\n";
       for (const auto& l : b.lines) out << l << "\n";
     }
-    out << c.strings().tr("compare.overview.glance") << "\n";
+    out << "At a glance\n";
     for (const auto& m : compare::overview_metrics) {
       for (const auto& row : r.summary) {
         if (row.metric != m.token || row.group != "ALL") continue;
@@ -155,9 +155,7 @@ std::string Scenes::capture(const char* name, const ShellCore& c, const ShellUi&
             << '\t' << display::summary_value_text(row.metric, row.form, row.delta) << "\n";
       }
     }
-    for (const auto key : {"compare.summary.metric","compare.summary.group","compare.summary.unit","compare.side.a",
-                           "compare.side.b","compare.summary.delta"}) out << c.strings().tr(key) << '\t';
-    out << "Meaning (tooltip)\n";
+    out << "Metric\tGroup\tUnit\tA\tB\tB − A\tMeaning (tooltip)\n";
     for (const auto& row : r.summary) {
       out << row.metric << '\t' << row.group << '\t' << sim::gui::display::summary_unit(row.metric)
           << '\t' << (row.a ? display::summary_value_text(row.metric, row.form, *row.a) : compare::absent_text(c.strings()))

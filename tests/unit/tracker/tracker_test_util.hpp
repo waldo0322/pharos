@@ -183,6 +183,17 @@ class FakeRadarView final : public sim::plugin::RadarView {
 
 inline double rel(double a, double b) { return std::fabs(a - b) / std::fabs(b); }
 
+// nu^T S^-1 nu of the bearing and elevation components in closed form. The off-diagonal element is the one below the
+// diagonal, which the factorisation reads.
+inline double angle_statistic(const sim::Vec<3>& nu, const sim::Mat<3, 3>& s) {
+  const double b = nu.v[1];
+  const double e = nu.v[2];
+  const double bb = s.m[1][1];
+  const double eb = s.m[2][1];
+  const double ee = s.m[2][2];
+  return (ee * b * b - 2.0 * eb * b * e + bb * e * e) / (bb * ee - eb * eb);
+}
+
 // Tolerance of a printed expected value: max(rel * |e|, abs, half a unit of the last printed digit). Several CH07
 // TV tables print fewer digits than their stated tolerance resolves; the helper reports which bound applied.
 struct Printed {

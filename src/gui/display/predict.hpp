@@ -32,7 +32,7 @@ constexpr int cov_index(int i, int j) noexcept {
 
 // EQ-13-024 result.
 struct DisplayPrediction {
-  double delta_s = 0.0;  // Delta = sec(t_disp) - sec(t_post), 0 if negative or when gui.track.predict = NONE
+  double delta_s = 0.0;  // Delta = sec(t_disp) - sec(t_post), 0 if negative or when GuiParams::track_predict = NONE
   Vec<3> p_d{};          // p + v Delta (ENU m)
   Vec<3> v{};            // posterior velocity (m/s), unchanged
   Mat<3, 3> p_d_pp{};    // P_pp + Delta (P_pv + P_pv^T) + Delta^2 P_vv (m^2)
@@ -46,7 +46,7 @@ DisplayPrediction predict_display(const std::array<double, 6>& x_upd, const std:
 // posterior columns has NaN in x_upd; its prediction is NaN and no screen function draws it.
 DisplayPrediction predict_display(const TrackRow& t, Time t_disp_us, TrackPredict mode) noexcept;
 
-// EQ-13-025: gamma_P = sqrt(-2 ln(1 - P)), P = gui.track.ellipse_prob (0.95 gives 2.447747).
+// EQ-13-025: gamma_P = sqrt(-2 ln(1 - P)), P = GuiParams::track_ellipse_prob (0.95 gives 2.447747).
 double gamma_p(double prob) noexcept;
 
 // An error ellipse in the coordinates of one screen (PPI plane m, C-scope deg, B-scope deg and km).
@@ -70,7 +70,7 @@ std::optional<Mat<2, 3>> slant_jacobian(const Vec<3>& p) noexcept;
 std::optional<Ellipse> ground_ellipse(const DisplayPrediction& d, double gamma) noexcept;
 // SLANT: P_f = J_f P_d,pp J_f^T, centre f(p_d); nullopt when rho < 1 m.
 std::optional<Ellipse> slant_ellipse(const DisplayPrediction& d, double gamma, double alpha_f_rad) noexcept;
-// The PPI ellipse of the chosen axis (gui.ppi.range_axis).
+// The PPI ellipse of the chosen axis (GuiParams::ppi_range_axis).
 std::optional<Ellipse> ppi_ellipse(const DisplayPrediction& d, double gamma, PpiRangeAxis axis,
                                    double alpha_f_rad) noexcept;
 
@@ -91,13 +91,13 @@ std::optional<Ellipse> bscope_ellipse(const DisplayPrediction& d, double gamma, 
 inline constexpr int kScopeEllipseVertices = 64;
 Vec2d ellipse_vertex(const Ellipse& e, int j, int n = kScopeEllipseVertices) noexcept;
 
-// Velocity leader on the PPI (gui.ppi.vel_leader_s): from f(p_d) to f(p_d + v T).
-// SPEC-GAP: 13.2.5 does not define the end point on the SLANT axis.
+// Velocity leader on the PPI (GuiParams::ppi_vel_leader_s): from f(p_d) to f(p_d + v T).
+// Project both endpoints on the selected range axis.
 std::optional<Vec2d> ppi_leader_end(const DisplayPrediction& d, double leader_s, PpiRangeAxis axis,
                                     double alpha_f_rad) noexcept;
 
 // EQ-13-028: p_d^tr = p_m + v_m (sec(t_disp) - sec(t_m)) with (p_m, v_m) the truth row of the last 20 Hz grid time
-// t_m <= t_disp. With gui.truth.extrapolate = false the row position itself is shown.
+// t_m <= t_disp. With GuiParams::truth_extrapolate = false the row position itself is shown.
 Vec<3> extrapolate_truth(const Vec<3>& p_m, const Vec<3>& v_m, Time t_m_us, Time t_disp_us, bool extrapolate) noexcept;
 // The same from the 17 truth.csv cells of a snapshot TruthRow or a TRUTH ring element (t_us, p_*_m, v_*_mps);
 // nullopt when a cell is empty.

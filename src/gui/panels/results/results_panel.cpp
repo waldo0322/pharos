@@ -46,7 +46,7 @@ void tip(const char* text) {
 }
 
 std::string metric_text(const Strings& strings, std::string_view table, std::string_view metric) {
-  if (metric == "OCC_OVERHEAD_FRAC" && table == "compare.metric_tip.") return "Beam-stop occupancy (%): share of the run duration charged to recorded beam stops.";
+  if (metric == "OCC_OVERHEAD_FRAC" && table == "compare.metric_tip.") return "Decision-hold occupancy (%). Share of the run spent in recorded decision holds.";
   if (metric == "N_LOOKS") {
     if (table == "compare.metric.") return strings.tr("panel.resources.counter.looks");
     if (table == "compare.metric_tip.") return strings.tr("panel.results.metric.executed_jobs_tip");
@@ -276,7 +276,9 @@ void ResultsPanel::draw(PanelContext& ctx) {
     if (final_stop) {
       const auto& stop = *final_stop;
       if (stop.t_us >= 0) ImGui::Text("Stopped at %s s", dsp::txt_s(stop.t_us).c_str());
-      if (!stop.message.empty() && !stop.message.starts_with("STOP_USER") &&
+      if (outcome && outcome->result.status == RunStatus::ABORT_PLUGIN)
+        ImGui::TextWrapped("%s", stop_reason("ABORT_PLUGIN", stop.message, stop.rule).c_str());
+      else if (!stop.message.empty() && !stop.message.starts_with("STOP_USER") &&
           !stop.message.starts_with("step=")) ImGui::TextWrapped("%s", stop.message.c_str());
       if (ImGui::TreeNode("Stop details")) {
         if (stop.code) ImGui::TextUnformatted(stop.code->c_str());
@@ -287,7 +289,7 @@ void ResultsPanel::draw(PanelContext& ctx) {
     }
     if (const auto* run = ctx.vm.run; run && run->outcome && !final_stop) {
       switch (run->outcome->result.status) {
-        case RunStatus::ABORT_PLUGIN: ImGui::TextWrapped("A scheduling plug-in failed during the run."); break;
+        case RunStatus::ABORT_PLUGIN: ImGui::TextWrapped("%s", stop_reason("ABORT_PLUGIN", "", "").c_str()); break;
         case RunStatus::ABORT_NUMERIC: ImGui::TextWrapped("A numerical error stopped the simulation."); break;
         case RunStatus::ABORT_RESOURCE: ImGui::TextWrapped("The engine reached a resource limit."); break;
         default: break;
@@ -476,12 +478,13 @@ void ResultsPanel::draw_overview(PanelContext& ctx, bool inline_evidence) {
     const auto time = cell_int(h.stop->t_us);
     if (time && *time >= 0) ImGui::Text("Stopped at %s", time_readout(*time).c_str());
     if (h.status != "ABORT_USER") {
-      const auto reason = variant_text(h.status);
-      if (reason.recognized) ImGui::TextWrapped("%s", reason.tooltip);
+      const auto reason = stop_reason(h.status, h.stop->message, h.stop->rule);
+      if (!reason.empty()) ImGui::TextWrapped("%s", reason.c_str());
     }
     if (ui::disclosure("Stop details")) {
       if (!h.stop->code.empty()) ImGui::TextWrapped("Code   %s", h.stop->code.c_str());
-      if (!h.stop->rule.empty()) ImGui::TextWrapped("Rule   %s", h.stop->rule.c_str());
+      if (!h.stop->rule.empty() && !h.stop->message.starts_with(h.stop->rule))
+        ImGui::TextWrapped("Rule   %s", h.stop->rule.c_str());
       ImGui::TextWrapped("Recorded message   %s", h.stop->message.c_str());
     }
   }
@@ -573,7 +576,7 @@ void ResultsPanel::draw_overview(PanelContext& ctx, bool inline_evidence) {
         } else if (metric == "U_NOM_MEAN_FRAC") {
           label("Mean requested utilization");
           ImGui::Text("%s", share_text(*value).c_str());
-          tip("Averages requested beam demand over simulation time.");
+          tip("Estimates average demand from deadlines. It represents requested beam time only when deadlines fall one revisit interval after release.");
         }
       }
       label("Warnings during the run");
@@ -691,13 +694,14 @@ void ResultsPanel::draw_outcome(PanelContext& ctx) {
       const auto raw = t->csv().at(row, key);
       if (std::string_view(key) == "sub" && (raw.empty() || raw == "NONE" ||
           raw == t->csv().at(row, "cause") || (raw == "NOT_CONFIRMED" && t->csv().at(row, "cause") == "F0"))) continue;
-      const auto variant = variant_text(raw);
+      const auto variant = cell_meaning(raw, {key});
       auto shown = variant.recognized ? std::string(variant.name) : std::string{};
       if (std::string_view(key) == "primary_track_id") shown = raw.empty() || raw == "-1" ? "—" : std::string(raw);
       else if (raw == "NOT_CONFIRMED") shown = "Not confirmed";
       else if (raw.empty() || raw == "NONE") shown = "—";
       else if (std::string_view(key) == "cause") shown = cell_screen_text(raw, {"cause"});
       ui::detail_identity(name, shown.empty() ? "See exact values" : shown);
+      if (std::string_view(key) == "sub" && variant.recognized) tip(variant.tooltip);
       if (std::string_view(key) == "primary_track_id" && shown == "—") tip(ctx.str.tr("outcome.no_primary_track"));
     }
     if (fixed && *fixed >= 0) ui::detail_identity("Outcome decided at", time_readout(*fixed));
@@ -1122,12 +1126,10 @@ std::optional<std::size_t> ResultsPanel::draw_table(const char* id, const TextTa
       if (metrics && key == "metric") tip(metric_text(ctx.str, "compare.metric_tip.", t.exact(r, c)).c_str());
       else if (key == "primary_track_id" && value == "—") tip(ctx.str.tr("outcome.no_primary_track"));
       else if (key == "form" && value == "Share" && t.csv().at(r, "metric").starts_with("OCC_"))
-        tip("Time in this beam activity divided by the measured run duration.");
+        tip("Share of the measured run duration spent in this antenna activity.");
       else if (key == "form" && t.exact(r, c) == "RATIO") tip(value == "Mean" ? "Pooled over the whole run: the sum over all samples divided by their number." : "Pooled over the whole run: the total numerator divided by the total denominator.");
-      else if (key == "cause" && (t.exact(r, c) == "F2A" || t.exact(r, c) == "F2B"))
-        tip("The tracker deleted the primary track, the track the evaluator used to score this target.");
       else if (value == "Unavailable") tip("This run did not record this value.");
-      else if (const auto v = variant_text(t.exact(r, c)); v.recognized) tip(v.tooltip);
+      else if (const auto v = cell_meaning(t.exact(r, c), t.columns()[c]); v.recognized) tip(v.tooltip);
     }
     ImGui::PopID();
   }
@@ -1306,7 +1308,7 @@ void ResultsPanel::draw_cause_bars(PanelContext& ctx) {
   }
   tip("Restrict targets to the selected scored population.");
   if (model_.causes().failed && (!cause_ || cause || *cause_ == kFailuresFilter || *cause_ == kEvaluatedFilter)) {
-    ui::same_line_if_fits("Failure cause   Primary deleted outside coverage      ");
+    ui::same_line_if_fits("Failure cause   Primary track deleted near target      ");
     ui::label_control("Failure cause");
     ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x, 15 * ImGui::GetFontSize()));
     if (ui::value_combo("##failure_cause", cause ? outcome_labels[*cause_] : "All")) {
@@ -1419,7 +1421,7 @@ void ResultsPanel::draw_tracks(PanelContext& ctx) {
           if (col.quantity == display::Quantity::TIME) if (auto at = cell_int(exact)) {
             shown = time_readout(*at);
           }
-          const auto value = variant_text(exact);
+          const auto value = cell_meaning(exact, col);
           if (col.name == "bind_target_id") {
             const auto id = cell_int(exact);
             shown = id && *id >= 0 ? recorded_target(model_.files().manifest ? &*model_.files().manifest : nullptr, *id) : "—";

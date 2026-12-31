@@ -1,12 +1,36 @@
-PHAROS paper hash check
-Commit: 3593e77ade47d26f40da20a1b337d8214ff97a1a
-Date: 2026-12-09
-Working directory: source root of a clean clone; $exe is bin\pharos.exe of its win-release build
-Command: python tools/exp/paper_rehash.py --exe $exe
-Archive: results/EXP-PAPER/run_hashes.csv (records of the v1.0.0 build)
-cell30 reruns all 30 runs of the 100-target Static+EDF cell with search disabled.
-run0 reruns run index 0 of each of the 60 cells of both campaigns.
-A run matches when its policy, status, and full SHA-256 result hash equal the archived row.
+PHAROS paper comparison
+Release: v1.1.0
+Sources: src/ has the Git tree 28804d63d33b60c54c137270760871db95e84c47 (git rev-parse v1.1.0:src).
+         Only documents and records were changed after this build.
+Date: 2026-12-31 to 2027-01-01
+Working directory: source root of a clean checkout; $exe is bin\pharos.exe of its win-release build
+Commands: README.md, section "Reproduce all 1,800 runs and the paper tables"
+Archive: results/EXP-PAPER (records of the v1.0.0 build)
 
-cell30: matched=30 mismatched=0 missing=0 total=30
-run0: matched=60 mismatched=0 missing=0 total=60
+1. Runs of both campaigns
+A run matches when its policy, status, and the first 16 hex digits of the SHA-256 digests of the target world (truth),
+schedule (timeline), measurements (meas), and tracks (track) equal its row in stream_hashes.csv.
+  EXP-ALG-LADDER-PAPER: matched=900 mismatched=0 missing=0 total=900
+  EXP-ALG-SCHED-PAPER: matched=900 mismatched=0 missing=0 total=900
+
+2. Evaluation of the runs
+The full result hash also covers the evaluation. It equals run_hashes.csv in 2 of the 1,800 runs.
+For every run, the comparison with the v1.0.0 output behind the archive covered the files below. Apart from the hash itself:
+  summary.csv      NIS_MEAN differs in 1,798 runs. All other metrics are equal.
+  targets.csv      sum_nis differs in the same 1,798 runs. All other columns are equal.
+  quant.csv, eval_events.csv, and gospa.csv (written by 120 runs) are equal byte for byte.
+
+3. Paper tables
+Every estimate equals the archive.
+  context.csv, failure.csv, load_bands.csv, and timing_resources.csv are equal byte for byte.
+  causes.csv       130 of 300 rows: wider confidence limits
+  search.csv       70 of 570 rows: wider confidence limits
+  paired.csv       50 of 705 rows: no confidence interval for INTERVAL_MAX_US
+  exclusions.csv   20 of 105 rows: the same reason in other words
+The limits follow EQ-11-058 in docs/spec/11_evaluation_metrics.md, which is new in v1.1.0. In causes.csv and search.csv
+they belong to failure causes (FAIL_F0_FRAC to FAIL_F3_FRAC) with few failures.
+
+4. Samples of the spot check, read from these runs
+Command: python tools/exp/paper_rehash.py --existing <folder of the runs>
+  cell30: matched=30 mismatched=0 missing=0 total=30
+  run0: matched=60 mismatched=0 missing=0 total=60

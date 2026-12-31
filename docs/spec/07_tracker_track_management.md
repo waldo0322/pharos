@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # 07 Tracking and track management
 
-Describes PHAROS v1.0.1.
+Describes PHAROS v1.1.0.
 
 A [cue](05_target_models.md#mdl-tgt-cue-v1) announces a target and gives its approximate position. The tracker [starts a *track*](#772-cue-handling-cue-ls), an estimate of that target's position and motion.
 
@@ -60,7 +60,7 @@ The **innovation** is a measurement minus its prediction. The **normalized innov
 | $`d_g^2,\ j_g,\ \gamma_3`$ | [Statistic used for the decision](#eq-07-064), deciding mode if any and gate threshold | — |
 | $`P_\gamma,\ P_G`$ | Nominal probability inside the gate threshold under a three-dimensional Gaussian model and the [existence model's](#eq-07-042) assumed probability of assignment given a target detection | — |
 | $`\bar N,\ \rho_{FA}`$ | [Mode mixture density](#eq-07-044) and [false-alarm density](#eq-07-036) in measurement coordinates | m⁻¹ rad⁻² |
-| $`p,\lambda,\tau_{del}`$ | Existence probability, disappearance probability per second and deletion threshold | —, s⁻¹, — |
+| $`p,\lambda,\tau_{del}`$ | Existence probability, probability of disappearance in one second and deletion threshold | — |
 | $`\hat r,\hat B,\hat E,\Delta r`$ | Commanded range, bearing and elevation, and range-bin spacing | m, rad, rad, m |
 | $`\theta_{2w}^B,\theta_{2w}^E,\ h_g`$ | Two-way half-power beamwidths and half-length of the tracking range gate | rad, rad, m |
 | $`\Re,Z,\eta,\eta_k`$ | [Observed SNR, sum over the dwells and corresponding thresholds](06_radar_sensor_model.md#mdl-rad-lookcomb-v1) | — |
@@ -75,7 +75,7 @@ A track passes through the stages below from top to bottom and can end at any of
 | `INIT`, `ACQUIRE` | Enough position measurements (*fixes*) from `INIT` looks to fit position and velocity | Success starts the IMM. `IMMEDIATE` confirms the track then, while the other rules move it to `CONFIRMING`. Failure ends the track with `INIT_FAIL`. | [Initiation](#mdl-trk-init-v1) |
 | `INIT`, `CONFIRMING` | Evidence from `CONFIRM` looks while the IMM is running | Success changes status to `CONFIRMED`. Failure gives `INIT_FAIL`. | [Confirmation](#mdl-trk-confirm-v1) by `M-OF-N` or `EXISTENCE` |
 | `CONFIRMED`, `OFFERED` or `DEFERRED` | A decision on admission | Admission starts service. Rejection ends the track with `REJECT`. The tracker can still delete a deferred track. | The admission layer (L3) or the host |
-| `CONFIRMED`, `ADMITTED` | `TRACK` looks requested by the policy or a [relook](08_resource_management.md#mdl-rrm-relook-v1) | [Operational deletion](#mdl-trk-delete-v1) or withdrawal of service (`SHED`) | Tracker or L3, respectively |
+| `CONFIRMED`, `ADMITTED` | `TRACK` looks requested by the policy | [Operational deletion](#mdl-trk-delete-v1) or withdrawal of service (`SHED`) | Tracker or L3, respectively |
 
 A *management tick* is a periodic check for [deletion](#7103-decision-order-and-effects). A predicted [coverage exit](#mdl-trk-covexit-v1) can end a track at any stage.
 
@@ -177,6 +177,8 @@ With the [range model](06_radar_sensor_model.md#mdl-rad-range-v1) variants `GATE
 
 With the [relative grid](06_radar_sensor_model.md#eq-06-035), a return in the center bin has exactly the commanded range $`\hat r`$. A return in a different bin adds a signed multiple of $`\Delta r`$. Thus the error on the relative grid depends on the command. The filter treats the reported errors as independent across updates, including angular errors from successive dwells with the same pointing.
 
+On the relative grid the filter can therefore state a smaller range error than it has. In a run with 60 aircraft on straight courses and one look per second, the RMS range error after an update was 22 m on the relative grid and 14 m on the fixed grid (`ABS-GRID`). The filter stated 16 m in both cases [D]. Every policy uses the same grid. The size of the effect also depends on the revisit interval and dwell count that the policy chooses.
+
 <a id="eq-07-003"></a>
 **EQ-07-003 Innovation** [A] to use the shortest bearing difference across the azimuth boundary
 
@@ -214,7 +216,7 @@ Two paths have their own rules.
 - **Acquisition.** Take the first unflagged own assignment as a complete fix. Skip flagged assignments and add no second fix, regardless of range use in the table.
 - **Probabilistic association.** For the scheduled track, [EQ-07-035](#eq-07-035) uses all gated detections. A flagged hypothesis contributes its three-coordinate likelihood but keeps the predicted mode state and covariance. For reporting, [7.6.7](#767-experimental-ipda-pda) selects one *representative* detection.
 
-**Which detection does a result describe?** The reported `nis` is the [gate statistic](#eq-07-032) $`d_c^2`$ for range, bearing and elevation. Its dimension `nis_dim` is 3 after every filter update. The [evaluator](11_evaluation_metrics.md#eq-11-021) divides that statistic by the number of components used in the update (`m_dim`).
+**Which detection does a result describe?** The reported `nis` is the [combined gate statistic](#eq-07-032) $`d_c^2`$ for range, bearing and elevation. Its dimension `nis_dim` is 3 after every filter update. The [evaluator](11_evaluation_metrics.md#eq-11-021) receives the statistic over the components used in that update and divides it by their number (`m_dim`). For a full update the two statistics agree for the same detection. With probabilistic association, the evaluator uses all three coordinates of the representative, which can differ from the first gated detection.
 
 | Result | Ordinary assignment | Probabilistic assignment to the scheduled track |
 |---|---|---|
@@ -482,7 +484,7 @@ Replace `<class>` with the class name. Where a cell has two lines, the second ap
 |---|---|---|---|---|---|---|---|---|---|
 | `track_class.<class>.a_lat_max_mps2` | $`a_{lat}`$ | Maximum lateral acceleration | m/s² | `float64` | None<br>68.64655 | (0, 1000]<br>(0, 200] | [Blair and Watson (1996)](C_references.md#blair1996tr), p. 4-1, $`7g_0`$ | [P] | `REFERENCE` |
 | `track_class.<class>.a_lon_max_mps2` | $`a_{lon}`$ | Maximum longitudinal acceleration | m/s² | `float64` | None<br>19.6133 | (0, 1000]<br>(0, 200] | Blair and Watson, p. 4-1, $`2g_0`$ | [P] | `REFERENCE` |
-| `track_class.<class>.v_min_mps` | $`v_{min}`$ | Minimum speed | m/s | `float64` | None<br>251.0 | (0, 8000]<br>(0, 2000] | Match the lower initial speed in the [target group](05_target_models.md#5112-aircraft-eq-05-063) | [A] | `REFERENCE` |
+| `track_class.<class>.v_min_mps` | $`v_{min}`$ | Minimum speed | m/s | `float64` | None<br>251.0 | (0, 8000]<br>(0, 2000] | Match the lower initial speed in the [target group](10_scenarios.md#1037-target-group-schema) | [A] | `REFERENCE` |
 | `track_class.<class>.v_max_mps` | $`v_{max}`$ | Maximum speed | m/s | `float64` | None<br>457.0 | (0, 8000]<br>(0, 3000] | Use target 3's initial speed as the upper limit, Blair and Watson, p. 4-2 | [A] | `REFERENCE` |
 | `track_class.<class>.cv_sigma_frac` | $`\kappa_{CV}`$ | `CV` fraction | — | `float64` | None<br>0.02 | (0, 1] | Keep noise small in straight flight (ADR-0022) | [A] | `REFERENCE` |
 | `track_class.<class>.man_sigma_frac` | $`\kappa_M`$ | `CT` and `CA` fraction | — | `float64` | None<br>0.5 | (0, 2]<br>[0.5, 1] | Allow larger deviations during maneuvers (ADR-0022) | [A] | `REFERENCE` |
@@ -736,7 +738,7 @@ Only the sojourn times of active modes enter the transition matrix. For `ZERO-FI
 | `tracker.imm.mixing` | — | Conversion rule, `ZERO-FILL` for validation only | — | `enum{AUGMENT-OWN, ZERO-FILL}` | AUGMENT-OWN | — | Preserve the destination's estimate of missing components (ADR-0701) | [A] | `REFERENCE` |
 | `tracker.imm.zero_fill_var_omega_rad2ps2` | $`\varsigma_\omega`$ | `ZERO-FILL` turn-rate variance | rad²/s² | `float64` | 0.0304617419787 | (0, 10] | [MathWorks (2026)](C_references.md#mw-switchimm), `switchimm` variance and [MathWorks (2026)](C_references.md#mw-constturn), `constturn` units | [P] + [D] | `REFERENCE` |
 | `tracker.imm.zero_fill_var_acc_m2ps4` | $`\varsigma_a`$ | `ZERO-FILL` acceleration variance | m²/s⁴ | `float64` | 100.0 | (0, 1e6] | [MathWorks (2026)](C_references.md#mw-switchimm), `switchimm` | [P] | `REFERENCE` |
-| `tracker.imm.single_cv_sigma_mps2` | $`\sigma_v`$ | Single-mode acceleration noise standard deviation | m/s² | `float64` | None; required if `variant MDL-TRK-IMM-v1 = CV` | (0, 500] | Set noise independently in single-mode validation (ADR-0701) | [A] | `REFERENCE` |
+| `tracker.imm.single_cv_sigma_mps2` | $`\sigma_v`$ | Single-mode acceleration noise standard deviation | m/s² | `float64` | None; required if `MDL-TRK-IMM-v1 = CV` | (0, 500] | Set noise independently in single-mode validation (ADR-0701) | [A] | `REFERENCE` |
 
 The following internal constant has no configuration key.
 
@@ -767,7 +769,10 @@ At the end of an `INIT`, `CONFIRM` or `TRACK` look, the tracker decides which tr
 
 ### 7.6.1 Principles
 
-Every live track competes for the detections, including tentative tracks, confirmed tracks awaiting admission and tracks that cannot use what they win. Under `GNN` the [scheduled track](#711-inputs-and-outputs) has no priority. Consider tracks in increasing ID order.
+The [echo model](06_radar_sensor_model.md#mdl-rad-multitgt-v1) determines which tracks enter association for each group, including groups with false alarms.
+
+- With `SUPERPOSE-ALL` (default), consider every live track in increasing ID order, including tentative tracks, confirmed tracks awaiting admission and tracks that cannot use what they win. Under `GNN` the [scheduled track](#711-inputs-and-outputs) has no priority.
+- With `OWN-ECHO`, consider only the scheduled track.
 
 The sensor returns detections in increasing [bin order](06_radar_sensor_model.md#mdl-rad-lookcomb-v1) for each measurement time. The look rule determines how to group them for assignment.
 
@@ -883,7 +888,7 @@ In real arithmetic a center $`\hat r_l`$ passes the range test exactly when the 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
 | <a id="req-trk-011"></a>REQ-TRK-011 | The tracker shall compare $`d_g^2`$ with $`\gamma_3`$ and retain $`d_c^2`$ independently of gate form. | At 16, equality passes and the next larger binary64 statistic fails. Exact gate decisions in [TV-TRK-029](#tv-trk-029) through [TV-TRK-032](#tv-trk-032) and exact pairs in [TV-TRK-033](#tv-trk-033). Bitwise equality of the two statistics for the tested `COMBINED` update. | [test_basic.cpp](../../tests/unit/tracker/test_basic.cpp), [test_gate.cpp](../../tests/unit/tracker/test_gate.cpp) and [test_manager_rules.cpp](../../tests/unit/tracker/test_manager_rules.cpp) `[TST-TRK-011]` |
-| <a id="req-trk-013"></a>REQ-TRK-013 | Range screening shall preserve the assignment obtained by gating all live tracks. | Zero groups with differing assignments in the 300-target case for `MODE-UNION` and `COMBINED`. Both boundary pairs retained and assigned, and zero passing pairs lost on random dwells, for all three forms. | [test_candidate_reduction.cpp](../../tests/unit/tracker/test_candidate_reduction.cpp) and [test_gate.cpp](../../tests/unit/tracker/test_gate.cpp) `[TST-TRK-013]` |
+| <a id="req-trk-013"></a>REQ-TRK-013 | Range screening shall preserve the assignment obtained by gating all [candidate tracks](#761-principles). | Zero groups with differing assignments in the 300-target case for `MODE-UNION` and `COMBINED`. Both boundary pairs retained and assigned, and zero passing pairs lost on random dwells, for all three forms. | [test_candidate_reduction.cpp](../../tests/unit/tracker/test_candidate_reduction.cpp) and [test_gate.cpp](../../tests/unit/tracker/test_gate.cpp) `[TST-TRK-013]` |
 
 <a id="mdl-trk-assoc-v1"></a>
 ### MDL-TRK-ASSOC-v1 Measurement-to-track association
@@ -941,7 +946,7 @@ Pass $`\mathbf C`$ to [CH03 N10](03_execution_semantics.md#31011-n10-munkres-ass
 
 #### 7.6.4 Association for one dwell
 
-The following order determines which pairs reach the solver and which predictions the tracker must keep for later calculations.
+Start with the [candidate tracks](#761-principles) and detections of this group, after any [PDA reservation](#767-experimental-ipda-pda). The following order determines which pairs reach the solver and which predictions to keep.
 
 1. Return no pairs if either input list is empty. Otherwise apply the [coarse gate](#eq-07-033) in track order. Return no pairs if no track survives.
 2. For `MAHAL-LOGDET`, factor **every** detection covariance in bin order before testing any pair.
@@ -983,11 +988,15 @@ After the assignment of a group, first record, in bin order, the [detections tha
 | Another track with a filter, if opportunistic updates are enabled | `OPPORTUNISTIC` | Use the ordinary update, then apply [7.6.6](#766-opportunistic-updates-and-unassociated-detections). |
 | Any other recipient | `CONSUMED` | Leave the track unchanged. No other track can take the detection. |
 
-Each correction follows [7.4.6](#746-procedure) at the measurement time of the group. Report each [update](#7134-records-supplied-by-this-chapter) before proceeding to the next track.
+Under `OWN-ECHO` only the first two rows apply. Detections the scheduled track does not receive remain unassigned (`NONE`).
+
+Each correction follows [7.4.6](#746-procedure) at the measurement time of the group. Report each [update](#7134-records-supplied-by-this-chapter) before proceeding to the next track. For a later group in the same look, predict from the latest posterior. Its gate supplies a new innovation and covariance even when the two groups have the same measurement time.
 
 #### 7.6.6 Opportunistic updates and unassociated detections
 
-An opportunistic update changes a track's estimate without adding an own look. With `tracker.assoc.opportunistic` set to `ON` (default), correct the track with the [selected components](#722-measurements-per-look) of every detection it receives. After the first group of the look in which it receives one, do the following once.
+An opportunistic update changes a track's estimate without adding an own look. With `OWN-ECHO`, `n_opp` and `n_opp_updates` stay zero regardless of `tracker.assoc.opportunistic`.
+
+With `SUPERPOSE-ALL` and `tracker.assoc.opportunistic` set to `ON` (the defaults), correct the track with the [selected components](#722-measurements-per-look) of every detection it receives. After the first group of the look in which it receives one, do the following once.
 
 1. If the track maintains [existence probability](#782-update-timing), apply the hit rule at this group's measurement time.
 2. Reset `consecutive_misses` and the [score drop](#eq-07-056) to zero. Apply the [refit rule](#792-look-samples) without adding a sample for this look.
@@ -1002,9 +1011,9 @@ An **unassigned detection** starts no track. [7.13.4](#7134-records-supplied-by-
 Once the scheduled track has a filter, probabilistic data association (PDA) combines **all** its gated detections into one update. Each detection represents a separate hypothesis about which return came from the target. One further hypothesis allows for none of them to be the target measurement.
 
 1. At configuration, require false alarms `ON`, opportunistic updates `OFF` and a compatible maximum dwell count under the [CH06 association constraints](06_radar_sensor_model.md#mdl-rad-fa-v1). At look end, after checking the angular standard deviations, stop with `E-NUM` (`TRK_PDA_LOOK`) for a `BLAIR-OR` look of two or more dwells if the scheduled track is `CONFIRMING` or `CONFIRMED`.
-2. Use ordinary `GNN` for an acquisition look. Other tracks can only consume detections.
+2. Use ordinary `GNN` for an acquisition look. Only with `SUPERPOSE-ALL` can another track consume a detection.
 3. For the scheduled track in `CONFIRMING` or `CONFIRMED`, test every detection directly by [EQ-07-064](#eq-07-064) with its own covariance. Reserve all passing detections in bin order for that track. This **gate set** is the same for every mode.
-4. Remove the scheduled track even if its gate set is empty, along with any detections in that set. Run [7.6.4](#764-association-for-one-dwell) on the remaining tracks and detections, preserving order. Follow [7.6.5](#765-dwell-groups-and-updates) for unassigned detections and recipient order. At the scheduled track's turn, replace component selection with steps 5–7. An empty gate set gives a missed detection and no filter update.
+4. Remove the scheduled track even if its gate set is empty, along with any detections in that set. Run [7.6.4](#764-association-for-one-dwell) on the remaining candidates and detections, preserving order. With `OWN-ECHO` no candidates remain, so every detection outside the gate set is unassigned. Follow [7.6.5](#765-dwell-groups-and-updates) for unassigned detections and recipient order. At the scheduled track's turn, replace component selection with steps 5–7. An empty gate set gives a missed detection and no filter update.
 5. For a nonempty gate set, check the posterior time as in [7.4.6](#746-procedure). Predict to measurement time, obtain [the detection probability](#eq-07-053) for the commanded look, then compute [EQ-07-036](#eq-07-036) in bin order. Apply [EQ-07-035](#eq-07-035) per mode and use $`\ln D_j`$ as the mode log likelihood in [EQ-07-030](#eq-07-030).
 6. Set the posterior time to measurement time and check the posterior for finiteness before accepting it. Accumulate the factor $`\bar D`$ for [EQ-07-044](#eq-07-044) in mode order using the **predicted** probabilities and the same $`D_j`$. The set counts as one hit.
 7. Choose the detection of smallest $`d_g^2`$ as the **representative**, keeping the first bin on a tie. Its signal statistic enters `y_dwell[0]`, the [SNR history](#7131-trackview) and the estimator sample. [7.2.2](#722-measurements-per-look) says where its `nis` appears and [7.13.5](#7135-track_viewhpp-declarations) when it replaces `meas_last`.
@@ -1095,7 +1104,7 @@ Use the commanded angles $`(\hat B,\hat E)`$, face tilt $`e_b`$ and [broadside s
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
-| `tracker.assoc.opportunistic` | — | Allow another track's look to update the estimate. `OFF` is experimental. | — | `enum{ON, OFF}` | ON | — | Use available neighbor observations (ADR-0029) | [A] | `REFERENCE` |
+| `tracker.assoc.opportunistic` | — | Allow updates from other tracks' looks. No effect on association with `OWN-ECHO`. `OFF` is experimental and required for `IPDA-PDA`. | — | `enum{ON, OFF}` | ON | — | Use available neighbor observations (ADR-0029) | [A] | `REFERENCE` |
 | `tracker.assoc.nonassign_cost_frac` | $`f_c`$ | Unmatched charge as a fraction of the gate threshold for `MAHAL` | — | `float64` | 0.5 | (0, 1] | Balance a boundary match against two unmatched objects ([EQ-07-034](#eq-07-034)) | [A] | `REFERENCE` |
 | `tracker.assoc.cost` | — | Pair cost in `GNN`. `MAHAL-LOGDET` is experimental. | — | `enum{MAHAL, MAHAL-LOGDET}` | MAHAL | — | Rank pairs by the statistic already used for gating (ADR-0029) | [A] | `REFERENCE` |
 
@@ -1274,7 +1283,7 @@ Under either experimental rule, enter `CONFIRMING` and request a `CONFIRM` look.
 1. Confirm on a hit if $`p`$ reaches or exceeds `track_mgmt.confirm.p_confirm`. Requiring a hit on this look [A] prevents confirmation on evidence from another track's look alone (ADR-0033).
 2. Fail if $`p\lt\tau_{del}`$, the deletion threshold of [7.8.4](#784-parameters). Equality leaves the track tentative.
 
-With false alarms `OFF`, the first own confirmation hit suffices whenever the confirmation threshold is at most the upper limit in [EQ-07-045](#eq-07-045).
+The confirmation threshold cannot exceed the upper limit in [EQ-07-045](#eq-07-045). With false alarms `OFF`, the first hit on the track's own confirmation look reaches that limit and suffices for confirmation.
 
 #### 7.7.5 Existence probability at confirmation
 
@@ -1294,14 +1303,14 @@ The evaluator learns of confirmation immediately. In the same microsecond, [`TRA
 | `track_mgmt.confirm.m` | $`M`$ | Hits required by `M-OF-N` | — | `int64` | 2 | [1, 20] | [MathWorks (2026)](C_references.md#mw-trackhistorylogic), confirmation threshold | [P] | `REFERENCE · experimental` |
 | `track_mgmt.confirm.n` | $`N`$ | Look limit for `M-OF-N` | — | `int64` | 3 | [1, 20] | [MathWorks (2026)](C_references.md#mw-trackhistorylogic), confirmation threshold | [P] | `REFERENCE · experimental` |
 | `track_mgmt.confirm.p_confirm` | $`p_{confirm}`$ | Confirmation threshold for `EXISTENCE` | — | `float64` | 0.95 | (0.5, 1) | [MathWorks (2026)](C_references.md#mw-trackerjpda), integrated logic thresholds | [P] | `REFERENCE · experimental` |
-| `track_mgmt.confirm.p_init` | $`p_{init}`$ | Probability on entry to `CONFIRMING` under `EXISTENCE` | — | `float64` | None; required if `variant MDL-TRK-CONFIRM-v1 = EXISTENCE` | (0, 1) | Let the scenario set the confidence in acquisition (ADR-0033) | [A] | `REFERENCE · experimental` |
+| `track_mgmt.confirm.p_init` | $`p_{init}`$ | Probability on entry to `CONFIRMING` under `EXISTENCE` | — | `float64` | None; required if `MDL-TRK-CONFIRM-v1 = EXISTENCE` | (0, 1) | Let the scenario set the confidence in acquisition (ADR-0033) | [A] | `REFERENCE · experimental` |
 
 **Record of MDL-TRK-CONFIRM-v1** ([registry](../../registry/trk.toml))
 
 | Field | Specification |
 |---|---|
 | Variants | `IMMEDIATE` (default) confirms when acquisition succeeds. `M-OF-N` (experimental) counts the hits of further looks. `EXISTENCE` (experimental) tests the existence probability. |
-| Domain and errors | Missing required `track_mgmt.confirm.p_init` gives `E-CFG` (`CFG_REQUIRED`). For active keys require $`\tau_{del}\lt p_{init}\lt p_{confirm}`$, $`M\le N`$ and $`p_0\le 1-\epsilon_p`$ in that order, or report `E-CFG` (`CFG_CROSS_KEY`). |
+| Domain and errors | Missing required `track_mgmt.confirm.p_init` gives `E-CFG` (`CFG_REQUIRED`). For active keys require $`\epsilon_p\lt\tau_{del}\lt p_{init}\lt p_{confirm}\le 1-\epsilon_p`$, $`M\le N`$ and $`p_0\le 1-\epsilon_p`$. A failed check gives `E-CFG` (`CFG_CROSS_KEY`). |
 | Code | [confirmation.cpp](../../src/control/trackmgmt/confirmation.cpp), [track_manager.cpp](../../src/control/trackmgmt/track_manager.cpp), [track_management.cpp](../../src/control/trackmgmt/track_management.cpp) |
 | Tests | [TV-TRK-024](#tv-trk-024), [TST-TRK-016](#tst-trk-016) |
 | Sources | Initialization from the first detection [P], [Blair and Watson (1996)](C_references.md#blair1996tr), p. 5-1. |
@@ -1438,7 +1447,7 @@ This estimate solves the inverse-odds approximation for $`K`$. Determine the act
 
 | Key | Symbol | Meaning | Unit | Type | Default | Allowed range | Source | Tag | Layer |
 |---|---|---|---|---|---|---|---|---|---|
-| `track_mgmt.exist.lambda_per_s` | $`\lambda`$ | Probability of disappearance per second | s⁻¹ | `float64` | 0.0005 | [1e-6, 1e-1] | [EQ-07-046](#eq-07-046) | [D] | `REFERENCE` |
+| `track_mgmt.exist.lambda_per_s` | $`\lambda`$ | Probability of disappearance in one second | — | `float64` | 0.0005 | [1e-6, 1e-1] | [EQ-07-046](#eq-07-046) | [D] | `REFERENCE` |
 | `track_mgmt.exist.tau_del` | $`\tau_{del}`$ | Deletion threshold | — | `float64` | 0.1 | (0, 0.5] | [MathWorks (2026)](C_references.md#mw-trackerjpda), integrated logic thresholds | [P] | `REFERENCE` |
 | `track_mgmt.exist.pg` | $`P_G`$ | Assumed association probability given detection | — | `float64` | 0.99 | [0.9, 1.0] | Keep the penalty independent of gate width ([EQ-07-042](#eq-07-042)) | [A] | `REFERENCE` |
 
@@ -1446,14 +1455,14 @@ The following internal constant has no configuration key.
 
 | Quantity | Value | Purpose |
 |---|---|---|
-| Probability margin $`\epsilon_p`$ (`track_mgmt.exist.p_clamp` in messages) | 1.0e-12 | Keep the odds finite in [EQ-07-045](#eq-07-045) [A] (ADR-0703). |
+| Probability margin $`\epsilon_p`$ | 1.0e-12 | Keep the odds finite in [EQ-07-045](#eq-07-045) [A] (ADR-0703). |
 
 **Record of MDL-TRK-EXIST-v1** ([registry](../../registry/trk.toml))
 
 | Field | Specification |
 |---|---|
 | Variants | `IPDA` (default, only variant) separates existence from state estimation [A] so the same recursion serves both association methods. |
-| Domain and errors | $`0\lt q\lt1`$. The [density check](#mdl-trk-assoc-v1) applies to `GNN` hits with false alarms `ON`. |
+| Domain and errors | $`0\lt q\lt1`$. When its key is active, the deletion threshold must exceed $`\epsilon_p`$ (`E-CFG CFG_CROSS_KEY`). The [density check](#mdl-trk-assoc-v1) applies to `GNN` hits with false alarms `ON`. |
 | Deviations | PRM-012 sets the disappearance probability by [EQ-07-046](#eq-07-046). PRM-702 uses the approximate density in [EQ-07-036](#eq-07-036). PRM-703 replaces the gate probability of 1 in [Kirubarajan et al. (1998)](C_references.md#kirubarajan1998immpdaf), p. 1119 [P], with a configurable value. |
 | Code | [existence.cpp](../../src/control/trackmgmt/existence.cpp), [track_manager.cpp](../../src/control/trackmgmt/track_manager.cpp), [rules.cpp](../../src/core/config/rules.cpp) |
 | Tests | [TV-TRK-009](#tv-trk-009), [TV-TRK-010](#tv-trk-010), [TV-TRK-011](#tv-trk-011), [TV-TRK-021](#tv-trk-021), [TV-TRK-023](#tv-trk-023), [TST-TRK-017](#tst-trk-017) |
@@ -1687,7 +1696,7 @@ To hold the detection input fixed during validation, `DESIGN` always returns `tr
 | `track_mgmt.pdest.window` | $`N_w`$ | Fitting window capacity | — | `int64` | 20 | [3, 200] | Limit the history to recent looks (ADR-0024) | [A] | `REFERENCE` |
 | `track_mgmt.pdest.pd_cap` | $`P_{cap}`$ | Cap for `CMLE-LB` and `MEDIAN5` | — | `float64` | 0.99 | (0.5, 1) | Limit the penalty for a missed detection (ADR-0024) | [A] | `REFERENCE` |
 | `track_mgmt.pdest.fluct` | — | Assumed fluctuation law (`SW1` is experimental) | — | `enum{SW3, SW1}` | SW3 | — | [Blair and Watson (1996)](C_references.md#blair1996tr), eq. (2.9), pp. 2-3 and 4-1 | [P] | `REFERENCE` |
-| `track_mgmt.pd_design` | — | Fixed probability | — | `float64` | None, required for `DESIGN` | (0, 0.99] | Isolate the existence calculation (ADR-0024) | [A] | `REFERENCE` |
+| `track_mgmt.pd_design` | — | Fixed probability | — | `float64` | None; required if `MDL-TRK-PDEST-v1 = DESIGN` | (0, 0.99] | Isolate the existence calculation (ADR-0024) | [A] | `REFERENCE` |
 | `track_mgmt.pdest.median_window` | $`N_m`$ | Maximum sample count for `MEDIAN5` | — | `int64` | 5 | [3, 20] | [Glass et al. (2014)](C_references.md#glass2014optimizing) | [P] | `REFERENCE · experimental` |
 | `track_mgmt.pdest.median_miss_offset_db` | $`\delta_m`$ | Offset for censored samples in `MEDIAN5` | dB | `float64` | 3.0 | [0, 10] | [Glass et al. (2014)](C_references.md#glass2014optimizing) | [P] | `REFERENCE · experimental` |
 
@@ -1716,7 +1725,7 @@ The following internal constants have no configuration keys.
 | <a id="req-trk-018"></a>REQ-TRK-018 | The fitting window shall retain the last $`N_w`$ own samples before the current consecutive missed detections, or all such samples if fewer. | For $`N_w=20`$, exact sample order in both lists at each checkpoint and bit-identical bounds across the two checked intervals without a hit. | [test_pdest.cpp](../../tests/unit/tracker/test_pdest.cpp) `[TST-TRK-020]` |
 | <a id="req-trk-019"></a>REQ-TRK-019 | `CMLE-LB` shall reproduce the fit and probability in [TV-TRK-015](#tv-trk-015). | All five cases within `2e-4` dB for both estimates and absolute `1e-5` for $`\hat P_D`$. | [test_pdest.cpp](../../tests/unit/tracker/test_pdest.cpp) `[TST-TRK-021]` |
 | <a id="req-trk-020"></a>REQ-TRK-020 | The [TST-TRK-018](#tst-trk-018) comparison shall bound, for each of its 64 settings of range, revisit period and dwell count, the probability that the target has a [failure of type `F2A`](11_evaluation_metrics.md#mdl-evl-fail-v1) due to `EXISTENCE` deletion (`FAILED/F2A/EXISTENCE`). | One-sided 95% Clopper–Pearson upper bound at most 1% in every setting, from 3,000 runs of 180 s each. Runs without confirmation count in the denominator. | [test_gate_confirm.py](../../tools/exp/test_gate_confirm.py) `test_cp_upper_tst_trk_018_threshold` and `test_item4_partial_cells` check the boundary and outcome selection with fixtures. |
-| <a id="req-trk-021"></a>REQ-TRK-021 | The forced-loss comparison (CH14 14.5.8) shall bound, for each of its settings with one dwell per look, the median number of consecutive missed detections from the end of the signal to the deletion by `EXISTENCE`. | At most twice the count from [TV-TRK-009](#tv-trk-009) at the single-dwell `SW3` [detection probability](06_radar_sensor_model.md#eq-06-066) for the [mean link SNR](06_radar_sensor_model.md#eq-06-007) with unit pattern gain. | Not tested in v1.0.1. |
+| <a id="req-trk-021"></a>REQ-TRK-021 | The forced-loss comparison (CH14 14.5.8) shall bound, for each of its settings with one dwell per look, the median number of consecutive missed detections from the end of the signal to the deletion by `EXISTENCE`. | At most twice the count from [TV-TRK-009](#tv-trk-009) at the single-dwell `SW3` [detection probability](06_radar_sensor_model.md#eq-06-066) for the [mean link SNR](06_radar_sensor_model.md#eq-06-007) with unit pattern gain. | Not tested in the public suite. |
 
 ## 7.10 Operational deletion
 
@@ -1866,12 +1875,13 @@ This model ends a track whose predicted position has left the region that the ra
 ```
 
 Apply [EQ-04-038](04_coordinates_earth.md#eq-04-038) to the predicted ENU position $`\hat{\mathbf p}^-`$ with the configured waveform's pulse duration $`\tau_e(w)`$.
+Use the [longest dwell](06_radar_sensor_model.md#mdl-rad-dwell-v1) for this test at both look end and the management tick. A target outside a short look's window can still be within tracking coverage.
 
 The following internal constant has no configuration key.
 
 | Quantity | Value | Purpose |
 |---|---|---|
-| Range margin $`m_r`$ | 0 m | Use the whole receive window [A]. |
+| Range margin $`m_r`$ | 0 m | Use the whole potential receive window [A]. |
 
 [Section 7.10.3](#7103-decision-order-and-effects) gives the event for a coverage exit.
 
@@ -1904,7 +1914,7 @@ The [look still counts](#713-event-processing-order). The table shows what chang
 | `pd_hat` | The default estimator keeps its fit until the next own hit or opportunistic update ([7.9.2](#792-look-samples)). The value can still change with the predicted position. |
 | Score drop | On a confirmed track, increases by the term in [EQ-07-056](#eq-07-056). |
 | Status | Decided as after any own look, by the rules for [acquisition](#774-acquisition-look-outcome), [confirmation](#mdl-trk-confirm-v1) or [deletion](#7101-primary-rules). |
-| Next job | The host requests it if the track remains tentative. For a track still in service the policy chooses the next job, subject to the optional [`FAST` relook rule](08_resource_management.md#mdl-rrm-relook-v1). |
+| Next job | The host requests it if the track remains tentative. For a track still in service the policy chooses the next job, including [after a miss](08_resource_management.md#mdl-rrm-relook-v1). |
 
 ### 7.12.2 Predicting a past time
 
@@ -1944,7 +1954,7 @@ Times are in µs. A dash in the unit column marks a code, count, probability or 
 | `n_snr_hist`, `snr_hist` | — | Count and history of the last 20 completed own looks, oldest first. The count starts at zero. Read only the first `n_snr_hist` entries. |
 | `waveform_decl`, `k_decl` | — | Configured waveform ID (8) and class dwell count, independent of the count requested for a particular job. |
 | `cls` | Mixed | Scenario class `id`, dimensionless `weight`, lateral and longitudinal acceleration bounds `a_lat_max_mps2` and `a_lon_max_mps2` in m/s² and speed bounds `v_min_mps` and `v_max_mps` in m/s. |
-| `pending` | Mixed | The unstarted `TRACK` job of the track when the host copies the view. It gives `release_us` ($`r_J`$) and `deadline_us` ($`d_J`$) in µs, resolved dwell count `k` and `started` false. Empty if there is none. |
+| `pending` | Mixed | The unstarted `TRACK` job of the track when the host copies the view. It gives `release_us` ($`r_J`$) and `deadline_us` ($`d_J`$) in µs, resolved dwell count `k` and `started` false. Empty if there is none. For the job's actual cost read `pending_job(id)` and use [`JobView::exec_us`](08_resource_management.md#eq-08-001). |
 | `meas_last` | Mixed | Latest qualifying own measurement, empty until one qualifies. [7.13.5](#7135-track_viewhpp-declarations) gives its fields and replacement rules. |
 
 Each `SnrSample` in `snr_hist` holds `t_start_us` ($`t_s`$, µs), `k` (actual count), `waveform` (first waveform ID), `comb` (`BLAIR_OR` or `NCI`) and six linear power statistics `y` in noise units. The [outcome](#7132-lookoutcome) uses the same convention for `y_dwell`. Entries without a value are `NaN`. For `NCI`, entry 0 holds the assigned sum. For `BLAIR-OR`, each dwell's first assigned value goes at its zero-based index. A probabilistic update supplies only the [representative's](#767-experimental-ipda-pda) value in entry 0.
@@ -2066,7 +2076,7 @@ The tracker writes the events below to `events.csv` and supplies its columns of 
 | `TRACK_CONFIRM` | A track is [confirmed](#775-existence-probability-at-confirmation). |
 | `COVERAGE_EXIT` or `TRACK_DELETE` | A track [ends](#7103-decision-order-and-effects). |
 
-`TRACK_UPDATE` reports $`d_c^2`$ and, if a mode decided the gate, also $`d_g^2`$ with the name of that mode. `TRACK_UPDATE`, `UNASSOCIATED_DETECTION` and `PDEST_UPDATE` need `logging.level` = `L3`. A missed detection and the start of the filter have no separate event. The hashed [`track/1` stream](03_execution_semantics.md#382-canonical-encoding) records them as `MISS` and `INIT_STATE`.
+`TRACK_UPDATE` reports $`d_c^2`$ and, if a mode decided the gate, also $`d_g^2`$ with the name of that mode. `TRACK_UPDATE`, `UNASSOCIATED_DETECTION` and `PDEST_UPDATE` need `logging.level` = `L3`. A missed detection and the start of the filter have no separate event. The hashed [`track/1` stream](12_logs_manifest.md#track1) records them as `MISS` and `INIT_STATE`.
 
 After [look processing](#713-event-processing-order), report [assignments](#765-dwell-groups-and-updates) with their track IDs in `detections.csv` in sensor return order, dwell lists first and the integrated list last.
 
@@ -2106,7 +2116,7 @@ The files below give the inputs and expected values. A scaled tolerance multipli
 | <a id="tv-trk-008"></a>TV-TRK-008 | `MAHAL` assignment pairs in order and total cost | Exact pairs, absolute `5e-7` for cost | [test_assoc.cpp](../../tests/unit/tracker/test_assoc.cpp) `[TV-TRK-008]` |
 | <a id="tv-trk-009"></a>TV-TRK-009 | Count to deletion by recurrence and approximation, and probability of false deletion by dynamic programming, including a fixed count of six | Exact counts, absolute `1e-5` for probabilities and 0.05 or 0.005 percentage points for fixed counts | [test_exist.cpp](../../tests/unit/tracker/test_exist.cpp) `[TV-TRK-009]` |
 | <a id="tv-trk-010"></a>TV-TRK-010 | Existence before and after updates, deletion step and independence from the gate threshold at fixed $`P_G`$ | Relative `1e-10`, exact step and identical bits across gate thresholds | [test_exist.cpp](../../tests/unit/tracker/test_exist.cpp) `[TV-TRK-010]`, [test_manager_rules.cpp](../../tests/unit/tracker/test_manager_rules.cpp) `[TV-TRK-010]` |
-| <a id="tv-trk-011"></a>TV-TRK-011 | Decay rate, bound and largest probability in the comparison grid | Relative `1e-12` for rate and bound, absolute `5e-4` percentage points for maximum | [test_exist.cpp](../../tests/unit/tracker/test_exist.cpp) `[TV-TRK-011]` |
+| <a id="tv-trk-011"></a>TV-TRK-011 | Probability of disappearance, bound and largest probability in the comparison grid | Relative `1e-12` for probability and bound, absolute `5e-4` percentage points for maximum | [test_exist.cpp](../../tests/unit/tracker/test_exist.cpp) `[TV-TRK-011]` |
 | <a id="tv-trk-012"></a>TV-TRK-012 | Single-dwell `SW3` mean SNR, density, log density, survival and log cumulative probability | Relative `1e-12` for SNR and `1e-10` otherwise | [test_pdest.cpp](../../tests/unit/tracker/test_pdest.cpp) `[TV-TRK-012]` |
 | <a id="tv-trk-013"></a>TV-TRK-013 | Eight `SW1` and `SW3` log densities and cumulative probabilities | Absolute `1e-9` for logs, relative `1e-9` for probabilities | [test_pdest.cpp](../../tests/unit/tracker/test_pdest.cpp) `[TV-TRK-013]` |
 | <a id="tv-trk-014"></a>TV-TRK-014 | Planning probabilities for both look rules, both fluctuation laws and five dwell counts, `SW3` `NCI` against the cumulative distribution and two invalid counts | Absolute `1e-6` for tables and `1e-9` for distribution agreement, exact status | [test_pdest.cpp](../../tests/unit/tracker/test_pdest.cpp) `[TV-TRK-014]` |
@@ -2173,5 +2183,3 @@ CH14 14.5.10 covers the filter consistency criterion for [TST-TRK-024](#tst-trk-
 ## 7.15 Open items
 
 The list of open review questions has no public text.
-
-The code, the tests and the registry cite items of that list by number. Their subjects stand in [7.7.3](#773-least-squares-initiation) (item 8, straight-line fit), [7.3.6](#736-process-noise-magnitudes) (22, turn noise), [MDL-TRK-GATE-v1](#mdl-trk-gate-v1) (26, closely spaced targets), [EQ-07-044](#eq-07-044) (28, target density) and [TST-TRK-011](#tst-trk-011) (29, random reference cases for the gate).

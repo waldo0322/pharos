@@ -110,7 +110,7 @@ TEST_CASE("EQ-04-023, EQ-04-024: sphere placement round trip (REQ-GEO-009 unit p
 }
 
 TEST_CASE("TV-GEO-021: Blair target 1 geometry (information)", "[geo][earth][tv]") {
-  // flat earth elevation
+  // The flat value uses the 80 km slant range as the horizontal distance.
   CHECK(abs_close(r2d(std::atan2(1260.0, 80000.0)), 0.902334, 1e-6));
   // curved: the arc distance whose slant range is 80 km, by bisection as in tv_geo_earth.py
   const geo::Site s = geotest::site_deg(0, 0, 0);
@@ -189,7 +189,7 @@ TEST_CASE("TV-GEO-015: curvature drop and Gauss sphere error EQ-04-023, EQ-04-02
 }
 
 TEST_CASE("EQ-04-025 domain at the latitude limit (4.2.3 [D])", "[geo][earth]") {
-  // site latitude 85 deg: every point within an arc of 200 km keeps |k x u| >= 0.0560
+  // At latitude 85 deg the smallest sampled |k x u| on the 200 km circle is about 0.05598.
   const geo::Site s = geotest::site_deg(85.0, 0.0, 0.0);
   double worst = 1.0;
   for (int i = 0; i < 3600; ++i) {

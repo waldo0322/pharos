@@ -4,8 +4,7 @@
 // only (CH13 13.2.15), so a live run and a replay of its two resolved files give the same constants.
 //
 // The members are those of the 13.3b.4 table (the GUI model src/gui/model/run_static.hpp has the same names), with
-// one difference: the resolved gui.* keys are carried as the [gui] table of C, because the typed GUI parameter
-// structure belongs to sim_gui, which sim_app cannot name (CH02 2.1.3).
+// one difference. Display values travel as a TOML table because GuiParams belongs to sim_gui (CH02 2.1.3).
 #pragma once
 
 #include <cstdint>
@@ -29,8 +28,9 @@ struct UnitConfigs;
 
 struct RadarStatic {           // values of the waveform radar.waveform.id
   double tau_e_us = 0.0;       // tau_e of the waveform
-  double r_min_m = 0.0;        // R_min, R_max of CH04 EQ-04-037
+  double r_min_m = 0.0;        // R_min, R_max of CH04 EQ-04-037 for the shortest dwell
   double r_max_m = 0.0;
+  double r_max_long_m = 0.0;   // R_max for the longest dwell
   std::vector<double> eta;     // eta table, index k - 1 (k = 1 .. k_max)
   double b_max_rad = 0.0;      // field-of-view limits B_max, E-bar_max, tilt e_b, alpha_f
   double e_max_rad = 0.0;
@@ -91,7 +91,7 @@ struct RunStatic {
   std::vector<std::string> exploratory_reasons;   // CH12 Algorithm 12.3 (filled by the manifest side)
   // time
   Time t_end_us = 0;
-  Time t_d_us = 0;
+  Time t_d_us = 0;                    // radar.dwell_time_us, the shortest dwell
   std::int32_t k_max = 0;
   Time t_min_us = 0;
   Time t_sw_us = 0;
@@ -101,16 +101,16 @@ struct RunStatic {
   std::vector<ClassStatic> classes;
   double tau_del = 0.0;               // track_mgmt.exist.tau_del
   std::vector<TargetStatic> targets;  // TargetId order
-  std::vector<PluginStatic> plugins;  // plug-in order; counter_names are filled by the run (plug-in metadata)
+  double target_range_max_m = 0.0;    // largest slant range of a target inside the coverage, for display scales
+  std::vector<PluginStatic> plugins;  // plug-in order; the caller supplies short_name and counter_names
   std::vector<ModelStatic> models;    // registry items used, with variants
   std::vector<double> rt_quantiles;         // evaluation.rt.quantiles
   std::vector<double> maneuver_thr_mps2;    // evaluation.acc.maneuver_thr_mps2
-  serial::TomlValue gui;              // the [gui] table of C (every resolved gui.* key)
+  serial::TomlValue gui;              // optional display values for GuiParams
 };
 
 // The run constants from C, S and the unit configurations made from them (unit_config.hpp). policy_name,
-// run_rel_path, log_level and the plug-ins' counter names are left for the caller: they come from the plug-in host
-// and from the run specification.
+// run_rel_path and the plug-ins' short names and counter names come from the caller.
 RunStatic build_run_static(const core::config::ResolvedConfig& c, const world::scenario::ResolvedScenario& s,
                            const UnitConfigs& units);
 
@@ -119,14 +119,17 @@ struct ResolvedRunFiles {
   std::filesystem::path run_folder;
   std::string_view config_resolved;     // bytes of config.resolved.toml
   std::string_view scenario_resolved;   // bytes of scenario.resolved.toml
+  const serial::Value* models = nullptr;  // model selections recorded in the manifest
 };
 
 // Replay form (CH13 13.2.15, CH02 2.4.5: replay calls the same function with the two resolved files of the run
 // folder): C again from config.resolved.toml (stages S0 - S2 in memory with the M and r the file holds, CH10
-// REQ-SCN-007: the resolved file gives the same run), S again by stage S3, which must reproduce scenario.resolved.toml
-// byte for byte, the unit configurations, then build_run_static above. The fields the live run takes from the plug-in
-// host and the run specification are left for the caller as above. nullopt and *error when a stage rejects or S
-// differs.
+// REQ-SCN-007: the resolved file gives the same run), S again by stage S3, the unit configurations, then
+// build_run_static above. S must reproduce scenario.resolved.toml, except that the saved file may name the sole variant
+// of an item and may lack a setting that S2 supplies now and the saved configuration lacks too.
+// The fields the live run takes from the plug-in host and the run specification are left for the caller as above.
+// nullopt and *error when a stage rejects or S differs. The text begins with the name of the file. After
+// "config.resolved.toml: " it gives the refused setting with its value and the reason in plain words.
 std::optional<RunStatic> build_run_static(const ResolvedRunFiles& files, const core::config::Schema& schema,
                                           const core::registry::Registry& registry,
                                           const core::config::RegistrationTable& plugins, std::string_view version,

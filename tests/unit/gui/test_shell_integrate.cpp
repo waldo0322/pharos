@@ -281,6 +281,21 @@ TEST_CASE("session.out_root: set_out_root in the 13.3.1 states, the root of ever
   CHECK(r.launcher.requests.back().out_root == "F:/other");
 }
 
+TEST_CASE("A jump in one run does not move the timeline of the next run", "[gui_shell][integrate]") {
+  DemoRig r;
+  r.open_ready();
+  r.run_to_finished();
+  r.core->seek_time(1'500'000);
+  r.frame();
+  REQUIRE(r.core->view().seek_us == 1'500'000);
+  r.core->raise(GuiEvent::RERUN_SAME, {});
+  REQUIRE(r.until([&] { return r.core->dialog().has_value(); }));
+  r.core->answer_dialog(true, Choice::OTHER_ROOT, "F:/other");
+  REQUIRE(r.until_state(GuiState::FINISHED));
+  r.frame();
+  CHECK(r.core->view().seek_us < 0);
+}
+
 TEST_CASE("seek_time: the view model carries the request; in REPLAY the replay clock moves", "[gui_shell][integrate]") {
   DemoRig r;
   r.frame();
@@ -335,7 +350,7 @@ TEST_CASE("Comparison setup keeps a queued close at the end of the frame", "[gui
   CHECK(r.core->state() == GuiState::EMPTY);
 }
 
-TEST_CASE("13.3.1: OPEN_RUN applies the run's gui.* once the replay index is ready; a refused open says why",
+TEST_CASE("13.3.1: OPEN_RUN applies the run's display constants once the replay index is ready; a refused open says why",
           "[gui_shell][integrate][13.3.1]") {
   DemoRig r;
   r.replay.gui.ppi_wedge_count = 7;
@@ -452,7 +467,7 @@ TEST_CASE("A confirmed close keeps the displayed editor evidence until the next 
   CHECK(preview.expired());
 }
 
-TEST_CASE("13.2.5 wedges: the last gui.ppi.wedge_count dwells, also while the store holds fewer",
+TEST_CASE("13.2.5 wedges: the last ppi_wedge_count dwells, also while the store holds fewer",
           "[gui_shell][integrate][13.2.5]") {
   RecordStores stores;
   GuiParams p;
@@ -490,6 +505,34 @@ TEST_CASE("13.2.5 wedges: the last gui.ppi.wedge_count dwells, also while the st
   REQUIRE(vm.wedges.size() == 4);
   CHECK(vm.wedges.front().t_us == 3000);
   CHECK(vm.wedges.back().t_us == 6000);
+}
+
+TEST_CASE("The view of a run that ended after its last snapshot keeps the time of that snapshot", "[gui_shell][integrate]") {
+  // At real-time speed the display time runs on from the snapshot of 1.4711 s towards the next event at 1.5 s.
+  RunStatic rs;
+  rs.t_end_us = 5'000'000;
+  Snapshot snap;
+  snap.head.run_static = &rs;
+  snap.head.t_us = snap.head.anchor_t_us = 1'471'100;
+  snap.head.t_next_us = 1'500'000;
+  snap.head.speed_pm = 1000;
+  RecordStores stores;
+  LiveViewBuilder b;
+  ViewModel vm;
+  const auto shown = [&](GuiState state) {
+    b.build(vm, &snap, stores, false, 10'000, DisplayState{}, state);
+    return vm.t_disp_us;
+  };
+  CHECK(shown(GuiState::RUNNING) == 1'481'100);
+  CHECK(shown(GuiState::ABORTED) == 1'471'100);
+  CHECK(shown(GuiState::FINISHED) == 1'471'100);
+  // A snapshot of the end has the end of the run, or the time of its stop.
+  snap.head.boundary = Boundary::END;
+  snap.head.run_state = RunState::FINALIZING;
+  CHECK(shown(GuiState::FINISHED) == 5'000'000);
+  snap.head.t_us = 1'504'900;
+  snap.head.stop = StopInfo{1'504'900, std::nullopt, "STOP_USER", "stopped"};
+  CHECK(shown(GuiState::ABORTED) == 1'504'900);
 }
 
 TEST_CASE("the shell propagates the demo services flag to the run view", "[gui_shell][integrate]") {

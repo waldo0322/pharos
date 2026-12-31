@@ -30,7 +30,7 @@ double exist_hit_fa_on(double p_minus, double dbar) noexcept {
 }
 
 double dbar_gnn(double pd, double pg, double n_gauss, double n_t, double rho_fa) noexcept {
-  // SPEC-GAP: EQ-07-044 gives no order; (1 - pd pg) + (pd N) / (n_t rho) is used.
+  // EQ-07-044: add the detection term to the missed-detection term.
   return (1.0 - pd * pg) + (pd * n_gauss) / (n_t * rho_fa);
 }
 

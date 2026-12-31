@@ -3,8 +3,7 @@
 // (tables of 7.2.5, 7.3.7, 7.4.7, 7.6, 7.6.8, 7.7.4, 7.7.5, 7.8.4, 7.9.7, 7.10.4) with the spec defaults, the
 // internal constants of CH07 (layer INTERNAL: no configuration keys), and the read-only radar constants the tracker
 // needs (RadarInfo, read through plugin::RadarView in the product).
-// SPEC-GAP: CH07 names no file for its parameter structure; the keys are grouped here as plain structs, one member
-// per key, which the resolved-config -> unit-config step of the run assembler fills (CH02 2.4.5).
+// The run assembler fills these parameters from the resolved configuration.
 #pragma once
 
 #include <array>
@@ -93,6 +92,7 @@ struct TrackerConfig {
   AssocCost cost = AssocCost::MAHAL;
   AssocVariant assoc = AssocVariant::GNN;
   bool false_alarms_on = false;        // MDL-RAD-FA-v1 (CH06); decides EQ-07-043 or EQ-07-044
+  bool own_echo = false;               // MDL-RAD-MULTITGT-v1:OWN-ECHO (CH06): a look updates its own track only
   // 7.7.4, 7.7.5
   ConfirmVariant confirm = ConfirmVariant::IMMEDIATE;
   std::int64_t init_dwells = 1;

@@ -29,7 +29,7 @@ namespace sim::app {
 
 // <out_root>/h<hex12(H_cfg)> of EQ-13-006 (Algorithm 13.4 step 1). out_root is UTF-8; a relative one is taken against
 // base_dir (13.6.2: relative to the deploy root). A root that ends in a separator gets no second one.
-// SPEC-GAP: without a recorded H_cfg (empty config_hash) the output root itself is used.
+// Use the output root itself if config_hash has fewer than 12 characters.
 std::filesystem::path gui_out_folder(std::string_view out_root_utf8, std::string_view config_hash,
                                      const std::filesystem::path& base_dir);
 

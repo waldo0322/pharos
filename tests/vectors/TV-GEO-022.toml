@@ -8,7 +8,7 @@ tag = "D"
 
 [meta.generator]
 script = "tools/python/ch04/tv_geo_checks.py"
-script_sha256 = "96ec89708e560eb0e3fc35c1150736cdd7f2128625953adf131a85656327f7ca"
+script_sha256 = "b1cca96be88200e4976b1111f336ee7109b41590b62be3b9a2a150bc77ef3f1d"
 env = { python = "3.12.7", mpmath = "1.3.0" }
 
 [[case]]

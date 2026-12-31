@@ -126,10 +126,10 @@ constexpr std::string_view kTok_events_event[] = {
     "RUN_START", "CFG_WARNING", "TRUTH_SPAWN", "TRUTH_END", "CUE", "TRACK_INIT", "TRACK_CONFIRM", "TRACK_DELETE",
     "COVERAGE_EXIT", "TRACK_REJECT", "TRACK_SHED", "PLUGIN_ERROR", "PLUGIN_COUNT", "WARNING", "ERROR",
     "SCENARIO_END", "RUN_END", "CLAMP_MIN_REVISIT", "DEADLINE_MISS", "JOB_DISCARD", "JOB_CANCEL", "JOB_UNSERVED",
-    "STOP_START", "STOP_END", "DECISION_REPORT", "BLOCK_START", "BLOCK_END", "PLAN_REJECT", "RELOOK_ADVANCE",
-    "RELOOK_CREATE", "JOB_REQUEST", "JOB_UPDATE", "PLAN_SUBMIT", "PLAN_UNFIX", "LOOK_START", "LOOK_END",
-    "JOB_RELEASE", "HOOK_LOOK_COMPLETE", "HOOK_TRACK_DELETED", "HOOK_TRACK_CONFIRMED", "HOOK_JOB_DISCARDED",
-    "FRAME_BOUNDARY", "PLUGIN_TIMER", "TRACK_UPDATE", "UNASSOCIATED_DETECTION", "PDEST_UPDATE", "TRACK_ADMISSION"};
+    "STOP_START", "STOP_END", "DECISION_REPORT", "BLOCK_START", "BLOCK_END", "PLAN_REJECT", "JOB_REQUEST",
+    "JOB_UPDATE", "PLAN_SUBMIT", "PLAN_UNFIX", "LOOK_START", "LOOK_END", "JOB_RELEASE", "HOOK_LOOK_COMPLETE",
+    "HOOK_TRACK_DELETED", "HOOK_TRACK_CONFIRMED", "HOOK_JOB_DISCARDED", "FRAME_BOUNDARY", "PLUGIN_TIMER",
+    "TRACK_UPDATE", "UNASSOCIATED_DETECTION", "PDEST_UPDATE", "TRACK_ADMISSION"};
 constexpr std::string_view kTok_events_source[] = {
     "ENGINE", "TARGET_SIM", "SENSOR", "TRACKER", "TRACK_MGMT", "HOST_JOB", "DISPATCHER", "SEARCH_MGR", "PLUGIN",
     "EVALUATOR"};
@@ -309,6 +309,7 @@ constexpr ColumnSpec kCols_looks[] = {
     {"man1", ColType::BOOL, true, {}},
     {"man2", ColType::BOOL, true, {}},
     {"man3", ColType::BOOL, true, {}},
+    {"dwell_us", ColType::INT64, false, {}},
 };
 
 constexpr ColumnSpec kCols_quant[] = {
@@ -577,7 +578,7 @@ constexpr FileSchema kSchemas[] = {
      "run,t_us,gospa_m,loc_m,miss_m,false_m,n_tracks,n_truth,n_assigned"},
     {file_id::kGridErr, "grid_err.csv", "grid_err", "1.0", 2, kCols_grid_err,
      "run,target_id,t_us,t_rel_us,track_id,e2_pos_m2,e2_vel_m2ps2,e2_acc_m2ps4"},
-    {file_id::kLooks, "looks.csv", "looks", "1.0", 2, kCols_looks,
+    {file_id::kLooks, "looks.csv", "looks", "1.1", 2, kCols_looks,
      "run,job_id,task_kind,track_id,look_no,job_state,end_cause,t_req_us,release_req_us,release_us"
      ",deadline_us,start_us,end_us,t_term_us,lateness_us,start_delay_us,interval_us,rel_deadline_us,k"
      ",clamped,next_release_us,next_deadline_us,next_k,next_waveform,n_decisions,wf0,wf1,wf2,wf3,wf4,wf5"
@@ -590,7 +591,7 @@ constexpr FileSchema kSchemas[] = {
      ",truth_aim_b_rad,truth_aim_e_rad,aim_err_r_m,aim_err_b_rad,aim_err_e_rad,aim_err_cross_m"
      ",aim_err_b_bw,aim_err_e_bw,truth_t_us,truth_p_e_m,truth_p_n_m,truth_p_u_m,truth_v_e_mps"
      ",truth_v_n_mps,truth_v_u_mps,truth_a_mps2,est_err_pos_m,est_err_vel_mps,nees3,nees6,f1_pre_ok"
-     ",f1_lost,man0,man1,man2,man3"},
+     ",f1_lost,man0,man1,man2,man3,dwell_us"},
     {file_id::kQuant, "quant.csv", "quant", "1.0", 0, kCols_quant,
      "run,e,value,count"},
     {file_id::kSummary, "summary.csv", "summary", "1.0", 0, kCols_summary,

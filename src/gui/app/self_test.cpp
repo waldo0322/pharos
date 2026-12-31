@@ -206,7 +206,7 @@ void SelfTest::captured(const std::string& error) {
   go(Phase::STOP);
 }
 
-int SelfTest::report(const ShellCore& core, const ShellUi& ui, bool window_never_shown, bool session_first_run_ok,
+int SelfTest::report(const ShellCore& core, const ShellUi&, bool window_never_shown, bool session_first_run_ok,
                      const std::string& session_detail) {
   int failures = 0;
   std::printf("GUI_SHELL_SELF_TEST frames=%d\n", frame_);

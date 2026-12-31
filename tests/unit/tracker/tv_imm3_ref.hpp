@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Reference rows of the CV-CT-CA and CV-CA IMM runs on the TV-TRK-006 measurements (both mixing rules), from
-// the CH07 Python reference trk_ref.py. Per row: set (0
-// CV-CT-CA, 1 CV-CA), mixing (0 AUGMENT-OWN, 1 ZERO-FILL), t (s), then mu^- (3), mu (3), combined x (6),
+// an independent Python calculation outside this repository. Per row: set (0 CV-CT-CA, 1 CV-CA),
+// mixing (0 AUGMENT-OWN, 1 ZERO-FILL), t (s), then mu^- (3), mu (3), combined x (6),
 // sqrt diag P (6), CT omega, CA acceleration east and up.
 #pragma once
 

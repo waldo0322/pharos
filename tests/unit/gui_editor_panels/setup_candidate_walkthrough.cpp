@@ -16,12 +16,14 @@
 #include <vector>
 #include <thread>
 
+#include "capture_environment.hpp"
 #include "app/platform/platform.hpp"
 #include "app/plugin_table.hpp"
 #include "app/run_launcher.hpp"
 #include "core/config/schema.hpp"
 #include "core/hash/sha256.hpp"
 #include "core/registry/embedded.hpp"
+#include "core/utf8_path.hpp"
 #include "generated/build_info.hpp"
 #include "gui/app/gui_main.hpp"
 #include "gui/app/shell_ui.hpp"
@@ -43,7 +45,7 @@ class CandidateWalkthrough final : public IGuiScript {
       if (!frames_++) {
         if (step_ == 0) core.change_policy_for_comparison(baseline_);
         if (step_ == 1) {
-          if (!relocate_fixture(fs::u8path(baseline_),dir_ / "relocated-a")) return;
+          if (!relocate_fixture(sim::core::path_from_utf8(baseline_),dir_ / "relocated-a")) return;
           core.retry_candidate();
         }
         if (step_ == 2 && !core.locate_trial_source(utf8_from_wide((dir_ / "relocated-a").wstring()))) fail("Unable to restore the private baseline.");
@@ -87,8 +89,8 @@ class CandidateWalkthrough final : public IGuiScript {
         else if (review_ == 5) activate_in("##workspaces","Setup");
         else if (review_ == 6) activate_in("##workspaces","Back to comparison setup");
         else if (review_ == 7) {
-          if (const auto* run = _wgetenv(L"PHAROS_CANDIDATE_PICKER_RUN")) {
-            picker_run_ = fs::absolute(run).lexically_normal();
+          if (const auto run = setup_capture::environment(L"PHAROS_CANDIDATE_PICKER_RUN")) {
+            picker_run_ = fs::absolute(*run).lexically_normal();
             auto root = picker_run_.parent_path().parent_path();
             const auto name = root.filename().wstring();
             if (name.size() == 13 && name.front() == L'h') root = root.parent_path();
@@ -172,10 +174,10 @@ class CandidateWalkthrough final : public IGuiScript {
           }
           const auto folder = runctl::run_folder(utf8_from_wide(root.wstring()),core.config_hash(),id.scenario_id,id.master_seed,id.run_index);
           if (!folder) { fail("No destination for the shortened copy."); break; }
-          collision_ = fs::u8path(*folder);
+          collision_ = sim::core::path_from_utf8(*folder);
           if (fs::exists(collision_)) { fail("The capture requires a fresh trial directory."); break; }
           fs::create_directories(collision_.parent_path());
-          fs::copy(fs::u8path(baseline_),collision_,fs::copy_options::recursive);
+          fs::copy(sim::core::path_from_utf8(baseline_),collision_,fs::copy_options::recursive);
           core.session_file().start_paused = true;
           core.set_speed(0);
           core.raise(GuiEvent::START,{});
@@ -306,7 +308,7 @@ class CandidateWalkthrough final : public IGuiScript {
         frame = "protected-baseline";
       if (step_ == 5 && core.dialog() && has("Existing run") && has("Open existing results") && core.dialog()->kind == DialogKind::OVERWRITE) frame = "existing-run-question";
       if (step_ == 6 && ui.workspace() == Workspace::Results && has("Evaluated targets") &&
-          fs::u8path(ui.report().source_folder).lexically_normal() == collision_.lexically_normal())
+          sim::core::path_from_utf8(ui.report().source_folder).lexically_normal() == collision_.lexically_normal())
         frame = "existing-run-report";
       if (step_ == 7 && ui.workspace() == Workspace::Setup && has("Start run B") && core.baseline_intact())
         frame = "returned-from-existing-report";
@@ -321,7 +323,7 @@ class CandidateWalkthrough final : public IGuiScript {
           core.session_file().out_root == utf8_from_wide((dir_ / "new-root").wstring()) && has("Start run B"))
         frame = "changed-destination";
       if (step_ == 13 && core.session().outcome() && core.session().outcome()->result.status == RunStatus::OK &&
-          fs::u8path(core.session().outcome()->run_folder).lexically_normal() == preview_destination_ &&
+          sim::core::path_from_utf8(core.session().outcome()->run_folder).lexically_normal() == preview_destination_ &&
           ui.report().source_folder == core.session().outcome()->run_folder && has("new-root") &&
           ui.workspace() == Workspace::Results && has("Open comparison") && has("Evaluated targets") &&
           core.baseline_intact() && fs::is_regular_file(collision_ / "DONE"))
@@ -400,7 +402,7 @@ class CandidateWalkthrough final : public IGuiScript {
       }
       return {};
     }
-    if (_wgetenv(L"PHAROS_CANDIDATE_SETUP_CAPTURE") && step_ == 4) {
+    if (setup_capture::environment(L"PHAROS_CANDIDATE_SETUP_CAPTURE") && step_ == 4) {
       if (!hover_phase_) {
         start_position_ = ui.report().setup_button_center;
         hover_phase_ = 1;
@@ -421,7 +423,7 @@ class CandidateWalkthrough final : public IGuiScript {
       const auto id = core.identity();
       const auto path = runctl::run_folder(core.session_file().out_root,core.config_hash(),id.scenario_id,id.master_seed,id.run_index);
       if (!path) { fail("Missing candidate destination after choosing a new folder"); return {}; }
-      preview_destination_ = fs::u8path(*path).lexically_normal();
+      preview_destination_ = sim::core::path_from_utf8(*path).lexically_normal();
     }
     ++step_;
     matched_frames_ = 0;
@@ -432,8 +434,8 @@ class CandidateWalkthrough final : public IGuiScript {
   bool done() const override {
     if (repairs_) return failed_ || step_ >= 5;
     if (!picker_run_.empty() && review_ == 9) return true;
-    const bool setup_only = _wgetenv(L"PHAROS_CANDIDATE_SETUP_CAPTURE") != nullptr;
-    const bool short_run = setup_only && _wgetenv(L"PHAROS_CANDIDATE_SHORT_RUN");
+    const bool setup_only = setup_capture::environment(L"PHAROS_CANDIDATE_SETUP_CAPTURE").has_value();
+    const bool short_run = setup_only && setup_capture::environment(L"PHAROS_CANDIDATE_SHORT_RUN");
     return failed_ || (different_ ? step_ >= (setup_only ? 13u : 14u) : step_ >= (short_run ? 16u : 11u));
   }
   int report(const ShellCore&,const ShellUi&,bool hidden,bool,const std::string&) override {
@@ -448,17 +450,17 @@ class CandidateWalkthrough final : public IGuiScript {
       core.raise(GuiEvent::EDIT_VALUE,args);  // Use saved policy
     } else if (step_ == 2) core.reset_candidate();
     else if (step_ == 4) {
-      const auto a = fs::u8path(baseline_);
+      const auto a = sim::core::path_from_utf8(baseline_);
       const auto alias = a / ".." / a.filename();
       if (!core.set_out_root(utf8_from_wide(alias.wstring()))) { fail("Cannot select the protected test root"); return; }
       core.raise(GuiEvent::START,{});
     } else if (step_ == 5) {
-      const auto a = fs::u8path(baseline_);
+      const auto a = sim::core::path_from_utf8(baseline_);
       const auto root = dir_ / "occupied";
       const auto id = core.identity();
       const auto derived = runctl::run_folder(utf8_from_wide(root.wstring()),core.config_hash(),id.scenario_id,id.master_seed,id.run_index);
       if (!derived) { fail("Missing candidate run folder"); return; }
-      collision_ = fs::u8path(*derived);
+      collision_ = sim::core::path_from_utf8(*derived);
       fs::create_directories(collision_.parent_path());
       fs::copy(a,collision_,fs::copy_options::recursive);
       core.set_out_root(utf8_from_wide(root.wstring()));
@@ -498,11 +500,11 @@ class CandidateWalkthrough final : public IGuiScript {
         return;
       }
   }
-  bool intro() const { return !different_ && _wgetenv(L"PHAROS_CANDIDATE_SETUP_CAPTURE") && intro_ < 3; }
+  bool intro() const { return !different_ && setup_capture::environment(L"PHAROS_CANDIDATE_SETUP_CAPTURE") && intro_ < 3; }
   bool review_candidate() const {
-    return _wgetenv(L"PHAROS_CANDIDATE_SETUP_CAPTURE") && step_ == 1 && review_ < (different_ ? 4u : 9u);
+    return setup_capture::environment(L"PHAROS_CANDIDATE_SETUP_CAPTURE") && step_ == 1 && review_ < (different_ ? 4u : 9u);
   }
-  bool repairs_ = _wgetenv(L"PHAROS_CANDIDATE_REPAIR_CAPTURE") != nullptr;
+  bool repairs_ = setup_capture::environment(L"PHAROS_CANDIDATE_REPAIR_CAPTURE").has_value();
   fs::path source_, picker_run_;
   unsigned intro_ = 0, hover_phase_ = 0, hover_frame_ = 0;
   unsigned review_ = 0;
@@ -556,7 +558,7 @@ int wmain(int argc,wchar_t** argv) {
   auto setup = sim::app::gui_engine_setup(*schema,*registry,sim::app::registration_table(),sim::platform::deploy_root(),
       std::string(sim::build_info::kSpecVersion),sim::hash::to_hex(sim::hash::sha256(bytes)),fma);
   auto baseline = fs::absolute(argv[1]);
-  if (_wgetenv(L"PHAROS_CANDIDATE_REPAIR_CAPTURE")) {
+  if (setup_capture::environment(L"PHAROS_CANDIDATE_REPAIR_CAPTURE")) {
     fs::copy(baseline,output / "original-a",fs::copy_options::recursive);
     baseline = output / "original-a";
   }
@@ -564,8 +566,8 @@ int wmain(int argc,wchar_t** argv) {
   GuiLaunch launch;
   launch.width = width;
   launch.height = width == 1280 ? 760 : 900;
-  const auto* size = _wgetenv(L"PHAROS_CANDIDATE_TEXT_SIZE");
-  launch.font_scale = size ? std::clamp(std::stoi(size),100,200)/100. : 1.;
+  const auto size = setup_capture::environment(L"PHAROS_CANDIDATE_TEXT_SIZE");
+  launch.font_scale = size ? std::clamp(std::stoi(*size),100,200)/100. : 1.;
   launch.script_dpi = 96;
   if (light) {
     Session preferences;

@@ -1,13 +1,13 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # 04 Coordinates, Earth models and geometry
 
-Describes PHAROS v1.0.1.
+Describes PHAROS v1.1.0.
 
 ## 4.0 Scope and reading guide
 
 This chapter defines the coordinate frames PHAROS uses to locate a target, the Earth models that determine its altitude and horizon, and the **coverage test** that decides whether the radar can see a point.
 
-A *look* is one observation job. It consists of one or more *dwells*, each a transmit-and-receive interval. At each dwell start the sensor tests the true position of every live target. The target must lie within the antenna's [angular field of view](#eq-04-036), its echo must fit in the [receive window](#eq-04-037) and Earth must leave the [line of sight](#eq-04-030) clear. To contribute an echo, a target in coverage must also pass the [range-gate test](06_radar_sensor_model.md#mdl-rad-range-v1) for that dwell. The *range gate* is the interval of distances the dwell examines.
+A *look* is one observation job. It consists of one or more *dwells*, each a transmit-and-receive interval. At each dwell start the sensor tests the true position of each live target selected by the [echo model](06_radar_sensor_model.md#mdl-rad-multitgt-v1). The target must lie within the antenna's [angular field of view](#eq-04-036), its echo must fit in the [receive window](#eq-04-037) and Earth must leave the [line of sight](#eq-04-030) clear. To contribute an echo, a target in coverage must also pass the [range-gate test](06_radar_sensor_model.md#mdl-rad-range-v1) for that dwell. The *range gate* is the interval of distances the dwell examines.
 
 A *track* is an estimate of a target's position and motion. The track manager tests coverage at the track's predicted position. The evaluator makes its own coverage decision using *truth*, the simulated target state against which it scores the track. [Chapter 05](05_target_models.md) describes how targets move and [chapter 06](06_radar_sensor_model.md) how echoes become measurements.
 
@@ -56,7 +56,7 @@ To follow a call from the code, see [4.1.10](#4110-coordinate-use-by-module) for
 | $`R_G,h_G,s,\psi`$ | Curvature-sphere radius, height above that sphere, surface arc from the site footpoint and corresponding central angle | m, m, m, rad |
 | $`k_e,\psi_h`$ | Effective radius factor and horizon angle at the sphere center | —, rad |
 | $`B_{\max},\bar E_{\max},\varepsilon_a`$ | Limits on the two scan axes and their angular tolerance | rad |
-| $`t_d,\tau_e`$ | Dwell duration and pulse duration | s |
+| $`t_d,\tau_e`$ | Dwell length for the coverage test and pulse duration | s |
 | $`R_{\min},R_{\max},m_r`$ | Lower and upper slant-range limits and inward margin at each end | m |
 
 ## 4.1 Coordinate systems (MDL-GEO-FRAMES-v1)
@@ -441,8 +441,8 @@ The following settings locate and orient the antenna. The default location avoid
 | <a id="req-geo-003"></a>REQ-GEO-003 | The ECEF to LLA transform shall follow the operation order in [EQ-04-004](#eq-04-004). | Six points within `1e-9` deg and `1e-6` m. Each of the three [round-trip errors](#413-ecef-and-lla) is at most 1 µm. The core case raises `GEO_ECEF_CORE`. | [test_frames.cpp](../../tests/unit/geo/test_frames.cpp) `[TST-GEO-003]` checks the outputs and the exception. |
 | <a id="req-geo-004"></a>REQ-GEO-004 | ENU shall originate at the phase center and use [EQ-04-005](#eq-04-005) through [EQ-04-007](#eq-04-007). | ENU components, footpoint $`(0,0,-h_s)`$ and position round trips within `1e-6` m per component. | [test_frames.cpp](../../tests/unit/geo/test_frames.cpp) `[TST-GEO-004]` |
 | <a id="req-geo-005"></a>REQ-GEO-005 | Returned longitudes and bearings shall use [EQ-04-011](#eq-04-011). | Bit agreement for [TV-GEO-017](#tv-geo-017) and bearing error at most `1e-12` rad for [TV-GEO-004](#tv-geo-004). | [test_frames.cpp](../../tests/unit/geo/test_frames.cpp) `[TST-GEO-005]` for wrapping and bearing, `[TST-GEO-003]` for longitude. |
-| <a id="req-geo-006"></a>REQ-GEO-006 | The sensor, tracker, pointing calculation and evaluator shall use the shared BE and UV transforms and Jacobians they need from `src/core/geo`. | One definition per shared function. | Not tested in v1.0.1. |
-| <a id="req-geo-007"></a>REQ-GEO-007 | Site construction shall convert each site angle from degrees once using [EQ-04-012](#eq-04-012). | One conversion per angle. Five reference values agree bit for bit. | [test_frames.cpp](../../tests/unit/geo/test_frames.cpp) `[TST-GEO-007]` checks only the conversion function. The number of conversions at site construction is not tested in v1.0.1. |
+| <a id="req-geo-006"></a>REQ-GEO-006 | The sensor, tracker, pointing calculation and evaluator shall use the shared BE and UV transforms and Jacobians they need from `src/core/geo`. | One definition per shared function. | Not tested in the public suite. |
+| <a id="req-geo-007"></a>REQ-GEO-007 | Site construction shall convert each site angle from degrees once using [EQ-04-012](#eq-04-012). | One conversion per angle. Five reference values agree bit for bit. | [test_frames.cpp](../../tests/unit/geo/test_frames.cpp) `[TST-GEO-007]` checks only the conversion function. The number of conversions at site construction is not tested in the public suite. |
 
 ## 4.2 Earth models and truth coordinates (MDL-GEO-EARTH-v1)
 
@@ -554,7 +554,7 @@ The [benchmark geometry preset](../../presets/blair96_geometry.toml) combines `F
 
 The approximation applies when $`\rho\ll R_G`$. For example, at the equator with $`\rho=135`$ km, the drop is about 1,433.7 m and the first-order elevation difference is 0.6084° [D].
 
-**How closely the sphere fits WGS 84.** At 135 km the height difference was less than 5 m in every sample [D]. The table compares the two surfaces at three site latitudes, longitude 0° and site height 0 m. The drop columns give the depths below the site plane at 135 km of horizontal distance. The last column gives the largest $`|h-h_G|`$ at 135 km of surface arc for sphere heights of 0, 10, 30 and 100 km.
+**How closely the sphere fits WGS 84.** At 135 km the height difference was less than 5 m in every sample [D]. At 286 km, just beyond the farthest complete echo of the default longest dwell, it reached 21.62 m at latitude 0° [D]. The table compares the two surfaces at three site latitudes, longitude 0° and site height 0 m. The drop columns give the depths below the site plane at 135 km of horizontal distance. The last column gives the largest $`|h-h_G|`$ at 135 km of surface arc for sphere heights of 0, 10, 30 and 100 km.
 
 | Latitude | Sphere drop (m) | Ellipsoid drop, min to max (m) | Largest absolute drop difference (m) | Spread (m) | Largest absolute height difference (m) |
 |---|---|---|---|---|---|
@@ -564,7 +564,7 @@ The approximation applies when $`\rho\ll R_G`$. For example, at the equator with
 
 The extrema are over the azimuths sampled in [TV-GEO-015](#tv-geo-015). The spread is the difference between the largest and smallest ellipsoid drops.
 
-**Tilt of the local horizontal.** At a 135 km arc from an equatorial site, [EQ-04-024](#eq-04-024) gives a tilt of $`135{,}000/R_G`$ rad, about 1.217°. An acceleration of $`7g_0`$ in that local horizontal can therefore have a site-up component of magnitude $`7g_0\sin\psi`$, about 1.46 m/s², with $`g_0=9.80665`$ m/s² [D].
+**Tilt of the local horizontal.** At a 135 km arc from an equatorial site, [EQ-04-024](#eq-04-024) gives a tilt of $`135{,}000/R_G`$ rad, about 1.217°. An acceleration of $`7g_0`$ in that local horizontal can therefore have a site-up component of magnitude $`7g_0\sin\psi`$, about 1.46 m/s², with $`g_0=9.80665`$ m/s² [D]. At a 286 km arc the two values are about 2.578° and 3.09 m/s² [D].
 
 <a id="mdl-geo-earth-v1"></a>
 ### MDL-GEO-EARTH-v1 Earth models and truth coordinates
@@ -586,8 +586,8 @@ The extrema are over the azimuths sampled in [TV-GEO-015](#tv-geo-015). The spre
 |---|---|---|---|
 | <a id="req-geo-008"></a>REQ-GEO-008 | [MDL-GEO-EARTH-v1](#mdl-geo-earth-v1) shall default to `CURVED-SPHERE`. | The default applies when the selector is omitted. | [test_files.cpp](../../tests/unit/config/test_files.cpp) `[config][files]` checks the resolved choice for `SCN-ARC-SINGLE`. |
 | <a id="req-geo-009"></a>REQ-GEO-009 | Under `CURVED-SPHERE`, target altitude shall be the height in [EQ-04-023](#eq-04-023). | For level flight at 2,000 m and 300 m/s, altitude drift is at most `1e-6` m at the sampled times. | [test_aircraft_seg.cpp](../../tests/unit/targets/test_aircraft_seg.cpp) `[TV-TGT-006]` checks closed-form and grid solutions at 3,001 instants per case, every 200 ms on a 600 s great circle and every 20 ms on a 60 s turn. [test_earth.cpp](../../tests/unit/geo/test_earth.cpp) `[geo][earth]` checks placement every 50 m over 180 km. |
-| <a id="req-geo-010"></a>REQ-GEO-010 | `FLAT` shall require `NONE` and `NONE` shall require `FLAT`. | Exactly the three pairs in [4.3.1](#431-variants) are accepted. | [test_rule_inputs.cpp](../../tests/unit/config/test_rule_inputs.cpp) `[combo]` rejects `FLAT` with `SPHERICAL` and `CURVED-SPHERE` with `NONE`. [test_files.cpp](../../tests/unit/config/test_files.cpp) `[config][files]` checks `FLAT` with `NONE`. The full set of pairs is not tested together in v1.0.1. |
-| <a id="req-geo-011"></a>REQ-GEO-011 | Site inputs shall satisfy the [five site ranges](#mdl-geo-frames-v1) and the preset restriction in [4.1.9](#419-mapping-the-blair-figure-coordinates). | `E-CFG` for a range violation (`CFG_RANGE`) or forbidden face azimuth (`CFG_COMBINATION`). | [test_rule_inputs.cpp](../../tests/unit/config/test_rule_inputs.cpp) `[combo]` checks the preset with 0° and 10°. The full set of boundaries is not tested in v1.0.1. |
+| <a id="req-geo-010"></a>REQ-GEO-010 | `FLAT` shall require `NONE` and `NONE` shall require `FLAT`. | Exactly the three pairs in [4.3.1](#431-variants) are accepted. | [test_rule_inputs.cpp](../../tests/unit/config/test_rule_inputs.cpp) `[combo]` rejects `FLAT` with `SPHERICAL` and `CURVED-SPHERE` with `NONE`. [test_files.cpp](../../tests/unit/config/test_files.cpp) `[config][files]` checks `FLAT` with `NONE`. The full set of pairs is not tested together in the public suite. |
+| <a id="req-geo-011"></a>REQ-GEO-011 | Site inputs shall satisfy the [five site ranges](#mdl-geo-frames-v1) and the preset restriction in [4.1.9](#419-mapping-the-blair-figure-coordinates). | `E-CFG` for a range violation (`CFG_RANGE`) or forbidden face azimuth (`CFG_COMBINATION`). | [test_rule_inputs.cpp](../../tests/unit/config/test_rule_inputs.cpp) `[combo]` checks the preset with 0° and 10°. The full set of boundaries is not tested in the public suite. |
 
 ## 4.3 Line of sight (MDL-GEO-LOS-v1)
 
@@ -700,7 +700,7 @@ The gradient applies only to `EFFECTIVE-EARTH`. If explicitly supplied for anoth
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
 | <a id="req-geo-012"></a>REQ-GEO-012 | Visibility shall follow [EQ-04-030](#eq-04-030) in the order of [4.3.3](#433-pseudocode). | All 16 cases agree exactly for `SPHERICAL` and `EFFECTIVE-EARTH`. Horizon arcs within `1e-3` m and slant distances at zero site height within `1e-6` m. | [test_los_fov.cpp](../../tests/unit/geo/test_los_fov.cpp) `[TST-GEO-012]` |
-| <a id="req-geo-013"></a>REQ-GEO-013 | Sensor geometry shall use the same uncorrected range and angles with `SPHERICAL` and `EFFECTIVE-EARTH`. | Bit-identical geometric $`(r,B,E)`$ at identical visible positions with the same site. | Not tested in v1.0.1. |
+| <a id="req-geo-013"></a>REQ-GEO-013 | Sensor geometry shall use the same uncorrected range and angles with `SPHERICAL` and `EFFECTIVE-EARTH`. | Bit-identical geometric $`(r,B,E)`$ at identical visible positions with the same site. | Not tested in the public suite. |
 
 ## 4.4 Transforms and Jacobians
 
@@ -838,13 +838,15 @@ The evaluator treats a submeter estimate as having undefined direction and uses 
 
 To check coverage for a track, call `predict_pos_cov` and pass its ENU position to [`coverage`](#eq-04-038) only if the status is `PlanStatus::OK`. For a track hidden from the policy layer the host returns `NO_TRACK` and NaN position components. For a visible live track the prediction itself can throw a [domain error](#445-domains-and-singularities) because it evaluates [EQ-04-009](#eq-04-009) and [EQ-04-031](#eq-04-031) before any coverage test.
 
-**For simulator code.** [geo_internal.hpp](../../src/core/geo/geo_internal.hpp) declares the remaining functions. During scenario resolution, `make_site` takes `Lla`, face azimuth and tilt, with angles in radians and height in meters. It stores the site coordinates, ECEF position, both rotations, face angles and $`R_G`$. Then `make_geo_config` adds the Earth and line-of-sight variants, the effective radius factor, both scan limits and their tolerance, and the dwell duration in seconds.
+**For simulator code.** [geo_internal.hpp](../../src/core/geo/geo_internal.hpp) declares the remaining functions. During scenario resolution, `make_site` takes `Lla`, face azimuth and tilt, with angles in radians and height in meters. It stores the site coordinates, ECEF position, both rotations, face angles and $`R_G`$. Then `make_geo_config` adds the Earth and line-of-sight variants, the effective radius factor, both scan limits and their tolerance, and the longest dwell length in seconds, used for coverage tests not tied to one look.
 
-**Errors.** A [`DomainError`](../../src/core/geo/errors.hpp) that reaches the plug-in host or the run boundary stops the run with `E-NUM` (`ABORT_NUMERIC`). The error carries the rule and the time in µs. The plug-in host reports source `PLUGIN` and the call time. The run boundary uses the current engine time, −1 before the first instant and the run end time during the run-end stage.
+**Errors.** A [`DomainError`](../../src/core/geo/errors.hpp) that escapes a [guarded plug-in call](08_resource_management.md#86b-errors) or reaches the run boundary stops the run with `E-NUM` (`ABORT_NUMERIC`). The exception carries only the rule. The error report adds the required condition and the time in µs. For a guarded call the host reports source `PLUGIN` and the call time. The run boundary uses the current engine time, −1 before the first instant and the run end time during the run-end stage.
+
+Plug-in factories run outside the guard. A geometry error that escapes a factory during the [startup check](08_resource_management.md#865-determinism-registration-and-versions) ends startup with `E-RES SELF_CHECK`. If the factory throws the same error during run construction, the run stops with `E-RES PLUGIN_META`.
 
 ## 4.5 Field of view and coverage (MDL-GEO-FOV-v1)
 
-Coverage determines whether an ENU position meets the radar's scan, timing and visibility limits. The sensor checks it before assigning an echo to a *range bin*, one of the distance intervals used for [range measurement](06_radar_sensor_model.md#mdl-rad-range-v1). The commanded direction, range gate and detection threshold play no part in the coverage decision.
+Coverage determines whether an ENU position meets the radar's scan, timing and visibility limits. The sensor requires it of every target that contributes an echo to a *range bin*, one of the distance intervals used for [range measurement](06_radar_sensor_model.md#mdl-rad-range-v1). The commanded direction, range gate and detection threshold play no part in the coverage decision.
 
 ### 4.5.1 Angular field of view
 
@@ -869,6 +871,7 @@ Add the fixed tolerance $`\varepsilon_a=10^{-9}`$ rad to each limit [A] to admit
 
 A dwell transmits one pulse of duration $`\tau_e`$. At slant range $`r`$ the echo starts at $`2r/c`$ and ends at $`2r/c+\tau_e`$, measured from dwell start. Here $`c=299{,}792{,}458`$ m/s is the [speed of light](00_document_guide.md#08a-inf-const-v1-physical-constants).
 To keep the full echo in one dwell [A], the **receive window** admits a range only if the echo arrives after transmission has finished and fits in the time left. Arrival exactly at the end of transmission and completion exactly at dwell end are allowed (ADR-0021, ADR-9014).
+PHAROS drops an echo that extends into a later dwell. It does not simulate its appearance there at an ambiguous range (second-time-around echo, PRM-405).
 
 <a id="eq-04-037"></a>
 **EQ-04-037 Range window, timing from [Richards (2014)](C_references.md#richards2014fundamentals), secs. 3.1.1 and 3.1.3, eq. (3.9)** [D]
@@ -880,12 +883,12 @@ W(r;\tau_e,m_r)&=\bigl[R_{\min}+m_r\le r\le R_{\max}-m_r\bigr].
 \end{aligned}
 ```
 
-For the dwell duration $`t_d`$ in seconds, divide `radar.dwell_time_us` by `1e6`. The function `range_window_m` returns the bounds before applying the margin. Subtract the pulse duration before multiplying by $`c`$ and multiply by 0.5 last. Move both bounds inward by the caller's margin $`m_r`$ in meters. Use no tolerance in either comparison.
+For the dwell length $`t_d`$ in seconds, divide the applicable [duration in µs](06_radar_sensor_model.md#mdl-rad-dwell-v1) by `1e6`. For an actual look use the length of its dwells, $`t_{d,J}`$. For *potential coverage*, a test not tied to one look, use the longest dwell, $`t_{\max}`$. Under `BLAIR`, `radar.dwell_time_us` supplies both values. The function `range_window_m` returns the bounds before applying the margin. Subtract the pulse duration before multiplying by $`c`$ and multiply by 0.5 last. Move both bounds inward by the caller's margin $`m_r`$ in meters. Use no tolerance in either comparison.
 
-**Empty window.** The function returns the bounds even if they are reversed. A nonempty interval requires $`R_{\min}+m_r\le R_{\max}-m_r`$, or $`t_d\ge 2\tau_e+4m_r/c`$ in real arithmetic [D]. The radar configuration check rejects a dwell shorter than 1 µs with `E-CFG` (`CFG_RANGE`) but does not enforce this inequality.
-For example, at 150 µs with a 93.6 µs pulse and zero margin, the latest allowed echo start is 56.4 µs, before transmission ends. No range passes [D].
+**Empty window.** The function returns the bounds even if they are reversed. A nonempty interval requires $`R_{\min}+m_r\le R_{\max}-m_r`$, or $`t_d\ge 2\tau_e+4m_r/c`$ in real arithmetic [D]. The run uses $`m_r=0`$ and a 93.6 µs pulse. The range allowance `radar.dwell_margin_m` enters only [dwell selection](06_radar_sensor_model.md#eq-06-092). The shortest dwell must therefore last at least 187.2 µs, or 188 whole microseconds. The [configuration check](10_scenarios.md#1015-resolution-stages) rejects durations outside 1 to 1,000,000 µs in stage S1 (`E-CFG CFG_RANGE`) and durations from 1 through 187 µs in stage S2 (`E-CFG CFG_CROSS_KEY`, [rule X29](10_scenarios.md#1052a-cross-key-rules-cfg_cross_key-s2)).
+For example, at 150 µs with this pulse, the latest allowed echo start is 56.4 µs, before transmission ends. No range passes [D].
 
-**Reference windows.** A configured run uses [waveform 8](06_radar_sensor_model.md#mdl-rad-waveform-v1) (ADR-0018). The table gives the range bounds for all eight pulse lengths at the default dwell of 1,000 µs and zero margin [D]. Pulse lengths and the reference dwell are from [Blair and Watson (1996)](C_references.md#blair1996tr), pp. 2-1 and 2-3 and table 2.2 [P].
+**Reference windows.** A configured run uses [waveform 8](06_radar_sensor_model.md#mdl-rad-waveform-v1) (ADR-0018). The table gives the range bounds for all eight pulse lengths at the default shortest dwell of 1,000 µs and zero margin [D]. Pulse lengths and the reference dwell are from [Blair and Watson (1996)](C_references.md#blair1996tr), pp. 2-1 and 2-3 and table 2.2 [P].
 
 | Waveform | Pulse (µs) | $`R_{\min}`$ (m) | $`R_{\max}`$ (m) |
 |---|---|---|---|
@@ -897,6 +900,8 @@ For example, at 150 µs with a 93.6 µs pulse and zero margin, the latest allowe
 | 6 | 23.40 | 3,507.5718 | 146,388.6572 |
 | 7 | 46.8 | 7,015.1435 | 142,881.0855 |
 | 8 | 93.6 | 14,030.2870 | 135,865.9420 |
+
+With waveform 8 the other default lengths, 1.5 and 2 ms, extend the upper bound to 210,814.0565 and 285,762.1710 m, respectively [D]. The lower bound stays the same.
 
 Using $`3\times10^8`$ m/s in place of $`c`$ would give a waveform 8 minimum of 14,040 m [D]. All built-in callers of `coverage` use zero margin. The track manager's margin, `track_mgmt.coverage_range_margin_m`, is an internal constant.
 
@@ -912,7 +917,7 @@ C(\mathbf p;\tau_e,m_r)=
 [r\ge 1\,\mathrm{m}]\land F(B,E)\land W(r;\tau_e,m_r)\land L(\mathbf p).
 ```
 
-Here $`F`$, $`W`$ and $`L`$ are the [angular test](#eq-04-036), [receive window](#eq-04-037) and [line-of-sight test](#eq-04-030). The site, scan limits, dwell duration and visibility settings come from `cfg`. Use the following evaluation order, including the early return before the angle conversion.
+Here $`F`$, $`W`$ and $`L`$ are the [angular test](#eq-04-036), [receive window](#eq-04-037) and [line-of-sight test](#eq-04-030). The site, scan limits, dwell length and visibility settings come from `cfg`. Use the following evaluation order, including the early return before the angle conversion.
 
 ```text
 coverage(cfg, p, tau, margin)
@@ -926,15 +931,16 @@ coverage(cfg, p, tau, margin)
     return (true, NONE)
 ```
 
-For example, with the default site and waveform, a point at 140 km, bearing 70° and elevation 5° fails both angle and range. The result is `FOV_ANGLE`. At the same range with bearing 0° and elevation −1° the point is below the sphere, but `RANGE_WINDOW` takes precedence over `EARTH_BLOCK` [D].
+For example, with the default site, waveform 8 and a 1 ms dwell, a point at 140 km, bearing 70° and elevation 5° fails both angle and range. The result is `FOV_ANGLE`. At the same range with bearing 0° and elevation −1° the point is below the sphere, but `RANGE_WINDOW` takes precedence over `EARTH_BLOCK` [D].
 
 **Callers.** Each time below identifies the position tested, even if processing occurs later. The sensor uses the pulse duration of the dwell waveform. Other callers use the configured waveform.
+The sensor, the evaluator checking neighbors and the dwell recorder use the window of the look. All other full coverage tests below use the longest dwell, including those for external cues and predicted exits. Trial cue directions skip the window test.
 
 The evaluator scores a target using its *primary track*. *Exposure* starts when the evaluator admits the target for scoring.
 
 | Caller | Time | Position tested | Effect of failure |
 |---|---|---|---|
-| [Sensor](../../src/world/radar/radar_sensor.cpp) | Each dwell start, in ascending target ID order | Live target truth | Skip the target before bin assignment. A covered target must also pass the [range gate](06_radar_sensor_model.md#mdl-rad-range-v1) to contribute an echo. |
+| [Sensor](../../src/world/radar/radar_sensor.cpp) | Each dwell start, in ascending target ID order | Truth of live targets selected by the [echo model](06_radar_sensor_model.md#mdl-rad-multitgt-v1), except a valid range outside the [range gate](06_radar_sensor_model.md#mdl-rad-range-v1) | Skip the target. Only a covered target in the range gate contributes an echo. |
 | [Cue eligibility](../../src/world/target/cue.cpp) | Multiples of 50,000 µs at or after spawn and before stop | True position | Continue to the next grid time. A cue requires coverage and a range at or below the cue range $`R_{\mathrm{cue}}`$. |
 | [Trial cue direction](../../src/world/target/cue.cpp) | At cue time | Trial angles and rounded range | Test only the angles and line of sight. Reject a failing pair. |
 | [Explicit spawn](../../src/world/scenario/s3_checks.cpp) | Exact spawn time | Initial position | Report `E-CFG` or, if `spawn_outside_ok` is true, `W-SPAWNOUT` (`SCN_SPAWN_COVERAGE`). |
@@ -945,12 +951,12 @@ The evaluator scores a target using its *primary track*. *Exposure* starts when 
 | [Track termination record](../../src/control/trackmgmt/track_manager.cpp) | At termination for `COVERAGE_EXIT` | Recomputed prediction at that time | Record the coverage reason. Leave the predicted range, bearing and elevation empty if the predicted range is below 1 m. |
 | [Evaluator at cue](../../src/eval/evaluator.cpp) | Cue timestamp | Live truth of the cued target | Record cue time, warn `W-CUEOUTCOV` and skip entry. Covered truth can open the scoring interval. |
 | [Evaluator on the grid](../../src/eval/evaluator.cpp) | Every 50,000 µs from zero, before run end | Live truth while exposure has not ended | Before entry, wait. After entry, process the grid decision and end exposure at the first later uncovered tick. |
-| [Evaluator checking neighbors](../../src/eval/evaluator.cpp) | First dwell start of a look for a track | Other live targets | Exclude the neighbor before comparing its range, bearing and elevation with the command. |
+| [Evaluator checking neighbors](../../src/eval/evaluator.cpp) | First dwell start of a look for a track | Other live targets within 775 m of the commanded range ([metric 88](11_evaluation_metrics.md#crowded-looks)) | Exclude the neighbor before comparing its bearing and elevation with the command. |
 | [Evaluator at a scoring decision](../../src/eval/judge.cpp) | Grid time or applicable event | Truth of the target being scored | With a primary track, end scoring without a failure (*censoring*, reason `COVERAGE`). Without one, decide when exposure ends. |
-| [Truth recorder](../../src/app/world_records.cpp) | Each evaluation tick, before evaluation | Each live target's ENU state | Write false in `truth.csv` column `in_cov`. The preceding `enu_to_rbe` call raises `GEO_R_MIN` if a submeter sample reaches this path. |
+| [Truth recorder](../../src/app/world_records.cpp) | Each evaluation tick, before evaluation | Each live target's ENU state | Write false in `truth.csv` column `in_cov`. Leave `range_m`, `b_rad` and `e_rad` empty if the range is below 1 m. |
 | [Dwell recorder](../../src/app/world_records.cpp) | Dwell start, reconstructed at look close | Bound target missing from that dwell's contributor rows, if alive | Map the failed test to `truth_gate_reason` in `dwells.csv`. Passing coverage here gives `RANGE_GATE`. |
 
-[CH05 5.9.2](05_target_models.md#mdl-tgt-cue-v1) defines the cue range $`R_{\mathrm{cue}}`$ and the trial directions. [CH05 5.11.2](05_target_models.md#eq-05-063) gives the acceptance rules for generated targets.
+[CH05 5.9.2](05_target_models.md#mdl-tgt-cue-v1) defines the cue range $`R_{\mathrm{cue}}`$ and the trial directions. [CH10 10.4.2](10_scenarios.md#1042-acceptance-checks-and-redraws-eq-10-015) gives the acceptance rules for generated targets.
 
 The [model guide](../model_guide.md#39-what-the-evaluator-records) lists the scoring instants ([CH11](11_evaluation_metrics.md)). At each, the evaluator checks coverage before testing the position error. A predicted track exit does not establish that the target has left coverage.
 
@@ -991,7 +997,7 @@ A point with a clear path can still fail the lower scan limit. For example, at a
 | Field | Specification |
 |---|---|
 | Variants | `BROADSIDE60` (default, only variant) combines the rectangular angular field with the range and visibility tests. |
-| Domain and errors | [Command outside the field](#451-angular-field-of-view) (`E-RES`, `SENSOR_CMD`), [dwell shorter than 1 µs](#452-range-window) (`E-CFG`, `CFG_RANGE`) and [near-site rejection](#eq-04-038) (`RANGE_WINDOW`). |
+| Domain and errors | [Command outside the field](#451-angular-field-of-view) (`E-RES`, `SENSOR_CMD`), [dwell outside the schema range or too short for a full echo](#452-range-window) (`E-CFG`, `CFG_RANGE` or `CFG_CROSS_KEY`) and [near-site rejection](#eq-04-038) (`RANGE_WINDOW`). |
 | Numerical method | [EQ-04-009](#eq-04-009) uses INF-NUM-v1 N12 to wrap the bearing. |
 | Deviations | PRM-402 separates coverage from the target envelopes. PRM-403 requires a full echo. PRM-405 omits echoes from earlier dwells. PRM-407 excludes side lobes from outside the field. PRM-603 retains published bin widths while the window uses the exact speed of light. PRM-626 cuts off the signal abruptly at the field boundary. |
 | Code | [geo.hpp](../../include/pharos/geo.hpp), [geo_internal.hpp](../../src/core/geo/geo_internal.hpp), [coverage.cpp](../../src/core/geo/coverage.cpp) |
@@ -1004,7 +1010,7 @@ A point with a clear path can still fail the lower scan limit. For example, at a
 |---|---|---|---|
 | <a id="req-geo-014"></a>REQ-GEO-014 | The angular test shall use [EQ-04-036](#eq-04-036) and include the boundaries. | All 12 cases agree at the four edges and `1e-6` rad to either side. | [test_los_fov.cpp](../../tests/unit/geo/test_los_fov.cpp) `[TST-GEO-014]` |
 | <a id="req-geo-015"></a>REQ-GEO-015 | Coverage shall require the range window in [EQ-04-037](#eq-04-037). | For each of eight pulses at bearing 0°, elevation 15° and `NONE`, test 1 mm below and above each bound. In increasing range order the decisions are outside, inside, inside, outside. | [test_los_fov.cpp](../../tests/unit/geo/test_los_fov.cpp) `[TST-GEO-015]` |
-| <a id="req-geo-016"></a>REQ-GEO-016 | The sensor, evaluator and track manager shall use the same function for [EQ-04-038](#eq-04-038). | One implementation. Exact decisions and reasons for the 12 cases of [TV-GEO-023](#tv-geo-023). | [test_los_fov.cpp](../../tests/unit/geo/test_los_fov.cpp) `[geo][fov][tv]` checks coverage. [test_sensor_cases.cpp](../../tests/unit/radar/test_sensor_cases.cpp) `[radar][sensor]` compares decisions and reasons at five positions for waveforms 1 and 8. [test_basic.cpp](../../tests/unit/tracker/test_basic.cpp) `[TV-TRK-020]` checks nine predicted positions. The three callers together are not tested in v1.0.1. |
+| <a id="req-geo-016"></a>REQ-GEO-016 | The sensor, evaluator and track manager shall use the same function for [EQ-04-038](#eq-04-038). | One implementation. Exact decisions and reasons for the 12 cases of [TV-GEO-023](#tv-geo-023). | [test_los_fov.cpp](../../tests/unit/geo/test_los_fov.cpp) `[geo][fov][tv]` checks coverage. [test_sensor_cases.cpp](../../tests/unit/radar/test_sensor_cases.cpp) `[radar][sensor]` compares decisions and reasons at five positions for waveforms 1 and 8. [test_basic.cpp](../../tests/unit/tracker/test_basic.cpp) `[TV-TRK-020]` checks nine predicted positions. The three callers together are not tested in the public suite. |
 
 ## 4.6 Earth rotation and time
 
@@ -1016,7 +1022,7 @@ Both ECEF and site ENU measure motion relative to Earth. The rotation in [EQ-04-
 
 PHAROS treats the Earth-fixed frame as inertial [A] to express motion and observations in the same fixed axes (ADR-0501). There is no Coriolis term or correction for Earth rotation during propagation. Heights use the reference surfaces in [4.2.1](#421-variants-and-truth-coordinate-rules) without a geoid or terrain correction. See the [model guide](../model_guide.md#what-is-modeled-simplified-and-not-modeled) for the scope of the propagation model.
 
-For example, a point on the equator at zero height rotating at $`7.292115\times10^{-5}`$ rad/s would move about 0.465 m in the default 1 ms dwell [D]. This is the displacement of the site in an inertial frame.
+For example, a point on the equator at zero height rotating at $`7.292115\times10^{-5}`$ rad/s would move about 0.465 m in the shortest default dwell of 1 ms [D]. This is the displacement of the site in an inertial frame.
 
 ## 4.7 Domains and test vectors
 

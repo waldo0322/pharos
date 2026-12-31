@@ -47,6 +47,11 @@ std::string ended_reason(const TrackTableRow& row) {
   return track_end_reason(row.end_reason.empty() ? row.status : row.end_reason);
 }
 
+// tracks.csv of a stopped run has no rows (CH12 12.1.2), so the table can list only the ended tracks, by their events.
+bool tracks_unrecorded(const ViewModel& vm) {
+  return vm.source == ViewSource::REPLAY && vm.head && vm.head->stop && vm.track_finals.empty();
+}
+
 }  // namespace
 
 const TrackTableRow* TracksPanel::find(const CellKey& k) const noexcept {
@@ -163,8 +168,8 @@ void TracksPanel::draw(PanelContext& ctx) {
   if (model_.filter() != filter_) scroll_to_selection_ = true;
   model_.set_filter(filter_);
   const bool history_limited = vm.stores && ((*vm.stores)[Ring::LOOK].missed() || (*vm.stores)[Ring::LOOK].dropped());
-  const bool at_end = queue_at_end(vm);
-  const float footer = (at_end ? ImGui::GetFrameHeightWithSpacing() + ImGui::GetTextLineHeightWithSpacing() : ImGui::GetTextLineHeightWithSpacing()) + ImGui::GetTextLineHeightWithSpacing() *
+  const bool two_lines = queue_at_end(vm) || tracks_unrecorded(vm);
+  const float footer = (two_lines ? ImGui::GetFrameHeightWithSpacing() + ImGui::GetTextLineHeightWithSpacing() : ImGui::GetTextLineHeightWithSpacing()) + ImGui::GetTextLineHeightWithSpacing() *
       (static_cast<int>(history_limited) + static_cast<int>(filter_ != TrackFilter{}));
   const auto padding = ImGui::GetStyle().CellPadding;
   ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, {padding.x, std::max(0.f, padding.y - ctx.scale)});
@@ -400,10 +405,11 @@ void TracksPanel::draw_table(PanelContext& ctx, float footer) {
 
 void TracksPanel::draw_footer(PanelContext& ctx) {
   const Strings& s = ctx.str;
-  const std::string counts = s.fmt("panel.tracks.info.count", {{"live", grouped_integer(model_.live_count())},
-                                                               {"ended", grouped_integer(model_.ended_count())},
-                                                               {"shown", grouped_integer(model_.visible().size())}});
+  std::string counts = s.fmt("panel.tracks.info.count", {{"live", grouped_integer(model_.live_count())},
+                                                         {"ended", grouped_integer(model_.ended_count())},
+                                                         {"shown", grouped_integer(model_.visible().size())}});
   const auto& vm = ctx.vm;
+  if (const auto t = last_update(vm)) counts += " at " + last_update_text(*t, s);
   std::int64_t total = 0;
   if (vm.source == ViewSource::REPLAY && queue_at_end(vm))
     total = static_cast<std::int64_t>(vm.track_finals.size());
@@ -413,9 +419,13 @@ void TracksPanel::draw_footer(PanelContext& ctx) {
       if (vm.stores->strings.text(count.name) == "N_TRACKS") { total = count.value; break; }
   }
   const auto expired = total - static_cast<std::int64_t>(model_.rows().size());
-  if (expired > 0 || (vm.source == ViewSource::REPLAY && queue_at_end(vm))) {
+  if (tracks_unrecorded(vm)) {
+    const auto stopped = s.fmt("panel.tracks.info.count_stopped", {{"ended", grouped_integer(model_.ended_count())},
+                                                                   {"shown", grouped_integer(model_.visible().size())}});
+    ImGui::TextWrapped("%s", stopped.c_str());
+  } else if (expired > 0 || (vm.source == ViewSource::REPLAY && queue_at_end(vm))) {
     const auto fade = vm.gui ? vm.gui->track_ended_fade_us : GuiParams{}.track_ended_fade_us;
-    const auto note = "Ended tracks stay listed for " + time_readout(fade);
+    const auto note = "Ended tracks stay listed for " + duration_readout(fade);
     const char* link = "Results > Recorded tracks";
     const auto full = counts + " · " + note;
     const float space = ImGui::CalcTextSize(" ").x;
@@ -426,7 +436,7 @@ void TracksPanel::draw_footer(PanelContext& ctx) {
       ImGui::AlignTextToFramePadding();
       ImGui::TextUnformatted((full + " ·").c_str());
     } else if (ImGui::CalcTextSize((note + " · " + link).c_str()).x <= width) {
-      ImGui::TextUnformatted(counts.c_str());
+      ImGui::TextWrapped("%s", counts.c_str());
       ImGui::AlignTextToFramePadding();
       ImGui::TextUnformatted((note + " ·").c_str());
     } else {
@@ -440,7 +450,9 @@ void TracksPanel::draw_footer(PanelContext& ctx) {
       ImGui::SetItemTooltip("Open all %s recorded tracks for this run.", grouped_integer(total).c_str());
     }
   } else {
-    ImGui::TextDisabled("%s", counts.c_str());
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    ImGui::TextWrapped("%s", counts.c_str());
+    ImGui::PopStyleColor();
     ImGui::SetItemTooltip("%s", s.tr("panel.tracks.info.count_tip"));
   }
   const TrackId subject = investigation && investigation->selected ? investigation->selected->track :

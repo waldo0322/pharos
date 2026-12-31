@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Column table of updates.csv (CH12 12.5.4). Normative source of the column table once code exists (CH12 12.2.5);
+# Column table of updates.csv (CH12 12.5.4). Normative source of the column table (CH12 12.2.5);
 # src/core/records/log_schema_table.cpp and log_columns.hpp are generated from this file by
 # tools/schema/log_schema_tool.py.
 
@@ -80,7 +80,7 @@ frame = "-"
 nullable = false
 since = "1.0"
 glossary = ""
-desc = "1 if another track's look or a search provided this measurement, otherwise 0."
+desc = "1 if the look was scheduled for another track, otherwise 0."
 
 [[column]]
 name = "t_post_us"

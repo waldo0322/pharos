@@ -73,7 +73,7 @@ class Fixture {
   void add_eval(TrackId id, std::int64_t target, bool f1_lost, Time t_f1_us);
   // The evaluation row of an ended track at its end (replay: ViewModel::ended_eval).
   void add_ended_eval(TrackId id, std::int64_t target, bool f1_lost, Time t_f1_us);
-  void add_unstarted(TrackId track, std::uint64_t job, Time release_us, Time deadline_us);
+  void add_unstarted(TrackId track, std::uint64_t job, Time release_us, Time deadline_us, Time exec_us = 0);
 
   // The view model at t_disp (live unless replay), built as LiveViewBuilder / the replay service would.
   sim::gui::ViewModel view(Time t_disp_us, bool truth_shown, sim::gui::GuiState state = sim::gui::GuiState::RUNNING,

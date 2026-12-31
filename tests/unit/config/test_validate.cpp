@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // tests/unit/config/test_validate.cpp: the S0 - S2 rows of TV-SCN-012 and every case of TV-SCN-016 on edits of
 // SCN-ARC-SINGLE, the format-version cases of TST-SCN-008, string lengths and repeated elements at S1, unknown keys in
-// both modes, W-CFGINACTIVE and CFG_REQUIRED.
+// both modes, W-CFGINACTIVE and CFG_REQUIRED, the keys of the dwell length and the distance limits of a target.
 #include <catch2/catch_test_macros.hpp>
 
 #include <string>
@@ -41,6 +41,226 @@ TEST_CASE("SCN-ARC-SINGLE resolves without messages (TV-SCN-012 and TV-SCN-016 b
   INFO(r.lines());
   CHECK(r.result.log.messages().empty());
   REQUIRE(r.result.config);
+}
+
+TEST_CASE("S1 requires tables for scenario and preset sections", "[config][validate]") {
+  for (const std::string section : {"[[radar]]\ndwell_time_us = 1000", "[[policy]]\nplugins = [\"ALG-EDF-v1\"]",
+                                    "radar = [1]", "radar = []", "[[evaluation.stat]]", "[[track_class.aircraft]]"}) {
+    for (bool preset : {false, true}) {
+      CAPTURE(section, preset);
+      Case c;
+      if (preset) {
+        c.presets["bad"] = section.starts_with("radar =") ? section + "\n" : "";
+        c.presets["bad"] += "[meta]\nkind = \"PRESET\"\nformat_version = \"1.0\"\n";
+        if (section.starts_with("[[")) c.presets["bad"] += section + "\n";
+        c.edit = [](std::string& s) { replace(s, "[meta]", "[meta]\npresets = [\"bad\"]"); };
+      } else {
+        c.edit = [&](std::string& s) {
+          if (section.starts_with("radar =")) s.insert(0, section + "\n");
+          else if (section == "[[track_class.aircraft]]") replace(s, "[track_class.aircraft]", section);
+          else append(s, "\n" + section + "\n");
+        };
+      }
+      const Run r = resolve(c);
+      INFO(r.lines());
+      REQUIRE(r.rules() == Rules{"CFG_TYPE"});
+      const cfg::Message& m = *r.first("CFG_TYPE");
+      CHECK(m.stage == cfg::Stage::kS1);
+      CHECK(m.text == m.path + " is a table ([" + m.path + "]), not an array");
+    }
+  }
+  const Run nested = with_edit([](std::string& s) { append(s, "\n[[target.aircraft.markov]]\n"); });
+  REQUIRE(nested.rules() == Rules{"CFG_TYPE"});
+  CHECK(nested.first("CFG_TYPE")->path == "target[t1].aircraft.markov");
+  for (const std::string axis : {"[[axis]]", "[[axis]]\nkey = \"run.end_us\""}) {
+    const Run r = with_edit([&](std::string& s) { append(s, "\n" + axis + "\n"); });
+    CHECK(r.rules() == Rules{"CFG_SECTION_NOT_ALLOWED"});
+  }
+  const Run bad = with_edit([](std::string& s) { append(s, "\n[[radar]]\ndwell_time_us = 0\n"); });
+  CHECK(bad.count("CFG_RANGE") == 1);
+  CHECK(bad.count("CFG_TYPE") == 1);
+}
+
+TEST_CASE("type messages use the article of the supplied kind", "[config][validate]") {
+  for (const std::string value : {"1", "[1]"}) {
+    Case c;
+    c.edit = [&](std::string& s) { replace(s, "purpose = \"EXPERIMENT\"", "purpose = " + value); };
+    const auto r = resolve(c);
+    REQUIRE(r.first("CFG_TYPE"));
+    CHECK(r.first("CFG_TYPE")->text == (value == "1" ? "enumeration key holds an integer value"
+                                                     : "enumeration key holds an array value"));
+  }
+}
+
+TEST_CASE("S1 reports only the file kind for a non-table meta", "[config][validate]") {
+  for (const std::string header : {"meta = 5\n", "[[meta]]\n"}) {
+    CAPTURE(header);
+    const Run r = with_edit([&](std::string& s) { s = header + s.substr(s.find("[run]")); });
+    CHECK(r.rules() == Rules{"CFG_FILE_KIND"});
+    Case c;
+    c.presets["bad"] = header;
+    c.edit = [](std::string& s) { replace(s, "[meta]", "[meta]\npresets = [\"bad\"]"); };
+    CHECK(resolve(c).rules() == Rules{"CFG_FILE_KIND"});
+  }
+}
+
+TEST_CASE("warning mode drops unknown assignments after checking selectors", "[config][validate]") {
+  const Run base = resolve(Case{});
+  REQUIRE(base.result.config);
+  for (const std::string key : {"run.end_us.x", "target[t1].typo", "target[missing].typo"}) {
+    for (bool cell : {false, true}) {
+      CAPTURE(key, cell);
+      Case c;
+      c.allow_unknown = true;
+      if (cell) c.cell = cfg::CampaignCell{0, {{key, sim::serial::TomlValue::integer(1)}}};
+      else c.set_list = {key + "=1"};
+      const Run r = resolve(c);
+      INFO(r.lines());
+      REQUIRE(r.first("CFG_UNKNOWN_KEY"));
+      CHECK(r.first("CFG_UNKNOWN_KEY")->severity == "W-CFGUNKNOWN");
+      if (key == "target[missing].typo") {
+        CHECK(r.rules() == Rules{"CFG_UNKNOWN_KEY", "CFG_PATH"});
+        CHECK_FALSE(r.result.config);
+      } else {
+        CHECK(r.rules() == Rules{"CFG_UNKNOWN_KEY"});
+        REQUIRE(r.result.config);
+        CHECK(r.result.config->config_hash == base.result.config->config_hash);
+      }
+    }
+  }
+}
+
+TEST_CASE("radar limits reject out-of-range values at S1", "[config][validate]") {
+  for (const std::string value : {"dwell_time_us=0", "dwell_time_us=1000001", "dwell_max_us=0", "dwell_max_us=1000001",
+                                  "dwell_step_us=0", "dwell_step_us=1000001", "dwell_margin_m=-1.0",
+                                  "dwell_margin_m=100001.0", "min_set_interval_us=-1",
+                                  "min_set_interval_us=2147483648", "n_elem=0", "stc.range_m=-1.0",
+                                  "stc.exponent=-1", "stc.exponent=9", "pt_w=0.0", "gain_lin=0.0",
+                                  "wavelength_m=0.0", "prop_factor_lin=0.0", "loss_tot_lin=0.0", "t0_k=0.0",
+                                  "noise_figure_lin=0.0", "monopulse.km0_prad=0.0", "monopulse.r_max_lin=0.0",
+                                  "pattern.norm_const_lin=0.0", "pattern.squint0_deg=0.0", "range.track_gate_half_m=0.0"}) {
+    CAPTURE(value);
+    const Run r = with_edit([&](std::string& s) { append(s, "\n[radar]\n" + value + "\n"); });
+    INFO(r.lines());
+    REQUIRE(r.rules() == Rules{"CFG_RANGE"});
+    const cfg::Message& m = *r.first("CFG_RANGE");
+    CHECK(m.stage == cfg::Stage::kS1);
+    CHECK(m.path == "radar." + value.substr(0, value.find('=')));
+    CHECK(m.source.line > 0);
+    CHECK_FALSE(r.result.config);
+  }
+}
+
+TEST_CASE("S2 checks the dwell count, band spacing and receive window", "[config][validate]") {
+  Case c;
+  c.set_list = {"radar.max_dwells_per_look=2", "track_mgmt.init_dwells=3"};
+  const Run init = resolve(c);
+  REQUIRE(init.rules() == Rules{"CFG_CROSS_KEY"});
+  CHECK(init.first("CFG_CROSS_KEY")->path == "track_mgmt.init_dwells");
+  CHECK(init.first("CFG_CROSS_KEY")->text == "X27: init_dwells > radar.max_dwells_per_look = 2");
+  c.set_list.back() = "track_mgmt.init_dwells=2";
+  CHECK(resolve(c).rules().empty());
+
+  c.set_list = {"radar.min_set_interval_us=200000", "alg.edf.aircraft.period_us=[199999]"};
+  const Run period = resolve(c);
+  REQUIRE(period.rules() == Rules{"CFG_CROSS_KEY"});
+  CHECK(period.first("CFG_CROSS_KEY")->path == "alg.edf.aircraft.period_us");
+  CHECK(period.first("CFG_CROSS_KEY")->text ==
+        "X28: band period 0 = 199999 us is shorter than radar.min_set_interval_us = 200000 us");
+  c.set_list.back() = "alg.edf.aircraft.period_us=[200000]";
+  CHECK(resolve(c).rules().empty());
+  c.set_list = {"radar.min_set_interval_us=200000", "alg.edf.aircraft.period_us=[200000,199999,150000]",
+                "alg.edf.aircraft.band_edges_m=[0.0,190000.0,200000.0]", "alg.edf.aircraft.k=[2,2,2]"};
+  const Run bands = resolve(c);
+  REQUIRE(bands.rules() == Rules{"CFG_CROSS_KEY"});
+  CHECK(bands.first("CFG_CROSS_KEY")->text.starts_with("X28: band period 1 = 199999 us"));
+
+  for (bool group : {false, true}) {
+    Case dwell;
+    if (group) {
+      dwell.scenario = "scn_load_base";
+      dwell.set_list = {"target_group[ac].count=0"};
+    }
+    dwell.set_list.push_back("radar.dwell_time_us=187");
+    const Run r = resolve(dwell);
+    INFO(r.lines());
+    REQUIRE(r.count("CFG_CROSS_KEY") == 1);
+    CHECK(r.first("CFG_CROSS_KEY")->path == "radar.dwell_time_us");
+    CHECK(r.first("CFG_CROSS_KEY")->text.starts_with("X29:"));
+    dwell.set_list.back() = "radar.dwell_time_us=1000";
+    CHECK(resolve(dwell).result.config.has_value());
+  }
+}
+
+TEST_CASE("the shortest dwell of BY-RANGE is at most the longest (X30)", "[config][validate][TST-RAD-004]") {
+  Case c;
+  c.set_list = {"radar.dwell_time_us=2500"};
+  const Run above = resolve(c);
+  INFO(above.lines());
+  REQUIRE(above.rules() == Rules{"CFG_CROSS_KEY"});
+  CHECK(above.first("CFG_CROSS_KEY")->path == "radar.dwell_time_us");
+  CHECK(above.first("CFG_CROSS_KEY")->severity == "E-CFG");
+  CHECK(above.first("CFG_CROSS_KEY")->text ==
+        "X30: the shortest dwell is longer than radar.dwell_max_us = 2000 us. Raise radar.dwell_max_us, or select "
+        "models.MDL-RAD-DWELL-v1 = \"BLAIR\" for one length of all dwells");
+  // Equal lengths, a longer longest dwell, and one length for all dwells are accepted.
+  for (const std::vector<std::string>& sets : std::vector<std::vector<std::string>>{
+           {"radar.dwell_time_us=2000"},
+           {"radar.dwell_time_us=2500", "radar.dwell_max_us=2500"},
+           {"radar.dwell_time_us=2500", "models.MDL-RAD-DWELL-v1=\"BLAIR\""}}) {
+    c.set_list = sets;
+    const Run r = resolve(c);
+    INFO(sets.back() << "\n" << r.lines());
+    CHECK(r.result.log.messages().empty());
+    REQUIRE(r.result.config);
+  }
+  // A longest dwell below the default shortest.
+  c.set_list = {"radar.dwell_max_us=999"};
+  CHECK(resolve(c).rules() == Rules{"CFG_CROSS_KEY"});
+}
+
+TEST_CASE("the keys of BY-RANGE are in C only with that rule", "[config][validate]") {
+  const Run by_range = resolve(Case{});
+  REQUIRE(by_range.result.config);
+  const cfg::ResolvedConfig& d = *by_range.result.config;
+  CHECK(d.variant_of("MDL-RAD-DWELL-v1") == "BY-RANGE");
+  CHECK(d.find("radar.dwell_time_us")->as_int() == 1000);
+  CHECK(d.find("radar.dwell_step_us")->as_int() == 500);
+  CHECK(d.find("radar.dwell_max_us")->as_int() == 2000);
+  CHECK(d.find("radar.dwell_margin_m")->as_float() == 5000.0);
+  Case c;
+  c.set_list = {"models.MDL-RAD-DWELL-v1=\"BLAIR\"", "radar.dwell_max_us=2000"};
+  const Run one = resolve(c);
+  INFO(one.lines());
+  REQUIRE(one.result.config);
+  CHECK(one.rules() == Rules{"CFG_INACTIVE_KEY"});   // the declared key has no effect
+  CHECK(one.first("CFG_INACTIVE_KEY")->path == "radar.dwell_max_us");
+  CHECK(one.result.config->find("radar.dwell_time_us")->as_int() == 1000);
+  for (std::string_view key : {"radar.dwell_step_us", "radar.dwell_max_us", "radar.dwell_margin_m"}) {
+    INFO(key);
+    CHECK(one.result.config->find(key) == nullptr);
+  }
+}
+
+TEST_CASE("target distances and declared cue ranges reach 500 km with both dwell rules", "[config][validate]") {
+  for (const std::string rule : {"BY-RANGE", "BLAIR"}) {
+    INFO(rule);
+    Case c;
+    c.set_list = {"models.MDL-RAD-DWELL-v1=\"" + rule + "\"", "target[t1].cue_range_m=500000.0",
+                  "target[t1].arc.slant_range_m=500000.0"};
+    CHECK(resolve(c).rules().empty());
+    c.set_list = {"models.MDL-RAD-DWELL-v1=\"" + rule + "\"", "target[t1].cue_range_m=500000.1",
+                  "target[t1].arc.slant_range_m=500000.1"};
+    const Run r = resolve(c);
+    INFO(r.lines());
+    CHECK(r.rules() == Rules{"CFG_RANGE", "CFG_RANGE"});
+  }
+  Case g;
+  g.scenario = "scn_load_base";
+  g.set_list = {"target_group[ac].slant_range_m=[20000.0,500000.0]"};
+  CHECK(resolve(g).rules().empty());
+  g.set_list = {"target_group[ac].slant_range_m=[20000.0,500000.1]"};
+  CHECK(resolve(g).rules() == Rules{"CFG_RANGE"});
 }
 
 TEST_CASE("TV-SCN-012 S0 rows #1 - #6 through the resolver", "[config][validate][TV-SCN-012]") {
@@ -83,10 +303,18 @@ TEST_CASE("TV-SCN-012 S1 rows #7 - #13", "[config][validate][TV-SCN-012]") {
   CHECK(only(with_edit([](std::string& s) { append(s, "\n[radar]\npfa_lin = 1e-6\n"); })) == Rules{"CFG_UNKNOWN_KEY"});
   CHECK(only(with_edit([](std::string& s) { replace(s, "format_version = \"1.0\"", "format_version = \"2.0\""); })) ==
         Rules{"CFG_FORMAT_VERSION"});
+  CHECK(only(with_edit([](std::string& s) { replace(s, "period_us = [1_000_000]", "period_us = [50_000]"); })) ==
+        Rules{"CFG_REVISIT_MIN"});
   {
-    const Run r = with_edit([](std::string& s) { replace(s, "period_us = [1_000_000]", "period_us = [50_000]"); });
+    // The table minimum also holds without a minimum revisit interval.
+    const Run r = with_edit([](std::string& s) {
+      replace(s, "period_us = [1_000_000]", "period_us = [80_000]");
+      append(s, "\n[radar]\nmin_set_interval_us = 0\n");
+    });
     CHECK(only(r) == Rules{"CFG_REVISIT_MIN"});
+    REQUIRE(r.first("CFG_REVISIT_MIN"));
     CHECK(r.first("CFG_REVISIT_MIN")->stage == cfg::Stage::kS1);
+    CHECK(r.first("CFG_REVISIT_MIN")->text == "band period 0 below the table minimum of 100000 us");
   }
 }
 
@@ -165,16 +393,22 @@ TEST_CASE("TV-SCN-016: look-combination default and the one-waveform rule", "[co
   }
 }
 
-TEST_CASE("items of one variant are not selected in [models] and not written there (CH10 10.1.4, 10.1.6, 10.1.7)",
+TEST_CASE("items of one variant are accepted in [models] and omitted from C (CH10 10.1.4, 10.1.6, 10.1.7)",
           "[config][validate]") {
-  // A declaration of an item of one variant is CFG_MODEL_ID, even with its only variant (TV-SCN-012 #19 note).
   const Run cue = with_edit([](std::string& s) {
     replace(s, "MDL-RRM-SEARCH-v1 = \"NONE\"", "MDL-RRM-SEARCH-v1 = \"NONE\"\nMDL-TGT-CUE-v1 = \"SEARCH-FIRST\"");
   });
   INFO(cue.lines());
-  REQUIRE(cue.has("CFG_MODEL_ID"));
-  CHECK(cue.first("CFG_MODEL_ID")->path == "models.MDL-TGT-CUE-v1");
-  CHECK(cue.first("CFG_MODEL_ID")->source.where == "scenarios/scn_arc_single.toml");
+  REQUIRE(cue.result.config);
+  CHECK(cue.result.log.messages().empty());
+  CHECK(cue.result.config->find("models.MDL-TGT-CUE-v1") == nullptr);
+  Case unused;
+  unused.set_list = {"models.MDL-SCN-MIXGEN-v1=\"BLAIR-SPEC\""};
+  const Run mix = resolve(unused);
+  REQUIRE(mix.result.config);
+  REQUIRE(mix.count("CFG_INACTIVE_KEY") == 1);
+  CHECK(mix.first("CFG_INACTIVE_KEY")->severity == "W-CFGINACTIVE");
+  CHECK(mix.first("CFG_INACTIVE_KEY")->path == "models.MDL-SCN-MIXGEN-v1");
   // C's [models] holds the items of U with two or more variants; variant_of answers for every item of U.
   const Run r = resolve(Case{});
   INFO(r.lines());
@@ -255,6 +489,27 @@ TEST_CASE("string lengths and repeated list elements are CFG_RANGE at S1 (CH10 1
   CHECK(twice.first("CFG_RANGE")->stage == cfg::Stage::kS1);
   CHECK(twice.first("CFG_RANGE")->value == "\"K\"");
   CHECK(twice.first("CFG_RANGE")->text == "K is listed twice (CH08 8.6.3)");
+}
+
+TEST_CASE("evaluation.stat.alpha is at least 0.001 (CH11 11.10.12)", "[config][validate]") {
+  const auto with_alpha = [](std::string_view v) {
+    return with_edit([v](std::string& s) { append(s, "\n[evaluation.stat]\nalpha = " + std::string(v) + "\n"); });
+  };
+  for (std::string_view v : {"0.001", "0.2"}) {
+    const Run r = with_alpha(v);
+    INFO(v << "\n" << r.lines());
+    CHECK(r.result.log.messages().empty());
+    CHECK(r.result.config);
+  }
+  for (std::string_view v : {"0.0009", "0.21"}) {
+    const Run r = with_alpha(v);
+    INFO(v << "\n" << r.lines());
+    CHECK_FALSE(r.result.config);
+    REQUIRE(only(r) == Rules{"CFG_RANGE"});
+    CHECK(r.first("CFG_RANGE")->stage == cfg::Stage::kS1);
+    CHECK(r.first("CFG_RANGE")->path == "evaluation.stat.alpha");
+    CHECK(r.first("CFG_RANGE")->text == "value outside [0.001, 0.2]");
+  }
 }
 
 TEST_CASE("unknown keys: E-CFG, or W-CFGUNKNOWN with --allow-unknown-keys (REQ-SCN-003)", "[config][validate]") {

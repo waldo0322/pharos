@@ -3,7 +3,7 @@
 // Implement the selected hooks below and describe their rule in this folder's README.md.
 // src/plugins/ext_classfp/ contains a complete L2 example.
 // Determinism contract (CH02 2.7.3): no global mutable state, threads, clocks, file or network I/O, environment
-// reads, <random> or std::rand; random numbers only from ctx.rng(index).
+// reads, <random> or std::rand; random numbers only from ctx.rng(index), with uses_rng = true in the metadata.
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -50,9 +50,10 @@ class TemplatePolicy final : public IPlugin, public IRevisitPolicy, public IDisp
   // The lowest plugin API version that has every hook and action the policy uses (CH08 8.6.5).
   static constexpr ApiVersion kApiRequired{SIM_PLUGIN_API_MAJOR, SIM_PLUGIN_API_MINOR};
 
-  // Pure function of the resolved parameters (CH08 8.6.3): the MayChange bits K, SHED, REJECT of the host-checked
-  // actions the policy may take with these parameters. The host checks it against meta().requires_may_change after
-  // init and against radar_control.policy_may_change before the run.
+  // Return the K, SHED and REJECT bits needed for these parameters (CH08 8.6.3). Keep this function pure.
+  // Before init, meta().requires_may_change must match the result for registry defaults. The host checks this at startup.
+  // For the run's settings the host checks the result against radar_control.policy_may_change before the run
+  // and against meta().requires_may_change after init.
   static MayChangeMask requires_may_change_of(const ParamSet&) { return 0; }
 
   const PluginMeta& meta() const override { return meta_; }
@@ -67,7 +68,7 @@ class TemplatePolicy final : public IPlugin, public IRevisitPolicy, public IDisp
   IRevisitPolicy* l1() override { return this; }
   // Request the first look in on_track_confirmed and the next in on_look_complete (CH08 8.6a.1).
   // Use on_job_discarded to replace an unstarted tracking job that expires while the track is visible.
-  // A latest_start_us limit can expire a job under any overload variant.
+  // A latest_start_us limit can expire a job.
   void on_track_confirmed(L1Context&, const TrackView&) override {}
   void on_look_complete(L1Context&, const LookOutcome&, const JobView&) override {}
   void on_job_discarded(L1Context&, const JobView&) override {}

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Run assembler cases: the manifest of an MXCSR_START run, the fixed waveform table, the per-target RCS keys, the
 // false-alarm probability of the rows of tables.eta_k, the stop and folder paths of CH02 2.4b.3 and Algorithm 2.3, and
-// the rule-2 rows of dwells.csv. Then the values the run assembly passes on: T_min and the run's pattern to the
-// evaluator, the base tables to the load estimate, and the manifest members of a run rejected at S3, env.threads and
-// the live exploratory reasons.
+// rows added to dwells.csv for the bound target when the sensor left it out. Also check T_min and the run's
+// pattern passed to the evaluator, the base tables passed to the load estimate, the manifest of a run rejected
+// at S3, env.threads and the live exploratory reasons.
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -16,6 +16,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <map>
 #include <memory>
 #include <new>
 #include <optional>
@@ -37,7 +38,9 @@
 #include "core/errors.hpp"
 #include "core/event_queue.hpp"
 #include "core/geo/errors.hpp"
+#include "core/hash/record_hasher.hpp"
 #include "core/hash/sha256.hpp"
+#include "core/records/truth_records.hpp"
 #include "core/serial/jcs.hpp"
 #include "log/run_folder.hpp"
 #include "unit/app/app_test_util.hpp"
@@ -115,6 +118,7 @@ void check_done(const RunOut& r, const std::string& status) {
                       "\nmanifest_sha256=" + sim::hash::to_hex(sim::hash::sha256(manifest)) + "\n");
   CHECK(r.status() == status);
   CHECK(!fs::exists(sim::log::work_folder(r.run_dir)));
+  CHECK_FALSE(fs::exists(fs::path(r.run_dir) += ".lock"));
 }
 
 std::size_t csv_rows(const RunOut& r, std::string_view file) {
@@ -272,6 +276,34 @@ TEST_CASE("the fixed waveform arrays of CH06 6.3 with other values are refused b
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// Dwell counts requested by the policy
+
+TEST_CASE("Static can request three dwells in a two-dwell class unless the scenario withholds K", "[app][policy]") {
+  Case c{.scenario = "scn_load_base", .set_list = {"alg.edf.aircraft.k=[3,3,3,3,3,3,3]", "run.end_us=12000000"},
+         .tag = "edf_three"};
+  const RunOut r = apptest::run(c);
+  info_validation(r);
+  REQUIRE(r.result.status == sim::log::RunStatus::OK);
+  std::size_t tracks = 0;
+  for (const auto& look : r.looks) {
+    if (look.kind != "TRACK") continue;
+    CHECK(look.k == 3);
+    ++tracks;
+  }
+  CHECK(tracks > 0);
+  CHECK(apptest::read_text(r.run_dir / "model_card.md").find("- Policy may change: K, SHED, REJECT\n") != std::string::npos);
+
+  c.set_list.push_back("radar_control.policy_may_change=[]");
+  c.tag = "edf_three_denied";
+  const RunOut denied = apptest::run(c);
+  REQUIRE(denied.result.status == sim::log::RunStatus::REJECTED);
+  const auto errors = errors_of(denied);
+  REQUIRE(errors.size() == 1);
+  CHECK(errors[0].rule == "CFG_COMBINATION");
+  CHECK(errors[0].key == "radar_control.policy_may_change");
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // The per-target RCS keys
 
 TEST_CASE("OU-GRID with a target group that declares no rcs.tau_c_s is refused before the run",
@@ -387,6 +419,129 @@ TEST_CASE("tables.eta_k[].pfa is the probability that made the row's threshold",
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// The time limit of a run and the order of the truth records
+
+TEST_CASE("run.end_us at 2^51 us fails pre-run validation", "[app][REQ-EXE-005]") {
+  Case c{.set_list = {"run.end_us=2251799813685248"}, .tag = "end_range", .stop_at_us = 0};
+  const RunOut r = apptest::run(c);
+  REQUIRE(r.result.status == sim::log::RunStatus::REJECTED);
+  const auto errors = errors_of(r);
+  REQUIRE(errors.size() == 1);
+  CHECK(errors[0].rule == "CFG_RANGE");
+  CHECK(errors[0].key == "run.end_us");
+}
+
+TEST_CASE("Truth stream interleaves off-grid spawn and end with 50 ms samples in target order",
+          "[app][REQ-LOG-021][REQ-LOG-022][REQ-EXE-009]") {
+  namespace rec = sim::core::records;
+  const auto file = scenario_copy("truth_times", "scn_blair_t1", R"(
+[[target]]
+name = "short"
+kind = "AIRCRAFT-SEGMENTS"
+spawn_us = 125000
+life_us = 1100000
+rcs_mean_m2 = 1.0
+cue_range_rule = "DECLARED"
+cue_range_m = 200_000.0
+segments.x0_m = 5000.0
+segments.y0_m = 60000.0
+segments.alt_m = 3000.0
+segments.speed_mps = 250.0
+segments.course_deg = 0.0
+)");
+  Case c{.set_list = {"logging.level=\"L3\"", "run.end_us=2000000"}, .tag = "truth_times", .scenario_file = file};
+  sim::hash::StreamHasher expected("truth", 1);
+  c.before_context_gone = [&](const sim::app::RunContext& rc) {
+    rec::RecordBuffer buf;
+    for (Time t = 0; t < 2000000; t += 25000) {
+      if (t == 0 || t == 125000) {
+        const std::uint32_t id = t == 0 ? 0 : 1;
+        const auto s = rc.targets().query_enu(id, t);
+        expected.add(rec::encode(rec::TruthSpawnRec{id, t, rec::TargetClass::AIRCRAFT, id == 0 ? 4.0 : 1.0,
+                                                    s.p_enu_m, s.v_enu_mps}, buf));
+      }
+      if (t == 1225000)
+        expected.add(rec::encode(rec::TruthEndRec{1, t, rec::TruthEndReason::DECLARED_END}, buf));
+      if (t % 50000 != 0) continue;
+      for (std::uint32_t id : {0u, 1u}) {
+        if (id == 1 && (t < 125000 || t >= 1225000)) continue;
+        const auto s = rc.targets().query_enu(id, t);
+        expected.add(rec::encode(rec::TruthSampleRec{id, t, s.p_enu_m, s.v_enu_mps, s.a_enu_mps2}, buf));
+      }
+    }
+  };
+  const RunOut r = apptest::run(c);
+  info_validation(r);
+  REQUIRE(r.result.status == sim::log::RunStatus::OK);
+  CHECK(r.stream_records("truth") == 40 + 22 + 3);
+  CHECK(r.stream_digest("truth") == expected.digest().hex());
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A target path through the radar site
+
+TEST_CASE("a truth sample within one meter of the radar has empty range and angle cells", "[app][truth]") {
+  // Flat earth and a radar height of 0 m. Both targets fly north at 250 m/s and 0 m height: target 1 is at the radar
+  // after 2500 m / (250 m/s) = 10 s, target 2 passes 1 m east of it after 20 s.
+  const auto flight = [](const std::string& name, const std::string& x0_m, const std::string& y0_m) {
+    return "[[target]]\nname = \"" + name + "\"\nkind = \"AIRCRAFT-SEGMENTS\"\nspawn_us = 0\nspawn_outside_ok = true\n"
+           "rcs_mean_m2 = 1.0\ncue_range_rule = \"DECLARED\"\ncue_range_m = 200_000.0\nsegments.x0_m = " + x0_m +
+           "\nsegments.y0_m = " + y0_m + "\nsegments.alt_m = 0.0\nsegments.speed_mps = 250.0\n"
+           "segments.course_deg = 0.0\n";
+  };
+  const std::string flights = flight("over", "0.0", "-2500.0") + flight("beside", "1.0", "-5000.0");
+  const RunOut r = apptest::run(Case{.set_list = {"logging.level=\"L2\"", "run.end_us=90000000"},
+                                     .tag = "site_l2",
+                                     .observe = false,
+                                     .scenario_file = scenario_copy("site_l2", "scn_blair_t1", flights)});
+  info_validation(r);
+  REQUIRE(r.result.status == sim::log::RunStatus::OK);
+
+  const apptest::Csv truth = apptest::read_csv(r.run_dir / "truth.csv");
+  const auto real = [&truth](std::size_t row, const char* column) { return apptest::csv_real(truth.at(row, column)); };
+  std::size_t at_site = 0, at_1m = 0, later = 0, empty_cells = 0;
+  for (std::size_t i = 0; i < truth.rows.size(); ++i) {
+    const std::string& target = truth.at(i, "target_id");
+    const std::string& t_us = truth.at(i, "t_us");
+    if (target == "1" && t_us == "10000000") at_site = i;
+    if (target == "2" && t_us == "20000000") at_1m = i;
+    if (target == "1" && t_us == "89950000") later = i;
+    for (const char* column : {"range_m", "b_rad", "e_rad"}) empty_cells += truth.at(i, column).empty() ? 1 : 0;
+  }
+  REQUIRE(at_site > 0);
+  REQUIRE(at_1m > at_site);
+  REQUIRE(later > at_1m);
+  // 0 m: the position is there, its range and angles are not, and it is outside the coverage.
+  CHECK(real(at_site, "p_e_m") == 0.0);
+  CHECK(real(at_site, "p_n_m") == 0.0);
+  CHECK(real(at_site, "p_u_m") == 0.0);
+  for (const char* column : {"range_m", "b_rad", "e_rad"}) CHECK(truth.at(at_site, column).empty());
+  CHECK(truth.at(at_site, "in_cov") == "0");
+  CHECK(empty_cells == 3);   // no other sample is nearer than 1 m
+  // Exactly 1 m, due east of a radar that faces north: a bearing of a quarter turn.
+  CHECK(real(at_1m, "range_m") == 1.0);
+  CHECK(real(at_1m, "b_rad") == std::acos(0.0));
+  CHECK(real(at_1m, "e_rad") == 0.0);
+  CHECK(truth.at(at_1m, "in_cov") == "0");
+  // Target 1 at 89.95 s, 250 * 89.95 - 2500 m north of the radar.
+  CHECK(real(later, "range_m") == 19987.5);
+  CHECK(truth.at(later, "in_cov") == "1");
+  // The envelope covers the samples with a range.
+  const sim::serial::Value* envelope = member(r.manifest, "scenario", "truth_envelope");
+  REQUIRE(envelope != nullptr);
+  REQUIRE(envelope->find("range_m") != nullptr);
+  CHECK(envelope->find("range_m")->as_array()[0].as_double() == 1.0);
+
+  const RunOut l0 = apptest::run(Case{.set_list = {"logging.level=\"L0\"", "run.end_us=90000000"},
+                                      .tag = "site_l0",
+                                      .observe = false,
+                                      .scenario_file = scenario_copy("site_l0", "scn_blair_t1", flights)});
+  REQUIRE(l0.result.status == sim::log::RunStatus::OK);
+  CHECK(!fs::exists(l0.run_dir / "truth.csv"));
+  CHECK(l0.result_hash() == r.result_hash());
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // The stop paths of CH02 2.4b.3 (SCN-BLAIR-T1, L3, injected stops)
 
 TEST_CASE("RunAbort of each class, bad_alloc, any other exception and DomainError from a step",
@@ -432,7 +587,8 @@ TEST_CASE("RunAbort of each class, bad_alloc, any other exception and DomainErro
   SECTION("sim::geo::DomainError at 10 000 000") {
     const RunOut r = apptest::run(
         at_first_step("r1_geo", 10000000, [] { throw sim::geo::DomainError(sim::geo::kRuleRMin); }));
-    check_stopped(r, RunStatus::ABORT_NUMERIC, "ABORT_NUMERIC", "10000000", "E-NUM", "GEO_R_MIN", "GEO_R_MIN: ");
+    check_stopped(r, RunStatus::ABORT_NUMERIC, "ABORT_NUMERIC", "10000000", "E-NUM", "GEO_R_MIN",
+                  "GEO_R_MIN: range must be at least 1 m and cannot be NaN");
   }
 }
 
@@ -509,6 +665,54 @@ TEST_CASE("STOP_USER before the first instant, at an instant boundary and at a d
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Folder rules of Algorithm 2.3 and the campaign-cell path
+
+TEST_CASE("A busy single run refuses even an overwrite before checking or recovering folders", "[app][folder][lock]") {
+  Case c{.keep_out = true};
+  SECTION("a completed run exists") { c.tag = "busy_present"; }
+  SECTION("a displaced run awaits recovery") {
+    c.tag = "busy_displaced";
+    c.overwrite = true;
+  }
+  const fs::path parent = apptest::out_root() / c.tag / "SCN-BLAIR-T1";
+  const fs::path dir = parent / "s1996-r00000";
+  const fs::path tmp = parent / "s1996-r00000.tmp";
+  const fs::path trash = parent / "s1996-r00000.trash";
+  const fs::path file = parent / "s1996-r00000.lock";
+  fs::create_directories(tmp);
+  fs::create_directories(trash);
+  std::ofstream(tmp / "config.resolved.toml") << "in progress";
+  std::ofstream(trash / "DONE") << "previous";
+  if (!c.overwrite) fs::create_directory(dir);
+  {
+    const auto lock = sim::log::lock_output(dir / "");
+    REQUIRE(lock.status() == sim::platform::FileLock::Status::held);
+    REQUIRE(fs::exists(file));
+    const RunOut r = apptest::run(c);
+    CHECK(r.result.status == sim::log::RunStatus::ABORT_IO);
+    CHECK(r.result.output_error.find("Another PHAROS program") != std::string::npos);
+    CHECK(r.run_id.empty());
+    CHECK(fs::exists(dir) == !c.overwrite);
+    CHECK(apptest::read_text(tmp / "config.resolved.toml") == "in progress");
+    CHECK(apptest::read_text(trash / "DONE") == "previous");
+    CHECK(fs::exists(file));
+  }
+  CHECK_FALSE(fs::exists(file));
+}
+
+TEST_CASE("A run holds the lock while it writes and releases it on return", "[app][folder][lock]") {
+  using sim::platform::FileLock;
+  const fs::path file = apptest::out_root() / "writer" / "SCN-BLAIR-T1" / "s1996-r00000.lock";
+  Case c{.tag = "writer"};
+  bool busy = false;
+  c.on_run_start = [&] { busy = FileLock(file).status() == FileLock::Status::busy; };
+  const RunOut r = apptest::run(c);
+  REQUIRE(r.result.status == sim::log::RunStatus::OK);
+  CHECK(busy);
+  CHECK_FALSE(fs::exists(file));
+  c.keep_out = true;
+  CHECK(apptest::run(c).result.reject == sim::app::RejectRule::OUTPUT_EXISTS);
+  CHECK_FALSE(fs::exists(file));
+}
 
 TEST_CASE("--overwrite replaces the run folder; a stale work folder is removed", "[app][folder]") {
   SECTION("overwrite") {
@@ -588,7 +792,7 @@ TEST_CASE("standard scenarios reproduce the calibrated and published monopulse h
   } cases[] = {
       {"scn_blair_t1", 1996, "9acb09f497ca5bad", "89fcd4338742a631"},
       {"scn_arc_single", 1101, "dbdeb92af3d397b2", "43869e71173834e8"},
-      {"scn_load_base", 20270202, "7d5c0c6b53a15acb", "b102376329a2da49"}};
+      {"scn_load_base", 20270202, "e991d4614b409021", "49399e115143cd30"}};
   for (const auto& row : cases) {
     for (bool linear : {false, true}) {
       CAPTURE(row.scenario, row.seed, linear);
@@ -604,7 +808,7 @@ TEST_CASE("standard scenarios reproduce the calibrated and published monopulse h
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The rule-2 rows of dwells.csv (the bound target was not computed by the sensor in the dwell)
+// Rows added to dwells.csv for the bound target when the sensor left it out
 
 TEST_CASE("a dwell after the bound target's end has a NOT_ALIVE row", "[app][rows]") {
   // With the probe: the posterior range after each look gives the band of the next request (CH09 EQ-09-004).
@@ -690,6 +894,68 @@ TEST_CASE("a dwell whose gate misses the alive bound target has a RANGE_GATE row
     INFO(col);
     CHECK(d.at(i, col).empty());
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The track's last look, with and without a sensor row for the assigned target.
+
+TEST_CASE("the look that deletes a track keeps the binding in dwells.csv", "[app][rows]") {
+  for (bool outside : {false, true}) {
+    CAPTURE(outside);
+    // Low gain prevents initialization. On T6 the first range-gate miss ends the track under COUNT-K with K = 1.
+    Case c{.scenario = outside ? "scn_blair_t6" : "scn_blair_t1", .tag = outside ? "last_gate" : "last_init"};
+    c.set_list = {kL3, "radar.gain_lin=1.0", "run.end_us=5000000"};
+    if (outside) {
+      c.set_list = {kL3, "alg.edf.aircraft.band_edges_m=[0.0]", "alg.edf.aircraft.period_us=[4000000]",
+                    "alg.edf.aircraft.k=[1]", "models.MDL-TRK-DELETE-v1='COUNT-K'", "track_mgmt.delete.count_k=1"};
+    }
+    const RunOut r = apptest::run(c);
+    info_validation(r);
+    REQUIRE(r.result.status == sim::log::RunStatus::OK);
+    const auto looks = apptest::read_csv(r.run_dir / "looks.csv");
+    const auto dwells = apptest::read_csv(r.run_dir / "dwells.csv");
+    std::size_t matches = 0;
+    for (std::size_t i = 0; i < looks.rows.size(); ++i) {
+      if (looks.at(i, "deleted") != "1") continue;
+      CHECK(looks.at(i, "delete_reason") == (outside ? "COUNT_K" : "INIT_FAIL"));
+      CHECK(looks.at(i, "truth_target_id") == "0");
+      for (std::size_t j = 0; j < dwells.rows.size(); ++j) {
+        if (dwells.at(j, "job_id") != looks.at(i, "job_id")) continue;
+        ++matches;
+        CHECK(dwells.at(j, "truth_target_id") == "0");
+        CHECK(dwells.at(j, "truth_bound") == "1");
+        CHECK(dwells.at(j, "truth_in_gate") == (outside ? "0" : "1"));
+        CHECK(dwells.at(j, "truth_gate_reason") == (outside ? "RANGE_GATE" : ""));
+        CHECK(dwells.at(j, "n_rows") == "1");
+      }
+    }
+    CHECK(matches == 1);
+  }
+}
+
+TEST_CASE("a dwell without a track or assignment adds no target row", "[app][rows]") {
+  struct Sink : sim::core::IRecordSink {
+    int parts = 0, closes = 0;
+    void hash_record(sim::core::StreamId, std::span<const std::byte>) override {}
+    void row(sim::core::FileId, const sim::core::RowView&) override {}
+    void row_part(sim::core::FileId, const sim::core::RowKey&, const sim::core::RowPart&) override { ++parts; }
+    void row_close(sim::core::FileId, const sim::core::RowKey&) override { ++closes; }
+    void warn(std::string_view, Time, const sim::core::RowView&) override {}
+  } sink;
+  Case c{.scenario = "scn_blair_t1", .set_list = {kL3, "run.end_us=2000000"}, .tag = "unassigned"};
+  c.before_context_gone = [&](const sim::app::RunContext& rc) {
+    sim::app::WorldRecorder recorder(sink, {});
+    sim::core::DwellCommand cmd{};
+    sim::control::StartedLook look{};
+    look.cmd = {&cmd, 1};
+    for (sim::TrackId id : {0u, 2u}) {   // only track 1 has a binding in this run
+      look.exec.track = cmd.track_id = id;
+      recorder.look_closed(look, {}, rc.evaluator(), rc.targets());
+    }
+  };
+  REQUIRE(apptest::run(c).result.status == sim::log::RunStatus::OK);
+  CHECK(sink.closes == 2);
+  CHECK(sink.parts == 0);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1015,6 +1281,104 @@ TEST_CASE("CH13 13.2.0: the live RunStatic carries the manifest's exploratory re
   const std::vector<std::string> manifest = strings_of(member(r.manifest, "flags", "exploratory_reasons"));
   CHECK(r.run_static->exploratory_reasons == manifest);
   CHECK(std::find(manifest.begin(), manifest.end(), "REFERENCE_CHANGED") != manifest.end());
+}
+
+TEST_CASE("OWN-ECHO follows the cue that opened each track", "[app][bindings][REQ-RAD-038]") {
+  const std::string option = "models.MDL-RAD-MULTITGT-v1=\"OWN-ECHO\"";
+  const auto units = units_of({option});
+  CHECK(units.radar.multi_target == sim::world::radar::MultiTargetVariant::OWN_ECHO);
+  CHECK(units.tracker.own_echo);
+  const auto defaults = units_of({});
+  CHECK(defaults.radar.multi_target == sim::world::radar::MultiTargetVariant::SUPERPOSE_ALL);
+  CHECK_FALSE(defaults.tracker.own_echo);
+
+  // The arc (47) cues first. Three colocated targets follow. Two cue together in ID order, one never cues.
+  std::string extra = "id = 47\n";
+  for (const int id : {19, 3, 8}) {
+    extra += "\n[[target]]\nid = " + std::to_string(id) + "\nname = \"flight" + std::to_string(id) + "\"\n";
+    extra += id == 8 ? "cue_range_m = 1000.0\n" : "cue_range_m = 200000.0\n";
+    extra += R"(kind = "AIRCRAFT-SEGMENTS"
+spawn_us = 125000
+life_us = 4000000
+rcs_mean_m2 = 4.0
+cue_range_rule = "DECLARED"
+segments.x0_m = 5000.0
+segments.y0_m = 60000.0
+segments.alt_m = 3000.0
+segments.speed_mps = 250.0
+segments.course_deg = 0.0
+)";
+  }
+  const auto file = scenario_copy("echo_cues", "scn_arc_single", extra);
+  const RunOut r = apptest::run(Case{.set_list = {kL3, option, "models.MDL-RRM-SEARCH-v1=\"SCHEDULED\"",
+                                                  "search.frame_us=1000000", "search.dwells_per_frame=10"},
+                                     .tag = "echo_cues", .scenario_file = file});
+  info_validation(r);
+  REQUIRE(r.result.status == sim::log::RunStatus::OK);
+  const auto reasons = strings_of(member(r.manifest, "flags", "exploratory_reasons"));
+  CHECK(std::find(reasons.begin(), reasons.end(), "VALIDATION_VARIANT") != reasons.end());
+  CHECK(apptest::read_text(r.run_dir / "model_card.md").find("| WORLD | OWN-ECHO |") != std::string::npos);
+  CHECK(std::any_of(r.looks.begin(), r.looks.end(), [](const auto& l) { return l.kind == "SEARCH"; }));
+  std::vector<std::int64_t> cues;
+  std::map<std::string, std::string> binding;
+  for (const auto& e : r.events) {
+    if (e.event == "CUE") {
+      REQUIRE(e.target);
+      CHECK(e.i1 == static_cast<std::int64_t>(cues.size()));
+      cues.push_back(*e.target);
+    } else if (e.event == "TRACK_INIT") {
+      REQUIRE(e.track);
+      REQUIRE(e.i1);
+      CHECK_FALSE(e.target);
+      binding.emplace(std::to_string(*e.track), std::to_string(cues.at(static_cast<std::size_t>(*e.i1))));
+    }
+  }
+  CHECK(!r.warnings.contains("W-SAMEBIN"));
+  REQUIRE(cues == std::vector<std::int64_t>{47, 3, 19});
+  REQUIRE(binding.size() == 3);
+  const auto detections = apptest::read_csv(r.run_dir / "detections.csv");
+  std::map<std::string, std::string> observed;
+  for (std::size_t i = 0; i < detections.rows.size(); ++i) {
+    const auto& track = detections.at(i, "track_id");
+    const auto& target = detections.at(i, "truth_provenance");
+    CHECK(target == binding.at(track));
+    CHECK(detections.at(i, "truth_n_contrib") == "1");
+    CHECK(detections.at(i, "truth_merged") == "0");
+    const auto& assoc = detections.at(i, "assoc");
+    CHECK((assoc == "OWN" || assoc == "NONE"));
+    CHECK(detections.at(i, "assoc_track_id") == (assoc == "OWN" ? track : ""));
+    observed.emplace(track, target);
+  }
+  CHECK(observed == binding);
+}
+
+TEST_CASE("OWN-ECHO keeps the single-target result and the validation exemptions", "[app][bindings][REQ-RAD-038]") {
+  for (const std::string purpose : {"VALIDATION", "TEST"}) {
+    CAPTURE(purpose);
+    const auto file = scenario_edit("echo_" + purpose, "scn_arc_single", "purpose = \"EXPERIMENT\"",
+                                    "purpose = \"" + purpose + "\"");
+    Case c{.tag = "echo_standard_" + purpose, .scenario_file = file};
+    const auto standard = apptest::run(c);
+    REQUIRE(standard.result.status == sim::log::RunStatus::OK);
+    c.tag = "echo_own_" + purpose;
+    c.set_list = {"models.MDL-RAD-MULTITGT-v1=\"OWN-ECHO\""};
+    const auto own = apptest::run(c);
+    info_validation(own);
+    REQUIRE(own.result.status == sim::log::RunStatus::OK);
+    CHECK(own.result_hash() == standard.result_hash());
+    const auto reasons = strings_of(member(own.manifest, "flags", "exploratory_reasons"));
+    CHECK(std::find(reasons.begin(), reasons.end(), "VALIDATION_VARIANT") == reasons.end());
+    const auto* models = own.manifest.find("models");
+    REQUIRE(models != nullptr);
+    bool found = false;
+    for (const auto& e : models->as_array()) {
+      if (text_of(e.find("id")) != "MDL-RAD-MULTITGT-v1") continue;
+      found = true;
+      CHECK(text_of(e.find("variant")) == "OWN-ECHO");
+      CHECK(text_of(e.find("class")) == "VALIDATION");
+    }
+    CHECK(found);
+  }
 }
 
 TEST_CASE("models.MDL-RAD-MONOPULSE-v1 = BLAIR-CAL: binding, models[] class, exploratory reason and model card",

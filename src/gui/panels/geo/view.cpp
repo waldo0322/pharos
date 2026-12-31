@@ -110,6 +110,17 @@ std::vector<double> ring_radii(const PpiCamera& cam, const Canvas& c, double ste
   return out;
 }
 
+MapRanges map_ranges(const RunStatic& rs, const GuiParams& g) noexcept {
+  const bool beyond_short = rs.target_range_max_m > rs.radar.r_max_m;
+  const bool beyond_map = rs.target_range_max_m > g.ppi_max_range_m;
+  const bool default_map = g.ppi_max_range_m == GuiParams{}.ppi_max_range_m;
+  MapRanges m;
+  m.window_m = beyond_short ? std::max(rs.radar.r_max_m, rs.radar.r_max_long_m) : rs.radar.r_max_m;
+  m.fit_m = std::max(beyond_map ? m.window_m : rs.radar.r_max_m, g.ppi_max_range_m);
+  m.beam_m = default_map && beyond_map ? m.fit_m : g.ppi_max_range_m;
+  return m;
+}
+
 AxisLimits scope_home(GeoScreen s, const RunStatic& rs, const GuiParams& g) noexcept {
   const double b = sim::geo::rad_to_deg(rs.radar.b_max_rad);
   AxisLimits l;
@@ -122,7 +133,7 @@ AxisLimits scope_home(GeoScreen s, const RunStatic& rs, const GuiParams& g) noex
     l.y1 = eb + em;
   } else {
     l.y0 = 0.0;
-    l.y1 = g.ppi_max_range_m / 1000.0;
+    l.y1 = map_ranges(rs, g).beam_m / 1000.0;
   }
   if (!(l.x1 > l.x0)) {  // a run without field-of-view values: the CH04 default B_max = 60 deg
     l.x0 = -60.0;

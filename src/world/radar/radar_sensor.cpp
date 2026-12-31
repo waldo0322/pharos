@@ -47,7 +47,7 @@ constexpr std::size_t kEvTag = 16;
 }
 
 // BLAIR-CAL: an axis conversion failed at LOOK_END.
-// SPEC-GAP: CH06 names no rule for this E-NUM; RAD_MONO_CAL is used (ADR-9029).
+// A calibration failure at look end gives E-NUM RAD_MONO_CAL (CH06 6.8).
 [[noreturn]] void cal_error(Time t, std::int32_t j, const MonoMeas& m) {
   core::abort_run_from(Source::SENSOR, ErrorClass::NUM, t, "RAD_MONO_CAL", "bin {} eta_hat_e {} eta_hat_b {}", j,
                        m.eta_e, m.eta_b);
@@ -55,13 +55,19 @@ constexpr std::size_t kEvTag = 16;
 
 // The NCI command check of 6.13.1: every field outside `key` equal (== on doubles, so NaN never matches).
 bool same_outside_key(const DwellCommand& a, const DwellCommand& b) noexcept {
-  return a.look_start_us == b.look_start_us && a.look_k == b.look_k && a.kind == b.kind &&
+  return a.look_start_us == b.look_start_us && a.look_k == b.look_k && a.dwell_us == b.dwell_us && a.kind == b.kind &&
          a.b_hat_rad == b.b_hat_rad && a.e_hat_rad == b.e_hat_rad && a.r_hat_m == b.r_hat_m &&
          a.gate_half_m == b.gate_half_m && a.waveform == b.waveform && a.threshold_lin == b.threshold_lin &&
          a.rdot_hat_mps == b.rdot_hat_mps && a.job_id == b.job_id && a.track_id == b.track_id;
 }
 
 std::uint8_t saturate_u8(std::size_t n) noexcept { return n > 255 ? std::uint8_t{255} : static_cast<std::uint8_t>(n); }
+
+// The range of geo::enu_to_rbe (CH04 EQ-04-009): the same expression, so the gate test and the row see the same bits.
+double slant_range(const Vec<3>& p) noexcept {
+  const double s2 = p.v[0] * p.v[0] + p.v[1] * p.v[1];
+  return std::sqrt(s2 + p.v[2] * p.v[2]);
+}
 
 // [first, last) of the contributions of bin j in a (bin, TargetId)-sorted list.
 std::span<const Contribution> bin_group(const std::vector<Contribution>& c, std::int32_t j) {
@@ -108,7 +114,6 @@ double draw_phase(std::uint64_t master, std::uint64_t run, TargetId n, Time star
 RadarSensor::RadarSensor(const RadarSensorSetup& setup, const ITargetSim& targets, target::RcsSampler& rcs,
                          core::IRecordSink& bus)
     : cfg_(checked_config(setup)),
-      td_(setup.radar.ref.dwell_time_us),
       mono_(mono_params(setup.radar.ref)),
       geo_(setup.geo),
       master_(setup.master),
@@ -156,12 +161,16 @@ std::size_t RadarSensor::target_index(TargetId n) const {
 
 std::uint32_t RadarSensor::illum_count(TargetId n) const { return illum_[target_index(n)]; }
 
-void RadarSensor::begin_look(Time look_start_us, std::uint8_t k) {
-  // SPEC-GAP: 6.13.1 checks look_k against k_max per command only; begin_look's k is checked the same way here.
+void RadarSensor::begin_look(Time look_start_us, std::uint8_t k, Time dwell_us, TargetId target) {
+  // Check the dwell count and length before opening the look (CH06 6.13.3, BEGIN_LOOK).
   if (k < 1 || k > cfg_.max_dwells_per_look) cmd_error(look_start_us, "look k");
+  if (dwell_us < 1) cmd_error(look_start_us, "look dwell_us");
   look_open_ = true;
   t_s_ = look_start_us;
   k_ = k;
+  td_ = dwell_us;
+  if (cfg_.multi_target == MultiTargetVariant::OWN_ECHO) own_ = target_index(target);  // an unknown ID ends the run
+  geo_.td_s = to_seconds(dwell_us);
   look_no_ = look_no_ + 1;
   for (DwellRaw& r : raw_) r.present = false;
   rows_.clear();
@@ -171,15 +180,14 @@ void RadarSensor::begin_look(Time look_start_us, std::uint8_t k) {
 void RadarSensor::check_command(const DwellCommand& cmd) const {
   const Time t = cmd.key.start_us;
   if (!look_open_) cmd_error(t, "no open look");
-  // SPEC-GAP: 6.13.1 says the sensor receives the kinds TRACK, INIT and CONFIRM (a search dwell only occupies the
-  // timeline) but lists no check for it; another kind is an internal invariant violation here.
+  // Only TRACK, INIT and CONFIRM reach the sensor (CH06 6.13.1).
   if (!(cmd.kind == DwellKind::TRACK || cmd.kind == DwellKind::INIT || cmd.kind == DwellKind::CONFIRM))
     cmd_error(t, "dwell kind");
   if (!valid_waveform(cmd.waveform)) cmd_error(t, "waveform");
   if (cmd.look_k < 1 || cmd.look_k > cfg_.max_dwells_per_look) cmd_error(t, "look_k");
   if (cmd.key.idx >= cmd.look_k) cmd_error(t, "key.idx");
-  // SPEC-GAP: 6.13.1 does not list agreement with begin_look; a command of another look is treated as SENSOR_CMD.
-  if (cmd.look_start_us != t_s_ || cmd.look_k != k_) cmd_error(t, "look of begin_look");
+  // The command must match the start, dwell count and dwell length of the open look (CH06 6.13.1).
+  if (cmd.look_start_us != t_s_ || cmd.look_k != k_ || cmd.dwell_us != td_) cmd_error(t, "look of begin_look");
   if (raw_[cmd.key.idx].present) cmd_error(t, "dwell executed twice");
   if (cmd.key.start_us != dwell_start_us(cmd.look_start_us, cmd.key.idx, td_)) cmd_error(t, "key.start_us");
   if (!(std::isfinite(cmd.threshold_lin) && cmd.threshold_lin > 0.0)) cmd_error(t, "threshold_lin");
@@ -210,18 +218,25 @@ void RadarSensor::execute_dwell(const DwellCommand& cmd) {
   raw.xp = pattern_.axis_args(cmd.b_hat_rad, cmd.e_hat_rad);
   const double cs = scan_factor(cfg_.scan_loss, cmd.b_hat_rad, cmd.e_hat_rad, geo_.site.tilt_rad);  // EQ-06-028
   raw.row_begin = rows_.size();
-  for (std::size_t p = 0; p < ids_.size(); ++p) {  // ascending TargetId
+  // OWN-ECHO (6.6a): only the target of the look contributes. The others are left out before their first draw, so the
+  // look illuminates no neighbor and writes no truth row for it.
+  const bool own_echo = cfg_.multi_target == MultiTargetVariant::OWN_ECHO;
+  const std::size_t p_end = own_echo ? own_ + 1 : ids_.size();
+  for (std::size_t p = own_echo ? own_ : 0; p < p_end; ++p) {  // ascending TargetId
     const TargetId n = ids_[p];
     const Lifetime lt = targets_.lifetime(n);
     if (!(lt.t_spawn_us <= raw.tt && raw.tt < lt.t_stop_us)) continue;  // alive (CH03 3.2.4)
     const TruthStateEnu q = targets_.query_enu(n, raw.tt);
+    // A contribution needs the gate and the coverage. The gate goes first: it costs less and excludes most targets.
+    // A NaN range goes on to the coverage, which ends the run (GEO_R_MIN); only a covered target raises RAD_RANGE_BIN.
+    const double r = slant_range(q.p_enu_m);
+    const BinAssign ba = assign_bin(cfg_.range, r, cmd.r_hat_m, cmd.gate_half_m, wf.dr_m, raw.bins);
+    if (ba.ok && !ba.in_gate && !std::isnan(r)) continue;                         // EQ-06-034 / EQ-06-038
     if (!sensor_target_coverage(geo_, q.p_enu_m, cmd.waveform).inside) continue;  // FOV, RXW, LOS (EQ-04-038)
-    const geo::Rbe rbe = geo::enu_to_rbe(geo_.site, q.p_enu_m);
-    const BinAssign ba = assign_bin(cfg_.range, rbe.range_m, cmd.r_hat_m, cmd.gate_half_m, wf.dr_m, raw.bins);
     if (!ba.ok)
       core::abort_run_from(Source::SENSOR, ErrorClass::NUM, cmd.key.start_us, "RAD_RANGE_BIN", "target {} range {}", n,
-                           rbe.range_m);
-    if (!ba.in_gate) continue;  // EQ-06-034 / EQ-06-038
+                           r);
+    const geo::Rbe rbe = geo::enu_to_rbe(geo_.site, q.p_enu_m);
     const double vr = geo::range_rate(q.p_enu_m, q.v_enu_mps);
     if (touched_stamp_[p] != look_no_) {
       touched_stamp_[p] = look_no_;
@@ -634,8 +649,7 @@ void RadarSensor::check_finite(const LookReturn& ret, const TruthSidecar& side, 
 void RadarSensor::finish_look(LookReturn& ret, TruthSidecar& side) {
   const Time t_end = look_end_us(t_s_, k_ > 0 ? k_ : 1, td_);
   if (!look_open_) cmd_error(t_end, "finish_look without begin_look");
-  // SPEC-GAP: 6.13.2 does not say what happens when LOOK_END comes before every DWELL_START of the look; it is an
-  // internal invariant violation here (SENSOR_CMD).
+  // FINISH_LOOK requires every dwell slot to have started (CH06 6.13.3).
   for (int i = 0; i < k_; ++i)
     if (!raw_[static_cast<std::size_t>(i)].present) cmd_error(t_end, "finish_look before every dwell");
   ret.clear();

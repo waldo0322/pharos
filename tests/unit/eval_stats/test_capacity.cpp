@@ -130,6 +130,43 @@ TEST_CASE("TV-EVL-009 missing axis value and below-grid flags", "[eval_stats][TV
   const st::CapacityRow row = st::capacity_row(0, "EDF", 1, st::Criterion::kPerClassMax, pts, 0.04);
   CHECK(row.points.front().n == 25);
   CHECK(st::token(row.criterion) == "PER-CLASS-MAX");
+  // An axis without values accepts none.
+  const st::CapacityValue none = st::capacity({}, 0.04);
+  CHECK(none.below_grid_pt);
+  CHECK(none.below_grid_cons);
+  CHECK_FALSE(none.above_grid_pt);
+  CHECK_FALSE(none.above_grid_cons);
+}
+
+TEST_CASE("TV-EVL-009 an accepted load of 0 is not below the grid", "[eval_stats][TV-EVL-009][TST-EVL-015]") {
+  std::vector<st::CapacityPoint> pts(2);
+  pts[0] = {.n = 0, .present = true, .estimate = 0.01, .decision = st::Decision::kPass};
+  pts[1] = {.n = 10, .present = true, .estimate = 0.05, .decision = st::Decision::kFail};
+  // Axis (0, 10): 0 is accepted and 10 is not, so the capacity is 0 and lies on the grid.
+  const st::CapacityValue two = st::capacity(pts, 0.04);
+  CHECK(two.n_star_pt == 0);
+  CHECK(two.n_star_cons == 0);
+  CHECK_FALSE(two.below_grid_pt);
+  CHECK_FALSE(two.below_grid_cons);
+  CHECK_FALSE(two.above_grid_pt);
+  CHECK_FALSE(two.above_grid_cons);
+  // Axis (0): the scans accept every load, so the capacity is a lower bound.
+  pts.pop_back();
+  const st::CapacityValue one = st::capacity(pts, 0.04);
+  CHECK(one.n_star_pt == 0);
+  CHECK(one.n_star_cons == 0);
+  CHECK_FALSE(one.below_grid_pt);
+  CHECK_FALSE(one.below_grid_cons);
+  CHECK(one.above_grid_pt);
+  CHECK(one.above_grid_cons);
+  // The two scans are separate: an undecided load of 0 is accepted by its estimate alone.
+  pts[0].decision = st::Decision::kUndecided;
+  const st::CapacityValue half = st::capacity(pts, 0.04);
+  CHECK_FALSE(half.below_grid_pt);
+  CHECK(half.below_grid_cons);
+  // A rejected load of 0 is below the grid.
+  pts[0].estimate = 0.05;
+  CHECK(st::capacity(pts, 0.04).below_grid_pt);
 }
 
 TEST_CASE("TV-EVL-009 PER-CLASS-MAX combination", "[eval_stats][TV-EVL-009][TST-EVL-015]") {

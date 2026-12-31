@@ -1,6 +1,6 @@
-Validation records of PHAROS v1.0.0
+Validation records of PHAROS v1.0.0 and v1.1.0
 
-Scope and provenance
+Scope and provenance of sections 1 to 3 (v1.0.0)
   Source tag           v1.0.0
   Source commit        b72fcfddc29946beeee7d0ce2377d80fca7305c4 (an ancestor of the tagged commit; same simulator
                        source)
@@ -56,14 +56,16 @@ Scope and provenance
     accuracy.csv        RMSE and NEES of both filters, per trajectory and segment
     outcomes.csv        one row per run: confirmation time, end state, number of looks
 
-4. Test output of the v1.0.1 build
-  Each file names the source commit and run date. Run the commands from the win-release build root.
+4. Test output of the v1.1.0 build
+  Each file names the release, the Git tree of the tested sources, and the run date. Run the commands of the first
+  three files from the win-release build root.
     unit_tests.txt      Catch2 prints case names, timings, and numerical checks. Run the filtered
                         .\bin\pu_*_tests.exe commands in the file header with the compact reporter.
     verify_vectors.txt  .\bin\pharos.exe --verify vectors and .\bin\pharos.exe --verify smoke
                         print a verdict per item and totals for each command.
-    ctest_summary.txt   CTest lists the result and elapsed time for each of the 102 registered tests.
-                        ctest -C Release -j 1 --output-on-failure
-    paper_rehash.txt    python tools/exp/paper_rehash.py --exe $exe, from the source root, reruns 90 runs of the
-                        paper campaigns and compares policy, status, and result hash with the archive
-                        ../EXP-PAPER/run_hashes.csv.
+    ctest_summary.txt   CTest lists the result and elapsed time for each of the 104 registered tests.
+                        ctest -C Release -j 3 --output-on-failure
+    paper_rehash.txt    The commands under "Reproduce all 1,800 runs and the paper tables" in README.md repeated both
+                        paper campaigns. The file compares policy, status, and the first 16 hex digits of the digests
+                        of target world, schedule, measurements, and tracks with ../EXP-PAPER/stream_hashes.csv.
+                        It also names the evaluation values and the paper tables that differ.

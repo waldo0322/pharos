@@ -135,6 +135,30 @@ ed::DocEditFn rule11_edit(const cfg::Message& m) {
   return [m](ed::ScenarioDoc& d) { return ed::add_may_change(d, m); };
 }
 
+std::optional<ed::MetaRow> component_details(const ed::PolicyModel& model, std::string_view alg_id, const EditorView& v,
+                                            const cfg::Schema& schema, bool validating) {
+  if (!v.doc) return std::nullopt;
+  // Opening another document clears the result. Saving the checked bytes under a new name in the same folder
+  // keeps the result and revision (CH13 row 6).
+  const bool current = v.result && v.result->input.revision == v.doc->revision();
+  const bool pending = validating || !current;
+  const auto* config = !pending && v.result->config ? &*v.result->config : nullptr;
+  // Only classes used by targets enter the S2 parameter set.
+  const auto classes = config ? std::span<const std::string>(config->classes) : std::span<const std::string>{};
+  auto row = model.meta_row(alg_id, *v.doc, config ? &config->tree : nullptr, schema, classes);
+  if (!row) return std::nullopt;
+  row->permissions_pending = pending;
+  if (current && !config) {
+    for (const auto& fix : rule11_messages(v)) {
+      if (fix.message->text.starts_with(row->alg_id + " requires ")) {
+        row->missing_permissions = fix.missing;
+        break;
+      }
+    }
+  }
+  return row;
+}
+
 std::vector<std::pair<std::string_view, std::string>> meta_table(const ed::MetaRow& m, const Strings& str) {
   std::vector<std::pair<std::string_view, std::string>> rows;
   rows.emplace_back(K("editor_panels.meta.alg_id"), m.alg_id);
@@ -158,15 +182,24 @@ std::vector<std::pair<std::string_view, std::string>> meta_table(const ed::MetaR
   }
   rows.emplace_back(K("editor_panels.meta.l2_mode"), dispatch ? dispatch : "—");
   std::vector<std::string> permissions;
-  for (const auto& code : m.requires_may_change) permissions.emplace_back(variant_text(code).name);
-  rows.emplace_back(K("editor_panels.meta.requires_may_change"), permissions.empty() ? "None" : joined(permissions,", "));
+  const auto& tokens = m.requires_from_validation ? m.requires_may_change : m.missing_permissions;
+  for (const auto& code : tokens) permissions.emplace_back(variant_text(code).name);
+  std::string required;
+  if (m.requires_from_validation) {
+    required = permissions.empty() ? "None" : joined(permissions, ", ");
+  } else {
+    required = m.permissions_pending ? "Pending" : "Unavailable";
+    if (!permissions.empty()) required += " (missing: " + joined(permissions, ", ") + ")";
+  }
+  rows.emplace_back(K("editor_panels.meta.requires_may_change"), std::move(required));
   std::vector<std::string> kinds;
   for (const ed::MetaRow::Decision& d : m.decision_kinds) kinds.push_back(d.name + " " + std::to_string(d.wcet_us) + " \xC2\xB5s");
   std::string decisions = joined(kinds, ", ");
   if (!m.decision_kinds.empty() && m.decision_overhead_zero) decisions += std::string("; ") + str.tr("editor.policy.not_charged");
   rows.emplace_back(K("editor_panels.meta.decisions"), std::move(decisions));
   rows.emplace_back(K("editor_panels.meta.counters"), joined(m.counters, ", "));
-  rows.emplace_back(K("editor_panels.meta.uses_rng"), str.tr(m.uses_rng ? K("editor_panels.meta.yes") : K("editor_panels.meta.no")));
+  rows.emplace_back(K("editor_panels.meta.uses_rng"),
+                    m.uses_rng ? str.tr(*m.uses_rng ? K("editor_panels.meta.yes") : K("editor_panels.meta.no")) : "—");
   rows.emplace_back(K("editor_panels.meta.citations"), joined(m.citations, ", "));
   rows.emplace_back(K("editor_panels.meta.admission_release_rule"),
                     m.admission_release_rule.empty() ? std::string("\xE2\x80\x94") : m.admission_release_rule);

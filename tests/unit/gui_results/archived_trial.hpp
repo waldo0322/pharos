@@ -49,7 +49,7 @@ class ArchivedInputs final : public sim::gui::IEditorService {
   bool has_policy_override() const override { return components_ == b_.components; }
   std::vector<std::string> effective_components() const override { return components_; }
   std::unique_ptr<IEditorService> candidate_editor() const override { return std::make_unique<ArchivedInputs>(a_, b_, root_); }
-  bool verified_source(const Baseline& baseline, const std::string& source) const override {
+  bool verified_source(const Baseline& baseline, const std::string& source, bool* = nullptr) const override {
     const auto file = sim::gui::replay::path_from_utf8(source);
     const auto bytes = sim::gui::replay::read_whole_file(file);
     if (!bytes) return false;

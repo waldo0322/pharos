@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
-// src/eval/stats/metric_row.cpp (sim_eval). CH11 11.10.4 interval-method table, 11.10.9, 11.10.12; CH12 12.10.3.
+// src/eval/stats/metric_row.cpp (sim_eval). CH11 11.10.1 interval-method table, 11.10.9, 11.10.12; CH12 12.10.3.
 #include "eval/stats/metric_row.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <optional>
 #include <utility>
@@ -28,6 +29,12 @@ MetricRow base_row(const CellInfo& cell, RowKind kind) {
 }
 
 bool cp_metric(std::int64_t e) noexcept { return (e >= 1 && e <= 7) || e == 63; }
+
+// Least number of runs with an evaluated target, and of effective events and of effective targets without one, for which
+// the bootstrap limits of a target fraction (metrics 1 - 7 and 63) stand alone in a cell with several targets per run
+// (CH11 EQ-11-058).
+constexpr std::int64_t kMinRuns = 30;
+constexpr double kMinEffectiveEvents = 30.0;
 
 }  // namespace
 
@@ -72,7 +79,32 @@ MetricRow desc_row(const CellInfo& cell, const RowSpec& spec, std::span<const Ru
     row.ci_level = p.ci_level;
     return row;
   }
+  if (spec.form == Form::kQuant) {
+    std::int64_t n_values = 0;
+    for (const RunMetric& r : used) n_values += static_cast<std::int64_t>(r.samples.size());
+    if (!quantile_has_interval(spec.p, n_values, a)) return row;
+  }
   const ResampleIndices& ix = cache.get(spec.e, row.n_runs);
+  if (spec.form == Form::kRatio && cp_metric(spec.e)) {
+    std::vector<CountRun> counts;
+    counts.reserve(used.size());
+    for (const RunMetric& r : used) counts.push_back({r.run, std::llround(r.a), std::llround(r.b)});
+    const DesignEffect de = design_effect(counts);
+    const std::int64_t n_used = std::count_if(counts.begin(), counts.end(), [](const CountRun& r) { return r.n > 0; });
+    if (n_used < kMinRuns || static_cast<double>(std::min(de.x, de.n - de.x)) / de.deff < kMinEffectiveEvents) {
+      const DecBound lo = dec_lower(counts, a, false, &ix, p.bootundef_max_frac);
+      const DecBound hi = dec_upper(counts, a, false, &ix, p.bootundef_max_frac);
+      if (!lo.boot_ok || !hi.boot_ok) {
+        row.warnings.boot_undef = true;
+        return row;
+      }
+      row.ci_lo = lo.value;
+      row.ci_hi = hi.value;
+      row.method = CiMethod::kDecMax;
+      row.ci_level = p.ci_level;
+      return row;
+    }
+  }
   std::optional<QuantPool> pool;
   if (spec.form == Form::kQuant) pool.emplace(used);
   const auto vals = replicates(ix, [&](std::span<const std::uint32_t> idx) {

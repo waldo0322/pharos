@@ -11,7 +11,7 @@ tip = "A numerical calculation stopped the run."
 
 [variant.v_abort__plugin]
 name = "Policy failure"
-tip = "A policy component reported an error that stopped the run."
+tip = "PHAROS stopped the run after a policy error."
 
 [variant.v_abort__resource]
 name = "Resource failure"
@@ -35,7 +35,7 @@ tip = "Identifies the simulated target class."
 
 [variant.v_aircraft_arc]
 name = "Constant-range arc"
-tip = "Follows an arc at constant range."
+tip = "Follows an arc near the chosen slant range. Full turns can change the range."
 
 [variant.v_aircraft_random]
 name = "Random flight"
@@ -52,10 +52,6 @@ tip = "Includes the entire eligible population."
 [variant.v_all_dwells]
 name = "All dwells"
 tip = "Includes the range measurement from every dwell."
-
-[variant.v_analysis]
-name = "Analysis"
-tip = "The component analyzes the recorded simulation data."
 
 [variant.v_analytic]
 name = "Analytic"
@@ -127,15 +123,19 @@ tip = "Uses the eight waveforms defined by the Blair et al. benchmark."
 
 [variant.v_block__end]
 name = "Block end"
-tip = "The reserved time interval has ended."
+tip = "The beam time reserved for search ended."
 
 [variant.v_block__start]
 name = "Block start"
-tip = "The reserved time interval has started."
+tip = "The beam time reserved for search began."
 
 [variant.v_broadside60]
 name = "Broadside field of view"
 tip = "Defines the receive window relative to the radar face."
+
+[variant.v_by_range]
+name = "Dwell length by range"
+tip = "Sets the dwell length of each look from the predicted range of its track."
 
 [variant.v_campaign]
 name = "Campaign"
@@ -144,10 +144,6 @@ tip = "The setting belongs to a collection of related runs."
 [variant.v_cancelled]
 name = "Canceled"
 tip = "The job was withdrawn before completion."
-
-[variant.v_catchup]
-name = "Catch up"
-tip = "Retains overdue periodic requests for later service."
 
 [variant.v_cayir2018]
 name = "Cayir time balance"
@@ -203,7 +199,7 @@ tip = "Keeps the configured value constant."
 
 [variant.v_consumed]
 name = "Consumed"
-tip = "The requested resource has been used."
+tip = "A different track took the detection without updating its estimate."
 
 [variant.v_continuous]
 name = "Continuous rank"
@@ -243,11 +239,11 @@ tip = "Uses the coordinated-turn model."
 
 [variant.v_cue]
 name = "Initial cue"
-tip = "Cue: the search function reports a new target position so that a track can start."
+tip = "Cue: a report of a new target's position lets the radar begin tracking it."
 
 [variant.v_cue_ls]
 name = "Least-squares cue initialization"
-tip = "Initializes a track from cue looks using least squares."
+tip = "Fits position and velocity by least squares to the cue and the position measurements of the looks that follow it."
 
 [variant.v_curved_sphere]
 name = "Spherical Earth"
@@ -363,7 +359,7 @@ tip = "Runs the test through the normal simulation loop."
 
 [variant.v_error]
 name = "Error"
-tip = "A condition prevented the operation from completing."
+tip = "An error stopped the run."
 
 [variant.v_eval]
 name = "Evaluation"
@@ -427,23 +423,23 @@ tip = "The job expired before it could be served."
 
 [variant.v_f0]
 name = "Never confirmed"
-tip = "The target never acquired a confirmed track."
+tip = "No track of the target was confirmed before its evaluation exposure ended."
 
 [variant.v_f1]
 name = "Position-error loss"
 tip = "The primary track crossed the position-error limit."
 
 [variant.v_f2a]
-name = "Primary track deleted in coverage"
-tip = "The primary track assigned to this target was deleted while the target was within evaluation coverage."
+name = "Primary track deleted near target"
+tip = "The tracker deleted the primary track while the target was in radar coverage and still inside a beam and range gate centered on the track's estimate."
 
 [variant.v_f2b]
-name = "Primary track deleted outside coverage"
-tip = "The primary track assigned to this target was deleted outside evaluation coverage."
+name = "Primary track deleted off target"
+tip = "The tracker deleted the primary track while the target was in radar coverage but outside a beam and range gate centered on the track's estimate."
 
 [variant.v_f3]
 name = "Policy rejection or drop"
-tip = "The policy rejected or dropped the track."
+tip = "The policy refused or dropped the track."
 
 [variant.v_failed]
 name = "Failed"
@@ -452,10 +448,6 @@ tip = "The recorded outcome contains a failure."
 [variant.v_false__track]
 name = "False track"
 tip = "The confirmed track has no corresponding simulated target."
-
-[variant.v_fast]
-name = "Fast revisit"
-tip = "Requests an earlier revisit after a miss."
 
 [variant.v_first_dwell]
 name = "First dwell"
@@ -475,11 +467,15 @@ tip = "The direction is outside the radar field of view."
 
 [variant.v_frame__boundary]
 name = "Frame boundary"
-tip = "The event marks a boundary between scheduled frames."
+tip = "The scheduled search began a new frame."
 
 [variant.v_full]
-name = "Detailed processing times"
-tip = "Also samples individual steps, policy hooks and decisions."
+name = "Fully resolved scenario"
+tip = "The scenario includes the resolved settings and expanded targets."
+
+[variant.by_logging.perf__probe.v_full]
+name = "Full"
+tip = "Not available in this version. The setting has no effect."
 
 [variant.v_gate_relative]
 name = "Gate-relative bins"
@@ -511,23 +507,23 @@ tip = "Checks the error at grid points, before a dwell and at relevant events."
 
 [variant.v_hold_declared]
 name = "Hold for declared time"
-tip = "Holds the resource for the declared decision time."
+tip = "Holds the antenna for the declared decision time."
 
 [variant.v_hook__job__discarded]
 name = "Job discarded notification"
-tip = "Notifies the policy that a job was discarded."
+tip = "PHAROS notified the policy interface that a job was discarded."
 
 [variant.v_hook__look__complete]
 name = "Look finished notification"
-tip = "Notifies the policy that a look completed."
+tip = "PHAROS notified the policy interface that a look finished."
 
 [variant.v_hook__track__confirmed]
 name = "Track confirmation notification"
-tip = "Notifies the policy that a track was confirmed."
+tip = "PHAROS notified the policy interface that a track was confirmed."
 
 [variant.v_hook__track__deleted]
 name = "Track deletion notification"
-tip = "Notifies the policy that a track ended."
+tip = "PHAROS notified the policy interface that a track ended."
 
 [variant.v_host__job]
 name = "Job manager"
@@ -569,10 +565,6 @@ tip = "Represents simulated time in whole microseconds."
 name = "Inverse deadline"
 tip = "Assigns fixed priorities from relative deadlines."
 
-[variant.v_io]
-name = "Input and output"
-tip = "The operation reads or writes files."
-
 [variant.v_ipda]
 name = "Integrated probabilistic data association (IPDA)"
 tip = "Updates the probability of track existence with measurement evidence."
@@ -583,19 +575,19 @@ tip = "Weights competing measurements when updating a track."
 
 [variant.v_job__cancel]
 name = "Job canceled"
-tip = "A pending beam job was canceled."
+tip = "A waiting job was canceled."
 
 [variant.v_job__discard]
 name = "Job discarded"
-tip = "A beam job was discarded before execution."
+tip = "A waiting job expired before it started."
 
 [variant.v_job__release]
 name = "Job released"
-tip = "A beam job became eligible for dispatch."
+tip = "A job joined the queue of ready jobs."
 
 [variant.v_job__request]
 name = "Job requested"
-tip = "The scheduling policy requested a beam job."
+tip = "PHAROS created a job."
 
 [variant.v_job__unserved]
 name = "Job left unserved"
@@ -603,7 +595,7 @@ tip = "The job remained unserved at the end of the run."
 
 [variant.v_job__update]
 name = "Job updated"
-tip = "An existing job received revised scheduling parameters."
+tip = "The policy revised a waiting job."
 
 [variant.v_json_2020_12]
 name = "JSON Schema 2020-12"
@@ -666,8 +658,12 @@ name = "Longitudinal acceleration"
 tip = "Uses the longitudinal component of acceleration."
 
 [variant.v_look]
-name = "Look and search timing"
-tip = "Samples look and search processing times and peak memory."
+name = "Fixed sample size"
+tip = "Uses a fixed number of runs per campaign cell."
+
+[variant.by_logging.perf__probe.v_look]
+name = "Look"
+tip = "Not available in this version. The setting has no effect."
 
 [variant.v_look_start]
 name = "Look start"
@@ -679,7 +675,7 @@ tip = "The final dwell of this look finished."
 
 [variant.v_look__start]
 name = "Look started"
-tip = "The first dwell of this look started."
+tip = "The dispatcher started this look. The first dwell follows any beam switch."
 
 [variant.v_m_of_n]
 name = "M of N looks"
@@ -739,7 +735,7 @@ tip = "Uses the time elapsed since the last track update."
 
 [variant.v_nominal]
 name = "Nominal revisit"
-tip = "Uses the normal revisit interval after a miss."
+tip = "Leaves the next look to the policy after a miss."
 
 [variant.v_non_cv]
 name = "Any maneuvering mode"
@@ -755,7 +751,7 @@ tip = "The target is outside its simulated lifetime at this time."
 
 [variant.v_not__confirmed]
 name = "Never confirmed"
-tip = "No track reached confirmation for the target."
+tip = "No track of the target was confirmed before its evaluation exposure ended, and no failed initiation was recorded."
 
 [variant.v_no__update]
 name = "No update"
@@ -787,7 +783,7 @@ tip = "Checks separation using one-way beamwidth."
 
 [variant.v_opportunistic]
 name = "Opportunistic update"
-tip = "The track received information from a look requested for a different purpose."
+tip = "The track received an update from a look scheduled for another track."
 
 [variant.v_oracle]
 name = "Oracle"
@@ -805,13 +801,17 @@ tip = "This interval accounts for processing or scheduling overhead."
 name = "Own track"
 tip = "The look was requested for this track."
 
+[variant.v_own_echo]
+name = "Own echo only"
+tip = "Only the intended target contributes echoes. Only its track can use detections. This validation setting removes interference between targets."
+
 [variant.v_pd_level]
 name = "Detection probability level"
 tip = "Uses the specified detection probability level."
 
 [variant.v_pdest__update]
-name = "Detection probability updated"
-tip = "The track's estimated detection probability changed."
+name = "Detection probability fitted"
+tip = "The tracker fitted the track's detection probability to recent looks. The value can stay the same."
 
 [variant.v_pending]
 name = "Pending"
@@ -858,16 +858,16 @@ name = "Plan released"
 tip = "The scheduler released the previously fixed plan."
 
 [variant.v_plugin]
-name = "Policy component"
-tip = "A scheduling policy component produced this record."
+name = "Policy interface"
+tip = "The interface that passes notifications to the policy and carries out its actions produced this record."
 
 [variant.v_plugin__count]
 name = "Policy counter"
-tip = "The policy reported an updated counter."
+tip = "Final total of a counter that the policy declared."
 
 [variant.v_plugin__error]
 name = "Policy error"
-tip = "The policy component returned an error."
+tip = "PHAROS refused an action of a policy component, or a function of the component failed. The reason tells which."
 
 [variant.v_plugin__timer]
 name = "Policy timer"
@@ -977,21 +977,13 @@ tip = "The requested admission or plan was declined."
 name = "Released"
 tip = "The job has become eligible for service."
 
-[variant.v_relook__advance]
-name = "Look advanced"
-tip = "A scheduled revisit was brought forward."
-
-[variant.v_relook__create]
-name = "Additional look requested"
-tip = "The tracker requested an additional look."
-
 [variant.v_request_time]
 name = "Request time"
 tip = "Computes the value when the look is requested."
 
 [variant.v_reserve_only]
-name = "Reserve time only"
-tip = "Reserves the declared overhead without extending the decision."
+name = "Count declared time only"
+tip = "Adds the declared decision time to the total. The antenna stays free for jobs."
 
 [variant.v_reserved]
 name = "Reserved"
@@ -1047,11 +1039,11 @@ tip = "Applies the configured threshold to a track's accumulated score."
 
 [variant.v_search]
 name = "Search"
-tip = "Uses the beam to search the configured area."
+tip = "A scheduled search job occupies the antenna without producing measurements."
 
 [variant.v_search_first]
 name = "Search first"
-tip = "Starts with a search look before generating a cue."
+tip = "Gives each target at most one cue, as if a search beam had just detected it. The cue does not depend on search looks."
 
 [variant.v_search__mgr]
 name = "Search manager"
@@ -1089,10 +1081,6 @@ tip = "Models correlated lateral acceleration using the Singer process."
 name = "Single face"
 tip = "Allocates resources on one radar face."
 
-[variant.v_skip]
-name = "Skip"
-tip = "Skips an overdue periodic request."
-
 [variant.v_snr_gauss]
 name = "Signal-dependent Gaussian error"
 tip = "Models range error using signal-to-noise ratio."
@@ -1122,16 +1110,16 @@ name = "Static"
 tip = "Uses a fixed definition throughout the run."
 
 [variant.v_stop]
-name = "Beam stops"
-tip = "The beam is unavailable during this scheduled stop."
+name = "Decision holds"
+tip = "The antenna waits while the policy’s declared decision time elapses."
 
 [variant.v_stop__end]
-name = "Beam stop ended"
-tip = "The scheduled beam stop ended."
+name = "Decision hold ended"
+tip = "The antenna is no longer held for a policy decision."
 
 [variant.v_stop__start]
-name = "Beam stop started"
-tip = "The scheduled beam stop began."
+name = "Decision hold started"
+tip = "The antenna began a hold for policy decision time."
 
 [variant.v_strict]
 name = "Strict"
@@ -1139,7 +1127,7 @@ tip = "Treats an invalid policy action as an error."
 
 [variant.v_superpose_all]
 name = "Combine all returns"
-tip = "Superposes the returns that fall in the same beam and range gate."
+tip = "Combines echoes from all targets in each range bin, including sidelobe echoes. Use this default for policy comparisons."
 
 [variant.v_sw0]
 name = "Swerling 0"
@@ -1223,15 +1211,15 @@ tip = "The tracker produced this record."
 
 [variant.v_track__admission]
 name = "Track admission"
-tip = "The policy decided whether to admit or defer a track."
+tip = "The policy postponed, admitted or refused a track, or PHAROS admitted it because the time for the decision had passed."
 
 [variant.v_track__confirm]
 name = "Track confirmed"
 tip = "The track met its confirmation rule."
 
 [variant.v_track__delete]
-name = "Deleted by the tracker"
-tip = "The tracker removed the track from its maintained set."
+name = "Track ended"
+tip = "The track ended. The reason says whether the tracker, the policy or the end of the run ended it."
 
 [variant.v_track__end]
 name = "Track ended"
@@ -1246,8 +1234,8 @@ name = "Track management"
 tip = "The track management component produced this record."
 
 [variant.v_track__reject]
-name = "Track rejected"
-tip = "The policy refused to admit a track."
+name = "Refused by the policy"
+tip = "The policy refused to admit the track."
 
 [variant.v_track__shed]
 name = "Dropped by the policy"
@@ -1255,7 +1243,7 @@ tip = "The policy dropped a previously admitted track."
 
 [variant.v_track__update]
 name = "Track updated"
-tip = "A new look updated the track estimate."
+tip = "A detection corrected the track's estimate or became a position measurement for its first estimate."
 
 [variant.v_truth_offset]
 name = "Offset from simulated position"
@@ -1319,7 +1307,7 @@ tip = "Uses the WGS 84 reference frame for geographic coordinates."
 
 [variant.v_work_conserving]
 name = "Work-conserving"
-tip = "Serves available work whenever the beam is free."
+tip = "Serves available work whenever the antenna is free."
 
 [variant.v_world]
 name = "World"
@@ -1332,6 +1320,10 @@ tip = "Uses zero decision overhead."
 [variant.v_zero_fill]
 name = "Fill with zero"
 tip = "Sets missing motion-model state components to zero."
+
+[variant.by_mdl_rad_dwell_v1.v_blair]
+name = "One length for all dwells"
+tip = "Every dwell is as long as the shortest dwell."
 
 [variant.by_mdl_geo_los_v1.v_none]
 name = "No horizon check"
@@ -1365,17 +1357,77 @@ tip = "Uses the configured false-alarm probability."
 name = "Configured mean RCS"
 tip = "Uses the configured mean radar cross section for the target."
 
+[variant.by_outcome.v_admit]
+name = "Admitted by the policy"
+tip = "The policy admitted the track after postponing the decision."
+
+[variant.by_outcome.v_auto__admit]
+name = "Admitted by PHAROS"
+tip = "PHAROS admitted the track because the time for the decision had passed."
+
+[variant.by_outcome.v_covariance]
+name = "Covariance"
+tip = "The track's predicted position became too uncertain."
+
+[variant.by_outcome.v_decision]
+name = "Decision"
+tip = "The hold covers decision time that the policy declared."
+
+[variant.by_outcome.v_defer]
+name = "Postponed by the policy"
+tip = "The policy postponed the decision on the track."
+
+[variant.by_outcome.v_existence]
+name = "Existence probability"
+tip = "The track's existence probability fell below the deletion threshold."
+
+[variant.by_outcome.v_explicit]
+name = "Explicit"
+tip = "The request gave the release time and the deadline."
+
+[variant.by_outcome.v_pending]
+name = "Pending"
+tip = "The job had not reached its release time when the run ended."
+
+[variant.by_outcome.v_periodic]
+name = "Periodic"
+tip = "PHAROS calculated the release time and the deadline from the requested period."
+
+[variant.by_outcome.v_plugin]
+name = "Canceled by the policy"
+tip = "The policy canceled the job before it started."
+
+[variant.by_outcome.v_range__window]
+name = "Range window"
+tip = "The predicted range lies outside the range that the radar covers."
+
+[variant.by_outcome.v_reject]
+name = "Refused by the policy"
+tip = "The policy refused to admit the track."
+
+[variant.by_outcome.v_released]
+name = "Released"
+tip = "The job was ready but had not started when the run ended."
+
+[variant.by_outcome.v_score]
+name = "Track score"
+tip = "The track's score fell by more than the deletion limit."
+
+[variant.by_outcome.v_shed]
+name = "Dropped by the policy"
+tip = "The policy dropped a previously admitted track."
+
 [variant.v_w_numbound]
 name = "Numerical limit reached"
 tip = "A numerical search reached its iteration limit or a bound of the estimate."
 
 [variant.v_w_minsep]
 name = "Targets closer than the minimum separation"
-tip = "Two targets were closer than the configured minimum separation at the start."
+tip = "Two targets come closer than the configured minimum separation."
 
 [variant.v_w_samebin]
 name = "Targets shared a measurement bin"
-tip = "At least two targets exceeded the individual detection threshold in the same range bin."
+tip = "Two or more echoes in one range bin met the warning threshold."
 
 [variant.v_w_monodomain]
 name = "Monopulse angle outside valid range"
@@ -1387,7 +1439,7 @@ tip = "The tracker received a request to predict a track at a time earlier than 
 
 [variant.v_w_cuedup]
 name = "Cue matched an existing track"
-tip = "The cue was close enough to a predicted live track that it did not start a second track."
+tip = "The cue fell inside the gate of an existing track. The tracker kept that track and started a new one."
 
 [variant.v_w_pdest]
 name = "Detection probability unavailable"
@@ -1402,8 +1454,8 @@ name = "Predicted range below minimum"
 tip = "The predicted position was too close to the radar, so the dispatcher used its minimum-range fallback."
 
 [variant.v_w_plg]
-name = "Policy component reported a warning"
-tip = "A policy component returned a status that the host recorded as a warning."
+name = "Policy action refused or overdue"
+tip = "PHAROS refused an action of a policy component, or admitted a postponed track because the time for the decision had passed. The reason names the status."
 
 [variant.v_w_uncued]
 name = "Evaluation ended without a cue"

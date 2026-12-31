@@ -16,6 +16,7 @@
 #include "core/config/s1.hpp"
 #include "core/geo/geo_internal.hpp"
 #include "core/serial/toml_tree.hpp"
+#include "world/scenario/cue_level.hpp"
 #include "world/scenario/tree_access.hpp"
 
 namespace sim::world::scenario {
@@ -81,7 +82,7 @@ radar::RadarReference radar_reference(const serial::TomlValue& c) {
 
 namespace fs = std::filesystem;
 
-// The pattern of a meta.presets element (CH10 10.2.1); stage S1 refuses any other.
+// The pattern of a meta.presets element (CH10 10.2.2); stage S1 refuses any other.
 bool preset_name_ok(std::string_view s) noexcept {
   if (s.empty()) return false;
   for (const char c : s)
@@ -236,8 +237,15 @@ ScenarioEnv make_scenario_env(const core::config::ResolvedConfig& cfg, const Edf
   const geo::EarthVariant earth = earth_of(cfg.variant_of("MDL-GEO-EARTH-v1"));
   env.flat = earth == geo::EarthVariant::Flat;
   env.beam_switch_us = get_int(c, "radar.beam_switch_us", 0);
+  // The dwell rule (EQ-06-092): one length with BLAIR, lengths up to radar.dwell_max_us with BY-RANGE.
+  const bool by_range = cfg.variant_of("MDL-RAD-DWELL-v1") == "BY-RANGE";
+  env.dwell.shortest_us = env.ref.dwell_time_us;
+  env.dwell.longest_us = by_range ? get_int(c, "radar.dwell_max_us", env.ref.dwell_time_us) : env.ref.dwell_time_us;
+  env.dwell.step_us = get_int(c, "radar.dwell_step_us", env.dwell.step_us);
+  env.dwell.margin_m = get_real(c, "radar.dwell_margin_m", env.dwell.margin_m);
+  env.cue_range_max_m = by_range ? kCueRangeMaxByRangeM : kCueRangeMaxM;
   env.geo = geo::make_geo_config(site, earth, los_of(cfg.variant_of("MDL-GEO-LOS-v1")),
-                                 get_real(c, "geo.los.dndh_perm", -3.9e-8), sim::to_seconds(env.ref.dwell_time_us));
+                                 get_real(c, "geo.los.dndh_perm", -3.9e-8), sim::to_seconds(env.dwell.longest_us));
 
   // Aircraft model keys (CH05 5.2.9); the truth step, v_min and epsilon_vz are the targets unit's constants.
   target::AircraftModelParams& a = env.aircraft;
@@ -266,6 +274,7 @@ ScenarioEnv make_scenario_env(const core::config::ResolvedConfig& cfg, const Edf
   const auto drs = detail::get_reals(c, "radar.waveform.dr_m");
   const auto w = static_cast<std::size_t>(env.waveform_id - 1);
   env.tau_e_s = w < taus.size() ? taus[w] : 0.0;
+  env.dwell.tau_e_s = env.tau_e_s;
   env.dr_m = w < drs.size() ? drs[w] : 0.0;
   env.link = cfg.variant_of("MDL-RAD-LINK-v1") == "EXACT" ? radar::LinkVariant::EXACT : radar::LinkVariant::PUBLISHED;
   const radar::AngleArg arg = get_string(c, "radar.pattern.angle_arg", "BE-SEPARABLE") == "UV-EXACT"

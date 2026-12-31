@@ -42,7 +42,7 @@ ChildResult run_child(const std::string& mode, ChildConsole console, const std::
   if (console == ChildConsole::own_new_group) flags = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP;
   PROCESS_INFORMATION pi{};
   const BOOL started =
-      CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, TRUE, flags, nullptr, nullptr, &si, &pi);
+      CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, TRUE, flags, nullptr, scratch.c_str(), &si, &pi);
   CloseHandle(out);
   CloseHandle(err);
   if (!started) return res;

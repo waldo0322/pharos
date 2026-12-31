@@ -58,7 +58,7 @@ class RrmEventsAdapter final : public IRrmEvents {
   RrmEventsAdapter(core::IEvalTap& tap, core::IRecordSink& bus) : tap_(tap), bus_(bus) {}
   // events.csv row, or IRecordSink::warn for a warning class.
   void record(const RrmRecord& r) override;
-  // looks.csv parts with looks_key(job, track): columns 2 - 37, and 38 - 97 (all empty) unless outcome_columns.
+  // looks.csv parts with looks_key(job, track): columns 2 - 37, 38 - 97 (all empty) unless outcome_columns, and 126.
   void look_columns(const LookColumns& v) override;
   // timeline/1 JOB record, then IEvalTap::job_record.
   void job_record(const JobRecord& j, Time t, EndCause cause) override;
@@ -68,7 +68,7 @@ class RrmEventsAdapter final : public IRrmEvents {
   // timeline/1 RESERVED record, then IEvalTap::reserved_block.
   void reserved_block(std::uint64_t block, Time start_us, Time end_us) override;
   void decision_record(std::uint16_t plugin_index, std::uint16_t decision_kind, Time t) override;
-  void before_pointing(TrackId track, Time t0, const PredictResult& pred, const Aim& aim) override;
+  void before_pointing(TrackId track, Time t0, const PredictResult& pred, const Aim& aim, Time dwell_us) override;
   // timeline/1 COUNT record.
   void count_record(std::uint16_t plugin_index, std::string_view counter, double value) override;
   void admission(TrackId track, Time t, core::PolicyAction action, std::optional<AdmissionDetails> details = {}) override;

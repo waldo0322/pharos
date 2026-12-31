@@ -51,17 +51,17 @@ std::string written(const Value& v) {
 TEST_CASE("TV-LOG-006: sample manifest bytes, manifest_digest and configuration hashes", "[serial][TV-LOG-006]") {
   const std::string file = read_data("tv_log_006_manifest.json");
   REQUIRE(file.size() == 12970);
-  REQUIRE(sha_hex(file) == "599ddb5fc7a06f1a91dfb8cc9044a2d69fee097893c2144652323373e2ba6efa");
+  REQUIRE(sha_hex(file) == "a1ae16f84fd559d176652b7c165273f29a2beadc4a3a5ef5a561d9d8b4cf2b8d");
   const Value m = parse_or_throw(file);
 
   // The CH12 12.2.3 writer gives the same 12970 bytes back (member order, indent, EQ-12-001 numbers, final LF).
   const std::string again = written(m);
   CHECK(again.size() == 12970);
-  CHECK(sha_hex(again) == "599ddb5fc7a06f1a91dfb8cc9044a2d69fee097893c2144652323373e2ba6efa");
+  CHECK(sha_hex(again) == "a1ae16f84fd559d176652b7c165273f29a2beadc4a3a5ef5a561d9d8b4cf2b8d");
   CHECK(again == file);
 
   const std::string digest = manifest_digest(m);
-  CHECK(digest == "b13dbf3b2b3a520bb27ae66851e5b3621a4f553aa3891d2751e0accf0284784d");
+  CHECK(digest == "b87cae8eb6a35056b38fe83f24e212dab77bc56b2942c9a313ab0a7dbc4ef15f");
   CHECK(m.find("manifest_digest")->as_string() == digest);
 
   // config.hash (TV-LOG-002 full hash), config.hash_result_keys (K-empty = logging.*), config.hash_cell
@@ -172,16 +172,16 @@ TEST_CASE("TV-LOG-006: the two decision_kinds samples (CH12 12.7.7)", "[serial][
 
 TEST_CASE("TV-LOG-010: sample campaign manifest bytes, digest and schema checks (CH12 12.10.2)", "[serial][TV-LOG-010]") {
   const std::string file = read_data("tv_log_010_campaign_manifest.json");
-  REQUIRE(file.size() == 3942);
-  REQUIRE(sha_hex(file) == "a8992b91ce7c80365c03bced61314ae248941a673f2fe6093ddf98077da9f330");
+  REQUIRE(file.size() == 4119);
+  REQUIRE(sha_hex(file) == "9e4c7e93f834f3fa8a70f813ab372bf910f12ba7453c843082f20c6eab374dc4");
   const Value m = parse_or_throw(file);
 
   const std::string again = written(m);
-  CHECK(again.size() == 3942);
-  CHECK(sha_hex(again) == "a8992b91ce7c80365c03bced61314ae248941a673f2fe6093ddf98077da9f330");
+  CHECK(again.size() == 4119);
+  CHECK(sha_hex(again) == "9e4c7e93f834f3fa8a70f813ab372bf910f12ba7453c843082f20c6eab374dc4");
 
   const std::string digest = manifest_digest(m);
-  CHECK(digest == "c304f77682314cff09ad8aa484337c0c032fedbec59b0ef4d97926b945602936");
+  CHECK(digest == "6195c9729fc825f87ade20575f28dbd4a3e3952573937232cd405eba0ed1f5db");
   CHECK(m.find("manifest_digest")->as_string() == digest);
 
   const JsonSchema schema = compile_schema("campaign_manifest.schema.json");

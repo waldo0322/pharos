@@ -27,6 +27,10 @@
 #include "core/registry/registry.hpp"
 #include "log/log_api.hpp"
 
+namespace sim::world {
+class IScenarioResolver;
+}
+
 namespace sim::app::cli {
 
 // ---- grammar (CH02 2.5.3) ----------------------------------------------------------------------------------------
@@ -84,8 +88,7 @@ struct CliError {
   std::size_t arg = 0;   // 1-based argv index of the token at fault; 0 when no single token is
   std::string text;      // English; holds option and command names and numbers, never a path (CH02 2.4b.1)
   // The CH10 10.5.3 line "E-CFG <rule> argv#<n> - = -: <text>".
-  // SPEC-GAP: 2.4b.6 asks for the CH10 10.5.3 form, which has no <source>, <path> or <value> for a command line;
-  // the source is the argument position, path and value are "-".
+  // Use the argument position as the source and "-" for both path and value.
   [[nodiscard]] std::string line() const;
 };
 
@@ -138,6 +141,7 @@ struct Process {
   std::atomic<int>* interrupts = nullptr;   // the interrupt counter of 2.6.6 (sim_app owns it); may be null
   GuiEntry gui = nullptr;
   Output& io;
+  const world::IScenarioResolver* validation_resolver = nullptr;  // --validate only
 };
 
 // The --version lines of 2.5.6 (14, in order, each "key=value" without the line end).

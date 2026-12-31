@@ -180,7 +180,7 @@ class Parser {
     JsonParseResult r;
     if (s_.size() >= 3 && static_cast<unsigned char>(s_[0]) == 0xEF && static_cast<unsigned char>(s_[1]) == 0xBB &&
         static_cast<unsigned char>(s_[2]) == 0xBF) {
-      // SPEC-GAP: RFC 8259 sec. 8.1 lets a parser ignore a BOM; CH12 12.2.3 writes none, so one is refused here.
+      // Reject a BOM in manifest input (CH12 12.2.3).
       fail("byte order mark");
     } else {
       skip_ws();
@@ -440,8 +440,7 @@ class Parser {
     if (integral) {
       std::int64_t v = 0;
       const auto r = std::from_chars(first, last, v);
-      // SPEC-GAP: CH12 12.2.3 writes integers as numbers only below 2^53, so a longer integer literal is taken
-      // as a binary64 (for example the exact-integer text of EQ-12-001 for large binary64 values).
+      // Outside the integer range of CH12 12.2.3, try binary64 even for a token without a decimal point.
       if (r.ec == std::errc{} && r.ptr == last && v > -kJsonIntLimit && v < kJsonIntLimit) {
         out = Value::integer(v);
         return true;
@@ -451,7 +450,6 @@ class Parser {
     const auto r = std::from_chars(first, last, d);
     if (r.ec == std::errc::result_out_of_range) {
       i_ = start;
-      // SPEC-GAP: the spec does not say how to read a number outside the binary64 range; it is refused.
       return fail("number outside the binary64 range");
     }
     if (r.ec != std::errc{} || r.ptr != last) {

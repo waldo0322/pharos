@@ -13,6 +13,7 @@ cell_kind = "LOOK"
 set = [ { key = "evaluation.stat.runs_look_metric", value = 30 },
         { key = "evaluation.cap.axis", value = "target_group[ac].count" },
         { key = "evaluation.gospa.enable", value = "ON" },
+        { key = "models.MDL-RAD-DWELL-v1", value = "BLAIR" },   # one dwell length of 1 ms, as in the paper
         { key = "models.MDL-RAD-LOOKCOMB-v1", value = "NCI" },
         { key = "models.MDL-TGT-RCSFLUCT-v1", value = "SW3" },
         { key = "models.MDL-RRM-DECOVH-v1", value = "ZERO" },

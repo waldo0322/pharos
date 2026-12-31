@@ -110,7 +110,7 @@ ValidationResult run_validation(const ValidationContext& ctx, ValidationInput in
   opt.run_index = static_cast<std::int64_t>(r.input.run_index);
   opt.plugins = ctx.plugins;
   if (r.input.policy_assignment) opt.set_list.push_back(*r.input.policy_assignment);
-  // SPEC-GAP: the resolver has no cancel flag yet; the flag is checked before and after it.
+  // The worker checks for cancellation before and after configuration resolution.
   const cfg::ScenarioInput si{r.input.path, r.input.saved ? std::nullopt : std::optional<std::string>(r.input.bytes)};
   cfg::ResolveResult res = cfg::resolve_config(si, opt, *ctx.schema, *ctx.registry, rec);
   if (cancel.load(std::memory_order_acquire)) {

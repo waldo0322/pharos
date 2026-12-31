@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// tools/regtool/fields.cpp: the field rules of CH02 2.8.1 and appendix E E.1.3 and the cross checks of
+// tools/regtool/fields.cpp: the field rules of CH02 2.8.1 and registry/deviations.toml and the cross checks of
 // Algorithm 2.7 (CH02 2.8.2).
 #include <algorithm>
 #include <array>
@@ -70,7 +70,7 @@ constexpr std::array<FieldRule, 4> kRngRules = {{{"purpose", FT::kInt, true},
                                                  {"entity", FT::kString, true},
                                                  {"index", FT::kString, true},
                                                  {"draws", FT::kString, true}}};
-// Appendix E E.1.3.
+// PRM records in registry/deviations.toml.
 constexpr std::array<FieldRule, 2> kDevMetaRules = {{{"format_version", FT::kString, true},
                                                      {"kind", FT::kString, true}}};
 constexpr std::array<FieldRule, 12> kPrmRules = {{
@@ -517,7 +517,9 @@ void check_deviations(const std::string& path, const TomlValue& tree, const Regi
       if (!setting && !variant) out.add(w, "PRM_SCHEMA: revert element is neither <item_id>:<variant> nor <key> = <value>");
     }
     const auto models = strs(p, "models");
+    std::set<std::string> seen_models;
     for (const std::string& m : models) {
+      if (!seen_models.insert(m).second) out.add(w, "PRM_SCHEMA: models names " + m + " twice");
       auto it = r.entries.find(m);
       if (it == r.entries.end() || str(*it->second, "status") == "DEPRECATED") out.add(w, "PRM_UNKNOWN_MODEL " + m);
     }
@@ -554,7 +556,7 @@ void check_deviations(const std::string& path, const TomlValue& tree, const Regi
         if (!model_key) out.add(aw, "PRM_SCHEMA: key models.<ID> names no registry entry: " + key);
       } else if (auto it = r.params.find(key); it != r.params.end()) {
         type = str(*it->second.param, "type");
-        if (type == "float64") out.add(aw, "PRM_SCHEMA: key of type float64 (appendix E E.1.3)");
+        if (type == "float64") out.add(aw, "PRM_SCHEMA: key " + key + " of type float64 cannot be used in applies_when");
       } else {
         out.add(aw, "PRM_SCHEMA: key is neither a registry parameter key nor models.<ID>: " + key);
       }
@@ -645,7 +647,7 @@ void check_registry(const std::vector<ParsedFile>& files, const serial::TomlValu
       }
       const std::string status = str(e, "status");
       check_fields(e, kEntryRules, where, out);
-      // CH02 2.8.1 used_if row (required on ACTIVE entries) and registry_index.md section 12: an entry that is not
+      // CH02 2.8.1 used_if row (required on ACTIVE entries) and CH00 0.6.3: an entry that is not
       // ACTIVE cannot be chosen and has no used_if.
       const bool active = status == "ACTIVE";
       if (active && !e.find("used_if")) out.add(where, "required field used_if missing (ACTIVE entry)");
@@ -866,7 +868,7 @@ void check_registry(const std::vector<ParsedFile>& files, const serial::TomlValu
     auto it = r.entries.find(id);
     if (it == r.entries.end() || !reg::is_alg_id(id)) out.add("SIM_PLUGIN_LIST", id + " is no ALG entry of the registry");
   }
-  // registry/deviations.toml (appendix E E.1.3)
+  // registry/deviations.toml
   for (const auto& [path, tree] : deviations) check_deviations(path, *tree, r, out);
 }
 

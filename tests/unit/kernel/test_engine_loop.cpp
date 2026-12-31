@@ -494,7 +494,7 @@ TEST_CASE("REQ-EXE-012 QUEUE_LIMIT: 2000 timers with engine.event_queue_max = 10
   } catch (const RunAbort& a) {
     CHECK(a.error().cls == sim::core::ErrorClass::RES);
     CHECK(a.error().rule == "QUEUE_LIMIT");
-    CHECK(a.error().t_us == -1);  // before the first instant (see the report: REQ-EXE-022 says "time 0" for init)
+    CHECK(a.error().t_us == -1);  // Before the first instant the engine time is -1.
     CHECK(std::string(a.what()) == "QUEUE_LIMIT: engine.event_queue_max = 1024");
     const sim::core::StopRecord r = sim::core::stop_of(a.error());
     CHECK(r.status == "ABORT_RESOURCE");

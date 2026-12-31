@@ -345,12 +345,19 @@ sim::geo::GeoConfig test_geo() {
   return sim::geo::make_geo_config(site, sim::geo::EarthVariant::CurvedSphere, sim::geo::LosVariant::Spherical, 0.0, sim::to_seconds(1000));
 }
 
+pl::MayChangeMask all_changes() {
+  return static_cast<pl::MayChangeMask>(static_cast<pl::MayChangeMask>(pl::MayChange::K) |
+                                        static_cast<pl::MayChangeMask>(pl::MayChange::SHED) |
+                                        static_cast<pl::MayChangeMask>(pl::MayChange::REJECT));
+}
+
 RunSpec default_spec(Time t_end) {
   RunSpec s;
   s.rrm.t_end_us = t_end;
+  s.rrm.look_combine = sim::LookCombine::BLAIR_OR;
   s.rrm.acq_deadline_us = 200000;   // track_mgmt.acq_deadline_us of the harness (registry default 100 000)
   s.rrm.geo = test_geo();
-  s.host.may_change = static_cast<pl::MayChangeMask>(pl::MayChange::K);
+  s.host.may_change = all_changes();
   return s;
 }
 
@@ -707,9 +714,11 @@ void Harness::decision_record(std::uint16_t plugin_index, std::uint16_t decision
   if (product_) product_->decision_record(plugin_index, decision_kind, t);
 }
 
-void Harness::before_pointing(TrackId track, Time t0, const sim::PredictResult& pred, const rrm::Aim& aim) {
+void Harness::before_pointing(TrackId track, Time t0, const sim::PredictResult& pred, const rrm::Aim& aim,
+                              Time dwell_us) {
   pointing_aims.push_back(aim);
-  if (product_) product_->before_pointing(track, t0, pred, aim);
+  pointing_dwells.push_back(dwell_us);
+  if (product_) product_->before_pointing(track, t0, pred, aim, dwell_us);
 }
 
 void Harness::count_record(std::uint16_t plugin_index, std::string_view counter, double value) {

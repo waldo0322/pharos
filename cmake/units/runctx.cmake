@@ -39,6 +39,7 @@ pilot_unit(runctx
     tests/unit/app/test_multi_target.cpp
     tests/unit/app/test_integration.cpp
     tests/unit/app/test_run_assembly.cpp
+    tests/unit/app/test_dwell_runs.cpp
   DEPS
     base num geo kernel serial records registry config platform services targets radar tracker rrm logs manifest
     eval_core scenario)
@@ -69,7 +70,8 @@ target_compile_definitions(pu_runctx_tests PRIVATE
   "PILOT_REPO_ROOT_U8=u8\"${CMAKE_SOURCE_DIR}\""
   "PILOT_APP_OUT_DIR_U8=u8\"${CMAKE_BINARY_DIR}/app_test_out\"")
 target_include_directories(pu_runctx_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests")
-# INF-VVSTAT-v1 (tests/vvstat, built by the unit eval_stats): the Jonckheere-Terpstra test of TST-VV-014.
+# INF-VVSTAT-v1 (tests/vvstat, built by the unit eval_stats): the Jonckheere-Terpstra test of TST-VV-014 and
+# the multi-cell test of TST-VV-012.
 target_link_libraries(pu_runctx_tests PRIVATE pu_eval_stats_vvstat)
 
 # The Monte Carlo tests at the spec sample sizes (CH14 14.5.2, 14.5.4) are hidden Catch2 tests ("[.mc]"); they get

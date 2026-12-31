@@ -18,7 +18,8 @@ set(_gsh_gen "${CMAKE_BINARY_DIR}/gui_shell_gen")
 
 # String tables (13.5.3): en*.toml in src/gui/strings, checked against the keys every src/gui source uses.
 file(GLOB _gsh_en CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/gui/strings/en*.toml")
-file(GLOB_RECURSE _gsh_scan CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/gui/*.cpp" "${CMAKE_SOURCE_DIR}/src/gui/*.hpp")
+file(GLOB_RECURSE _gsh_scan CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/gui/*.cpp" "${CMAKE_SOURCE_DIR}/src/gui/*.hpp"
+     "${CMAKE_SOURCE_DIR}/src/gui/*.inc")
 list(FILTER _gsh_scan EXCLUDE REGEX "/src/gui/strings/gen_strings\\.cpp$")
 set(_gsh_list "")
 foreach(_f IN LISTS _gsh_en)

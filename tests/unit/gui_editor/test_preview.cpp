@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // tests/unit/gui_editor/test_preview.cpp: CH13 Algorithm 13.7 BUILD_PREVIEW on hand-made S3 products (grid times,
-// trail decimation by gui.truth_trail_every, coverage runs clipped at t_stop, cue time, the u_scn grid and its three
+// trail decimation by GuiParams::truth_trail_every, coverage runs clipped at t_stop, cue time, the u_scn grid and its three
 // REQ-GUI-048 values), and the hand-over of a stage-S3 port to the editor service (preview and messages).
 #include <catch2/catch_test_macros.hpp>
 
@@ -80,6 +80,7 @@ class FakeStage final : public sim::app::IScenarioStage {
                                     const cfg::FileSource&, std::int64_t, std::uint32_t,
                                     const std::atomic<bool>& cancel, cfg::ValidationLog& log) const override {
     ++calls;
+    if (fail) throw 1;
     sim::app::ScenarioStageResult r;
     if (cancel.load()) {
       r.cancelled = true;
@@ -105,9 +106,38 @@ class FakeStage final : public sim::app::IScenarioStage {
     return r;
   }
   mutable int calls = 0;
+  bool fail = false;
 };
 
 }  // namespace
+
+TEST_CASE("a failed copy check leaves the document open for edits", "[gui_editor][preview]") {
+  FakeStage stage;
+  auto config = editor_config();
+  config.scenario_stage = &stage;
+  ed::EditorService e(config);
+  const auto dir = scratch("copy_check");
+  const auto file = dir / "s.toml";
+  write_text(file, read_text(scenario_file("scn_arc_single")));
+  REQUIRE(e.open(utf8(file)));
+  std::int64_t w = 0;
+  REQUIRE(validation_done(settle(e, w)).attrs.valid);
+  stage.fail = true;
+  const auto copy = dir / "copy.toml";
+  CHECK(e.copy_scenario(save_args(copy, "SCN-USER-COPY")) == "The input check for the scenario copy failed.");
+  CHECK_FALSE(fs::exists(copy));
+  CHECK(e.doc()->file() == file);
+  e.edit(edit_args("meta.title", "\"edited\""));
+  CHECK_FALSE(validation_done(settle(e, w)).attrs.valid);
+  REQUIRE(e.last_validation());
+  CHECK(e.last_validation()->input.revision == e.doc()->revision());
+  CHECK(e.last_validation()->input.path == file);
+  CHECK(e.has_unsaved_edits());
+  stage.fail = false;
+  e.edit(edit_args("meta.title", "\"kept\""));
+  CHECK(validation_done(settle(e, w)).attrs.valid);
+  CHECK(e.doc()->find("meta.title")->as_string() == "kept");
+}
 
 TEST_CASE("the validation worker hands S3 messages and the preview over (Algorithm 13.3)", "[gui_editor][preview]") {
   const fs::path dir = scratch("fake_stage");

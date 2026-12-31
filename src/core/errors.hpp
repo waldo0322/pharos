@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <initializer_list>
 #include <string_view>
 #include <system_error>
 #include <type_traits>
@@ -48,10 +49,7 @@ constexpr std::string_view source_token(Source s) noexcept {
   return "ENGINE";
 }
 
-// SPEC-GAP: CH02 2.4.5 names core::FixedText<N> (fixed UTF-8 buffer of N bytes, src/core/errors.hpp) as an internal
-// type with no interface. Interface chosen: append() keeps the
-// text a prefix of everything appended, cut at a UTF-8 character boundary (2.4b.3: "cut to 200 UTF-8 bytes at a
-// character boundary"); once something was cut, later appends are ignored.
+// FixedText keeps a UTF-8 prefix of at most N bytes. After a cut at a character boundary it ignores later appends.
 template <std::size_t N>
 class FixedText {
   static_assert(N >= 1);
@@ -94,12 +92,77 @@ class FixedText {
 };
 
 inline constexpr std::size_t kMessageMax = 200;  // RunError.message, UTF-8 bytes (2.4b.3)
-// SPEC-GAP: run.stop.message is "<rule>: <message>" (2.4b.3 table) but no limit is given for the whole text.
-// Rule tokens are short record tokens, so 256 bytes hold every token of the spec plus a full 200-byte message.
+// Allow space for the rule and separator before the 200-byte message.
 inline constexpr std::size_t kStopMessageMax = 256;
 
 using MessageText = FixedText<kMessageMax>;
 using StopText = FixedText<kStopMessageMax>;
+
+// Text that plug-in code supplies to a message: the text of an exception or a key that it reads.
+inline constexpr std::size_t kPluginTextMax = 120;
+using PluginText = FixedText<kPluginTextMax>;
+
+// Appends s with '?' in place of every byte outside printable ASCII (0x20 to 0x7E).
+template <std::size_t N>
+void append_printable(FixedText<N>& out, std::string_view s) noexcept {
+  for (const char c : s) {
+    const char p = c >= 0x20 && c <= 0x7E ? c : '?';
+    out.append(std::string_view(&p, 1));
+    if (out.cut()) return;
+  }
+}
+
+// A text of plug-in code, given in parts, in printable ASCII. A text of more than kPluginTextMax bytes ends with "..."
+// in place of the bytes that do not fit.
+[[nodiscard]] inline PluginText plugin_text(std::initializer_list<std::string_view> parts) noexcept {
+  std::size_t size = 0;
+  for (const std::string_view p : parts) size += p.size();
+  const bool cut = size > kPluginTextMax;
+  std::size_t room = cut ? kPluginTextMax - 3 : size;
+  PluginText out;
+  for (std::string_view p : parts) {
+    p = p.substr(0, room);
+    append_printable(out, p);
+    room -= p.size();
+  }
+  if (cut) out.append("...");
+  return out;
+}
+
+// s as part of a message: at most n bytes (3 <= n <= kMessageMax), a longer one cut at a character boundary with "..."
+// at its end. A long name or text shortened this way leaves the rest of the message whole.
+[[nodiscard]] inline MessageText shortened(std::string_view s, std::size_t n) noexcept {
+  MessageText out;
+  if (s.size() <= n) {
+    out.append(s);
+    return out;
+  }
+  std::size_t kept = n - 3;
+  while (kept > 0 && (static_cast<unsigned char>(s[kept]) & 0xC0u) == 0x80u) --kept;   // inside a character
+  out.append(s.substr(0, kept));
+  out.append("...");
+  return out;
+}
+
+// The ID of a plug-in in a message. An ID has no maximum length.
+[[nodiscard]] inline MessageText plugin_id(std::string_view id) noexcept { return shortened(id, 80); }
+
+// The plugin_text of the what() text of the exception that is being handled; empty for an exception without a text.
+// Call it inside a catch block only.
+[[nodiscard]] inline PluginText current_exception_text() noexcept {
+  PluginText out;
+  try {
+    throw;
+  } catch (const std::exception& e) {
+    if (const char* what = e.what(); what != nullptr) {
+      std::size_t n = 0;
+      while (n <= kPluginTextMax && what[n] != '\0') ++n;   // one byte too many tells that the text is longer
+      out = plugin_text({std::string_view(what, n)});
+    }
+  } catch (...) {
+  }
+  return out;
+}
 
 struct RunError {
   ErrorClass cls;
@@ -109,7 +172,7 @@ struct RunError {
                           // ORACLE_LEAK, GEO_* (CH04 4.4.6), MEMORY, INTERNAL, CSV_TOKEN, MANIFEST_SCHEMA
                           // NUM_CHOL_PIVOT, NUM_LU_PIVOT, NUM_ETA_BRACKET, NUM_ETA_ITER, NUM_SERIES_TERMS, NUM_DOMAIN
                           // (INF-NUM-v1 failures, src/core/num/status.hpp), RNG_DOMAIN (CH03 3.5.3)
-  MessageText message;    // fixed template filled with IDs, keys and values only
+  MessageText message;    // fixed template filled with IDs, keys, values and the PluginText of a plug-in's exception
   Source src = Source::ENGINE;   // set by abort_run_from, ENGINE otherwise
 };
 
@@ -122,8 +185,7 @@ class RunAbort final : public std::exception {
     what_.append(error_.message.view());
   }
   const RunError& error() const noexcept { return error_; }
-  // SPEC-GAP: the spec does not say what what() returns. It returns run.stop.message of the 2.4b.3 table,
-  // "<rule>: <message>".
+  // what() returns the run.stop.message text.
   const char* what() const noexcept override { return what_.c_str(); }
 
  private:
@@ -158,9 +220,7 @@ void append_double(FixedText<N>& out, double v) noexcept {
 }
 
 // One argument of abort_run: integers in decimal, doubles in the INF-SERIAL-v1 notation, strings verbatim (2.4b.3).
-// SPEC-GAP: 2.4b.3 names these three kinds only. Enumerations are written as their integer code; bool and the
-// character types are rejected at compile time (no spelling is specified); float and long double are forbidden
-// anyway (CH03 3.7.1 #12).
+// Enumerations use their integer code. Pass characters as strings and bool as an integer or a string.
 template <std::size_t N, class T>
 void append_arg(FixedText<N>& out, const T& v) noexcept {
   using U = std::remove_cvref_t<T>;
@@ -185,7 +245,7 @@ void append_arg(FixedText<N>& out, const T& v) noexcept {
 template <std::size_t N, class T>
 void fill_next(FixedText<N>& out, std::string_view tmpl, std::size_t& pos, const T& v) noexcept {
   const std::size_t p = tmpl.find("{}", pos);
-  if (p == std::string_view::npos) return;  // SPEC-GAP: more arguments than "{}" places: the rest are dropped
+  if (p == std::string_view::npos) return;  // ignore extra arguments
   out.append(tmpl.substr(pos, p - pos));
   append_arg(out, v);
   pos = p + 2;
@@ -194,7 +254,7 @@ void fill_next(FixedText<N>& out, std::string_view tmpl, std::size_t& pos, const
 }  // namespace detail
 
 // Fills the "{}" places of tmpl from left to right (CH02 2.4b.3) and cuts the result to kMessageMax bytes.
-// SPEC-GAP: with fewer arguments than places, the remaining "{}" stay in the text as written.
+// Unfilled "{}" placeholders stay in the text.
 template <class... Args>
 MessageText format_message(std::string_view tmpl, const Args&... args) noexcept {
   MessageText out;
@@ -294,13 +354,7 @@ inline StopRecord stop_of_other_exception(Time engine_now) noexcept {
   return {"ABORT_RESOURCE", engine_now, "E-RES", "INTERNAL", StopText("INTERNAL")};
 }
 
-// Row "RunAbort{PLG}, {NUM}, {RES}, {IO}". sim::geo::DomainError and sim::rng::DomainError reach this row through
-// RunError{NUM, engine.now(), e.rule} built by run_one or the plugin host (2.4b.3, Algorithm 2.3).
-// SPEC-GAP: RunAbort{CFG} is not in the table (E-CFG never travels as an exception, 2.4b.1); it is treated as an
-// internal defect, the "any other exception" row.
-// The message is "<rule>: <message>" as the table prints it, also when the message is empty: a converted
-// sim::geo::DomainError, which carries a rule only, gives "GEO_R_MIN: " (the printed template; the MEMORY and
-// INTERNAL rows have their own template, the rule alone).
+// A configuration error travels as a validation message. A RunAbort with class CFG signals an internal error.
 inline StopRecord stop_of(const RunError& e) noexcept {
   if (e.cls == ErrorClass::CFG) return stop_of_other_exception(e.t_us);
   StopRecord s{status_token(e.cls), e.t_us, code_token(e.cls), e.rule, StopText(), e.src};
@@ -311,8 +365,7 @@ inline StopRecord stop_of(const RunError& e) noexcept {
 }
 
 // Row "MXCSR mismatch at the end (status OK until then)": t = T_end, message "MXCSR_END: start=0x<hex4>, end=0x<hex4>".
-// SPEC-GAP: <hex4> is "the MXCSR value in four hexadecimal digits (e.g. 1F80)"; written here as the low 16 bits of
-// the value read by _mm_getcsr(), upper case, zero-padded (the status flags are included, as read).
+// Write the low 16 bits of MXCSR, including status flags, as four uppercase hexadecimal digits.
 namespace detail {
 template <std::size_t N>
 void append_hex4(FixedText<N>& out, std::uint32_t v) noexcept {
@@ -345,8 +398,7 @@ inline StopRecord stop_of_user(Time t_us, std::int64_t step_in_instant) noexcept
 
 // ---------------------------------------------------------------------------------------------------------------------
 // EQ-02-003 program exit code. The first matching line wins.
-// SPEC-GAP: CH02 Algorithm 2.4 calls EXIT_CODE([res]) from sim_app but gives no file or signature. The rule is a pure
-// function of the facts below, so it is placed next to the run status tokens; sim_app fills the facts.
+// sim_app supplies the facts used to select the process exit code.
 struct ExitFacts {
   bool process_internal_error = false;           // process-level internal error (2.4b.1)
   bool command_cfg_error = false;                // command-level E-CFG exists (2.4b.6)
@@ -371,10 +423,8 @@ constexpr int exit_code(const ExitFacts& f) noexcept {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// sim_core wrappers of the sim_base time helpers (CH03 3.1.1, CH02 2.4b.4): a result outside [0, 2^62) ends the run
-// with E-RES TIME_OVERFLOW at the engine time `now`. sim_base returns the status value kTimeOverflow; every
-// engine-side sum or product of Time values goes through these two wrappers.
-// The TST-EXE-002 hook inject_time_add (CH14 14.1.2) sits in front of these calls.
+// Engine time sums and products use these wrappers except where the sum cannot leave the range (CH03 3.1.1).
+// An invalid operand or overflow gives E-RES TIME_OVERFLOW at the supplied time.
 [[nodiscard]] inline Time time_add_or_abort(Time a, Time b, Time now) {
   const Time s = time_add(a, b);
   if (s == kTimeOverflow) abort_run(ErrorClass::RES, now, "TIME_OVERFLOW", "time_add({}, {})", a, b);

@@ -33,7 +33,7 @@ TEST_CASE("TV-GUI-010 txt_s, clock form and txt_ms (EQ-13-020)", "[gui_display][
   // The same strings as gui/model/display_text.hpp, including the int64 edge.
   CHECK(txt_s(-1) == "-0.000001");
   CHECK(txt_s(std::numeric_limits<std::int64_t>::min()) == "-9223372036854.775808");
-  CHECK(clock_text(-1500000) == "-0:00:01.500000");  // SPEC-GAP: sign in front of the clock form
+  CHECK(clock_text(-1500000) == "-0:00:01.500000");  // sign in front of the clock form
   CHECK(clock_text(3600000000) == "1:00:00.000000");
 }
 
@@ -176,6 +176,10 @@ TEST_CASE("Workspace quantities retain the units and precision of their use", "[
   CHECK(time_readout(12'750'000) == "12.750 s");
   CHECK(time_readout(-999'500) == "−1.000 s");
   CHECK(time_readout(-1) == "0.000 s");
+  CHECK(setting_duration(180'000'000) == "180.000 s");
+  CHECK(setting_duration(2'000) == "0.002 s");
+  CHECK(setting_duration(1'500) == "0.0015 s");
+  CHECK(setting_duration(500) == "0.0005 s");
   CHECK(interval_heading(63'588'412, 63'713'586) == "Interval 63.588412 – 63.713586 s · 125.174 ms");
   CHECK(interval_duration(999'999, 999'999) == "999.999 ms");
   CHECK(interval_duration(1'000'000, 1'000'000) == "1.000 s");
@@ -187,6 +191,85 @@ TEST_CASE("Workspace quantities retain the units and precision of their use", "[
   CHECK(exact_value("0.4514000000000010") == "0.4514000000000010");
   CHECK(run_identity("SCN-LOAD-BASE","Static+EDF","20270202","0",180000000,"L1","OK") ==
         "Completed · SCN-LOAD-BASE · Static+EDF · Seed 20270202 · Run number 0 · 180 s · Recording level L1");
+}
+
+TEST_CASE("A duration shorter than a millisecond shows its microseconds, a point in time does not", "[gui_display]") {
+  using namespace sim::gui;
+  // By hand: 1 us = 0.000001 s.
+  CHECK(duration_readout(400) == "0.0004 s");
+  CHECK(duration_readout(-400) == "−0.0004 s");
+  CHECK(duration_readout(1) == "0.000001 s");
+  CHECK(duration_readout(999) == "0.000999 s");
+  CHECK(duration_readout(-999) == "−0.000999 s");
+  CHECK(duration_readout(0) == "0.000 s");
+  // From one millisecond on the text is that of a time.
+  for (const std::int64_t us : {1'000, -1'000, 1'499, 4'800, 700'000, -999'500, 12'750'000})
+    CHECK(duration_readout(us) == time_readout(us));
+  CHECK(duration_readout(1'000) == "0.001 s");
+  CHECK(duration_readout(4'800) == "0.005 s");
+  CHECK(time_readout(400) == "0.000 s");
+  // The slack and the times of an interval of one second or more follow the same rule.
+  CHECK(slack_seconds(400) == "0.0004");
+  CHECK(slack_seconds(-400) == "−0.0004");
+  CHECK(slack_seconds(0) == "0.000");
+  CHECK(slack_seconds(4'800) == "0.005");
+  CHECK(interval_duration(100, 1'000'000) == "0.0001 s");
+  CHECK(interval_duration(100, 999'999) == "0.100 ms");
+  CHECK(interval_duration(0, 1'000'000) == "0.000 s");
+}
+
+TEST_CASE("A rule whose record states the condition gets its reason in plain words", "[gui_display]") {
+  using namespace sim::gui;
+  CHECK(plain_reason("CFG_CROSS_KEY", "X25: values are in ascending order") ==
+        "the values must be in ascending order. Equal values are allowed.");
+  CHECK(plain_reason("CFG_CROSS_KEY", "X25: band_edges_m starts at 0.0 and increases") ==
+        "The first range band must start at zero. The other lower edges must increase.");
+  CHECK(plain_reason("CFG_CROSS_KEY", "X20: must be above 1e-12, the lowest existence probability of a track") ==
+        "must be above 1e-12, the lowest existence probability of a track");
+}
+
+TEST_CASE("A turn beyond the receiving range shows as many decimals as the two lengths need to differ", "[gui_display]") {
+  using namespace sim::gui;
+  CHECK(target_finding("SCN_TEMPLATE", "t1 (0)",
+                       "the AWAY turn takes the slant range to 135866.01987382857 m, beyond the receive window upper "
+                       "limit 135865.9419656 m (CH10 10.3.4)") ==
+        "Target t1 (0): a turn away from the radar takes it to a slant range of 135,866.0 m, beyond the maximum "
+        "receiving range of 135,865.9 m.");
+  CHECK(target_finding("SCN_TEMPLATE", "t1 (0)",
+                       "the AWAY turn takes the slant range to 140000.4 m, beyond the receive window upper limit "
+                       "135865.9419656 m (CH10 10.3.4)") ==
+        "Target t1 (0): a turn away from the radar takes it to a slant range of 140,000 m, beyond the maximum "
+        "receiving range of 135,866 m.");
+}
+
+TEST_CASE("Resource stops name the cause and show the recorded detail without the rule", "[gui_display]") {
+  using namespace sim::gui;
+  const std::string diagnosis = "ALG-EDF-v1: the factory returned no object";
+  CHECK(stop_reason("ABORT_RESOURCE", "PLUGIN_META: " + diagnosis, "PLUGIN_META") ==
+        "The scheduling policy could not be created.\n" + diagnosis);
+  for (const std::string detail : {"time_add(0, 4611686018427387904)", "time_add(0, -1)"})
+    CHECK(stop_reason("ABORT_RESOURCE", "TIME_OVERFLOW: " + detail, "TIME_OVERFLOW") ==
+          "A time of this run is outside the range that PHAROS supports.\n" + detail);
+  CHECK(stop_reason("ABORT_RESOURCE", "QUEUE_LIMIT: engine.event_queue_max = 1000", "QUEUE_LIMIT") ==
+        "A required simulation resource was unavailable.\nengine.event_queue_max = 1000");
+  CHECK(stop_reason("ABORT_RESOURCE", "", "QUEUE_LIMIT") == "A required simulation resource was unavailable.");
+  CHECK(stop_reason("ABORT_PLUGIN", "PLUGIN_META: ALG-EDF-v1: metadata after init: variant is not the selected one",
+                    "PLUGIN_META") ==
+        "PHAROS stopped the run after a policy error.\nALG-EDF-v1: metadata after init: variant is not the selected one");
+}
+
+TEST_CASE("The finding about an unused setting names the setting and the choice by their screen names", "[gui_display]") {
+  using namespace sim::gui;
+  CHECK(unused_setting("Longest dwell", "radar.dwell_max_us",
+                       "radar.dwell_max_us = 2123: key is not used by variant BLAIR of MDL-RAD-DWELL-v1") ==
+        "Longest dwell is not used with one length for all dwells.");
+  const auto other = unused_setting("Reserved block duration", "search.block_us",
+                                    "search.block_us = 20000: key is not used by variant SCHEDULED of MDL-RRM-SEARCH-v1");
+  CHECK(other.starts_with("Reserved block duration is not used by "));
+  CHECK(other.ends_with("."));
+  CHECK(other.find("SCHEDULED") == other.npos);
+  CHECK(other.find("MDL-") == other.npos);
+  CHECK(unused_setting("Longest dwell", "radar.dwell_max_us", "radar.dwell_max_us = 9: value out of range").empty());
 }
 
 TEST_CASE("Shared evidence formatting preserves equal, subprecision and recorded values", "[gui_display]") {

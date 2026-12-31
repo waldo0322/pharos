@@ -41,7 +41,7 @@ std::span<const pl::detail::Registration* const> built_plugins();
 const pl::detail::Registration* built(std::string_view alg_id);
 
 // A job view with the fields the L2 keys and the selection read; release_req_us defaults to release_us. The track is
-// 0 for INIT, CONFIRM and SEARCH jobs, as plug-ins see them (CH08 8.6a.1).
+// 0 for INIT, CONFIRM and SEARCH jobs, as plug-ins see them (CH08 8.6.4).
 pl::JobView job_view(JobId id, pl::JobKind kind, TrackId track, Time release_us, Time deadline_us,
                      Time exec_us = 1000, double weight = 1.0, std::optional<Time> release_req_us = std::nullopt);
 

@@ -12,3 +12,4 @@ EXP-ALG-SCHED-PAPER.campaign_path: campaigns/exp_alg_sched_paper.toml
 EXP-ALG-SCHED-PAPER.campaign_sha256: 48a103345a3fe4ab41461391450402d604e460e5c815b1d17cee2f6c2e0ce82f
 EXP-ALG-SCHED-PAPER.runs: 900
 run_hashes_sha256: 945f5baab132fcb0f0dd431aeda196849f2dee1c9a576e639f2cf5ce7c27b07d
+stream_hashes_sha256: 0d7ac4ce51231e4e0586a909f8568de372f0d2ed93708406792c83a104b450de

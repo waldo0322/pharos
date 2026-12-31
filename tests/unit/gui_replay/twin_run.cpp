@@ -68,6 +68,7 @@ struct Track {
 struct Job {
   JobRow row;
   Time expiry = 0;
+  Time dwell = 0;  // length of each dwell
 };
 
 struct Running {
@@ -277,7 +278,7 @@ class Twin final : public ISnapshotContent {
     std::vector<CoreCell> c(v.cells.begin(), v.cells.end());
     c[0] = std::int64_t{kRun};
     folder_.row(fid::kEvents, c);
-    // EVENT ring filter of 13.1.4: min level <= max(L2, gui.console.level); the console level is L2 here.
+    // EVENT ring filter of 13.1.4: min level <= max(L2, GuiParams::console_level); the console level is L2 here.
     if (rec::event_info(e).min_level <= 2) tap(Ring::EVENT, c, *rec::log_schema(fid::kEvents));
   }
 
@@ -296,6 +297,14 @@ class Twin final : public ISnapshotContent {
     return DwellAim{t, r, std::atan2(p[0], p[1]), std::asin(p[2] / r)};
   }
 
+  // The length of the dwells of a job, by the range of its target at the release.
+  Time dwell_length(JobKindCode kind, TrackId track, Time release) const {
+    if (!cfg_.dwell_by_range || kind == JobKindCode::SEARCH) return cfg_.t_d_us;
+    const std::array<double, 3> p = pos(targets_[tracks_[track - 1].target], release);
+    const double r = std::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
+    return (r < 25'000.0 ? 1 : r < 35'000.0 ? 2 : 3) * cfg_.t_d_us;
+  }
+
   JobId request(JobKindCode kind, TrackId track, Time t, Time release, Time deadline, int k) {
     Job j;
     j.row.id = ++last_job_;
@@ -308,7 +317,8 @@ class Twin final : public ISnapshotContent {
     j.row.deadline_us = deadline;
     j.row.k = static_cast<std::int8_t>(k);
     j.row.waveform = 8;
-    j.row.exec_us = k * cfg_.t_d_us;
+    j.dwell = dwell_length(kind, track, release);
+    j.row.exec_us = k * j.dwell;
     j.expiry = deadline + 50'000;
     jobs_.push_back(j);
     event(rec::Event::JOB_REQUEST, rec::EventRow(rec::Event::JOB_REQUEST, t)
@@ -317,7 +327,8 @@ class Twin final : public ISnapshotContent {
                                        .tag(to_token(kind))
                                        .reason("EXPLICIT")
                                        .i1(release)
-                                       .i2(deadline));
+                                       .i2(deadline)
+                                       .f1(static_cast<double>(j.dwell)));
     return j.row.id;
   }
 
@@ -369,7 +380,7 @@ class Twin final : public ISnapshotContent {
     for (std::size_t i = 0; i < r.dwells.size(); ++i) {
       const DwellAim& d = r.dwells[i];
       SchemaRow row(fid::kDwells);
-      row.set("run", std::int64_t{kRun}).set("start_us", d.start_us).set("end_us", d.start_us + cfg_.t_d_us);
+      row.set("run", std::int64_t{kRun}).set("start_us", d.start_us).set("end_us", d.start_us + r.job.dwell);
       row.set("idx", static_cast<std::int64_t>(i)).set("k", std::int64_t{r.job.row.k}).set("look_start_us", r.job.row.start_us);
       row.set("task_kind", to_token(r.job.row.kind)).set("job_id", r.job.row.id).set("waveform", std::int64_t{8});
       if (r.job.row.track != 0) row.set("track_id", std::int64_t{r.job.row.track});
@@ -414,6 +425,7 @@ class Twin final : public ISnapshotContent {
       if (deleted) row.set("delete_reason", "EXISTENCE");
       row.set("truth_target_id", targets_[k->target].id);
     }
+    row.set("dwell_us", r.job.dwell);
     emit(fid::kLooks, row.cells());
   }
 
@@ -424,6 +436,7 @@ class Twin final : public ISnapshotContent {
     row.set("end_cause", cause).set("t_req_us", j.row.request_us).set("release_req_us", j.row.release_req_us);
     row.set("release_us", j.row.release_us).set("deadline_us", j.row.deadline_us).set("t_term_us", t_term);
     row.set("rel_deadline_us", j.row.deadline_us - j.row.release_us).set("k", std::int64_t{j.row.k}).set("combine", "BLAIR-OR");
+    row.set("dwell_us", j.dwell);
     emit(fid::kLooks, row.cells());
   }
 
@@ -546,7 +559,7 @@ class Twin final : public ISnapshotContent {
     std::size_t best = jobs_.size();
     for (std::size_t i = 0; i < jobs_.size(); ++i) {
       const JobRow& j = jobs_[i].row;
-      if (j.release_us > t || t + j.k * cfg_.t_d_us >= cfg_.t_end_us) continue;  // no look ends at T_end
+      if (j.release_us > t || t + j.exec_us >= cfg_.t_end_us) continue;  // no look ends at T_end
       if (best == jobs_.size() || j.deadline_us < jobs_[best].row.deadline_us ||
           (j.deadline_us == jobs_[best].row.deadline_us && j.id < jobs_[best].row.id)) {
         best = i;
@@ -565,9 +578,10 @@ class Twin final : public ISnapshotContent {
     }
     job.row.state = JobStateCode::RUNNING;
     job.row.start_us = t;
+    job.row.end_us = t + job.row.exec_us;
     Running r;
     r.job = job;
-    r.end = t + job.row.k * cfg_.t_d_us;
+    r.end = job.row.end_us;
     r.dwells.push_back(aim_at(job, t));
     running_ = r;
     return true;
@@ -575,7 +589,8 @@ class Twin final : public ISnapshotContent {
 
   void dwell_starts(Time t) {
     if (!running_ || t <= running_->job.row.start_us || t >= running_->end) return;
-    if ((t - running_->job.row.start_us) % cfg_.t_d_us == 0) running_->dwells.push_back(aim_at(running_->job, t));
+    if ((t - running_->job.row.start_us) % running_->job.dwell == 0)
+      running_->dwells.push_back(aim_at(running_->job, t));
   }
 
   void grid(Time t) {
@@ -676,9 +691,15 @@ std::string twin_config_toml(const TwinConfig& cfg) {
   s += "[gui]\ntruth_trail_every = " + std::to_string(cfg.gui.truth_trail_every) + "\n";
   s += "\n[gui.ppi]\nwedge_count = " + std::to_string(cfg.gui.ppi_wedge_count) + "\n";
   s += "\n[gui.track]\nended_fade_us = " + std::to_string(cfg.gui.track_ended_fade_us) + "\n";
-  s += "\n[models]\nALG-EDF-v1 = \"STATIC\"\nMDL-RRM-SEARCH-v1 = \"SCHEDULED\"\n";
+  s += "\n[models]\nALG-EDF-v1 = \"STATIC\"\n";
+  if (cfg.dwell_by_range) s += "MDL-RAD-DWELL-v1 = \"BY-RANGE\"\n";
+  s += "MDL-RRM-SEARCH-v1 = \"SCHEDULED\"\n";
   s += "\n[policy]\nplugins = [\"ALG-EDF-v1\"]\n";
-  s += "\n[radar]\nbeam_switch_us = 0\ndwell_time_us = " + std::to_string(cfg.t_d_us) + "\n";
+  s += "\n[radar]\nbeam_switch_us = 0\n";
+  if (cfg.dwell_by_range) {
+    s += "dwell_max_us = " + std::to_string(3 * cfg.t_d_us) + "\ndwell_step_us = " + std::to_string(cfg.t_d_us) + "\n";
+  }
+  s += "dwell_time_us = " + std::to_string(cfg.t_d_us) + "\n";
   s += "\n[run]\nend_us = " + std::to_string(cfg.t_end_us) + "\nindex = 3\nmaster_seed = 20261111\n";
   s += "\n[track_class.aircraft]\ndwells = 2\nweight = 1.0\n";
   s += "\n[tracker.assoc]\nopportunistic = \"OFF\"\n";

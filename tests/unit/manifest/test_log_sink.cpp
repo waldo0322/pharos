@@ -146,6 +146,27 @@ TEST_CASE("FINALIZE: a REJECTED run gets the REJECTED manifest and no model card
   CHECK(mt::read_file(run.dir / "DONE") == lg::done_text("REJECTED", "", mt::sha_hex(manifest)));
 }
 
+TEST_CASE("FINALIZE: a rejected run with a schema failure has matching results in DONE and the manifest",
+          "[manifest][finalize]") {
+  auto inputs = mt::minimal_inputs();
+  inputs->build.exe_sha256.clear();
+  Run run = make_run("finalize_rejected_schema", std::move(inputs));
+  const auto fin = run.sink->finalize(lg::RunStatus::REJECTED, nullptr, {});
+  REQUIRE(fin.renamed);
+  REQUIRE(fin.status == lg::RunStatus::ABORT_IO);
+  const auto done = lg::parse_done(mt::read_file(run.dir / "DONE"));
+  REQUIRE(done);
+  CHECK(done->status == "ABORT_IO");
+  CHECK(done->result_hash == sim::hash::RecordHasher{}.summary().result.hex());
+  const std::string manifest = mt::read_file(run.dir / "manifest.json");
+  CHECK(done->manifest_sha256 == mt::sha_hex(manifest));
+  const Value m = mt::parse(manifest);
+  CHECK_FALSE(lg::done_contradiction(*done, m));
+  CHECK(m.find("manifest_digest")->as_string() == lg::manifest_digest(m));
+  REQUIRE(run.sink->final_stop() != nullptr);
+  CHECK(run.sink->final_stop()->message.view() == "MANIFEST_SCHEMA: /build/exe_sha256");
+}
+
 TEST_CASE("FINALIZE: a manifest that fails the schema check makes the run ABORT_IO without a model card",
           "[manifest][finalize]") {
   auto inputs = mt::tv006_inputs();

@@ -27,7 +27,7 @@ Meas3 detection_meas(const core::Detection& det) noexcept {
 }
 
 Mat<3, 3> cue_cov(double dr_s_m, double s_b_rad, double s_e_rad) noexcept {
-  // SPEC-GAP: EQ-07-004 gives no operation order; (x * x) / 12 is used for each diagonal element.
+  // EQ-07-004: square each width before dividing by 12.
   Mat<3, 3> r{};
   r.m[0][0] = (dr_s_m * dr_s_m) / 12.0;
   r.m[1][1] = (s_b_rad * s_b_rad) / 12.0;
@@ -69,7 +69,7 @@ Converted convert_meas(const geo::Site& site, const Meas3& m) noexcept {
   Converted c{};
   c.y = geo::rbe_to_enu(site, rbe);
   const Mat<3, 3> j = geo::jac_enu_wrt_rbe(site, rbe);
-  // SPEC-GAP: EQ-07-005 does not fix the order of J R J^T; (J R) J^T is used, as the Joseph form's (A P) A^T.
+  // EQ-07-005: form (J R) J^T.
   c.c = linalg::mul(linalg::mul(j, m.r), linalg::transpose(j));
   return c;
 }

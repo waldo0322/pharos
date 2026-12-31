@@ -65,7 +65,7 @@ PairedT paired_t(std::span<const double> d, double level) {
   out.hi = out.mean + out.t * out.se;
   if (out.sd > 0.0) {
     const double x = std::sqrt(static_cast<double>(out.r)) * std::fabs(out.mean) / out.sd;
-    // EQ-11-047 caps A at 1 (num::t_cdf does not yet) and 11.10.12 item 6 sets a negative p to 0.
+    // num::t_cdf caps A at 1 (EQ-11-047). The maximum with zero is a guard.
     out.p = std::max(0.0, 2.0 * (1.0 - num::t_cdf(x, out.r - 1)));
   }
   return out;
@@ -209,7 +209,9 @@ PairRow pair_row(const PairSpec& spec, std::span<const CellRun> a, std::span<con
     mb.push_back(side_metric(*bm.at(r)));
   }
 
-  // 11.10.4 table: the McNemar row is metric 1 of a single-target cell; metrics 2 - 6 take the paired bootstrap.
+  // CH11 11.10.1: metric 1 uses McNemar when each cell has an OK stage-one run and every OK stage-one run
+  // in both cells has at most one evaluated target. Otherwise a MEAN metric uses the paired t test
+  // and a RATIO, RMS or QUANT metric the paired bootstrap.
   if (spec.single_target && spec.e == 1) {  // exact McNemar on the runs' failure indicators (EQ-11-048)
     std::int64_t n10 = 0;
     std::int64_t n01 = 0;
@@ -277,7 +279,16 @@ PairRow pair_row(const PairSpec& spec, std::span<const CellRun> a, std::span<con
     row.r_ab = pearson(xa, xb);
   }
   const std::int64_t r = static_cast<std::int64_t>(ma.size());
-  if (r < 2) return row;
+  // Without a difference there is no interval to reject, as for a DESC row without an estimate.
+  if (!row.diff || r < 2) return row;
+  const double tail = (1.0 - p.ci_level) / 2.0;
+  if (spec.form == Form::kQuant) {  // a maximum, or a quantile of too few values, on either side has no interval
+    std::int64_t na = 0;
+    std::int64_t nb = 0;
+    for (const RunMetric& x : ma) na += static_cast<std::int64_t>(x.samples.size());
+    for (const RunMetric& x : mb) nb += static_cast<std::int64_t>(x.samples.size());
+    if (!quantile_has_interval(spec.p_a, na, tail) || !quantile_has_interval(spec.p_b, nb, tail)) return row;
+  }
   const ResampleIndices& ix = cache.get(spec.e, r);
   std::optional<QuantPool> pa;
   std::optional<QuantPool> pb;
@@ -291,7 +302,8 @@ PairRow pair_row(const PairSpec& spec, std::span<const CellRun> a, std::span<con
     if (!va || !vb) return std::nullopt;
     return *va - *vb;
   });
-  const BootBounds bb = percentile_bounds(vals, (1.0 - p.ci_level) / 2.0, p.bootundef_max_frac);
+  const BootBounds bb = percentile_bounds(vals, tail, p.bootundef_max_frac);
+  row.n_undef = static_cast<std::int64_t>(vals.size()) - bb.n_defined;
   if (!bb.ok) {
     row.warnings.boot_undef = true;
     return row;

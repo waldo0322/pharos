@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// 13.5.2 time-series decimation (gui.series.max_points_per_px = 2: first, minimum, maximum, last per pixel column;
+// 13.5.2 time-series decimation (GuiParams::series_max_points_per_px = 2: first, minimum, maximum, last per pixel column;
 // = 1: minimum and maximum), the display-time cut and the nearest point of the hover read-out (13.4.4).
 #include <catch2/catch_test_macros.hpp>
 

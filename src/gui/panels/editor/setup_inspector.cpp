@@ -45,7 +45,9 @@ std::string allowed_range(std::string range, std::string unit) {
   auto low = trim(range.substr(1,comma-1));
   auto high = trim(range.substr(comma+1,range.size()-comma-2));
   std::string result;
-  if (range.front() == '[' && range.back() == ']') result = low + " – " + high;
+  if (high == "inf") result = (range.front() == '(' ? "above " : "from ") + low;
+  else if (low == "-inf") result = (range.back() == ')' ? "below " : "up to ") + high;
+  else if (range.front() == '[' && range.back() == ']') result = low + " – " + high;
   else result = (range.front() == '(' ? "above " : "from ") + low +
                 (range.back() == ')' ? ", below " : ", up to ") + high;
   return result + (unit.empty() ? "" : " " + unit);
@@ -70,9 +72,9 @@ std::string finding_text(const cfg::Message& message, const EditorView& view, co
     }
     return "Target " + label(message.target_id) + " violates the minimum separation.";
   }
-  if (message.text.starts_with("X3:")) return "Every range band needs a lower edge, a dwell count and a revisit period.";
-  if (message.text.starts_with("X25:")) return "The first range band must start at zero. The other lower edges must increase.";
-  if (message.text.starts_with("X2:")) return "A band requests more dwells than the radar allows in one look.";
+  // Rules about several settings at once: their sentence names all of them.
+  for (const std::string_view rule : {"X2:", "X3:", "X25: band_edges_m", "X30:"})
+    if (message.text.starts_with(rule)) return plain_reason(message.rule, message.text);
   if (message.rule == "CFG_UNKNOWN_KEY") return "Unrecognized input “" + message.path + "”.";
   if (const auto missing = ed::missing_may_change(message)) {
     const auto id = message.text.substr(0,message.text.find(" requires "));
@@ -81,18 +83,30 @@ std::string finding_text(const cfg::Message& message, const EditorView& view, co
     return display::component_label(id) + " needs permission for " + names +
         ". Fix it with Add required permissions under Scheduling policy > Policy permissions.";
   }
+  // A finding about the policies names the policy and the reason, but no single setting.
+  if (message.rule == "CFG_PLUGIN" || message.rule == "CFG_PLUGIN_RULE") return message.text;
+  if (message.path.empty() || message.path == "-") {
+    if (auto stopped = stopped_check(message.rule,message.text); !stopped.empty()) return stopped;
+    return plain_reason(message.rule,message.text);
+  }
   auto field = view.form->locate(message.path,*view.doc);
+  // The path of a finding about a whole target or group ends with ']'. A group member is no element of the document.
+  if (field && field->section && message.path.ends_with(']') && !message.text.empty()) {
+    const auto open = message.path.find('[') + 1;
+    const auto name = field->element ? element_label(*view.doc,*field->section,*field->element)
+                                     : message.path.substr(open,message.path.size()-open-1);
+    if (*field->section == ed::Section::TARGET)
+      return target_finding(message.rule,message.target_id >= 0 ? target_label(message.target_id,name) : name,message.text);
+    const auto text = "Target group " + name + ": " + plain_reason(message.rule,message.text);
+    return text.ends_with('.') ? text : text + ".";
+  }
   auto label = field && field->field ? field_label(key_row(view,*field->field,field->cls),str) : std::string("Input");
   if (field && field->section && field->element) {
     const auto name = element_label(*view.doc,*field->section,*field->element);
     label = (*field->section == ed::Section::GROUP ? "Target group " : "Target ") + name + ": " + label;
   } else if (field && !field->cls.empty()) label = "Class " + variant_cell(field->cls) + ": " + label;
-  if (message.text.find("is not used by variant") != message.text.npos) {
-    auto start = message.text.find("variant ") + 8;
-    const auto code = message.text.substr(start,message.text.find(' ',start)-start);
-    const auto choice = variant_text(code);
-    return label + " is not used by " + (choice.recognized ? choice.name : "the selected method") + ".";
-  }
+  if (message.text.starts_with("X25: values")) return label + ": " + plain_reason(message.rule, message.text);
+  if (auto unused = unused_setting(label,message.path,message.text); !unused.empty()) return unused;
   if (message.text.find("not in policy.plugins") != message.text.npos || message.text.find("not used by this run") != message.text.npos) {
     if (field && !field->cls.empty() && message.text.find("class " + field->cls + " is not used by this run") != message.text.npos)
       return "Class " + variant_cell(field->cls) + " is unused in this run. Its " +
@@ -100,14 +114,17 @@ std::string finding_text(const cfg::Message& message, const EditorView& view, co
     if (message.path.starts_with("alg.edf.") && field && !field->cls.empty() && message.text.find("not in policy.plugins") != message.text.npos)
       return "Static revisit table settings of class " + variant_cell(field->cls) +
           " (range bands, revisit periods, dwells per look) are ignored by the selected policy.";
+    if (message.path == "logging.perf_probe") return label + " has no effect in this version.";
     return label + " is set but unused by the selected policy.";
   }
-  if (message.rule == "CFG_LAMBDA")
-    return label + ": the run duration is outside the reference range for the false-deletion bound.";
+  if (message.rule == "CFG_LAMBDA") return label + ": " + plain_reason(message.rule,message.text) + ".";
   if (message.text.find("must be declared") != message.text.npos)
     return label + (message.path.starts_with("search.block") ? " is required for reserved search." : " is required.");
-  return label + (message.value.empty() || message.value == "-" ? "" : " = " + message.value) +
-      (message.error() ? " has an invalid value." : " needs review.");
+  const auto reason = plain_reason(message.rule,message.text);
+  auto text = label + (message.value.empty() || message.value == "-" ? "" : " = " + message.value) +
+      (message.error() ? " has an invalid value" : " needs review");
+  if (!reason.empty()) text += ": " + reason;
+  return text.ends_with('.') ? text : text + ".";
 }
 
 std::vector<OverviewLine> overview_lines(const ed::EditorService& e) {
@@ -144,7 +161,7 @@ std::vector<OverviewLine> overview_lines(const ed::EditorService& e) {
                    "Counts targets with their own flight definition.","Individual targets"});
   const auto* result = e.displayed_validation();
 
-  const bool current = result && result->input.path == doc.base_path() && result->input.revision == doc.revision();
+  const bool current = result && result->input.revision == doc.revision();
   const bool pending = e.validating() || !current;
   if (const auto* p = !pending && result->preview ? &*result->preview : nullptr; p && !p->targets.empty()) {
     std::size_t present = 0;
@@ -187,17 +204,18 @@ std::vector<OverviewLine> overview_lines(const ed::EditorService& e) {
     lines.push_back({pending ? "Pending" : "Unavailable","A checked scenario preview is needed to count targets at the start.","Present at start"});
   if (std::none_of(lines.begin(),lines.end(),[](const auto& row){return row.label == "Search";}))
     lines.push_back({pending ? "Pending" : "Unavailable",pending ? "Checking the search settings." : "Fix the errors in Input checks to see search demand.","Search"});
-  const auto* level = current && result->config ? result->config->tree.find_path("logging.level") : doc.find("logging.level");
-  if (!level) {
+  // While a check runs, only a level that this file states is known: a preset can supply another one.
+  const auto* level = !pending && result->config ? result->config->tree.find_path("logging.level") : doc.find("logging.level");
+  if (!level && !pending) {
     KeyRow row;
     row.path = "logging.level";
     row.field = e.form().find(row.path);
-    level = inherited_value(row, current ? result : nullptr);
+    level = inherited_value(row, result);
   }
   if (level && level->is_string()) {
     const auto& l = level->as_string();
     lines.push_back({recording_description(l),"Files recorded for the run and replay availability.","Recording"});
-  } else lines.push_back({"Unavailable","Fix the input errors to see the checked recording level.","Recording"});
+  } else lines.push_back({pending ? "Pending" : "Unavailable",pending ? "Checking the recording level." : "Fix the input errors to see the checked recording level.","Recording"});
   return lines;
 }
 
@@ -235,15 +253,8 @@ class Inspector final : public Panel {
             text_wrapped(component_description(*item));
             const auto screens = editor_screens(ctx);
             if (screens.schema) {
-              auto row = model.meta_row(item->alg_id,*view.doc,view.resolved_tree(),*screens.schema,track_classes(view));
+              auto row = component_details(model,item->alg_id,view,*screens.schema,e->validating());
               if (row) {
-                for (const auto& fix : rule11_messages(view)) {
-                  if (!fix.message->text.starts_with(item->alg_id + " requires ")) continue;
-                  for (const auto& token : fix.missing) {
-                    auto& required = row->requires_may_change;
-                    if (std::find(required.begin(), required.end(), token) == required.end()) required.push_back(token);
-                  }
-                }
                 auto rows = meta_table(*row,ctx.str);
                 const auto exact = [](std::string_view key) {
                   return key.ends_with(".alg_id") || key.ends_with(".variant") || key.ends_with(".decisions") ||
@@ -359,6 +370,7 @@ class Inspector final : public Panel {
           else if (r.path == "run.end_us") text_wrapped("Allowed   0.000001 – 2,251,799,813.685247 s");
           else if (r.field->path == "alg.qram.*.gamma") text_wrapped("Allowed   above 0, up to 1,000,000");
           else if (r.field->path == "tracker.gate.gamma") text_wrapped("Allowed   6.25 – 21.11");
+          else if (r.path == "radar.dwell_time_us") text_wrapped("Allowed   188 – 1000000 µs");
           else if (!r.field->range.empty()) text_wrapped("Allowed   " + allowed_range(r.field->range,unit));
           if (!r.field->default_text.empty()) {
             const auto parsed = cfg::parse_set("x=" + r.field->default_text);

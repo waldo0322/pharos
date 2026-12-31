@@ -34,12 +34,6 @@ class TwoRate final : public pl::IPlugin, public pl::IRevisitPolicy {
     request(ctx, look.track_id, it->second);
   }
 
-  void on_job_discarded(pl::L1Context& ctx, const pl::JobView& job) override {
-    // The job expires without a look, so the track keeps its period.
-    const auto it = period_.find(job.track);
-    if (it != period_.end()) request(ctx, job.track, it->second);
-  }
-
   void on_track_deleted(pl::L1Context&, sim::TrackId id, sim::EndReason) override { period_.erase(id); }
 
  private:
@@ -47,7 +41,7 @@ class TwoRate final : public pl::IPlugin, public pl::IRevisitPolicy {
   static constexpr sim::Time kFastUs = 250'000;
 
   static void request(pl::L1Context& ctx, sim::TrackId id, sim::Time period) {
-    if (ctx.pending_job(id)) return;  // The host can already have a relook pending.
+    if (ctx.pending_job(id)) return;
     pl::LookRequest req;
     req.track = id;
     req.mode = pl::ReleaseMode::PERIODIC;

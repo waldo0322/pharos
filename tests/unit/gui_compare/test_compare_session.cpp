@@ -5,10 +5,12 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <numeric>
 #include <string>
 #include <vector>
 
 #include "compare_fixtures.hpp"
+#include "gui/display/ring_columns.hpp"
 #include "gui/model/demo_services.hpp"
 #include "gui/model/session.hpp"
 #include "gui/model/shell_core.hpp"
@@ -16,6 +18,10 @@
 #include "gui/panels/compare/compare_service.hpp"
 #include "gui/panels/compare/compare_session.hpp"
 #include "gui/panels/compare/compare_text.hpp"
+#include "gui/panels/gantt/gantt_frame.hpp"
+#include "gui/panels/gantt/gantt_index.hpp"
+#include "gui/replay/run_files.hpp"
+#include "gui/replay/run_static_build.hpp"
 #include "gui/wall_clock.hpp"
 
 using namespace sim::gui;
@@ -241,6 +247,64 @@ TEST_CASE("compare time axis: two replays at one display time", "[gui_compare][1
   CHECK(s.axis_phase() == AxisPhase::UNAVAILABLE);
 }
 
+TEST_CASE("Both views of a comparison count the look that runs at the display time once", "[gui_compare]") {
+  CompareSession s(ct::k0());
+  REQUIRE(s.open(ct::run_folder("cmp_once_A", RunSpec{.policy = Policy::EDF}),
+                 ct::run_folder("cmp_once_B", RunSpec{.policy = Policy::VKB}), schema()));
+  REQUIRE(s.wait_ready());
+  s.frame(ViewModel{}, 0);
+  const Cell* look = (*s.view(Side::A).stores)[Ring::LOOK].row(0);
+  const Time start = cell_as_int(look[display::column_index(Ring::LOOK, "start_us")]);
+  const Time end = cell_as_int(look[display::column_index(Ring::LOOK, "end_us")]);
+  REQUIRE(end - start >= 4);
+  for (const Time t : {start + 1, (start + end) / 2, end - 1, end}) {
+    INFO("t = " << t);
+    s.seek(t, 0);
+    s.frame(ViewModel{}, 0);
+    for (const Side side : {Side::A, Side::B}) {
+      const ViewModel& v = s.view(side);
+      REQUIRE(v.t_disp_us == t);
+      CHECK(v.beam->has_running == (t < end));
+      gantt::TimelineIndex index;
+      index.update(*v.stores, v.rs);
+      const auto totals = gantt::interval_totals(index, v, {start, t});
+      CHECK(std::accumulate(totals.lanes.begin(), totals.lanes.end(), Time{0}) == t - start);
+      CHECK(totals.idle == 0);
+    }
+  }
+}
+
+TEST_CASE("Two recordings of looks.csv version 1.0 play on one clock", "[gui_compare]") {
+  // The header of version 1.0 has no dwell_us column, and both places of the manifest name the version.
+  const auto old_recording = [](std::string_view name, Policy policy) {
+    const ct::fs::path d = ct::run_folder(name, RunSpec{.policy = policy});
+    const std::string looks = replay::read_whole_file(d / "looks.csv").value();
+    std::string cut;
+    for (std::size_t pos = 0; pos < looks.size();) {
+      const std::size_t lf = looks.find('\n', pos);
+      cut += looks.substr(pos, looks.rfind(',', lf) - pos) + "\n";
+      pos = lf + 1;
+    }
+    ct::replace_log_file(d, "looks.csv", cut);
+    replay_test::edit_manifest(d, [](sim::serial::Value& m) {
+      m.find("schemas")->find("csv")->set("looks", sim::serial::Value::string("1.0"));
+      for (sim::serial::Value& f : m.find("log")->find("files")->as_array())
+        if (f.find("path")->as_string() == "looks.csv") f.set("schema", sim::serial::Value::string("1.0"));
+    });
+    return d;
+  };
+  CompareSession s(ct::k0());
+  REQUIRE(s.open(old_recording("cmp_looks_1_0_A", Policy::EDF), old_recording("cmp_looks_1_0_B", Policy::VKB), schema()));
+  s.wait_ready();
+  REQUIRE(s.axis_error() == "");
+  REQUIRE(s.axis_phase() == AxisPhase::READY);
+  s.frame(ViewModel{}, 0);
+  for (const Side side : {Side::A, Side::B}) {
+    const Cell* look = (*s.view(side).stores)[Ring::LOOK].row(0);
+    CHECK(cell_as_int(look[display::column_index(Ring::LOOK, "dwell_us")]) == 1'000);   // radar.dwell_time_us of the run
+  }
+}
+
 TEST_CASE("Linked playback holds the shorter recording at its end", "[gui_compare]") {
   replay_test::FinishSpec longer;
   longer.config_toml = replay_test::minimal_config(6'000'000);
@@ -255,6 +319,27 @@ TEST_CASE("Linked playback holds the shorter recording at its end", "[gui_compar
   CHECK(session.view(Side::B).t_disp_us == 5'000'000);
   CHECK(session.view(Side::A).head->run_state == RunState::PAUSED);
   CHECK(session.view(Side::B).head->run_state == RunState::RUNNING);
+}
+
+TEST_CASE("A throwing comparison reader reports the side and allows a retry", "[gui_compare]") {
+  const auto a = ct::run_folder("cmp_retry_a", RunSpec{});
+  const auto b = ct::run_folder("cmp_retry_b", RunSpec{});
+  bool fail = true;
+  CompareSession session(ct::k0(), [&](const replay::RunFolder& f, std::string*) -> std::optional<RunStatic> {
+    if (fail && f.dir == b) throw 1;
+    return replay::run_static_without_models(replay::run_identity(f.manifest),
+        sim::serial::parse_toml(f.config_toml).root, sim::serial::parse_toml(f.scenario_toml).root);
+  });
+  REQUIRE(session.open(a, b, schema()));
+  CHECK_FALSE(session.wait_ready());
+  CHECK(session.axis_phase() == AxisPhase::FAILED);
+  CHECK(session.axis_error_side() == Side::B);
+  CHECK_FALSE(session.axis_error().empty());
+  fail = false;
+  REQUIRE(session.open(a, b, schema()));
+  REQUIRE(session.wait_ready());
+  CHECK(session.axis_phase() == AxisPhase::READY);
+  CHECK(session.axis_error().empty());
 }
 
 TEST_CASE("An indexing failure identifies the side and preserves numerical and aircraft reports", "[gui_compare]") {
@@ -416,6 +501,35 @@ TEST_CASE("The guided repair identifies the canonical folder and the verified ba
   CHECK(std::to_string(baseline->identity.master_seed) == head.master_seed);
   CHECK(baseline->identity.run_index == head.run_index);
   CHECK(baseline->manifest_hash == checked.manifest_hash);
+}
+
+TEST_CASE("A baseline made from a resolved file keeps this file as its input", "[gui_compare]") {
+  const auto folder = ct::run_folder("baseline_from_resolved", RunSpec{});
+  const std::string input_digest(64, 'a');
+  std::string written_digest;
+  replay_test::edit_manifest(folder, [&](sim::serial::Value& m) {
+    auto& files = m.find("config")->find("files")->as_array();
+    const auto written = std::find_if(files.begin(), files.end(), [](const auto& f) {
+      return f.find("path")->as_string() == "config.resolved.toml";
+    });
+    REQUIRE(written != files.end());
+    written_digest = written->find("sha256")->as_string();
+    auto input = *written;
+    input.set("sha256", sim::serial::Value::string(input_digest));
+    files.insert(files.begin(), input);
+  });
+  const Strings strings;
+  CompareService service(strings);
+  const auto baseline = service.read_baseline(replay_test::utf8(folder));
+  REQUIRE(baseline);
+  int found = 0;
+  for (const auto& [name, digest] : baseline->inputs) {
+    if (name != "config.resolved.toml") continue;
+    ++found;
+    CHECK(digest == input_digest);
+    CHECK(digest != written_digest);
+  }
+  CHECK(found == 1);
 }
 
 TEST_CASE("A malformed table identifies its side and leaves the independent report usable", "[gui_compare]") {

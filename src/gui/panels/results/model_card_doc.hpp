@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // The model card of a run (CH12 12.9.1, Algorithm 12.4) on the MODEL-CARD screen (CH13 13.2.14), headless: the
-// Markdown of model_card.md read back into blocks (the title, the header lines, the model table and the plug-in table)
-// so that the screen draws the tables as tables. Only the forms Algorithm 12.4 writes are read: "#" headings, "- " lines,
-// "|" table lines with the separator line, plain lines; cell escapes "\\" and "\|".
+// Markdown of model_card.md read back into blocks (the title, the header lines, the note on the model table, the model
+// table and the plug-in table) so that the screen draws the tables as tables. Only the forms Algorithm 12.4 writes are
+// read: "#" headings, "- " lines, "|" table lines with the separator line, plain lines; cell escapes "\\" and "\|".
 //
 // "Make model card" of the RESULTS screen (13.2.12) is here too: the model card function of --model-card (sim_log
 // make_run_card, CH12 12.9.1) applied to the folder's manifest, writing only the card files that are missing. An
@@ -41,8 +41,9 @@ struct CardWrite {
   std::string error;                  // FAILED: English reason (the card function's message, or the file)
   bool w_registry = false;            // the card carries the W-REGISTRY line (12.9.1)
 };
-// Makes the card of the run folder dir from its manifest.json bytes and writes model_card.md and model_card.tex
-// where they are missing. registry_hash: H_reg of this executable.
+// Makes the card of the run folder dir from its manifest.json and writes model_card.md and model_card.tex where they are
+// missing. It holds the lock of the run or of its campaign (CH12 12.1.1) while it reads the manifest and writes.
+// manifest_bytes: the manifest as the caller has read it, which tells the lock. registry_hash: H_reg of this executable.
 CardWrite make_missing_model_card(const std::filesystem::path& dir, std::string_view manifest_bytes,
                                   std::string_view registry_hash, std::string_view requested = {});
 

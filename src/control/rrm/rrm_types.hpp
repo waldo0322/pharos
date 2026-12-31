@@ -29,9 +29,7 @@ using plugin::StopKind;
 // Model variants (codes = the RadarView getters of CH08 8.6.4; MDL-RRM-POINTING-v1 has no getter).
 // PLANNED (8.3.5): its code stays, and the registry does not offer it in this version.
 enum class TimelineVariant : std::uint8_t { WORK_CONSERVING = 0, PLANNED = 1 };            // MDL-RRM-TIMELINE-v1
-enum class OverloadVariant : std::uint8_t { DEFER_MINREV = 0, SKIP = 1, CATCHUP = 2 };      // MDL-RRM-OVERLOAD-v1
 enum class DecisionOverheadVariant : std::uint8_t { ZERO = 0, HOLD_DECLARED = 1, RESERVE_ONLY = 2 };  // DECOVH
-enum class RelookVariant : std::uint8_t { NOMINAL = 0, FAST = 1 };                         // MDL-RRM-RELOOK-v1
 enum class PointingVariant : std::uint8_t { LOOK_START = 0, REQUEST_TIME = 1 };            // MDL-RRM-POINTING-v1
 enum class SearchVariant : std::uint8_t { NONE = 0, SCHEDULED = 1, RESERVED = 2 };         // MDL-RRM-SEARCH-v1
 
@@ -66,7 +64,7 @@ struct RrmRecord {
   std::int64_t i1 = 0;
   std::int64_t i2 = 0;
   double f1 = 0.0;
-  double f2 = 0.0;                              // W-POINTFOV only: f1, f2 = predicted b, e (CH12 12.3.2)
+  std::optional<double> f2;                     // nullopt: empty cell (a dwell length that no range was used for)
   std::string_view reason;
   std::string_view tag;
 };
@@ -79,8 +77,8 @@ struct NextJobColumns {
   std::int64_t waveform = 0;                    // waveform of its first dwell
 };
 
-// The dispatcher's columns of one looks.csv row (CH12 12.5.2, columns 2 - 37), handed to the record side at the end
-// of the job's terminal processing (ResourceManager::fill_look_row). An empty optional is an empty cell.
+// The dispatcher's columns of one looks.csv row (CH12 12.5.2, columns 2 - 37 and 126), handed to the record side at
+// the end of the job's terminal processing (ResourceManager::fill_look_row). An empty optional is an empty cell.
 // outcome_columns says who sends columns 38 - 97: track management, from the LookOutcome of a DONE look of a track
 // (CH07 7.13.2), or the dispatcher, all empty, together with these columns (every other job).
 struct LookColumns {
@@ -103,7 +101,7 @@ struct LookColumns {
   std::optional<NextJobColumns> next;
   std::int64_t n_decisions = 0;
   std::array<std::optional<std::int64_t>, 6> waveform{};   // wf0 .. wf5 (CH12 12.5.2); wf5 stays empty (k <= 5)
-  LookCombine combine = LookCombine::BLAIR_OR;
+  LookCombine combine = LookCombine::NCI;
   // aim_t_us .. threshold_lin (columns 33 - 37): from the first dwell command; nullopt without one (a SEARCH look
   // makes none, CH08 8.5.2)
   struct Aim0 {
@@ -112,6 +110,7 @@ struct LookColumns {
   };
   std::optional<Aim0> aim;
   bool outcome_columns = false;
+  Time dwell_us = 0;                            // column 126, of every job
 };
 
 constexpr std::string_view kind_token(JobKind k) noexcept {

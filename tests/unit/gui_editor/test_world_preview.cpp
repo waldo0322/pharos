@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // tests/unit/gui_editor/test_world_preview.cpp: the editor with the stage-S3 adapter over the scenario resolver of
 // sim_world (built only when the scenario unit is configured): REQ-GUI-048 (the preview load series is the EQ-10-019
-// grid and gives the manifest scenario.load values bit for bit), the S3 rows #20 - #22 of TV-SCN-012 through the GUI
+// grid and gives the manifest scenario.load values bit for bit), the S3 rows #20 - #23 of TV-SCN-012 through the GUI
 // path (REQ-GUI-008, 036), and the determinism of the preview (two validations, the same preview).
 #include <catch2/catch_test_macros.hpp>
 
@@ -153,14 +153,18 @@ TEST_CASE("REQ-GUI-048: the same input validated twice gives the same preview", 
   }
 }
 
-TEST_CASE("TV-SCN-012 #20 - #22 through the GUI path with stage S3 (REQ-GUI-008, 036)",
+TEST_CASE("TV-SCN-012 #20 - #23 through the GUI path with stage S3 (REQ-GUI-008, 036)",
           "[gui_editor][validate][world][TV-SCN-012]") {
   const WorldScenarioStage stage(schema(), std::string(kVersion));
-  const auto base_20 = [](std::string& s) {
+  const auto far = [](std::string& s) {
     replace(s, "arc.slant_range_m = 90_000.0", "arc.slant_range_m = 150_000.0");
     replace(s, "arc.alt_m = 5000.0", "arc.alt_m = 3000.0");
     s.erase(s.find("arc.turns = ["));
     s += "arc.turns = []\n";
+  };
+  const auto base_20 = [&far](std::string& s) {
+    far(s);
+    replace(s, "[models]\n", "[models]\nMDL-RAD-DWELL-v1 = \"BLAIR\"\n");
   };
   struct Row {
     std::string id;
@@ -176,6 +180,7 @@ TEST_CASE("TV-SCN-012 #20 - #22 through the GUI path with stage S3 (REQ-GUI-008,
        },
        {"SCN_NEVER_COVERED"}},
       {"22", [](std::string& s) { replace(s, "t_on_us = 110_000_000", "t_on_us = 90_000_000"); }, {"SCN_TEMPLATE"}},
+      {"23", far, {}},
   };
   const fs::path dir = scratch("tv012_s3");
   for (const Row& row : rows) {
@@ -199,7 +204,7 @@ TEST_CASE("TV-SCN-012 #20 - #22 through the GUI path with stage S3 (REQ-GUI-008,
     std::sort(errors.begin(), errors.end());
     errors.erase(std::unique(errors.begin(), errors.end()), errors.end());
     CHECK(errors == row.errors);
-    CHECK_FALSE(validation_done(ev).attrs.valid);
-    CHECK(e.preview() == nullptr);  // S3 stopped with an E-CFG: no preview (13.2.1)
+    CHECK(validation_done(ev).attrs.valid == row.errors.empty());
+    CHECK((e.preview() == nullptr) == !row.errors.empty());  // an E-CFG of S3 leaves no preview (13.2.1)
   }
 }

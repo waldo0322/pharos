@@ -123,6 +123,7 @@ def entry_set(pairs, world="scenarios/scn_load_base.toml", name="t"):
 
 
 WORLD_HEAD = '[meta]\nkind = "SCENARIO"\nformat_version = "1.0"\nid = "SCN-CALTEST"\n'
+TARGET = '\n[[target]]\nname = "t1"\nkind = "AIRCRAFT-SEGMENTS"\n'
 GROUP = '\n[[target_group]]\nname = "ac"\nkind = "AIRCRAFT"\ncount = 1\n'
 HEAVY_GROUP = GROUP + '\n[[target_group]]\nname = "hv"\nkind = "AIRCRAFT"\ncount = 1\ntrack_class = "heavy"\n'
 
@@ -223,6 +224,14 @@ class Rounding(unittest.TestCase):
         self.assertEqual([ec.llround(x) for x in (0.5, 1.5, 2.5, 2.4999999999999996, -0.5, 0.49999999999999994)],
                          [1, 2, 3, 2, -1, 0])
 
+    def test_table_minimum_with_spacing_disabled(self):
+        text = entry_with("radar.min_set_interval_us", "0")
+        rows = csv_rows(outputs_of(text.replace("target_period_us = 1000000", "target_period_us = 100000"))
+                        ["results/EXP-CAL/calibration_t.csv"])
+        self.assertEqual([int(row["T_us"]) for row in rows], [100000] * len(TV_EDGES))
+        with self.assertRaisesRegex(ec.CfgError, "target_period_us 90000"):
+            outputs_of(text.replace("target_period_us = 1000000", "target_period_us = 90000"))
+
 
 class Tables(unittest.TestCase):
     @classmethod
@@ -277,7 +286,11 @@ class Tables(unittest.TestCase):
                                  hashlib.sha256((ROOT / rec["table_file"]).read_bytes()).hexdigest())
                 self.assertEqual(rec["edfcal_sha256"], hashlib.sha256(SETTINGS.read_bytes()).hexdigest())
                 self.assertEqual(rec["waveform"], 8)
-                self.assertRegex(rec["tool"]["code_commit"], r"^[0-9a-f]{40}$")
+                # A record that is part of its release commit cannot hold the hash of that commit. It names the tag.
+                if rec["tool"]["code_commit"] is None:
+                    self.assertRegex(rec["tool"]["code_tag"], r"^v[0-9]+\.[0-9]+\.[0-9]+$")
+                else:
+                    self.assertRegex(rec["tool"]["code_commit"], r"^[0-9a-f]{40}$")
 
     def test_committed_tables_have_the_table_format(self):
         for name in TABLES:
@@ -423,12 +436,23 @@ class WorldSet(unittest.TestCase):
 
     def test_s2_rules_of_the_values_read(self):
         """CH10 10.1.7: radar.waveform.tau_e_s is the fixed CH06 column; CH10 10.2.5: no class inherits itself; the
-        CH06 6.2 model domain of radar.stc.exponent (0 - 8) and radar.dwell_time_us (at least 1)."""
+        schema limits of radar.stc.exponent (0 - 8) and radar.dwell_time_us (1 - 1000000)."""
         taus = "[1.35e-06, 2.25e-06, 4.05e-06, 5.85e-06, 1.17e-05, 2.34e-05, 4.68e-05, 9.0e-05]"
         for key, value in (("radar.waveform.tau_e_s", taus), ("track_class.aircraft.inherit", '"aircraft"'),
                            ("radar.stc.exponent", "-1"), ("radar.stc.exponent", "9"), ("radar.dwell_time_us", "0")):
             with self.subTest(key=key, value=value):
                 self.refused(entry_with(key, value), "CFG_RANGE")
+
+    def test_dwell_limits(self):
+        """CH10 10.5.2a: X27, track_mgmt.init_dwells above radar.max_dwells_per_look; X29, a dwell shorter than twice
+        the pulse of 93.6 us; X30, a shortest dwell above radar.dwell_max_us (2000 us) unless one length is selected."""
+        limit = ("radar.max_dwells_per_look", "2")
+        outputs_of(entry_set([limit, ("track_mgmt.init_dwells", "2")]))
+        self.refused(entry_set([limit, ("track_mgmt.init_dwells", "3")]), "X27")
+        self.refused(entry_set([("radar.dwell_time_us", "187")]), "X29")
+        self.refused(entry_set([("radar.dwell_time_us", "2001")]), "X30")
+        for more in ((), [("radar.dwell_max_us", "2001")], [("models.MDL-RAD-DWELL-v1", '"BLAIR"')]):
+            outputs_of(entry_set([("radar.dwell_time_us", "2001" if more else "2000"), *more]))
 
     def test_fixed_waveform_columns(self):
         """CH10 10.1.7, CH06 6.3: radar.waveform.dr_m and radar.waveform.n_sub are fixed columns like tau_e_s; an
@@ -439,15 +463,17 @@ class WorldSet(unittest.TestCase):
                 self.refused(entry_with(key, value), "CFG_RANGE")
 
     def test_scheduled_search_grid_of_the_dwell_time(self):
-        """CH08 8.8.1 on the ladder world (search.frame_us = 999600, search.dwells_per_frame = 300, so T_s = 999600 /
-        300 = 3332 us, radar.beam_switch_us = 0): T_s must exceed C_s = t_d + t_sw. t_d = 4000 us and 3332 us are
-        CFG_SEARCH_GRID, 3331 us gives a table; t_sw = 2332 us with t_d = 1000 us gives C_s = 3332 us; T_f = 999601 us
-        is not a multiple of n_s = 300."""
+        """CH08 8.8.1 on the ladder world with one dwell length (search.frame_us = 999600, search.dwells_per_frame = 300,
+        so T_s = 999600 / 300 = 3332 us, radar.beam_switch_us = 0): T_s must exceed C_s = t_d + t_sw. t_d = 4000 us and
+        3332 us are CFG_SEARCH_GRID, 3331 us gives a table; t_sw = 2332 us with t_d = 1000 us gives C_s = 3332 us;
+        T_f = 999601 us is not a multiple of n_s = 300."""
+        one_length = ("models.MDL-RAD-DWELL-v1", '"BLAIR"')
         for key, value in (("radar.dwell_time_us", "4000"), ("radar.dwell_time_us", "3332"),
                            ("radar.beam_switch_us", "2332"), ("search.frame_us", "999601")):
             with self.subTest(key=key, value=value):
-                self.refused(entry_with(key, value), "CFG_SEARCH_GRID")
-        rows = csv_rows(outputs_of(entry_with("radar.dwell_time_us", "3331"))["results/EXP-CAL/calibration_t.csv"])
+                self.refused(entry_set([one_length, (key, value)]), "CFG_SEARCH_GRID")
+        files = outputs_of(entry_set([one_length, ("radar.dwell_time_us", "3331")]))
+        rows = csv_rows(files["results/EXP-CAL/calibration_t.csv"])
         self.assertEqual([int(r["band"]) for r in rows], list(range(7)))
 
     def test_reserved_search_grid_of_the_dwell_time(self):
@@ -469,10 +495,9 @@ class WorldSet(unittest.TestCase):
     def test_combination_rules_of_the_variants_read(self):
         """CH10 10.5.2 CFG_COMBINATION rule 2: SW2 or SW4 with MDL-TGT-RCSCORR-v1:OU-GRID. Rule 17: IPDA-PDA with
         BLAIR-OR and k_max,cfg >= 2 (CH07 7.6.7 item 1): the ladder aircraft (k = 2); on the SCN-BLAIR-T1 world
-        (aircraft k = 1, alg.edf.aircraft.k all 1, confirmation IMMEDIATE) K in radar_control.policy_may_change
-        (k_max,cfg = radar.max_dwells_per_look = 5), a band k of 2, or init_dwells = 2 with M-OF-N confirmation.
-        Without them k_max,cfg = 1 and the table is blair6's. MDL-RAD-FA-v1:ON and tracker.assoc.opportunistic = OFF
-        keep IPDA-PDA clear of rules 24 and 5, so that pharos.exe --validate accepts those two worlds."""
+        (aircraft k = 1, alg.edf.aircraft.k all 1, confirmation IMMEDIATE) the default allows K, so the bound is 5.
+        Withhold K or cap the radar at one dwell to recover the blair6 table. MDL-RAD-FA-v1:ON and
+        tracker.assoc.opportunistic = OFF keep IPDA-PDA clear of rules 24 and 5."""
         for fluct in ("SW2", "SW4"):
             with self.subTest(fluctuation=fluct):
                 self.refused(entry_set([("models.MDL-RAD-LOOKCOMB-v1", '"NCI"'), ("models.MDL-TGT-RCSFLUCT-v1",
@@ -483,12 +508,16 @@ class WorldSet(unittest.TestCase):
                 ("tracker.assoc.opportunistic", '"OFF"')]
         self.refused(entry_set(ipda), "CFG_COMBINATION")
         blair = "scenarios/scn_blair_t1.toml"
-        for extra in ([("radar_control.policy_may_change", '["K"]')],
-                      [("alg.edf.aircraft.k", "[1, 1, 1, 1, 1, 1, 2]")],
+        self.refused(entry_set(ipda, world=blair),
+                     "IPDA-PDA cannot be combined with BLAIR-OR when the maximum dwell count for this check is at least "
+                     "two (here 5). Set radar.max_dwells_per_look = 1, or omit K from radar_control.policy_may_change "
+                     "and keep all dwell counts at one.")
+        no_k = [("radar_control.policy_may_change", '["SHED", "REJECT"]')]
+        for extra in ([("alg.edf.aircraft.k", "[1, 1, 1, 1, 1, 1, 2]")],
                       [("models.MDL-TRK-CONFIRM-v1", '"M-OF-N"'), ("track_mgmt.init_dwells", "2")]):
             with self.subTest(extra=extra):
-                self.refused(entry_set(ipda + extra, world=blair), "CFG_COMBINATION")
-        for extra in ([], [("models.MDL-TRK-CONFIRM-v1", '"M-OF-N"')]):
+                self.refused(entry_set(ipda + no_k + extra, world=blair), "(here 2)")
+        for extra in ([("radar.max_dwells_per_look", "1")], no_k, no_k + [("models.MDL-TRK-CONFIRM-v1", '"M-OF-N"')]):
             with self.subTest(extra=extra):
                 out = outputs_of(entry_set(ipda + extra, world=blair))
                 table = tomllib.loads(out["presets/std_edf_cal_t.toml"].decode("utf-8"))
@@ -526,9 +555,33 @@ class WorldFiles(unittest.TestCase):
         table = tomllib.loads(self.outputs(world_text())["presets/std_edf_cal_t.toml"].decode("utf-8"))
         self.assertEqual(table["alg"]["edf"]["aircraft"]["period_us"], [tv[3] for tv in TV_EXP_015])
 
+    def test_resolved_dwell_rule(self):
+        radar = "\n[radar]\ndwell_time_us = 2500\n"
+        by_range = '\n[models]\nMDL-RAD-DWELL-v1 = "BY-RANGE"\n'
+        self.refused(world_text(tables=radar), "X30")
+        for resolution in ("CONFIG", "FULL"):
+            with self.subTest(resolution=resolution):
+                meta = 'resolution = "%s"\ngenerator = "1.0.1"\n' % resolution
+                scenario = world_text(meta=meta, tables=radar, groups=TARGET)
+                files = self.outputs(scenario)
+                last = csv_rows(files["results/EXP-CAL/calibration_t.csv"])[-1]
+                self.assertAlmostEqual(float(last["far_edge_m"]), (2500 - 93.6) * 1e-6 * 299792458 / 2)
+                self.refused(world_text(meta=meta, tables=radar + by_range, groups=TARGET), "X30")
+                with Tree(scenario):
+                    override = entry_with("models.MDL-RAD-DWELL-v1", '"BY-RANGE"', world="scenarios/w.toml")
+                    assert_refused(self, lambda: outputs_of(override), "X30")
+
+    def test_resolved_world_skips_preset_lookup(self):
+        presets = 'presets = ["absent"]\n'
+        self.refused(world_text(meta=presets), "CFG_PRESET_NOT_FOUND")
+        for resolution in ("CONFIG", "FULL"):
+            with self.subTest(resolution=resolution):
+                meta = presets + 'resolution = "%s"\ngenerator = "1.0.1"\n' % resolution
+                self.outputs(world_text(meta=meta, groups=TARGET))
+
     def test_declared_values_outside_their_schema_element(self):
         """CH10 10.1.7 ranges and pattern, 10.1.6 [models] variants (CFG_MODEL_ID), a value where a table belongs or
-        a target_group that is not an array of tables (CFG_TYPE), the CH06 6.2 model domain of radar.stc.exponent,
+        a target_group that is not an array of tables (CFG_TYPE), the schema range of radar.stc.exponent,
         and meta.presets without a repeated name (CH10 10.2.2)."""
         cases = [(world_text(tables="\n[radar.waveform]\nid = 7\n"), "CFG_RANGE"),
                  (world_text(tables="\n[radar_control]\npfa_lin = 0.2\n"), "CFG_RANGE"),
@@ -596,20 +649,17 @@ class DesignSnr(unittest.TestCase):
             with self.subTest(r=r):
                 self.assertEqual(ec.design_snr(*args).hex(), ec.design_snr_scaled(*args).hex())
 
-    def test_inputs_without_a_finite_design_snr(self):
-        """CH03 3.10: a value that is not a positive finite binary64 number is E-NUM. Link and pattern keys with an
-        empty schema range: Omega_0 = 0, Omega_0 beyond binary64, a zero link denominator, a zero element count."""
-        for key, value in (("radar.pt_w", "0.0"), ("radar.pt_w", "1e300"), ("radar.loss_tot_lin", "0.0")):
-            with self.subTest(key=key, value=value):
-                with self.assertRaises(ec.NumError):
-                    outputs_of(entry_with(key, value))
+    def test_link_and_array_ranges(self):
+        for key in ("radar.pt_w", "radar.loss_tot_lin", "radar.n_elem"):
+            with self.subTest(key=key), self.assertRaisesRegex(ec.CfgError, "CFG_RANGE"):
+                outputs_of(entry_with(key, "0" if key == "radar.n_elem" else "0.0"))
         with self.assertRaises(ec.NumError):
-            outputs_of(entry_set([("models.MDL-RAD-MONOPULSE-v1", '"BLAIR-SIGNAL"'), ("radar.n_elem", "0")]))
+            outputs_of(entry_with("radar.pt_w", "1e300"))
 
     def test_main_reports_refusals_and_writes_nothing(self):
         """Exit codes of the tool: 2 with E-CFG, 1 with E-NUM; an error writes nothing."""
         for text, code, head in ((entry_with("target_group.count", "5"), 2, "E-CFG EDFCAL_FILE "),
-                                 (entry_with("radar.pt_w", "0.0"), 1, "E-NUM ")):
+                                 (entry_with("radar.pt_w", "1e300"), 1, "E-NUM ")):
             with self.subTest(code=code), Settings(text) as path, tempfile.TemporaryDirectory() as out:
                 err = io.StringIO()
                 with contextlib.redirect_stderr(err):
@@ -619,7 +669,7 @@ class DesignSnr(unittest.TestCase):
 
 
 class Provenance(unittest.TestCase):
-    """CH15 15.3.4 record field tool (CH02 2.10.2): the commit a committed record names holds the generator."""
+    """CH15 15.3.4 record field tool (CH02 2.10.2): the revision a committed record names holds the generator."""
 
     @published_records
     def test_recorded_revision_holds_the_generator(self):
@@ -636,13 +686,13 @@ class Provenance(unittest.TestCase):
             self.skipTest("%s is not a git checkout; the recorded revisions are not checked" % ROOT)
         for name in TABLES:
             record = json.loads((ROOT / ("results/EXP-CAL/calibration_%s.json" % name)).read_bytes())
-            commit = record["tool"]["code_commit"]
-            with self.subTest(table=name, commit=commit):
-                known = run("cat-file", "-e", commit + "^{commit}").returncode == 0
+            revision = record["tool"]["code_commit"] or record["tool"]["code_tag"]
+            with self.subTest(table=name, revision=revision):
+                known = run("cat-file", "-e", revision + "^{commit}").returncode == 0
                 if not known:
-                    self.skipTest("recorded commit %s is absent from this repository's history" % commit)
-                self.assertEqual(run("cat-file", "-e", commit + ":tools/exp/edf_calibrate.py").returncode, 0,
-                                 "commit %s does not hold tools/exp/edf_calibrate.py" % commit)
+                    self.skipTest("recorded revision %s is absent from this repository's history" % revision)
+                self.assertEqual(run("cat-file", "-e", revision + ":tools/exp/edf_calibrate.py").returncode, 0,
+                                 "revision %s does not hold tools/exp/edf_calibrate.py" % revision)
 
 
 class StandardFiles(unittest.TestCase):

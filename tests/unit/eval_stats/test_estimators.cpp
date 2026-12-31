@@ -19,7 +19,7 @@ TEST_CASE("EQ-11-041 nearest-rank quantile uses std::ceil(p * n) in binary64", "
   CHECK(st::quantile_rank(100, 0.07) == 8);
   CHECK(st::quantile_rank(10, 0.0) == 1);
   CHECK(st::quantile_rank(10, 1.0) == 10);
-  // The default levels agree with the exact ceiling for n <= 200 000 (11.10.2); spot range checked here.
+  // Check the default levels against the exact ceiling for n = 1 to 20,000.
   for (std::int64_t n = 1; n <= 20000; ++n) {
     CHECK(st::quantile_rank(n, 0.5) == (n + 1) / 2);
     const std::int64_t exact95 = (95 * n + 99) / 100;

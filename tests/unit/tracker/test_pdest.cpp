@@ -13,6 +13,7 @@
 #include "control/plan/expected_snr.hpp"
 #include "control/plan/plan_pd.hpp"
 #include "control/trackmgmt/pd_estimator.hpp"
+#include "core/constants.hpp"
 #include "core/num/gammainv.hpp"
 #include "tracker_test_util.hpp"
 
@@ -349,8 +350,8 @@ TEST_CASE("EQ-07-048 / EQ-07-061 clamp of the mean SNR to [1e-2, 1e6]", "[tracke
 }
 
 TEST_CASE("EQ-07-050 mixture stop constant", "[tracker][MDL-TRK-PDEST-v1]") {
-  // pd_estimator.cpp writes ln(1e-18) as the literal below (CH03 3.7.2); it is the toolset's value.
-  CHECK(std::log(1e-18) == -0x1.4b927f32bffb8p+5);
+  // pd_estimator.cpp uses the shared mixture tail constant (CH03 3.7.2).
+  CHECK(sim::constants::PDEST_LN_MIX_TAIL == std::log(1e-18));
 }
 
 TEST_CASE("EQ-07-048 with scan gain and scan loss", "[tracker][TV-TRK-017]") {

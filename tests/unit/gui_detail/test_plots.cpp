@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
-// The plot table of 13.2.11 as data: operator / analyst split, the record columns of each plot, the operator view
-// without truth columns (13.3.2, REQ-GUI-022), the chi-square 95 % interval lines (13.2.11 L686-687, tv_gui_misc.py),
-// the dB and ms transforms (13.4.4), and the series colours against the colour rules of 13.4.3.
+// Plot columns in operator and analyst views, hidden truth columns (REQ-GUI-022), the chi-square
+// 95 % interval lines, dB and ms conversions and series colors.
 #include "gui/display/draw/symbols.hpp"
 #include <catch2/catch_test_macros.hpp>
 
@@ -102,12 +101,14 @@ TEST_CASE("13.3.2: the operator view hides looks.csv 98-125 and every dwells.csv
   for (std::size_t c = 0; c < look.size(); ++c) {
     const bool vis = column_shown(Ring::LOOK, static_cast<int>(c), false);
     if (!vis) ++hidden;
-    CHECK(vis == (c < 97));  // 0-based 97 = looks.csv column 98, truth_target_id
+    CHECK(vis == (c < 97 || c == 125));  // 0-based 97 = looks.csv column 98, truth_target_id; 125 = column 126, dwell_us
     CHECK(column_shown(Ring::LOOK, static_cast<int>(c), true));
   }
   CHECK(hidden == 28);
   CHECK(look[97].name == "truth_target_id");
   CHECK(look[96].name == "delete_reason");
+  CHECK(look[124].name == "man3");
+  CHECK(look[125].name == "dwell_us");
   for (int c = 0; c < 45; ++c) {
     CHECK_FALSE(column_shown(Ring::DWELL_TRUTH, c, false));
     CHECK(column_shown(Ring::DWELL_TRUTH, c, true));

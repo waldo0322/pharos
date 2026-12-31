@@ -153,7 +153,7 @@ struct GuiRunCase {
   std::int64_t master_seed = 1996;
   std::uint32_t run_index = 0;
   std::int64_t speed_pm = 0;                   // 0: maximum speed
-  sim::gui::GuiParams gui;                     // the start request's gui.* (render-side store caps); the run's
+  sim::gui::GuiParams gui;                     // the start request's GuiParams (render-side store caps); the run's
                                                // tap rings are sized by RunStatic::gui, the values of C
   bool overwrite = false;
   bool keep_out = false;                       // do not remove the output folder first

@@ -2,8 +2,7 @@
 // What the shell knows about the open scenario and the last run beyond the snapshot (ViewModel::run): the identity,
 // H_cfg, session.out_root, the status-bar speed, the consumed-snapshot count, the RunResult, the RERUN_SAME memory and
 // the open existing-folder question. RUN-CONTROL (13.2.4) and the status bar (13.2.0) read it.
-// SPEC-GAP: 13.2.4 lists these as the screen's data ("state machine, snapshot header") without a
-// view-model member; ShellCore fills this structure every frame.
+// ShellCore fills this structure each frame.
 #pragma once
 
 #include <cstdint>

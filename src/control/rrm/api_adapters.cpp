@@ -5,7 +5,6 @@
 #include "control/rrm/api_adapters.hpp"
 
 #include <optional>
-#include <type_traits>
 
 #include "control/rrm/job.hpp"
 #include "core/errors.hpp"
@@ -43,13 +42,11 @@ constexpr EventSpec kSpecs[] = {
     {"BLOCK_START", kI1 | kI2},
     {"BLOCK_END", kI1},
     {"PLAN_REJECT", kI1 | kJob | kReason},
-    {"RELOOK_ADVANCE", kJob | kTrack | kI1 | kI2},
-    {"RELOOK_CREATE", kJob | kTrack},
-    {"JOB_REQUEST", kJob | kTrack | kTag | kReason | kI1 | kI2},
-    {"JOB_UPDATE", kJob | kTrack | kI1 | kI2},
+    {"JOB_REQUEST", kJob | kTrack | kTag | kReason | kI1 | kI2 | kF1 | kF2},
+    {"JOB_UPDATE", kJob | kTrack | kI1 | kI2 | kF1 | kF2},
     {"PLAN_SUBMIT", kI1 | kI2},
     {"PLAN_UNFIX", kJob | kTrack},
-    {"LOOK_START", kJob | kTrack | kI1 | kI2 | kTag},
+    {"LOOK_START", kJob | kTrack | kI1 | kI2 | kF1 | kTag},
     {"LOOK_END", kJob | kTrack | kI1 | kI2},
     {"JOB_RELEASE", kJob | kTrack | kI1 | kI2 | kTag},
     {"PLUGIN_ERROR", kI1 | kReason | kTag, "E-PLG"},
@@ -63,11 +60,12 @@ constexpr EventSpec kSpecs[] = {
     {"FRAME_BOUNDARY", kI1},
     {"PLUGIN_TIMER", kI1 | kI2},
     // WARNING rows (CH12 12.3.2 WARNING and the bullet on W-POINTRMIN, W-POINTFOV, W-PLG): W-POINTRMIN i1 = t_p;
-    // W-POINTFOV f1, f2 = the predicted angles (EQ-08-011 gives the command); W-PLG i1 = plugin index, i2 = ApiStatus
-    // code; tag = MDL-RRM-POINTING-v1 or the "<hook>:<action>" of the refused action.
+    // W-POINTFOV f1, f2 = the predicted angles (EQ-08-011 gives the command); W-PLG i1 = plugin index, reason = the
+    // ApiStatus token, i2 = its code; tag = MDL-RRM-POINTING-v1, the "<hook>:<action>" of the refused action or
+    // "admission_timeout:<TrackId>".
     {"W-POINTRMIN", kJob | kTrack | kI1 | kTag, "", Source::DISPATCHER, true},
     {"W-POINTFOV", kJob | kTrack | kF1 | kF2 | kTag, "", Source::DISPATCHER, true},
-    {"W-PLG", kI1 | kI2 | kTag, "", Source::PLUGIN, true},
+    {"W-PLG", kReason | kI1 | kI2 | kTag, "", Source::PLUGIN, true},
 };
 
 const EventSpec* spec_of(std::string_view token) noexcept {
@@ -78,18 +76,16 @@ const EventSpec* spec_of(std::string_view token) noexcept {
 
 rec::TaskKind task_kind(JobKind k) noexcept { return static_cast<rec::TaskKind>(k); }
 
-// The cells of `s` from the record, on an EventRow or a WarnArgs (same setters; a warning has no reason).
+// The cells of `s` from the record, on an EventRow or a WarnArgs (same setters).
 template <class B>
 void put_fields(B& b, const EventSpec& s, const RrmRecord& r) {
   if ((s.cols & kTrack) != 0 && r.track_id != 0) b.track(r.track_id);
   if ((s.cols & kJob) != 0 && r.job_id != 0) b.job(r.job_id);
-  if constexpr (std::is_same_v<B, rec::EventRow>) {
-    if ((s.cols & kReason) != 0) b.reason(r.reason);
-  }
+  if ((s.cols & kReason) != 0) b.reason(r.reason);
   if ((s.cols & kI1) != 0) b.i1(r.i1);
   if ((s.cols & kI2) != 0) b.i2(r.i2);
   if ((s.cols & kF1) != 0) b.f1(r.f1);
-  if ((s.cols & kF2) != 0) b.f2(r.f2);
+  if ((s.cols & kF2) != 0 && r.f2) b.f2(*r.f2);
   if ((s.cols & kTag) != 0) b.tag(r.tag);
 }
 
@@ -200,6 +196,8 @@ void RrmEventsAdapter::look_columns(const LookColumns& v) {
     c.set_missing_range(lk::detected, lk::delete_reason);
     bus_.row_part(core::file_id::kLooks, key, c.part(lk::detected, lk::delete_reason));
   }
+  c.set(lk::dwell_us, v.dwell_us);
+  bus_.row_part(core::file_id::kLooks, key, c.part(lk::dwell_us, lk::dwell_us));
 }
 
 void RrmEventsAdapter::job_record(const JobRecord& j, Time t, EndCause cause) {
@@ -229,6 +227,7 @@ void RrmEventsAdapter::job_record(const JobRecord& j, Time t, EndCause cause) {
   v.start_us = j.start_us;
   v.end_us = j.end_us;
   v.k = j.k;
+  v.dwell_us = j.dwell_us;
   for (int i = 0; i < j.k; ++i) v.waveform[i] = j.waveform;   // k <= 5 (J1)
   v.state = j.state;
   v.end_cause = static_cast<rec::JobEndCause>(cause);
@@ -260,8 +259,9 @@ void RrmEventsAdapter::decision_record(std::uint16_t plugin_index, std::uint16_t
   tap_.decision_record(plugin_index, decision_kind, t);
 }
 
-void RrmEventsAdapter::before_pointing(TrackId track, Time t0, const PredictResult& pred, const Aim& aim) {
-  tap_.before_pointing(track, t0, pred, core::DwellAim{aim.r_hat_m, aim.b_hat_rad, aim.e_hat_rad});
+void RrmEventsAdapter::before_pointing(TrackId track, Time t0, const PredictResult& pred, const Aim& aim,
+                                       Time dwell_us) {
+  tap_.before_pointing(track, t0, pred, core::DwellAim{aim.r_hat_m, aim.b_hat_rad, aim.e_hat_rad, dwell_us});
 }
 
 void RrmEventsAdapter::count_record(std::uint16_t plugin_index, std::string_view counter, double value) {

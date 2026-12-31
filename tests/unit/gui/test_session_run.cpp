@@ -5,7 +5,9 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <functional>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -145,6 +147,68 @@ TEST_CASE("fake run at maximum speed: START_OK, SCENARIO_END, FINALIZED(OK), eve
   CHECK(sn->beam.occupancy.track_us + sn->beam.occupancy.init_us + sn->beam.occupancy.confirm_us +
             sn->beam.occupancy.search_us + sn->beam.occupancy.idle_us ==
         cfg.t_end_us);
+}
+
+TEST_CASE("fake run with dwell lengths by range: rows, waiting looks and occupancy have the length of each look",
+          "[gui_shell][session]") {
+  SteadyWallClock clock;
+  EngineSession s(clock);
+  FakeRunConfig cfg = fake(30'000'000, 0, GuiParams{});   // the default rings hold every row of this run
+  cfg.n_targets = 16;
+  cfg.t_d_us = 5000;
+  cfg.dwell_by_range = true;
+  s.start([cfg](EngineChannels& ch) { return run_fake(ch, cfg); }, cfg.gui, false);
+  Render r(s);
+  r.until_done();
+  CHECK(r.errors.empty());
+  REQUIRE(s.stores().missed_total() == 0);
+
+  // looks.csv columns: task_kind 3, start_us 12, end_us 13, k 19, dwell_us 126.
+  const RecordStore& looks = s.stores()[Ring::LOOK];
+  std::set<Time> track_lengths, search_lengths;
+  Time track_us = 0, search_us = 0;
+  for (std::size_t i = 0; i < looks.size(); ++i) {
+    const Cell* c = looks.row(i);
+    const std::string_view kind = s.stores().strings.text(c[2]);
+    const Time used = cell_as_int(c[12]) - cell_as_int(c[11]);
+    INFO("look at " << cell_as_int(c[11]));
+    CHECK(used == cell_as_int(c[18]) * cell_as_int(c[125]));
+    (kind == "SEARCH" ? search_lengths : track_lengths).insert(cell_as_int(c[125]));
+    if (kind == "TRACK") track_us += used;
+    if (kind == "SEARCH") search_us += used;
+  }
+  CHECK(track_lengths == std::set<Time>{5000, 10'000, 15'000});
+  CHECK(search_lengths == std::set<Time>{5000});
+
+  // dwells.csv columns: start_us 2, end_us 3, task_kind 7, r_hat_m 14. The length follows the range at the release,
+  // less than 1 s earlier; the targets fly at up to 300 m/s.
+  const RecordStore& dwells = s.stores()[Ring::DWELL];
+  std::set<Time> seen;
+  for (std::size_t i = 0; i < dwells.size(); ++i) {
+    const Cell* c = dwells.row(i);
+    const double range = cell_as_float(c[13]);
+    if (s.stores().strings.text(c[6]) == "SEARCH" || std::abs(range - 50'000.0) < 500.0 ||
+        std::abs(range - 100'000.0) < 500.0)
+      continue;
+    INFO("dwell at " << cell_as_int(c[1]) << ", range " << range);
+    const Time length = cell_as_int(c[2]) - cell_as_int(c[1]);
+    CHECK(length == (range < 50'000.0 ? 5000 : range < 100'000.0 ? 10'000 : 15'000));
+    seen.insert(length);
+  }
+  CHECK(seen.size() == 3);
+
+  // The END snapshot: the looks that still wait, and the occupancy of the finished and the running look.
+  const Snapshot& end = *s.snapshot();
+  REQUIRE(end.head.boundary == Boundary::END);
+  std::set<Time> waiting;
+  for (const JobRow& j : end.unstarted) waiting.insert(job_dwell_us(j, 0));
+  CHECK(waiting == std::set<Time>{5000, 10'000, 15'000});
+  if (end.beam.has_running) {
+    const JobRow& j = end.beam.running.job;
+    (j.kind == JobKindCode::SEARCH ? search_us : track_us) += cfg.t_end_us - j.start_us;
+  }
+  CHECK(end.beam.occupancy.track_us == track_us);
+  CHECK(end.beam.occupancy.search_us == search_us);
 }
 
 TEST_CASE("x1 run: PAUSE holds the display time, RESUME continues, STOP ends with ABORT_USER",

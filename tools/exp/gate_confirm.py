@@ -22,16 +22,16 @@ metric-1 `ALL` DECISION row of batch_cells.csv (estimate, bounds, decision, last
   <DIR>/item3_gc3.csv        per GC-3 cell pair: paired upper bounds of the failure indicator and of EVAL_SWAP swaps
   <DIR>/outside_gc1.csv      outside the checklist: GC-1 UNION-16 against COMMON-16 and against UNION-16-Q per cell,
                              stage-1 pairs and the exact two-sided McNemar p (CH11 EQ-11-048)
-Campaign ids: GATE-CONFIRM-GC1, -GC2A, -GC2B (run-index block w = 0), the same with suffix -W1 (w = 1),
+Campaign ids: GATE-CONFIRM-GC1, -GC2B (run-index block w = 0), the same with suffix -W1 (w = 1),
 GATE-CONFIRM-GC6-C<cc> (w = 0) or GATE-CONFIRM-GC6-W2-C<cc> (w = 2), GATE-CONFIRM-GC3-PAR and -GC3-CROSS. A missing campaign gives rows
 with verdict `not run`.
 
 Rules (CH14 14.5.12 freeze checklist):
   item 1  every GC-1 UNION-16 cell has metric-1 ALL DECISION = PASS (per-target 4 %, CH11 EQ-11-045).
   item 2  per target, pairs of equal run index in the two UNION-16 cells (stage-1 runs that are OK in both cells,
-          CH11 11.10.7); n_d pairs fail in exactly one cell, n_+ of them in the tested cell (0.5 s, FAST, tenfold
+          CH11 11.10.7); n_d pairs fail in exactly one cell, n_+ of them in the tested cell (0.5 s or tenfold
           RCS); p = 1 - F_Bin(n_+ - 1; n_d, 1/2), 1 for n_d = 0, exact rational arithmetic. Met when p > 0.05 for
-          every target in all three comparisons.
+          every target in both comparisons.
   item 3  per GC-3 cell pair (UNION-16, COMB-P99) with equal axis values: run differences d_r = y_r(UNION-16) -
           y_r(COMB-P99) by run index (OK in both); upper bound mean + t_{0.95, n-1} se (CH14 EQ-14-032 form);
           Use a separate all-cause failure indicator for each target and the total EVAL_SWAP count per run.
@@ -41,8 +41,8 @@ Rules (CH14 14.5.12 freeze checklist):
           including F0. Compare the one-sided 95% upper bound with 0.01. Preserve the historical total-F2A verdict.
           Read batch_cells.csv and runfolders.csv (or individual targets.csv files). The item4 subcommand reads
           only GC-6 and writes its summary to item4_summary.csv. Use a separate input root for each block.
-          existence_verdict gives the current per-cell decision. The legacy columns verdict and cp_upper_0.05
-          reproduce the total-F2A comparison. Bounds in incomplete rows describe only the recorded OK runs. For a closing w = 2 report, supply --release-exe PATH to item4 or
+          existence_verdict gives the current per-cell decision. Bounds in incomplete rows describe only
+          the recorded OK runs. For a closing w = 2 report, supply --release-exe PATH to item4 or
           checklist so the manifest hashes can be compared with the designated release executable.
   item 6  per GC-1 UNION-16-Q cell: two-sided Fisher exact test of (x, n) against the research row of the ADR-0704
           context table (threshold 16, miss update F_chi2_3(16); T3 - T5 with 1000 runs, the others with 200);
@@ -78,8 +78,8 @@ TARGETS = ("T1", "T2", "T3", "T4", "T5", "T6")
 DECLARED_RCS = {"T1": 4.0, "T2": 2.0, "T3": 1.5, "T4": 1.7, "T5": 1.2, "T6": 1.9}   # CH10 10.3.2
 PERIODS_US = (500000, 750000, 1000000, 1500000)
 
-# ADR-0704 context table, row "Mode union, threshold 16 (research run)": loss percentages T1 ... T6 per period.
-# T3 - T5 cells used 1000 runs, the others 200 (docs/D_design_decisions.md, ADR-0704 Context).
+# Lost tracks (%) in an earlier mode-union gate study with threshold 16. Each row gives T1 through T6
+# at a period of 0.5, 0.75, 1 or 1.5 s. Each case used 200 runs, except T3 through T5 with 1,000 runs.
 RESEARCH_PCT = {500000: (0.0, 0.0, 1.5, 1.4, 1.6, 0.0), 750000: (0.0, 0.0, 1.5, 1.7, 2.0, 0.0),
                 1000000: (0.0, 0.0, 1.5, 1.4, 2.1, 0.5), 1500000: (0.0, 0.0, 1.6, 1.6, 1.6, 0.5)}
 RESEARCH_RUNS = {"T1": 200, "T2": 200, "T3": 1000, "T4": 1000, "T5": 1000, "T6": 200}
@@ -371,16 +371,12 @@ def item1(camp):
     return rows
 
 
-def item2(gc1, gc2a, gc2b):
+def item2(gc1, gc2b):
     rows = []
     for t in TARGETS:
         a = _one(gc1.find("UNION-16", **{"target[t].preset": t, "alg.edf.aircraft.period_us": ["500000"]}), t)
         b = _one(gc1.find("UNION-16", **{"target[t].preset": t, "alg.edf.aircraft.period_us": ["1000000"]}), t)
         rows.append(_item2_row("period 0.5 s vs 1 s", gc1, a, gc1, b, t))
-    for t in TARGETS:
-        a = _one(gc2a.find("UNION-16", **{"target[t].preset": t, "models.MDL-RRM-RELOOK-v1": "FAST"}), t)
-        b = _one(gc2a.find("UNION-16", **{"target[t].preset": t, "models.MDL-RRM-RELOOK-v1": "NOMINAL"}), t)
-        rows.append(_item2_row("relook FAST vs NOMINAL", gc2a, a, gc2a, b, t))
     for t in TARGETS:
         cells = gc2b.find("UNION-16", **{"target[t].preset": t})
         if len(cells) != 2:
@@ -402,7 +398,7 @@ def _item2_row(comp, ca, a, cb, b, t):
 GC6_FIELDS = ("campaign", "c", "round", "run_index_base", "runs_ok", "runs_not_ok", "confirmed", "fail_all",
               "F0", "F1", "F2A", "F2B", "F3", "F2A_existence", "F2A_covariance", "existence_upper95",
               "covariance_upper95", "total_upper95", "existence_upper95_confirmed", "total_upper95_confirmed",
-              "existence_verdict", "historical_total_verdict", "values", "cp_upper_0.05", "verdict")
+              "existence_verdict", "historical_total_verdict", "values")
 
 
 def gc6_outcomes(folder, cell, base, n):
@@ -465,7 +461,7 @@ def gc6_row(folder, c):
         raise InputError(f"{folder}: manifest run counts disagree with batch records")
     row_data.update(runs_ok=n, runs_not_ok=other)
     if not n:
-        row_data.update(existence_verdict="incomplete", historical_total_verdict="incomplete", verdict="incomplete")
+        row_data.update(existence_verdict="incomplete", historical_total_verdict="incomplete")
         return row_data
     outcomes = gc6_outcomes(folder, cell, base, n)
     causes = Counter()
@@ -502,9 +498,7 @@ def gc6_row(folder, c):
                     existence_upper95=ue, covariance_upper95=uv, total_upper95=ut,
                     existence_upper95_confirmed=cp_upper(exist, confirmed, 0.05) if confirmed else "",
                     total_upper95_confirmed=cp_upper(total, confirmed, 0.05) if confirmed else "",
-                    existence_verdict=verdict(ue), historical_total_verdict=verdict(ut),
-                    verdict=verdict(ut))
-    row_data["cp_upper_0.05"] = ut
+                    existence_verdict=verdict(ue), historical_total_verdict=verdict(ut))
     return row_data
 
 
@@ -527,7 +521,7 @@ def item4_report(root, out, release_exe=None):
             groups.append(row)
         else:
             row = {"campaign": folder.name, "c": c, "existence_verdict": "not run",
-                   "historical_total_verdict": "not run", "verdict": "not run"}
+                   "historical_total_verdict": "not run"}
         rows.append(row)
     blocks = {row["round"] for row in groups}
     if blocks == {2}:
@@ -709,14 +703,14 @@ def checklist(root, out, release_exe=None):
             summary.append([item, f"GC-1 UNION-16 ({block})", len(rows), sum(r[4] for r in rows),
                             "cells with DECISION PASS", f"{npass} of {len(rows)}", "24 of 24",
                             "met" if npass == 24 else "not met"])
-        gc2a, gc2b = camps.get("GATE-CONFIRM-GC2A" + suffix), camps.get("GATE-CONFIRM-GC2B" + suffix)
-        if gc1 is None or gc2a is None or gc2b is None:
-            summary.append([item if block == "w=1" else "2", f"GC-1/GC-2 UNION-16 ({block})", 36, 0,
-                            "min one-sided McNemar p over 18 target comparisons", "", "> 0.05", "not run"])
+        gc2b = camps.get("GATE-CONFIRM-GC2B" + suffix)
+        if gc1 is None or gc2b is None:
+            summary.append([item if block == "w=1" else "2", f"GC-1/GC-2 UNION-16 ({block})", 24, 0,
+                            "min one-sided McNemar p over 12 target comparisons", "", "> 0.05", "not run"])
             continue
-        rows = item2(gc1, gc2a, gc2b)
+        rows = item2(gc1, gc2b)
         i2_rows += rows
-        for comp in ("period 0.5 s vs 1 s", "relook FAST vs NOMINAL", "mean RCS tenfold vs declared"):
+        for comp in ("period 0.5 s vs 1 s", "mean RCS tenfold vs declared"):
             sel = [r for r in rows if r[1] == comp]
             pmin = min(float(r[8]) for r in sel)
             summary.append(["2" if block == "w=0" else "6", f"{comp} UNION-16 ({block})", 2 * len(sel),
@@ -756,7 +750,7 @@ def checklist(root, out, release_exe=None):
                         "not determined" if gc3 else "not run"])
 
     summary.append(item4_report(root, out, release_exe))
-    summary.append(["5", "none (ct_sigma_basis = TOTAL, CH07 7.15 #22)", 0, 0, "no run statistic; GC-4 does not decide",
+    summary.append(["5", "none (ct_sigma_basis = TOTAL)", 0, 0, "no run statistic; GC-4 does not decide",
                     "", "", "source-recorded closure"])
 
     gc1 = camps.get("GATE-CONFIRM-GC1")

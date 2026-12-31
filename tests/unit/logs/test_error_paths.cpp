@@ -262,7 +262,7 @@ TEST_CASE("errors: rows closed out of order keep the close order; a dwell's trut
   std::vector<Cell> row = valid_row(*rec::log_schema(fid::kLooks));
   for (std::uint64_t job : {5u, 3u, 4u}) {
     row[1] = Cell{job};
-    s.row_part(fid::kLooks, rec::looks_key(job, 1), part_of(row, 61, 125));
+    s.row_part(fid::kLooks, rec::looks_key(job, 1), part_of(row, 61, 126));
   }
   for (std::uint64_t job : {4u, 5u, 3u}) {
     row[1] = Cell{job};

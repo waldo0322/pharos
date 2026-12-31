@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // tests/unit/config/test_model_rules.cpp: the S2 rules of CH10 10.5.2 that need other chapters' formulas
 // (model_rules.hpp): CFG_SEARCH_GRID, CFG_BIN_COUNT (CH06 TV-RAD-004 counts), the fixed waveform arrays (CH10
-// 10.1.7), combination rules 19 and 20, and the planned-work rules CFG_QRAMK and combination rule 12.
+// 10.1.7), combination rules 19 and 20, and the planned-work rules: CFG_QRAMK and an L2 plug-in for PLANNED.
 #include <catch2/catch_test_macros.hpp>
 
 #include "core/config/model_rules.hpp"
@@ -116,7 +116,7 @@ TEST_CASE("CFG_BIN_COUNT: gate bin counts of CH06 EQ-06-038", "[config][rules]")
   CHECK(resolve(arc("", "\n[radar.range]\ntrack_gate_half_m = 2_949_000.0\n")).count("CFG_BIN_COUNT") == 0);
 }
 
-TEST_CASE("the waveform table arrays are fixed: another element is CFG_RANGE at S2 (CH10 10.1.7, CH06 6.2)",
+TEST_CASE("the waveform table arrays are fixed: another element is CFG_RANGE at S2 (CH10 10.1.7, CH06 6.3)",
           "[config][rules]") {
   const Run r = resolve(arc("", "\n[radar.waveform]\ndr_m = [22.5, 22.5, 22.5, 22.5, 22.5, 22.5, 90.0, 0.01]\n"));
   INFO(r.lines());
@@ -124,19 +124,19 @@ TEST_CASE("the waveform table arrays are fixed: another element is CFG_RANGE at 
   const cfg::Message* m = r.first("CFG_RANGE");
   CHECK(m->stage == cfg::Stage::kS2);
   CHECK(m->path == "radar.waveform.dr_m");
-  CHECK(m->text == "element 7 differs from the fixed value 90.0 (CH06 6.2)");
+  CHECK(m->text == "element 7 differs from the fixed value 90.0 (CH06 6.3)");
   CHECK(m->source.where == "scenarios/scn_arc_single.toml");
   // The fixed values themselves pass, and the length is S1's (len "8-8").
   CHECK(resolve(arc("", "\n[radar.waveform]\nn_sub = [9, 15, 27, 39, 78, 156, 78, 156]\n")).count("CFG_RANGE") == 0);
   const Run n = resolve(arc("", "\n[radar.waveform]\nn_sub = [9, 15, 27, 39, 78, 156, 78, 157]\n"));
   REQUIRE(n.count("CFG_RANGE") == 1);
-  CHECK(n.first("CFG_RANGE")->text == "element 7 differs from the fixed value 156 (CH06 6.2)");
+  CHECK(n.first("CFG_RANGE")->text == "element 7 differs from the fixed value 156 (CH06 6.3)");
   const Run len = resolve(arc("", "\n[radar.waveform]\ntau_e_s = [1.35e-6]\n"));
   REQUIRE(len.count("CFG_RANGE") == 1);
   CHECK(len.first("CFG_RANGE")->stage == cfg::Stage::kS1);
 }
 
-TEST_CASE("CFG_QRAMK warns on multiple k values when the fixture enables deferred Q-RAM (CH09 9.5.3)", "[config][rules]") {
+TEST_CASE("CFG_QRAMK warns on multiple k values when the fixture enables deferred Q-RAM", "[config][rules]") {
   auto run = [](std::string k_set) {
     Case c = arc("", "\n[alg.qram]\nk_set = " + k_set + "\n\n[alg.qram.aircraft]\ngamma = 1.0\nkt_s = 1.0\nkr_m = 0.0\n");
     c.registry = &staged_registry();
@@ -155,7 +155,7 @@ TEST_CASE("CFG_QRAMK warns on multiple k values when the fixture enables deferre
   CHECK(resolve(deferred).count("CFG_QRAMK") == 0);
 }
 
-TEST_CASE("combination rule 12 requires an L2 plug-in when the fixture enables PLANNED (CH08 8.16.3)", "[config][rules]") {
+TEST_CASE("PLANNED requires an L2 plug-in when the fixture enables it (CH08 8.16.3)", "[config][rules]") {
   const std::string planned = "MDL-RRM-SEARCH-v1 = \"NONE\"\nMDL-RRM-TIMELINE-v1 = \"PLANNED\"";
   Case none = arc(planned);
   none.registry = &staged_registry();

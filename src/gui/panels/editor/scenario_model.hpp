@@ -38,7 +38,6 @@ std::vector<std::string> moved(std::vector<std::string> list, std::size_t from, 
 // Messages about the content of a preset file that no input of the document holds (an element only the preset has,
 // CFG_SECTION_NOT_ALLOWED; a key of the preset the schema does not know): the preset's row of the preset list is the
 // field they frame (REQ-GUI-037).
-// SPEC-GAP: 13.3.4 names only "the input of the configuration path"; such a path has none in the scenario editor.
 struct PresetMark {
   std::string preset;               // the name in meta.presets
   std::vector<std::string> rules;   // message order

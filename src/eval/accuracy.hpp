@@ -101,7 +101,5 @@ struct CostTerms {
 };
 [[nodiscard]] CostTerms cost_terms(Time h_us, std::int64_t n_looks, double energy_j, double radar_time_s,
                                    double c1_weight, double c2_weight) noexcept;
-// EQ-11-036: sum v_i C_i / sum v_i in index order.
-[[nodiscard]] double weighted_target_mean(std::span<const double> c, std::span<const double> v) noexcept;
 
 }  // namespace sim::eval

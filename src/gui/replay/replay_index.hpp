@@ -10,7 +10,8 @@
 //                       reference time t_post_us); none: NaN (the track is not drawn)
 //   p_exist, misses, Pd the track's last DONE row with end_us <= t
 //   pending jobs        looks.csv rows with t_req_us <= t and start_us > t (started) or t_term_us > t (not started);
-//                       the release mode from the job's JOB_REQUEST row (L3)
+//                       release mode, clamp, releases, deadline and dwell length from events through t (L3); in a
+//                       stopped run also the jobs without a looks.csv row, from their events alone (L3)
 //   beam                the row with start_us <= t < end_us; STOP_* and BLOCK_* events
 //   live targets        targets.csv rows with t_spawn_us <= t < t_end_us
 //   truth               the target's last truth.csv grid sample <= t
@@ -22,12 +23,14 @@
 // state it had at its end; the last posterior position of an ended track from the later of its looks.csv posterior
 // rows and its updates.csv rows (L3), as the live tap takes it, for every TrackId the logs hold whether or not
 // tracks.csv has its row (a stopped run writes a header only, CH12 12.1.2); the look a run left running at its end or
-// stop (L3 LOOK_START without a looks.csv row) in the beam and the OCC bins, its job with the release mode, release and
-// deadline of its JOB_REQUEST row and the release and deadline of its latest JOB_UPDATE row at or before t (i1, i2,
-// CH12 12.3.2); the final tracks.csv record of every track
-// (track_finals); the plug-in counters of the PLUGIN_COUNT rows and, from the run end on, the WARN_COUNT totals of
-// summary.csv. The equality conditions of the table's last column are reported by conditions_at (TST-GUI-013 counts
-// the fields that are excluded by them).
+// stop (L3 LOOK_START without a looks.csv row) in the beam and the OCC bins, with the same event history as pending
+// jobs (CH12 12.3.2); a look that finished at the stop without a looks.csv row in the beam up to its LOOK_END row (L3),
+// with the looks.csv cells that its events and dwells give (RecordStores::ended_look); the jobs that waited when a run
+// stopped, which have no looks.csv row, from JOB_REQUEST to the start of the look, a cancellation, a discard or the
+// stop, with the dwell count of their JOB_RELEASE or LOOK_START row and without a count where the events give none;
+// the final tracks.csv record of every track (track_finals); the plug-in counters of the PLUGIN_COUNT rows and, from
+// the run end on, the WARN_COUNT totals of summary.csv. The equality conditions of the table's last column are
+// reported by conditions_at (TST-GUI-013 counts the fields that are excluded by them).
 #pragma once
 
 #include <array>
@@ -71,8 +74,9 @@ struct ReplayTables {
 struct ReplayConditions {
   std::vector<TrackId> posterior_unequal;  // live tracks whose posterior may differ from live: no row with posterior
                                            // columns (ACQUIRE), an opportunistic update after the last own look, or no
-                                           // way to rule one out (L2 with opportunistic updates on)
-  std::vector<JobId> job_unequal;          // pending jobs with a JOB_UPDATE after t, or every pending job at L2
+                                           // way to rule one out (L2 with opportunistic updates possible)
+  std::vector<JobId> job_unequal;          // pending jobs with a JOB_UPDATE after t, every pending job at L2, or a
+                                           // job of a stopped run whose dwell count no event gives
   bool wedges_equal = false;               // L3: the dwell set comes from dwells.csv
   bool truth_equal = false;                // truth.csv present: every grid sample (CH12 12.6.3)
 };
@@ -91,6 +95,8 @@ class ReplayIndex {
   bool build(RunFolder folder, const std::atomic<bool>* cancel = nullptr,
              std::atomic<std::uint64_t>* bytes_done = nullptr, const RunStaticBuilder& run_static = {});
   const std::string& error() const noexcept { return error_; }
+  // True when this version refuses a saved setting. A new run needs another value for it.
+  bool setting_refused() const noexcept { return setting_refused_; }
 
   const RunStatic& run_static() const noexcept { return rs_; }
   const RecordStores& stores() const noexcept { return stores_; }
@@ -120,8 +126,10 @@ class ReplayIndex {
   std::optional<std::int64_t> separation_partner(std::size_t event_row) const noexcept;
   // The final tracks.csv record of every track, TrackId ascending (ViewModel::track_finals).
   const std::vector<TrackFinal>& track_finals() const noexcept { return finals_; }
+  // False for a run stopped below L3: the folder does not hold the jobs that waited at the stop.
+  bool waiting_recorded() const noexcept { return !stop_ || folder_.level == log::LogLevel::L3; }
 
-  // State tables at t (13.2.15 rules). n_wedges: gui.ppi.wedge_count; fade_us: gui.track.ended_fade_us.
+  // State tables at t (13.2.15 rules). n_wedges: GuiParams::ppi_wedge_count; fade_us: GuiParams::track_ended_fade_us.
   void tables_at(Time t, std::int64_t n_wedges, std::int64_t fade_us, ReplayTables& out) const;
   ReplayConditions conditions_at(Time t) const;
 
@@ -135,6 +143,7 @@ class ReplayIndex {
     bool scenario_end = false;       // end_cause = SCENARIO_END (left at the run end)
     Time t_req = 0, release_req = 0, release = 0, deadline = 0, start = kNoTimeUs, end = kNoTimeUs, t_term = 0;
     std::int32_t k = 1;
+    Time dwell = 0;                  // dwell_us, the length of each dwell
     bool posterior = false;          // posterior columns filled
   };
   struct UpdatePosition {                 // one updates.csv row: LOOK_END time and posterior position
@@ -161,6 +170,14 @@ class ReplayIndex {
     TrackId track = 0;
     Time start = 0, first_dwell = 0;      // t_us and i2 (first dwell start) of the row
     std::int32_t k = 1;                   // i1
+    Time dwell = 0;                       // f1, the length of each dwell
+    Time end = kNoTimeUs;                 // t_us of the job's LOOK_END row, none for a look that did not finish
+  };
+  struct OpenJob {                        // a job of a stopped run without a looks.csv row: an L3 JOB_REQUEST row
+    JobId job = 0;
+    JobKindCode kind = JobKindCode::SEARCH;
+    TrackId track = 0;
+    Time t_req = 0, end = 0;              // it waited in [t_req, end)
   };
   struct TargetInfo {
     std::int64_t id = 0;
@@ -193,7 +210,7 @@ class ReplayIndex {
   void index_tracks_targets();
   void index_updates();
   void index_summary();
-  void index_events();
+  bool index_events();
   void index_eval_events();
   void index_dwells();
   void index_running_at_end();
@@ -203,7 +220,10 @@ class ReplayIndex {
   bool alive_target(const TargetInfo& g, Time t) const noexcept;
   std::size_t last_end_at_or_before(const std::vector<std::size_t>& rows, Time t) const noexcept;
   TrackRow track_row_at(const TrackInfo& k, Time t) const;
+  Time look_time(std::int32_t k, Time dwell) const noexcept;   // k dwells and the beam switch
   JobRow job_row(const Look& l) const;
+  JobRow job_row(const OpenJob& o) const;
+  void apply_job_times(JobRow& job, Time t) const;
   const TargetInfo* target_of(std::int64_t id) const noexcept;
   const TrackInfo* track_info(TrackId id) const noexcept;   // its tracks.csv row, or nullptr
   const TrackLog& log_of(TrackId id) const noexcept;
@@ -217,13 +237,14 @@ class ReplayIndex {
 
   RunFolder folder_;
   std::string error_;
+  bool setting_refused_ = false;
   RunStatic rs_;
   RecordStores stores_;
   StringInterner strings_;
   CsvTable truth_, tracks_tab_, targets_tab_, summary_tab_;
   std::vector<std::pair<TrackId, UpdatePosition>> update_rows_;  // updates.csv while loading, file order
   std::optional<StopInfo> stop_;
-  bool opportunistic_off_ = false;        // tracker.assoc.opportunistic = OFF
+  bool opportunistic_off_ = false;        // tracker.assoc.opportunistic = OFF or OWN-ECHO
   std::vector<TrackFinal> finals_;        // tracks.csv final records, TrackId ascending
 
   std::vector<Look> looks_;
@@ -231,6 +252,7 @@ class ReplayIndex {
   std::vector<TrackInfo> tracks_;         // TrackId ascending
   std::unordered_map<TrackId, TrackLog> logs_;
   std::optional<RunningAtEnd> running_at_end_;
+  std::vector<OpenJob> open_jobs_;        // row order of the requests
   std::vector<TargetInfo> targets_;       // TargetId ascending
   std::vector<Interval> pending_iv_, running_iv_, stop_iv_, block_iv_;
   Buckets pending_b_, running_b_;
@@ -242,9 +264,11 @@ class ReplayIndex {
   std::vector<EndedEvent> ended_;         // TRACK_DELETE, COVERAGE_EXIT rows, time order
   std::unordered_map<JobId, std::vector<Time>> job_updates_;  // JOB_UPDATE times (L3)
   std::unordered_map<JobId, std::uint8_t> request_mode_;      // JOB_REQUEST reason (L3): plugin::ReleaseMode value
-  struct ReleaseFrom {                    // a job's release and deadline from time t on (CH12 12.3.2, L3): i1 and i2 of
-    Time t = 0;                           // its JOB_REQUEST row and of each JOB_UPDATE row
-    Time release = kNoTimeUs, deadline = kNoTimeUs;
+  struct ReleaseFrom {  // JOB_REQUEST, JOB_UPDATE or the RELOOK_ADVANCE of v1.0.x, effective from t
+    Time t = 0;
+    Time requested = kNoTimeUs, release = kNoTimeUs, deadline = kNoTimeUs;
+    Time dwell = 0;                                             // f1, the length of each dwell
+    std::int8_t k = 0;  // the number of dwells, from a later JOB_RELEASE or LOOK_START; 0: no event gives it
   };
   std::unordered_map<JobId, std::vector<ReleaseFrom>> job_times_;   // row order
   std::vector<Time> deadline_miss_times_;

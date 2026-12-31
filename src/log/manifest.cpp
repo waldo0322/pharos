@@ -413,9 +413,7 @@ Value validation_array(const ManifestInputs& in) {
   return Value::array(std::move(a));
 }
 
-Value results_object(const ManifestRequest& req) {
-  if (req.status == RunStatus::REJECTED) return Value::null();
-  const hash::ResultSummary& r = req.results;
+Value results_object(const hash::ResultSummary& r) {
   Object streams;
   for (const hash::StreamSummary& s : r.streams) {
     Object so;
@@ -435,8 +433,7 @@ Value results_object(const ManifestRequest& req) {
 Value env_object(const ManifestRequest& req) {
   const EnvInputs& e = req.inputs.env;
   // CH12 12.2.3 writes env.perf in UTF-16 key order; non-finite values are dropped (CH02 2.8.7).
-  // SPEC-GAP: CH12 12.7.1 does not say which value a name that both the INF-PERF-v1 values and extra_perf hold keeps;
-  // the INF-PERF-v1 value is kept.
+  // Keep the first finite value per name, visiting the run's performance values before extra_perf.
   Object perf;
   const auto put = [&perf](const std::string& name, double v) {
     if (!std::isfinite(v)) return;
@@ -550,7 +547,7 @@ std::optional<std::string> label_of_built_in_entry(const Value& m) {
 }
 
 // CH12 12.7 domain, CH02 Algorithm 2.8: ABORT_IO, run.stop = {t_us, E-IO, MANIFEST_SCHEMA, <first path>}.
-void switch_to_schema_failure(Value& m, std::string_view pointer, Time t_end_us) {
+void switch_to_schema_failure(Value& m, std::string_view pointer, Time t_end_us, const hash::ResultSummary& results) {
   Value* run = m.find("run");
   if (run == nullptr || !run->is_object()) {
     m.set("run", Value::object());
@@ -572,12 +569,24 @@ void switch_to_schema_failure(Value& m, std::string_view pointer, Time t_end_us)
   add(so, "message", str(pointer));
   run->set("status", str("ABORT_IO"));
   run->set("stop", Value::object(std::move(so)));
+  if (const Value* r = m.find("results"); r != nullptr && r->is_null()) m.set("results", results_object(results));
   m.set("manifest_digest", Value::string(manifest_digest(m)));
 }
 
 }  // namespace
 
 // --- public functions -------------------------------------------------------------------------------------------------
+
+ToolInfo executable_tool() {
+  ToolInfo tool;
+#ifdef PHAROS_POLICY_FOLDERS
+  static const Value folders = serial::parse_json(
+#include "generated/policy_folders.inc"
+  ).value;
+  tool.policy_folders = folders;
+#endif
+  return tool;
+}
 
 Value tool_json(const ToolInfo& t) {
   Object code;
@@ -588,6 +597,7 @@ Value tool_json(const ToolInfo& t) {
   add(o, "name", str(t.name));
   add(o, "spec_version", str(t.spec_version));
   add(o, "code", Value::object(std::move(code)));
+  if (!t.policy_folders.is_null()) add(o, "policy_folders", t.policy_folders);
   return Value::object(std::move(o));
 }
 
@@ -700,7 +710,7 @@ Value build_manifest(const ManifestRequest& req) {
   add(o, "tables", tables_object(in));
   add(o, "log", log_object(req));
   add(o, "validation", validation_array(in));
-  add(o, "results", results_object(req));
+  add(o, "results", req.status == RunStatus::REJECTED ? Value::null() : results_object(req.results));
   add(o, "env", env_object(req));
   add(o, "manifest_digest", Value::string(std::string()));
   Value m = Value::object(std::move(o));
@@ -716,34 +726,36 @@ std::optional<std::string> clear_unwritable(Value& m) {
   return first;
 }
 
-ManifestResult finish_manifest(Value m, const serial::JsonSchema& schema, Time t_end_us) {
+ManifestResult finish_manifest(Value m, const serial::JsonSchema& schema, Time t_end_us,
+                               const hash::ResultSummary& results) {
   ManifestResult out;
   // CH02 2.8.7: a non-finite number fails at its pointer and is written null, before the schema check and the digest.
-  // SPEC-GAP: CH02 2.8.7 names a non-finite number only; every other value the writer refuses (an integer >= 2^53, a
-  // string or member name that is not UTF-8, a duplicate name) is treated the same way.
+  // Any value the JSON writer rejects triggers the diagnostic manifest (CH12 12.7).
   if (const std::optional<std::string> refused = clear_unwritable(m)) {
     out.schema_ok = false;
-    switch_to_schema_failure(m, *refused, t_end_us);
+    out.failure_path = *refused;
   } else {
     m.set("manifest_digest", Value::string(manifest_digest(m)));
     const serial::SchemaResult check = schema.validate(m);
     if (!check.ok) {
       out.schema_ok = false;
-      switch_to_schema_failure(m, check.failure.instance_path, t_end_us);
+      out.failure_path = check.failure.instance_path;
     } else if (const std::optional<std::string> label = label_of_built_in_entry(m)) {
       out.schema_ok = false;
-      switch_to_schema_failure(m, *label, t_end_us);
+      out.failure_path = *label;
     }
   }
+  if (!out.schema_ok) switch_to_schema_failure(m, out.failure_path, t_end_us, results);
   // CH12 12.2.3 text. It cannot be refused: clear_unwritable left no refused value, and the switch adds only ASCII
-  // tokens, the earlier t_us text and a pointer made of member names the writer accepted.
+  // tokens, the earlier t_us text, a pointer made of member names the writer accepted and, for a rejected run, the
+  // hashes and counts of its results.
   serial::write_json(m, out.bytes);
   return out;
 }
 
 ManifestResult write_manifest(const ManifestRequest& req, const serial::JsonSchema& schema) {
   const Time t_end = req.inputs.resolved ? req.inputs.resolved->t_end_us : Time{-1};
-  return finish_manifest(build_manifest(req), schema, t_end);
+  return finish_manifest(build_manifest(req), schema, t_end, req.results);
 }
 
 ManifestWriter make_manifest_writer(serial::JsonSchema schema, EnvEnd env_end) {

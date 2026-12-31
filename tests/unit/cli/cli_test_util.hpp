@@ -35,7 +35,6 @@ const sim::core::registry::Registry& other_registry();
 fs::path fresh_dir(std::string_view name);
 std::string read_text(const fs::path& p);
 std::vector<std::string> lines_of(std::string_view text);   // split at LF; no empty last element
-fs::path u8path(std::string_view utf8);
 std::string u8string(const fs::path& p);
 sim::serial::Value read_json(const fs::path& p);            // null when missing or not JSON
 
@@ -80,6 +79,10 @@ std::string self_check_text();
 // EDF with the L2 plug-in WMDD), 10 runs per cell (the least evaluation.stat.runs_look_metric allows), runs shortened
 // to 20 s, and one [[pair]] over metrics 1, 27, 32, 89. Returns the file path in UTF-8.
 std::string write_two_arm_campaign(const fs::path& dir);
+
+// A junction (an NTFS mount point) at link that points to target, which need not exist: a name that exists while
+// std::filesystem::exists, which follows it, reports nothing. FSCTL_SET_REPARSE_POINT makes it without privileges.
+bool make_junction(const fs::path& link, const fs::path& target);
 
 // TV-ARC-010 of CH02 2.5.3: the six rule tokens x cases 1 - 4 (every case exits with 2), and the valid cases (1), (2),
 // (4) and (5).

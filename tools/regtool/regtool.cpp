@@ -159,7 +159,7 @@ std::string generic(const fs::path& rel) {
   return std::string(s.begin(), s.end());
 }
 
-// F of Algorithm 2.7: every *.toml under dir = <root>/registry (recursively) except status/ (CH14 14.1.5 rule 2),
+// F of Algorithm 2.7: every *.toml under dir = <root>/registry (recursively) except registry/status/,
 // path(f) = "registry/" + relative path.
 void collect_registry(const fs::path& dir, std::vector<InputFile>& out, std::vector<Problem>& problems) {
   if (!fs::is_directory(dir)) return;

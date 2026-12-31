@@ -83,8 +83,7 @@ FaDensity fa_density(std::int64_t k_st, double eta_st, double dr_m, double db, d
     return out;
   }
   // Q(k, eta) = e^-eta S, S = sum_{i<k} eta^i / i!, t_last = eta^(k-1) / (k-1)! (INF-NUM-v1 N4 ln_q_parts).
-  // SPEC-GAP: EQ-07-036 gives no order for eta^k e^-eta / ((k-1)! Q); it equals eta * t_last / S, used here
-  // (exact eta for k = 1).
+  // EQ-07-036: reuse the last term and sum of Q for the correction eta * t_last / S.
   const num::LnQParts q = num::ln_q_parts(k_st, eta_st);
   const double qv = (k_st == 1) ? std::exp(-eta_st) : std::exp(q.ln_q);
   const double kd_ = static_cast<double>(k_st);
@@ -94,7 +93,7 @@ FaDensity fa_density(std::int64_t k_st, double eta_st, double dr_m, double db, d
   out.sigma_b = num_ / (km_b * root);
   out.sigma_e = num_ / (km_e * root);
   const double c = std::sqrt(sim::constants::TWO_PI);
-  // SPEC-GAP: the normal density is evaluated as exp(-0.5 (x/s)^2) / (s sqrt(2 pi)); no order is given.
+  // EQ-07-036: evaluate each angular density as exp(-0.5 (x/s)^2) / (s sqrt(2 pi)).
   const double nb = std::exp(-0.5 * ((db / out.sigma_b) * (db / out.sigma_b))) / (out.sigma_b * c);
   const double ne = std::exp(-0.5 * ((de / out.sigma_e) * (de / out.sigma_e))) / (out.sigma_e * c);
   out.rho = ((qv / dr_m) * nb) * ne;

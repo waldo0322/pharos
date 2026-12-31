@@ -99,9 +99,21 @@ struct Bus final : core::IRecordSink {
   std::map<Key, std::vector<std::optional<Val>>> rows;   // per key: one entry per column, nullopt = not sent
   std::vector<std::string> events;                       // events.csv event names in order
   std::vector<UpdateRow> update_rows;                    // TRACK_UPDATE rows in order
+  using UpdateKey = std::pair<TrackId, DetectionId>;
+  std::vector<UpdateKey> update_records, update_parts;
   explicit Bus(Log& l) : log(l) {}
-  void hash_record(core::StreamId, std::span<const std::byte> e) override {
+  void hash_record(core::StreamId stream, std::span<const std::byte> e) override {
     const auto r = static_cast<unsigned>(std::to_integer<unsigned>(e[0]) | (std::to_integer<unsigned>(e[1]) << 8));
+    if (stream == core::StreamId::TRACK && r == rec::TrackUpdateRec::kRec) {
+      // Little-endian track/1 UPDATE starts with u16 kind, u32 track, i64 t_post and u64 first detection.
+      REQUIRE(e.size() >= 22);
+      const auto read = [&](std::size_t offset, std::size_t n) {
+        std::uint64_t x = 0;
+        for (std::size_t i = 0; i < n; ++i) x |= std::to_integer<std::uint64_t>(e[offset + i]) << (8 * i);
+        return x;
+      };
+      update_records.emplace_back(static_cast<TrackId>(read(2, 4)), read(14, 8));
+    }
     log.push_back("bus.hash " + std::to_string(r));
   }
   void row(core::FileId f, const core::RowView& r) override {
@@ -116,6 +128,7 @@ struct Bus final : core::IRecordSink {
     }
   }
   void row_part(core::FileId f, const core::RowKey& k, const core::RowPart& p) override {
+    if (f == fid::kUpdates) update_parts.emplace_back(k.track, k.seq);
     REQUIRE(owed_range(f, p.first_col, p.cells.size()));
     std::vector<std::optional<Val>>& cells = rows[key_of(f, k)];
     if (cells.empty()) cells.resize(columns_of(f));
@@ -490,6 +503,8 @@ TEST_CASE("Track management rows: hit, opportunistic update, miss and track end"
   CHECK_FALSE(r.tap.update_ls_fix[n_fix]);
   CHECK_FALSE(r.tap.update_ls_fix[n_fix + 1]);
   CHECK(r.bus.count(fid::kUpdates) == 2);
+  CHECK(r.bus.update_records == std::vector<Bus::UpdateKey>{{a, da.id}, {b, db.id}});
+  CHECK(r.bus.update_parts == r.bus.update_records);
   const TrackView va = *r.impl.view(a);
   const TrackView vb = *r.impl.view(b);
   REQUIRE(!r.hooks.outcomes.empty());
@@ -909,6 +924,8 @@ TEST_CASE("Track management rows: a deletion at LOOK_END and the IPDA-PDA repres
     CHECK(l3.i(lk::cons_miss) == 1);
     CHECK(!l3.b(lk::deleted));
     CHECK(r.bus.count(fid::kUpdates) == 2);
+    CHECK(r.bus.update_records == std::vector<Bus::UpdateKey>{{a, d0.id}, {a, e0.id}});
+    CHECK(r.bus.update_parts == r.bus.update_records);
     CHECK(r.bus.update_rows.size() == n_update_rows);
     CHECK(r.dets(f0.id).s(dt::assoc) == "NONE");
     CHECK(r.dets(f1.id).s(dt::assoc) == "NONE");

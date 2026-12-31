@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 // tests/unit/radar/radar_test_util.hpp: helpers of the radar unit tests. A truth harness (point targets at fixed
 // range/bearing/elevation with an optional radial velocity, like CH14's TRUTH-POINT / FIXED-BE harness), a sensor
-// builder, look runners, and the CH14 14.7.3 statistics used by the Monte Carlo vectors (EQ-14-008, EQ-14-011,
-// EQ-14-012).
+// builder, look runners, and the CH14 14.7.3 statistics used by the Monte Carlo vectors (EQ-14-011, EQ-14-012).
 #pragma once
 
 #include <array>
@@ -223,7 +222,8 @@ struct LookSpec {
   double threshold = 13.815510557964274;  // -ln 1e-6
   double rdot_hat = 0.0;
   sim::JobId job = 1;
-  std::int64_t t_d = sim::world::radar::kDwellTimeUs;  // radar.dwell_time_us of the run
+  std::int64_t t_d = sim::world::radar::kDwellTimeUs;  // length of each dwell of the look
+  sim::world::TargetId target = sim::world::kNoTarget;  // target of the look (OWN-ECHO)
 };
 
 inline sim::core::DwellCommand make_cmd(const LookSpec& l, int i) {
@@ -231,6 +231,7 @@ inline sim::core::DwellCommand make_cmd(const LookSpec& l, int i) {
   c.key = sim::DwellKey{sim::world::radar::dwell_start_us(l.t_s, i, l.t_d), static_cast<std::uint8_t>(i)};
   c.look_start_us = l.t_s;
   c.look_k = static_cast<std::uint8_t>(l.k);
+  c.dwell_us = l.t_d;
   c.kind = l.kind;
   c.b_hat_rad = l.b_hat;
   c.e_hat_rad = l.e_hat;
@@ -245,7 +246,7 @@ inline sim::core::DwellCommand make_cmd(const LookSpec& l, int i) {
 
 inline void run_look(sim::world::radar::RadarSensor& s, const LookSpec& l, sim::core::LookReturn& ret,
                      sim::world::TruthSidecar& side) {
-  s.begin_look(l.t_s, static_cast<std::uint8_t>(l.k));
+  s.begin_look(l.t_s, static_cast<std::uint8_t>(l.k), l.t_d, l.target);
   for (int i = 0; i < l.k; ++i) s.execute_dwell(make_cmd(l, i));
   s.finish_look(ret, side);
 }
@@ -259,75 +260,6 @@ inline double s100() {
 // ---------------------------------------------------------------------------------------------------------------------
 // Statistics (CH14 14.7.3).
 inline double norm_cdf(double z) { return 0.5 * std::erfc(-z / std::sqrt(2.0)); }
-
-// Regularized lower incomplete gamma P(a, x) (series / continued fraction), for the chi-square CDF.
-inline double gamma_p(double a, double x) {
-  if (x <= 0.0) return 0.0;
-  const double lg = std::lgamma(a);
-  if (x < a + 1.0) {
-    double sum = 1.0 / a;
-    double del = sum;
-    for (int n = 1; n < 10000; ++n) {
-      del = del * x / (a + n);
-      sum = sum + del;
-      if (std::fabs(del) < std::fabs(sum) * 1e-16) break;
-    }
-    return sum * std::exp(-x + a * std::log(x) - lg);
-  }
-  double b = x + 1.0 - a;
-  double c = 1.0 / 1e-300;
-  double d = 1.0 / b;
-  double h = d;
-  for (int i = 1; i < 10000; ++i) {
-    const double an = -i * (i - a);
-    b = b + 2.0;
-    d = an * d + b;
-    if (std::fabs(d) < 1e-300) d = 1e-300;
-    c = b + an / c;
-    if (std::fabs(c) < 1e-300) c = 1e-300;
-    d = 1.0 / d;
-    const double del = d * c;
-    h = h * del;
-    if (std::fabs(del - 1.0) < 1e-16) break;
-  }
-  return 1.0 - std::exp(-x + a * std::log(x) - lg) * h;
-}
-inline double chi2_cdf(double x, double dof) { return gamma_p(0.5 * dof, 0.5 * x); }
-inline double chi2_sf(double x, double dof) { return 1.0 - chi2_cdf(x, dof); }
-// Quantile of chi^2_1: (Phi^-1(1 - p/2))^2, by bisection on erfc.
-inline double chi2_1_quantile_upper(double p) {  // x with P(chi2_1 > x) = p
-  double lo = 0.0;
-  double hi = 40.0;
-  for (int i = 0; i < 200; ++i) {
-    const double mid = 0.5 * (lo + hi);
-    if (std::erfc(mid / std::sqrt(2.0)) > p) lo = mid; else hi = mid;
-  }
-  const double z = 0.5 * (lo + hi);
-  return z * z;
-}
-
-struct Cell {
-  std::int64_t x;  // successes
-  std::int64_t n;  // trials
-  double p;        // expected probability
-};
-// EQ-14-008 with EQ-14-009 for the small-variance cells.
-inline double multicell_p(const std::vector<Cell>& cells) {
-  double x2 = 0.0;
-  for (const Cell& c : cells) {
-    const double v = c.n * c.p * (1.0 - c.p);
-    if (v >= 25.0) {
-      const double d = c.x - c.n * c.p;
-      x2 = x2 + d * d / v;
-    } else {
-      const double lo = sim::num::binom_cdf(c.x, c.n, c.p);
-      const double hi = c.x == 0 ? 1.0 : 1.0 - sim::num::binom_cdf(c.x - 1, c.n, c.p);
-      const double pb = std::fmin(1.0, 2.0 * std::fmin(lo, hi));
-      x2 = x2 + (pb >= 1.0 ? 0.0 : chi2_1_quantile_upper(pb));
-    }
-  }
-  return chi2_sf(x2, static_cast<double>(cells.size()));
-}
 
 // EQ-14-012 over U block statistics, then EQ-14-011 with t(U - 1).
 struct Band {

@@ -77,4 +77,12 @@ BootBounds percentile_bounds(std::span<const std::optional<double>> values, doub
   return out;
 }
 
+bool quantile_has_interval(double p, std::int64_t n, double a) noexcept {
+  const double q = std::max(p, 1.0 - p);
+  if (q >= 1.0) return false;  // a maximum or a minimum
+  double one_side = 1.0;
+  for (std::int64_t i = 0; i < n && one_side > a; ++i) one_side = one_side * q;
+  return one_side <= a;
+}
+
 }  // namespace sim::eval::stats

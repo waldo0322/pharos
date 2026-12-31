@@ -3,6 +3,7 @@
 // selection), the job type rules of EQ-09-057, the NON-CV rule, the request rules of 9.9.2 and the metadata against
 // the registry entry (CH02 2.7a.2, CH08 8.6.4 citations, registry classes).
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
 
 #include <algorithm>
 #include <functional>
@@ -80,7 +81,12 @@ TEST_CASE("ALG-MWMR-v1 metadata equals its registry entry (CH02 2.7a.2 condition
   CHECK(classes.size() == 15);   // the variant and the 14 keys, no further enumeration value class
   MwmrPlugin q;
   FakeInit other("STANDARD");
-  CHECK_THROWS(q.init(other, *default_params("ALG-MWMR-v1")));   // not a variant of the entry
+  // Not a variant of the entry. The host puts the policy ID before the text.
+  CHECK_THROWS_WITH(q.init(other, *default_params("ALG-MWMR-v1")), "unknown variant STANDARD");
+  const auto no_step = default_params("ALG-MWMR-v1");
+  no_step->set_int("age_step_us", 0);
+  FakeInit own("DOC");
+  CHECK_THROWS_WITH(q.init(own, *no_step), "age_step_us must be positive");
 }
 
 TEST_CASE("TV-ALG-017 MWMR intervals, priorities, ageing and selection (EQ-09-056 - EQ-09-058)", "[mwmr][tv]") {
@@ -140,12 +146,12 @@ TEST_CASE("TV-ALG-017 MWMR intervals, priorities, ageing and selection (EQ-09-05
 TEST_CASE("ALG-MWMR-v1 job types, ties, NON-CV and track deletion", "[mwmr]") {
   const auto p = make_mwmr();
   FakeL1 l1;
-  SECTION("a relook job made without a request takes the last decision; after deletion: non-manoeuvring") {
+  SECTION("priority follows the track decision until deletion") {
     p->on_track_confirmed(l1, ct_view(6, 500'000, 0.8));   // JobId 1000, manoeuvring
     REQUIRE(l1.requests.size() == 1);
     CHECK(l1.requests[0].release_us == 750'000);            // EQ-09-001: s_ref = t_last_look_us
     CHECK(p->priority(job_view(1000, JobKind::TRACK, 6, 750'000, 1'000'000), 750'000) == 2500);
-    CHECK(p->priority(job_view(1077, JobKind::TRACK, 6, 600'000, 700'000), 600'000) == 2500);   // relook job
+    CHECK(p->priority(job_view(1077, JobKind::TRACK, 6, 600'000, 700'000), 600'000) == 2500);
     p->on_track_deleted(l1, 6, sim::EndReason::NO_UPDATE);
     CHECK(p->priority(job_view(1000, JobKind::TRACK, 6, 750'000, 1'000'000), 750'000) == 1500);
   }

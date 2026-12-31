@@ -28,8 +28,9 @@ constexpr std::int64_t kMaxTrials = std::int64_t{1} << 24;  // binomial n and ch
 //   n - m <= kStackTailMax                    the whole tail on the stack
 //   n - m <= max(kHeapTailMax, 16 m)          the whole tail on the heap (8 bytes per entry)
 //   otherwise                                 an ordered map of the touched positions (at most m entries)
-// So a call with m <= 64 or n - m <= 2048 allocates nothing: every false-alarm call on the look path
-// (n_e <= 1355 for waveform 8, CH06 6.7) keeps the CH02 REQ-ARC-005 allocation rule for any N.
+// A call with m <= 64 or n - m <= 2048 allocates nothing. With waveform 8 a dwell of 1 ms has at most 1354
+// empty bins (CH06 6.7), so this holds for every false-alarm count N. A dwell of 2 ms has up to 3020, and only
+// a count from 65 to 971 uses the heap.
 constexpr std::int64_t kPairTailMax = 64;
 constexpr std::int64_t kStackTailMax = 2048;  // 16 KiB
 constexpr std::int64_t kHeapTailMax = 65536;
@@ -110,9 +111,7 @@ Stream::Stream(std::uint64_t key, DrawSlot* slot) : s_(key), slot_(slot), n_(0) 
   if (slot_ != nullptr) ++slot_->streams;
 }
 
-// SPEC-GAP: the spec makes the stream move-only but does not say what a moved-from stream does.
-// Here it keeps its state and counter but drops the ledger cell, so draws from a moved-from stream
-// (a defect anyway) are never booked twice.
+// A moved-from stream keeps its state and counter but releases the ledger slot to the destination.
 Stream::Stream(Stream&& other) noexcept : s_(other.s_), slot_(other.slot_), n_(other.n_) {
   other.slot_ = nullptr;
 }

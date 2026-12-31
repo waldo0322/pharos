@@ -40,8 +40,7 @@ PlanVerdict check_plan(std::span<const plugin::PlanEntry> entries,
     if (e.start_us < u) return {false, e.job, "P1"};
     if (e.start_us < f->release_us) return {false, e.job, "P2"};
     if (f->expiry_us != kNoTime && !(e.start_us < f->expiry_us)) return {false, e.job, "P3"};
-    // SPEC-GAP: EQ-08-007 has no condition for a start at or after the end of the time domain 2^62 (INF-TIME-v1);
-    // such a start is reported as P3, reading 2^62 as the expiry of every job. It also keeps s + C_J in range below.
+    // P3 also requires the end of the planned look to fit the time domain (CH03 3.1.1).
     if (e.start_us >= kTimeEnd - f->exec_us) return {false, e.job, "P3"};
     if (blocks && meets_block(*blocks, e.start_us, f->exec_us)) return {false, e.job, "P5"};
   }

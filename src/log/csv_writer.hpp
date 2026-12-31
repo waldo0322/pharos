@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // src/log/csv_writer.hpp (sim_log). The CSV log writer of CH12 12.2.1 and 12.2.7: the header row from the schema, one
-// text row per cell row, buffered writes, and the values of manifest log.files (data rows, bytes on disk, SHA-256 of
-// the bytes on disk and of the content handed to the writer).
+// text row per cell row, buffered writes and manifest statistics for submitted content and flushed writes.
 // Also the cell check that every row passes before it reaches a tap or a writer: the cell type of the column, an
 // empty cell (no value, or an empty string) only where the schema allows it, finite reals, the CH12 12.2.1 string rule
 // and the enum token set.
@@ -45,14 +44,14 @@ void check_cells(const core::records::FileSchema& s, std::uint16_t first_col, st
 
 // --- writer --------------------------------------------------------------------------------------------------------
 
-// One entry of manifest log.files (CH12 12.7.1). bytes and sha256 count only the writes that succeeded, so they
-// describe the file on disk also after a write failure; rows and sha256_content describe what the writer was given
-// (they differ from the disk only in a run that a write failure made ABORT_IO).
+// One entry of manifest log.files (CH12 12.7.1). bytes and sha256 cover only complete writes that also
+// flushed successfully. After a failure the file can contain more bytes. rows and sha256_content describe
+// the content submitted to the writer.
 struct FileStats {
   std::string path;              // path relative to the run folder: the file name
   std::uint64_t rows = 0;        // data rows (header excluded)
-  std::uint64_t bytes = 0;       // bytes on disk
-  hash::Sha256Digest sha256{};          // SHA-256 of the bytes on disk
+  std::uint64_t bytes = 0;       // bytes in complete, flushed writes
+  hash::Sha256Digest sha256{};          // SHA-256 of the counted bytes
   hash::Sha256Digest sha256_content{};  // SHA-256 of the bytes handed to the writer (equal to sha256 once written)
 };
 

@@ -161,6 +161,12 @@ void ModelCardPanel::draw(PanelContext& ctx) {
     ImGui::SetItemTooltip("Copy the complete recorded Markdown model card.");
   }
   if (blocks_.empty()) { ui::status_slot(feedback_); return; }
+  for (const auto& block : blocks_) {   // the card's note on its model table, without the Markdown code marks
+    if (block.kind != CardBlock::Kind::TEXT) continue;
+    std::string note = block.text;
+    std::erase(note, '`');
+    ImGui::TextWrapped("%s", note.c_str());
+  }
   ui::label_control("Find model");
   if (focus_filter_) { ImGui::SetKeyboardFocusHere(); focus_filter_ = false; }
   tables::text_box("##model_filter", filter_, "model, role or variant", std::min(18 * ImGui::GetFontSize(), ImGui::GetContentRegionAvail().x));

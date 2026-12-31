@@ -2,7 +2,10 @@
 #pragma once
 
 #include <algorithm>
+#include <charconv>
+#include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -36,7 +39,7 @@ inline std::optional<serial::Value> role_owner(const serial::Value& manifest, st
     const Value* variant = plugin.find("variant");
     if (owner || !id || !id->is_string() || !variant || !variant->is_string() || variant->as_string().empty())
       return std::nullopt;
-    const auto key = core::registry::short_name(id->as_string());
+    const auto key = core::registry::config_prefix(id->as_string());
     if (key.empty()) return std::nullopt;
     const Value* alg = resolved->find("alg");
     if (alg && !alg->is_object()) return std::nullopt;
@@ -48,6 +51,14 @@ inline std::optional<serial::Value> role_owner(const serial::Value& manifest, st
     owner->set("variant", *variant);
     owner->set("layers", Value::array(std::move(*layers)));
     owner->set("params", params ? *params : Value::object());
+    if (role == "L1") {
+      if (const auto* classes = resolved->find("track_class"); classes && classes->is_object()) {
+        Value dwells = Value::object();
+        for (const auto& [name, settings] : classes->as_object())
+          if (const auto* count = settings.find("dwells")) dwells.set(name, *count);
+        if (!dwells.as_object().empty()) owner->set("dwells", std::move(dwells));
+      }
+    }
     if (const Value* interface_name = plugin.find("interface")) {
       if (!interface_name->is_string()) return std::nullopt;
       owner->set("interface", *interface_name);
@@ -59,6 +70,83 @@ inline std::optional<serial::Value> role_owner(const serial::Value& manifest, st
     }
   }
   return owner;
+}
+
+// CH11 11.10.12. Use a run's summary or a cell's all-stage DESC estimates.
+struct ComparisonValues {
+  std::string label;
+  std::optional<double> nominal, search, reserved;
+  std::optional<double> postponed, canceled, nonimplicit, f3, discarded;
+
+  bool search_share_low() const {
+    return nominal && *nominal > 0 && search && reserved && *search + *reserved < 0.99 * *nominal;
+  }
+};
+
+enum class ComparisonRule { Search, Utilization, Success, Effective, Requested };
+
+inline ComparisonRule comparison_rule(std::int64_t e) {
+  if (e == 42 || e == 43) return ComparisonRule::Utilization;
+  if (e == 7) return ComparisonRule::Success;
+  if ((e >= 27 && e <= 31) || e == 69 || e == 70) return ComparisonRule::Effective;
+  if (e == 83) return ComparisonRule::Requested;
+  return ComparisonRule::Search;
+}
+
+struct ComparisonResult {
+  bool unknown = false;
+  std::string reason;  // empty when comparable
+};
+
+inline ComparisonResult check_comparison(const ComparisonValues& a, const ComparisonValues& b,
+                                         std::string_view owner_a, std::string_view owner_b, ComparisonRule rule) {
+  const auto number = [](double x) {
+    char text[32];
+    return std::string(text, std::to_chars(text, text + sizeof text, x, std::chars_format::general, 6).ptr);
+  };
+  ComparisonResult result;
+  const auto explain = [&](std::string text) {
+    if (!result.reason.empty()) result.reason += " ";
+    result.reason += text;
+  };
+  for (const auto* v : {&a, &b}) {
+    if (v->search_share_low())
+      explain(v->label + " gave search " + number(*v->search + *v->reserved) + " of the declared " +
+              number(*v->nominal) + " (less than 99%).");
+  }
+  if (!result.reason.empty()) return result;
+  const bool load = rule == ComparisonRule::Utilization;
+  const bool deadline = !load && rule != ComparisonRule::Search;
+  const bool misses = deadline && rule != ComparisonRule::Success;
+  if (deadline && !owner_a.empty() && !owner_b.empty() && owner_a != owner_b)
+    explain("The observation request rules (L1) or their settings differ.");
+
+  std::string missing;
+  if (deadline && (owner_a.empty() || owner_b.empty()))
+    missing = "A consistent observation request rule (L1) is unavailable.";
+  for (const auto* v : {&a, &b}) {
+    if (!v->nominal) missing = v->label + " did not record the declared search share.";
+    const auto zero = [&](std::optional<double> x, const char* what) {
+      if (!x) {
+        if (missing.empty()) missing = v->label + " has no valid value for " + what + ".";
+      } else if (*x != 0.) {
+        explain(v->label + " recorded " + what + " = " + number(*x) + " (must be zero).");
+      }
+    };
+    if (load || (deadline && rule != ComparisonRule::Requested))
+      zero(v->postponed, "fraction of postponed deadlines");
+    if (deadline) zero(v->canceled, "fraction of jobs canceled by the policy by deadline");
+    if (load || deadline) zero(v->nonimplicit, "fraction of deadlines that differ from one revisit interval");
+    // A dropped or rejected target already fails metric 7. Expiry can hide a miss even on a surviving track.
+    if (misses) zero(v->f3, "fraction of targets dropped or rejected (F3)");
+    if (deadline) zero(v->discarded, "discarded tracking looks per run");
+  }
+  if (result.reason.empty() && !missing.empty()) return {true, missing};
+  if (!result.reason.empty()) {
+    if (load) explain("Compare tracking occupancy (OCC_TRACK_FRAC).");
+    if (deadline) explain("Compare all-cause failures (FAIL_FRAC).");
+  }
+  return result;
 }
 
 }  // namespace sim::app::campaign

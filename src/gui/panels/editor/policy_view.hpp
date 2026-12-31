@@ -6,6 +6,7 @@
 #pragma once
 
 #include <array>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -56,6 +57,10 @@ struct Rule11 {
 std::vector<Rule11> rule11_messages(const EditorView& v);
 // The edit of the button (editor model add_may_change: the validated list plus the missing tokens).
 ed::DocEditFn rule11_edit(const cfg::Message& m);
+
+// Component details use the resolved configuration only after the check of the current document finishes.
+std::optional<ed::MetaRow> component_details(const ed::PolicyModel& model, std::string_view alg_id, const EditorView& v,
+                                            const cfg::Schema& schema, bool validating);
 
 // The PluginMeta table (13.2.3 list order): (string-table key of the field name, value text).
 std::vector<std::pair<std::string_view, std::string>> meta_table(const ed::MetaRow& m, const Strings& str);

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Screen interface of the application shell (CH13 13.2). Each of the seventeen screens of 13.2.0 is one Panel. The
+// Screen interface of the application shell (CH13 13.2). Each of the sixteen screens of 13.2.0 is one Panel. The
 // shell creates one Panel per screen through make_screen_panel(), opens the screen's window (title from the string
 // table, window ID = screen ID), shows it only in the states
 // of the 13.2.0 table, and calls draw() inside the window every frame. A screen reads only the view model and its

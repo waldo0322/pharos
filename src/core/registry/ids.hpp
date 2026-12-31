@@ -3,7 +3,7 @@
 #error "plug-in boundary: a host header was included from a plug-in translation unit (CH02 2.1.3, 2.3.1)"
 #endif
 // src/core/registry/ids.hpp. Format checks of the identifiers and tokens a registry file holds (CH00 0.6.1a,
-// 0.11; CH02 2.8.1; CH10 10.2.4). Pure functions without allocation (except short_name), shared by sim_regtool
+// 0.11; CH02 2.8.1; CH10 10.2.4). Pure functions without allocation (except config_prefix), shared by sim_regtool
 // and the embedded-registry reader.
 // CH02 2.1.3: part of sim_serial with the condition grammar, so that sim_regtool can link them.
 #pragma once
@@ -13,7 +13,7 @@
 
 namespace sim::core::registry {
 
-// ^MDL-<area>-[A-Z0-9]+(-[A-Z0-9]+)*-v(0|[1-9][0-9]*)$ and ^(ALG|INF)-[A-Z0-9]+(-[A-Z0-9]+)*-v(0|[1-9][0-9]*)$
+// ^(MDL-<area>|ALG|INF)-[A-Z0-9]+(-[A-Z0-9]+)*-v[1-9][0-9]{0,17}$
 bool is_item_id(std::string_view s) noexcept;
 bool is_mdl_id(std::string_view s) noexcept;
 bool is_alg_id(std::string_view s) noexcept;
@@ -41,21 +41,18 @@ bool is_tst_id(std::string_view s) noexcept;   // ^TST-<area>-[0-9]{3}$
 // One citation string of a registry file (CH00 0.11, CH02 2.8.1): elements joined by "; ", each "<key>" or
 // "<key>, <locator>", the key in the bib key form ^[a-z][a-z0-9]*([-.][a-z0-9]+)*$ (<name><year><word>,
 // <org>-<name>, and keys with a dot such as cc-by-4.0).
-// SPEC-GAP: CH00 0.11 gives no regular expression for bib keys; this one covers every key of C_references.bib.
+// CH00 0.11 defines the key syntax for docs/spec/C_references.md.
 bool is_citation(std::string_view s) noexcept;
 // EXT:<label>, a decision anchor of the README.md that defines an extension entry (CH02 2.8.1): <label> matches
 // ^[A-Za-z0-9_-]{1,32}$.
 bool is_ext_label(std::string_view s) noexcept;
-// The source field of a variant or a parameter: elements joined by "; ", each a citation element or an ADR ID
-// (CH02 2.8.1 specifies a citation and CH00 0.7 permits ADR IDs). In an extension entry (ALG-EXT-) an
-// element may also be EXT:<label>, where a built-in entry holds a citation or an ADR ID.
-// SPEC-GAP: the two places disagree; both forms are accepted. CH02 2.8.1 names no source form for an entry whose
-// chapter is EXT; EXT:<label> is the form its adr may hold.
+// Separate source elements with "; ". Each is a citation or an ADR ID. Extension entries also allow
+// EXT:<label> (CH00 0.11).
 bool is_source(std::string_view s, bool extension_entry) noexcept;
 // "MAJOR.MINOR" without leading zeros (CH10 10.1.10).
 bool is_format_version(std::string_view s) noexcept;
 
 // CH10 10.2.4: the name between "ALG-" and "-v<k>", lower case, '-' -> '_' ("" for a string that is no ALG ID).
-std::string short_name(std::string_view alg_id);
+std::string config_prefix(std::string_view alg_id);
 
 }  // namespace sim::core::registry

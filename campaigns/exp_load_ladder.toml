@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # campaigns/exp_load_ladder.toml -- example load ladder on the CH15 EXP-ALG workload
 # policies x search occupancy x number of targets; failure-fraction decision cells.
-# The standard ladder campaigns are CH15 EXP-ALG-LADDER and EXP-ALG-SCHED (CH15 15.3.7).
+# The standard ladder campaigns are exp_alg_ladder_paper.toml and exp_alg_sched_paper.toml (CH15 15.3.7a).
 # Static-period arms take their periods from the shared static period table of the base file (std_edf_cal_ladder).
 [meta]
 kind = "CAMPAIGN"
@@ -28,8 +28,8 @@ name = "VKB-EDF"
 set = [ { key = "policy.plugins", value = ["ALG-VKB-v1"] } ]
 
 [[axis]]
-name = "rho_s"              # nominal rho_s = 0, 0.3, 0.6; exactly 0, 0.30012, 0.60024 (EQ-08-025 with
-                            # T_f = 999 600 us from the base file, t_d = 1 ms, t_sw = 0; T_s = 3332, 1666 us)
+name = "rho_s"              # nominal rho_s = 0, 0.3, 0.6 (0, 0.3001200, 0.6002401 rounded to seven decimals)
+                            # EQ-08-025 with T_f = 999 600 us from the base file, t_d = 1 ms, t_sw = 0, T_s = 3332, 1666 us
 keys = ["models.MDL-RRM-SEARCH-v1", "search.dwells_per_frame"]
 values = [ ["NONE", 300], ["SCHEDULED", 300], ["SCHEDULED", 600] ]
 # With NONE the search keys are inactive: they are dropped from the resolved configuration

@@ -6,15 +6,18 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <utility>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/platform/platform.hpp"
 #include "core/hash/sha256.hpp"
+#include "unit/platform/child_process.hpp"
 #include "unit/platform/platform_test_util.hpp"
 
 namespace fs = std::filesystem;
 using platform_test::rename_retry;
+using sim::platform::FileLock;
 using sim::platform::IoStatus;
 using sim::platform::flush_file;
 using sim::platform::rename_write_through;
@@ -26,6 +29,51 @@ constexpr std::uint32_t kErrorFileNotFound = 2;
 constexpr std::uint32_t kErrorAlreadyExists = 183;
 
 }  // namespace
+
+TEST_CASE("FileLock excludes another writer until the last owner closes it", "[platform][files][lock]") {
+  const auto file = platform_test::scratch_dir("lock") / L"\uc2e4\ud589.lock";
+  SECTION("a new file") { REQUIRE_FALSE(fs::exists(file)); }
+  SECTION("an empty file left after a power failure") {
+    platform_test::write_file(file, "");
+    REQUIRE(fs::file_size(file) == 0);
+  }
+  {
+    FileLock first(file);
+    REQUIRE(first.status() == FileLock::Status::held);
+    CHECK(FileLock(file).status() == FileLock::Status::busy);
+    FileLock owner(std::move(first));
+    CHECK(first.status() != FileLock::Status::held);
+    CHECK(owner.status() == FileLock::Status::held);
+    CHECK(FileLock(file).status() == FileLock::Status::busy);
+  }
+  CHECK_FALSE(fs::exists(file));
+  CHECK(FileLock(file).status() == FileLock::Status::held);
+  CHECK_FALSE(fs::exists(file));
+}
+
+TEST_CASE("FileLock leaves a nonempty file and a directory intact", "[platform][files][lock]") {
+  const auto dir = platform_test::scratch_dir("lock_foreign");
+  const auto file = dir / "run.lock";
+  platform_test::write_file(file, "user data");
+  CHECK(FileLock(file).status() == FileLock::Status::failed);
+  CHECK(platform_test::read_file(file) == "user data");
+  CHECK(FileLock(dir).status() == FileLock::Status::failed);
+  CHECK(fs::is_directory(dir));
+}
+
+TEST_CASE("Windows removes the lock even when the process skips destructors", "[platform][files][lock]") {
+  const auto dir = platform_test::scratch_dir("lock_exit");
+  const auto file = dir / "run.lock";
+  SECTION("a new file") { REQUIRE_FALSE(fs::exists(file)); }
+  SECTION("an empty file taken over by the child") {
+    platform_test::write_file(file, "");
+    REQUIRE(fs::file_size(file) == 0);
+  }
+  const auto child = platform_test::run_child("lock_exit", platform_test::ChildConsole::own, dir);
+  REQUIRE(child.started);
+  REQUIRE(child.exit_code == 0);
+  CHECK_FALSE(fs::exists(file));
+}
 
 TEST_CASE("rename_write_through renames a file (DONE.part -> DONE)", "[platform][files]") {
   const fs::path d = platform_test::scratch_dir("rename_file");
@@ -70,6 +118,51 @@ TEST_CASE("rename_write_through never replaces an existing target", "[platform][
   fs::create_directories(d / "x");
   CHECK(rename_retry(d / "x.tmp", d / "x").status == IoStatus::failed);
   CHECK(fs::is_directory(d / "x.tmp"));
+}
+
+TEST_CASE("Temporary writes skip a name already held by another file", "[platform][files]") {
+  const auto dir = platform_test::scratch_dir("temp_collision");
+  const auto target = dir / "s.toml";
+  fs::path first, second;
+  REQUIRE(sim::platform::write_temporary_file(target, "first", first).ok());
+  REQUIRE(first.parent_path() == dir);
+  const auto stem = first.stem().string();
+  const auto start = stem.rfind('.') + 1;
+  const auto next = std::stoull(stem.substr(start)) + 1;
+  const auto occupied = dir / (stem.substr(0, start) + std::to_string(next) + ".tmp");
+  platform_test::write_file(occupied, "user data");
+  std::ifstream hold(occupied);
+  REQUIRE(hold.is_open());
+  REQUIRE(sim::platform::write_temporary_file(target, "second", second).ok());
+  CHECK(second.parent_path() == dir);
+  CHECK(second != occupied);
+  CHECK(platform_test::read_file(occupied) == "user data");
+  CHECK(platform_test::read_file(first) == "first");
+  CHECK(platform_test::read_file(second) == "second");
+  CHECK_FALSE(fs::exists(target));
+}
+
+TEST_CASE("A temporary file fits beside a target at the path limit", "[platform][files]") {
+  const auto dir = fs::absolute(platform_test::scratch_dir("long_path"));
+  const auto used = dir.native().size() + 1;
+  REQUIRE(used < 240);
+  const auto target = dir / fs::path(std::wstring(255 - used, L'n'));
+  REQUIRE(target.native().size() == 255);
+  fs::path temporary;
+  REQUIRE(sim::platform::write_temporary_file(target, "text", temporary).ok());
+  const auto r = platform_test::retry_while_busy([&] { return sim::platform::replace_write_through(temporary, target); });
+  REQUIRE(r.ok());
+  CHECK(platform_test::read_file(target) == "text");
+}
+
+TEST_CASE("replace_write_through moves the new file over the old one", "[platform][files]") {
+  const fs::path d = platform_test::scratch_dir("replace");
+  platform_test::write_file(d / "a", "new");
+  platform_test::write_file(d / "b", "old");
+  const auto r = platform_test::retry_while_busy([&] { return sim::platform::replace_write_through(d / "a", d / "b"); });
+  REQUIRE(r.ok());
+  CHECK_FALSE(fs::exists(d / "a"));
+  CHECK(platform_test::read_file(d / "b") == "new");
 }
 
 TEST_CASE("rename_write_through of a missing source fails without retry", "[platform][files]") {

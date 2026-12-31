@@ -22,6 +22,7 @@
 #include <pharos/types.hpp>
 
 #include "core/config/resolve.hpp"
+#include "core/dwell_rule.hpp"
 #include "core/num/pd_series.hpp"
 #include "core/serial/toml_tree.hpp"
 #include "world/radar/pattern.hpp"
@@ -74,7 +75,7 @@ struct ScenarioEnv {
   MinsepVariant minsep_variant = MinsepVariant::ONE_WAY;
   std::int64_t range_bins = 2;               // scenario.minsep.range_bins (n_r)
 
-  // geometry (CH04)
+  // geometry (CH04); its receive window is that of the longest dwell: no look exists at stage S3
   geo::GeoConfig geo{};
   double face_az_deg = 0.0;                  // site.face_azimuth_deg (alpha_f), as declared
   bool flat = false;                         // MDL-GEO-EARTH-v1 = FLAT
@@ -93,8 +94,11 @@ struct ScenarioEnv {
   double tau_e_s = 0.0;                      // radar.waveform.tau_e_s[w]
   double dr_m = 0.0;                         // radar.waveform.dr_m[w]
   Time beam_switch_us = 0;                   // radar.beam_switch_us (t_sw)
+  core::DwellRule dwell;                     // MDL-RAD-DWELL-v1 (EQ-06-092)
+  double cue_range_max_m = 200000.0;         // upper limit of the PD-LEVEL cue range (CH10 10.3.8)
   // The reference keys of CH06 that S3 reads: the seven link inputs (Omega_0, 6.2), radar.stc.range_m and
-  // radar.stc.exponent (EQ-06-002, EQ-10-013), radar.dwell_time_us (t_d) and the pattern keys N, c_N, theta_sq0.
+  // radar.stc.exponent (EQ-06-002, EQ-10-013), radar.dwell_time_us (the shortest dwell, the one of search) and the
+  // pattern keys N, c_N, theta_sq0.
   radar::RadarReference ref;
   radar::LinkVariant link = radar::LinkVariant::PUBLISHED;
   std::shared_ptr<const radar::AntennaPattern> pattern;  // the run's pattern variant: beamwidth tables (EQ-06-027)

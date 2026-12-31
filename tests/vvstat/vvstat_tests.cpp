@@ -63,12 +63,14 @@ MultiCell multicell(std::span<const BinCell> cells, double v_min) {
   bool zero = false;
   for (const BinCell& c : cells) {
     if (c.n < 2 || !(c.p >= 0.0 && c.p <= 1.0)) throw VvError("multi-cell test: cell outside the domain");
-    if ((c.p == 0.0 && c.x != 0) || (c.p == 1.0 && c.x != c.n)) {  // impossible count: p = 0 at once
-      zero = true;
-      out.contrib.push_back(std::numeric_limits<double>::infinity());
+    if (c.p == 0.0 || c.p == 1.0) {
+      const bool impossible = c.x != (c.p == 0.0 ? 0 : c.n);
+      if (impossible) zero = true;
+      out.contrib.push_back(impossible ? std::numeric_limits<double>::infinity() : 0.0);
       out.exact.push_back(true);
       continue;
     }
+    ++out.df;
     const double nd = static_cast<double>(c.n);
     const double v = nd * c.p * (1.0 - c.p);
     if (v >= v_min) {
@@ -80,14 +82,13 @@ MultiCell multicell(std::span<const BinCell> cells, double v_min) {
       out.exact.push_back(true);
     }
   }
-  out.df = static_cast<std::int64_t>(cells.size());
   if (zero) {
     out.x2 = std::numeric_limits<double>::infinity();
     out.p = 0.0;
     return out;
   }
   for (const double c : out.contrib) out.x2 = out.x2 + c;
-  out.p = chi2_upper(out.x2, static_cast<double>(out.df));
+  out.p = out.df == 0 ? 1.0 : chi2_upper(out.x2, static_cast<double>(out.df));
   return out;
 }
 
@@ -99,8 +100,7 @@ Chi2Test multinomial(std::span<const std::int64_t> observed, std::span<const dou
   std::vector<double> exp(pi.size());
   for (std::size_t j = 0; j < pi.size(); ++j) exp[j] = static_cast<double>(n) * pi[j];
   // EQ-14-030 merge: the smallest expected count joins its neighbour of smaller expected count (front one on a tie).
-  // SPEC-GAP: the card does not say which category is "the smallest" when several share the smallest expected count;
-  // the front one is taken.
+  // On a tie for the minimum expected count, merge the first such category.
   for (;;) {
     std::size_t k = 0;
     for (std::size_t j = 1; j < exp.size(); ++j)
@@ -141,7 +141,7 @@ double band_p(double theta, double theta_ref, double b0, double se, std::int64_t
   const double d = std::fabs(theta - theta_ref);
   if (d <= b0) return 1.0;
   const double x = (d - b0) / se;
-  // F_t of EQ-11-047 can exceed 1 by a few ulp for large x (df >= 50): p is kept at 0 or above.
+  // num::t_cdf caps A at 1 (EQ-11-047). The maximum with zero is a guard.
   if (units > 0) return std::max(0.0, 2.0 * (1.0 - num::t_cdf(x, units - 1)));
   return std::erfc(x / std::sqrt(2.0));
 }
@@ -435,7 +435,7 @@ double one_sided_t_p(std::span<const double> y) {
   const MeanSd ms = mean_sd(y);
   if (ms.sd == 0.0) return ms.mean > 0.0 ? 0.0 : 1.0;
   const double x = ms.mean / (ms.sd / std::sqrt(static_cast<double>(r)));
-  return std::max(0.0, 1.0 - num::t_cdf(x, r - 1));  // F_t can exceed 1 by a few ulp (see band_p)
+  return std::max(0.0, 1.0 - num::t_cdf(x, r - 1));  // guard as in band_p (EQ-11-047)
 }
 
 TwoStage two_stage(double f_true, std::int64_t r1, std::int64_t r2, double a_s, double f_max) {

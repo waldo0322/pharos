@@ -110,9 +110,9 @@ for c in cases5:
 
 # ---------------------------------------------------------------- TV-ARC-006 plugin registration (2.7a)
 HOST = (1, 0)   # SIM_PLUGIN_API_MAJOR.SIM_PLUGIN_API_MINOR (CH08 8.6.5)
-ALG_RE = re.compile(r'^ALG-[A-Z0-9]+(-[A-Z0-9]+)*-v(0|[1-9][0-9]*)$')
+ALG_RE = re.compile(r'^ALG-[A-Z0-9]+(-[A-Z0-9]+)*-v[1-9][0-9]{0,17}$')
 def reg_check(alg_id, api, registry_ids, table_ids):
-    if not ALG_RE.match(alg_id): return 'BUILD-FAIL(bad ALG ID)'
+    if not ALG_RE.fullmatch(alg_id): return 'BUILD-FAIL(bad ALG ID)'
     if api[0] != HOST[0]: return 'BUILD-FAIL(static_assert API MAJOR)'
     if table_ids.count(alg_id) > 1: return 'BUILD-FAIL(duplicate ALG ID)'
     if alg_id not in registry_ids: return 'BUILD-FAIL(ALG ID not in registry)'
@@ -174,7 +174,7 @@ for n, g in [('as declared', g1), ('control->world', g2), ('plugins->core', g3),
     v, c = dep_check(g)
     print(f'  {n:16s} violations={v} cycles={c}')
 
-# ---------------------------------------------------------------- TV-ARC-008 compile options (2.10.5, EQ-02-005)
+# ---------------------------------------------------------------- TV-ARC-008 compile options (2.10.5, EQ-02-010)
 REQ_COMMON = ['/std:c++20', '/permissive-', '/utf-8', '/W4', '/EHsc', '/fp:precise', '/Zc:__cplusplus']
 REQ_REL = ['/O2', '/MT']
 FORBID_EXACT = {'/fp:fast', '/fp:contract', '/fp:strict', '/fp:except', '/Qpar', '/Qfast_transcendentals',

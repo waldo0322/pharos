@@ -9,10 +9,7 @@
 namespace sim::control {
 
 // EQ-07-010. The branch test |x| >= 1e-2 and each value follow the order of the equation as written, left to right.
-// SPEC-GAP: EQ-07-010 says "in the order of the equation" but a formula does not fix every association. Chosen:
-// closed form s = sin x / w, c = (2 h h) / w with h = sin(x/2), ds = (dt cos x) / w - sin x / (w w),
-// dc = (dt sin x) / w - (2 h h) / (w w); series s = dt ((1 - x2/6) + x4/120), c = (((w dt) dt) / 2) (...),
-// ds = -(((w dt) dt) dt) / 3 (...), dc = ((dt dt) / 2) (...), x2 = x x, x4 = x2 x2.
+// EQ-07-010: coordinated turn terms and their derivatives in the closed form and the small-angle series.
 CtTerms ct_terms(double omega, double dt) noexcept {
   const double x = omega * dt;
   if (std::fabs(x) >= 1e-2) {
@@ -44,9 +41,8 @@ ClassNoise class_noise(const ClassParams& c) noexcept {
   return n;
 }
 
-// SPEC-GAP: EQ-07-007, EQ-07-008, EQ-07-012 and EQ-07-014 give no operation order. Chosen: DWNA elements as
-// (sigma * sigma) * (G_i * G_j) with G = (dt*dt/2, dt[, 1]); CWNA elements as q * (polynomial in dt written left to
-// right, e.g. dt*dt*dt/3); CT omega term (sigma_w * sigma_w) * (dt * dt) or q_w * dt.
+// EQ-07-007, EQ-07-008, EQ-07-012 and EQ-07-014: DWNA scales each G_i G_j by the variance.
+// CWNA scales each power of dt by its denominator before applying the noise intensity.
 Mat<6, 6> q_cv(double dt, double sigma_v, NoiseTime noise) noexcept {
   double qpp = 0.0;
   double qpv = 0.0;

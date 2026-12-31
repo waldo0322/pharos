@@ -203,12 +203,14 @@ TEST_CASE("Schema failure: ABORT_IO / MANIFEST_SCHEMA with the earlier t_us, wri
     t.inputs = mt::minimal_inputs();
     t.inputs->build.exe_sha256 = "";
     t.status = lg::RunStatus::REJECTED;
+    t.results = sim::hash::RecordHasher{}.summary();
     const lg::ManifestResult r = write(t);
     CHECK_FALSE(r.schema_ok);
     const Value m = mt::parse(r.bytes);
     CHECK(at(m, "run", "status").as_string() == "ABORT_IO");
     CHECK(at(m, "run", "stop").find("t_us")->as_string() == "-1");
-    CHECK(at(m, "results").is_null());
+    CHECK(at(m, "results", "result_hash").as_string() == t.results.result.hex());
+    CHECK(at(m, "manifest_digest").as_string() == lg::manifest_digest(m));
   }
 }
 
@@ -355,12 +357,13 @@ TEST_CASE("Input contract: the groups without a schema-valid default (manifest_i
     t.inputs = mt::minimal_inputs();
     t.inputs->env = lg::EnvInputs{};
     t.status = lg::RunStatus::REJECTED;
+    t.results = sim::hash::RecordHasher{}.summary();
     t.files.clear();
     const lg::ManifestResult r = write(t);
     CHECK_FALSE(r.schema_ok);
     const Value m = mt::parse(r.bytes);
     check_switched(m, "-1", "/env/wall_start_utc");
-    CHECK(at(m, "results").is_null());
+    CHECK(at(m, "results", "result_hash").as_string() == t.results.result.hex());
   }
   SECTION("nothing filled at all: no exception, the first failure is /tool/name") {
     mt::Tv006Request t;

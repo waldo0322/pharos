@@ -29,7 +29,7 @@ using serial::TomlValue;
 
 // Typed reads of C by dotted path. A required read of a key that C does not hold, or holds with another type, is
 // recorded and answered with a zero value; the caller goes on, so that one pass reports every missing key.
-// C holds a key only while the key is active for the run's variants (CH10 10.2.3 step S2), so a key that belongs to
+// C holds a key only while the key is active for the run's variants (CH10 10.1.6a), so a key that belongs to
 // one variant of its item is read inside the branch of that variant and nowhere else.
 class Reader {
  public:
@@ -230,7 +230,7 @@ void fill_tracker(Reader& r, UnitConfigs& u) {
   t.lambda_per_s = r.real("track_mgmt.exist.lambda_per_s");
   t.tau_del = r.real("track_mgmt.exist.tau_del");
   t.exist_pg = r.real("track_mgmt.exist.pg");
-  // track_mgmt.p0 has the conditional default 1 - epsilon_p (CH07 7.7.5): C holds the key only when it was declared.
+  // The fill stage supplies the default when track_mgmt.p0 is active. The fallback covers runs with an inactive key.
   t.p0 = r.opt_real("track_mgmt.p0").value_or(1.0 - ct::kExistPClamp);
   t.beam_spacing = r.token<ct::BeamSpacing>("cue.beam_spacing_mode", {{"BEAMWIDTH", ct::BeamSpacing::BEAMWIDTH},
                                                                       {"DECLARED", ct::BeamSpacing::DECLARED}});
@@ -271,11 +271,11 @@ void fill_classes(Reader& r, const cfg::ResolvedConfig& c, UnitConfigs& u) {
   }
 }
 
-void fill_rrm(Reader& r, UnitConfigs& u) {
+void fill_rrm(Reader& r, const core::DwellRule& dwell, UnitConfigs& u) {
   namespace rrm = ct::rrm;
   rrm::RrmConfig& c = u.rrm;
   c.t_end_us = u.t_end_us;
-  c.dwell_us = u.radar.ref.dwell_time_us;
+  c.dwell = dwell;   // the rule stage S3 built from C
   c.max_dwells_per_look = u.radar.max_dwells_per_look;
   c.min_revisit_us = r.integer("radar.min_set_interval_us");
   c.beam_switch_us = r.integer("radar.beam_switch_us");
@@ -318,7 +318,7 @@ void fill_plugins(Reader& r, const cfg::ResolvedConfig& c, const core::registry:
   for (std::size_t i = 0; i < c.plugins.size(); ++i) {
     PluginUnit p;
     p.alg_id = c.plugins[i];
-    p.short_name = core::registry::short_name(p.alg_id);
+    p.config_prefix = core::registry::config_prefix(p.alg_id);
     p.variant = std::string(c.variant_of(p.alg_id));
     if (const core::registry::Entry* e = reg.find(p.alg_id)) p.layers = e->layers;
     // The L3 plug-in of the run: track management writes its index and ALG ID to the TRACK_DELETE tag and the
@@ -334,14 +334,13 @@ void fill_plugins(Reader& r, const cfg::ResolvedConfig& c, const core::registry:
 void fill_eval(Reader& r, const cfg::ResolvedConfig& c, const world::scenario::ResolvedScenario& s, UnitConfigs& u) {
   eval::EvaluatorConfig& e = u.eval;
   e.t_end_us = u.t_end_us;
-  e.t_d_us = u.rrm.dwell_us;
   e.t_sw_us = u.rrm.beam_switch_us;
   const std::int64_t m_c = u.tracker.confirm == ct::ConfirmVariant::IMMEDIATE
                                ? 0
                                : (u.tracker.confirm == ct::ConfirmVariant::EXISTENCE ? 1 : u.tracker.confirm_m);
   // T_min of the earliest confirmation: the look spacing the resource manager uses (radar.min_set_interval_us).
-  e.t_cm_us = eval::confirm_min_time_us(u.tracker.n_init, m_c, u.tracker.init_dwells, u.rrm.min_revisit_us, e.t_d_us,
-                                        e.t_sw_us);
+  e.t_cm_us = eval::confirm_min_time_us(u.tracker.n_init, m_c, u.tracker.init_dwells, u.rrm.min_revisit_us,
+                                        u.rrm.dwell.shortest_us, e.t_sw_us);
   e.rho_s = ct::rrm::rho_search(u.rrm);
   e.pt_w = u.radar.ref.pt_w;
   e.tau_e_s = u.rrm.waveform_tau_e_s;
@@ -432,8 +431,7 @@ void fill_rcs_targets(Reader& r, const world::scenario::ResolvedScenario& s, Uni
       }
     }
     if (complete) {
-      // The errors of the 5.8.2 rules with this target's values. Their W-OUSTEP is stage S2's, which reports every
-      // target and group element that declares rcs.tau_c_s, so it is not repeated here.
+      // Check the rules of CH05 5.8.2 with this target's values.
       wt::Findings findings;
       (void)wt::check_rcs_params(wt::with_target(u.rcs, p), findings);
       for (const wt::Finding& f : findings)
@@ -502,7 +500,7 @@ bool build_unit_configs(const cfg::ResolvedConfig& c, const world::scenario::Res
             "run assembly: the antenna pattern of stage S3 differs from the radar keys");
   fill_tracker(r, u);
   fill_classes(r, c, u);
-  fill_rrm(r, u);
+  fill_rrm(r, s.env->dwell, u);
   // The run assembler is the last check before the run: the CH08 8.16.3 combinations of the resource manager. Stage
   // S2 refuses the same configurations today; this keeps the two from drifting apart.
   if (!r.failed()) {

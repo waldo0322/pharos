@@ -51,8 +51,8 @@ void ShellUi::register_layout_settings() {
   };
   h.ReadLineFn = [](ImGuiContext*, ImGuiSettingsHandler*, void* entry, const char* line) {
     int keep = 0;
-    if (std::sscanf(line, "Keep=%d", &keep) == 1 ||
-        std::sscanf(line, "Layout=%*u,%*d,%*d,%d", &keep) == 1) *static_cast<bool*>(entry) = keep == 1;
+    if (sscanf_s(line, "Keep=%d", &keep) == 1 ||
+        sscanf_s(line, "Layout=%*u,%*d,%*d,%d", &keep) == 1) *static_cast<bool*>(entry) = keep == 1;
   };
   // Only the completion preference crosses workspace versions here. dock_space migrates compatible splitters.
   h.WriteAllFn = [](ImGuiContext*, ImGuiSettingsHandler*, ImGuiTextBuffer*) {};  // read-only migration
@@ -217,7 +217,9 @@ void ShellUi::dock_space() {
       }
     }
   }
-  ImGui::DockSpaceOverViewport(root_, vp, ImGuiDockNodeFlags_NoUndocking | ImGuiDockNodeFlags_NoDocking | ImGuiDockNodeFlags_NoWindowMenuButton | ImGuiDockNodeFlags_NoTabBar);
+  constexpr ImGuiDockNodeFlags flags = static_cast<ImGuiDockNodeFlags>(ImGuiDockNodeFlags_NoUndocking) |
+      ImGuiDockNodeFlags_NoDocking | ImGuiDockNodeFlags_NoWindowMenuButton | ImGuiDockNodeFlags_NoTabBar;
+  ImGui::DockSpaceOverViewport(root_, vp, flags);
 }
 bool ShellUi::begin_pane(int slot, const char* title) {
   const std::string name = title + pane_id(slot);

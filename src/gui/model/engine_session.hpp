@@ -26,7 +26,7 @@ struct SystemEvent {
 
 class EngineSession {
  public:
-  // Executed on the engine thread: run_one(spec, shared, &observer) in the product, the fake run in the pilot.
+  // Executed on the engine thread: run_one(spec, shared, &observer) in the product, the fake run in the demo.
   using RunFn = std::function<RunOutcome(EngineChannels&)>;
 
   explicit EngineSession(IWallClock& clock) : clock_(clock) {}
@@ -35,7 +35,7 @@ class EngineSession {
   EngineSession& operator=(const EngineSession&) = delete;
 
   // Algorithm 13.4 step 2: new channels, new stores (caps from gui), engine thread. raise_timer: timeBeginPeriod(1)
-  // on the engine thread for the run (13.3b.1, U-10).
+  // on the engine thread for the run.
   void start(RunFn fn, const GuiParams& gui, bool raise_timer, std::optional<bool> start_paused = {});
   // Joins a running engine (after STOP) and drops the channels, the last snapshot and the stores (next START, CLOSE).
   void reset();

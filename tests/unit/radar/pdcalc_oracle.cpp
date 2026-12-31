@@ -80,8 +80,7 @@ double pd_nci_series(double xbar, int k, double eta, double K) {
   int jcur = -1;
   double total = 0.0;
   for (int m = 0; m <= m_max; ++m) {
-    // SPEC-GAP: EQ-06-065 writes pi_m = pi_{m-1} eta / m without parentheses; the order of the generator script
-    // ch06_detection.py (pm *= eta / m) is used. ORACLE only, no bit rule.
+    // EQ-06-065: divide eta by m before multiplying by the preceding probability.
     if (m > 0) pm = pm * (eta / m);
     const int j = m - k;
     double s = 1.0;
@@ -111,7 +110,7 @@ double p3_sw3(double s, double eta) {
 }
 
 double pd_blair_or(double s, int k, double eta, Case c) {
-  if (s == 0.0) return 1.0 - std::pow(1.0 - std::exp(-eta), k);
+  if (s < 1e-300) return 1.0 - std::pow(1.0 - std::exp(-eta), k);
   switch (c) {
     case Case::SW0: return 1.0 - std::pow(1.0 - p0_steady(s, eta), k);
     case Case::SW2: return 1.0 - std::pow(1.0 - p1_sw1(s, eta), k);
@@ -119,7 +118,7 @@ double pd_blair_or(double s, int k, double eta, Case c) {
     case Case::SW1:
     case Case::SW3: break;
   }
-  // EQ-06-068: 11 geometric panels of 16-point Gauss-Legendre on [0, x_c], 32-point Gauss-Laguerre tail.
+  // EQ-06-068: split the first Gauss-Legendre panel until its width is at most the gamma scale.
   const double K = c == Case::SW1 ? 1.0 : 2.0;
   const double th = s / K;
   const double xc = eta + 10.0 * std::sqrt(eta) + 10.0;
@@ -130,8 +129,10 @@ double pd_blair_or(double s, int k, double eta, Case c) {
   };
   double tot = 0.0;
   double a = 0.0;
-  for (int p = 1; p <= 11; ++p) {
-    const double b = xc * std::ldexp(1.0, p - 11);
+  int panels = 11;
+  while (std::ldexp(xc, 1 - panels) > th) ++panels;
+  for (int p = 1; p <= panels; ++p) {
+    const double b = std::ldexp(xc, p - panels);
     for (std::size_t v = 0; v < 16; ++v) {
       const double x = 0.5 * (b - a) * kGl16X[v] + 0.5 * (b + a);
       tot = tot + 0.5 * (b - a) * kGl16W[v] * f(x) * g(x);

@@ -62,7 +62,7 @@ TEST_CASE("TV-EXE-011 matrix exponential, first rows within abs 1e-15", "[num][N
 
 TEST_CASE("N3 procedure bits equal the reference procedure (tv_num.py op order)", "[num][N3]") {
   // The Pade path uses exact operations only (+, -, *, /), so the same operation order must give the
-  // same bits as the Python procedure of tv_num.py / vf_num.py (values produced by running it).
+  // same bits as the Python procedure of tv_num.py (values produced by running it).
   const double ea[3][3] = {{0x1.8aab108eba441p-1, 0x1.162248a8b7c2bp-3, 0x1.7e62ea38be5b1p-4},
                            {0x1.0ef1b04682573p-2, 0x1.2ae7ea4414cadp-1, 0x1.367cf662a826fp-3},
                            {0x1.f16c705c15150p-5, 0x1.b4f9100b268c0p-4, 0x1.aa4a16f8d9dd4p-1}};

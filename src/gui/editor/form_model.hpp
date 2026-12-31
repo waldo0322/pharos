@@ -71,7 +71,7 @@ struct FieldSpec {
   bool declaration_required = false;         // no default of any kind and not optional
   std::string doc;                           // defining chapter
   Screen screen = Screen::NONE;
-  bool hidden = false;                       // written by the recorder only (meta.resolution, meta.generator, ...)
+  bool hidden = false;                       // shown only when the scenario file sets this key
   std::size_t section_order = 0;             // 0-based row of the CH10 10.2.1 section table
   reg::Layer layer = reg::Layer::kReference; // schema layer (CH10 10.1.7): the 13.2.2 default view and REFERENCE lock
 };

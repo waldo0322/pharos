@@ -32,7 +32,7 @@ namespace sim::world::scenario {
 
 struct ScenarioResolverOptions {
   std::string version;                         // manifest tool.spec_version (meta.generator, 10.1.8 rule 1)
-  bool set_list_used = false;                  // --set was given: a FULL input gets the new H_cfg (10.1.8)
+  bool set_list_used = false;                  // campaign or --set assignments give a FULL input the cell H_cfg (10.1.8)
   // X of 10.1.9 for H_scn, and the registry defaults of member fields (10.3.7, 10.4.1). Every caller passes the schema
   // its configuration resolution used; without it there is no H_scn and members carry the group's declared fields only.
   const core::config::Schema* schema = nullptr;

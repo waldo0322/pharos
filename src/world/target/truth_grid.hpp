@@ -36,8 +36,8 @@ struct GridNode {  // one grid node: time, state y = (p, v), acceleration a stor
 
 Kin kin_of(const GridNode& n);
 
-// EQ-05-004 - EQ-05-006 with the operation order of 5.1a.3 (ADR-0047). ta < t < tb (the callers return the stored
-// node values at the nodes themselves, 5.1a.3).
+// EQ-05-004 - EQ-05-006 in the order of 5.1a.3. The query also uses xi = 1 at the end of a shortened
+// final step. Velocity and acceleration can then differ from the stored node in their last bits.
 Kin hermite5(Time t_us, const GridNode& na, const GridNode& nb);
 
 class ISegmentModel {
@@ -69,9 +69,9 @@ class TruthGrid {
 
   // h_us: class step h (the internal constant h_ac of CH05 5.1a.8). cache_blocks: blocks of up to 4 097 nodes kept in
   // memory (least recently used are discarded and recomputed when needed).
-  // SPEC-GAP: 5.1a.6 allows discarding nodes but sets no memory budget. Default chosen: 4 blocks per target, which
-  // covers the queries of the sensor, the evaluator and the recorder around one time; CH01 REQ-SYS-059 bounds a run's
-  // working set at 1e9 bytes, which storing every node of 200 one-hour targets would exceed.
+  // SPEC-GAP: CH05 5.1a.6 sets no cache budget. The default is four blocks per target.
+  // The working set design target is 1e9 bytes. Storing every node for 200 one-hour targets at 50 ms
+  // per step would take about 1.15e9 bytes (80 bytes per node).
   explicit TruthGrid(Time h_us, std::size_t cache_blocks = kDefaultCacheBlocks);
 
   // Appends the next segment [b_us, e_us] (b_us equals the previous segment's end) and integrates it from y_start,
@@ -92,7 +92,8 @@ class TruthGrid {
   // Segment j with b_j <= t < e_j; at t = end_us() the last segment (5.1a.2, 5.1a.7). start_us() <= t <= end_us().
   std::size_t segment_at(Time t_us) const;
 
-  // 5.1a.7 Query without the lifetime clamp: start_us() <= t_us <= end_us().
+  // Query without a lifetime clamp (5.1a.7): start_us() <= t_us <= end_us(). At a shared boundary
+  // use the next segment. At the end of a shortened final RK4 step use hermite5 at xi = 1.
   Kin query(const ISegmentModel& model, Time t_us) const;
 
   // Node i of RK4 segment seg (recomputed from a checkpoint if it was discarded).

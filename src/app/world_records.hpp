@@ -8,8 +8,8 @@
 //   timeline/1   DWELL at DWELL_START, before the sensor runs (12.8.4)
 //   meas/1       DET (DetectionId ascending) then TRUTH_ROW ((dwell, TargetId) ascending) at LOOK_END (12.8.4)
 //   dwells.csv   every column a producer owes (12.4.1): the DwellCommand columns at DWELL_START, the DwellReturn and
-//                TruthSidecar columns when the sensor returned, the binding column and the rule-2 rows at the end
-//                of the LOOK_END processing, then row_close in dwell order
+//                TruthSidecar columns when the sensor returns, then the binding column and rows added for the
+//                bound target when the sensor left it out. Close rows in dwell order at LOOK_END.
 //   detections.csv   the sensor's and the truth columns (12.4.2); row_close in DetectionId order
 #pragma once
 
@@ -36,10 +36,10 @@ namespace sim::app {
 class WorldRecorder {
  public:
   struct Setup {
-    geo::GeoConfig geo;                  // coverage and BE conversion (truth.csv, rule-2 dwell rows)
+    geo::GeoConfig geo;                  // coverage and BE conversion (truth.csv, added rows for the bound target);
+                                         // an added row uses the receive window of its look in place of geo.td_s
     double tau_e_s = 0.0;                // tau_e of radar.waveform.id (CH11 EQ-11-001 coverage)
     int waveform_id = 0;                 // radar.waveform.id
-    Time dwell_us = 0;                   // t_d: the truth time of dwell i is t_s + i t_d (CH06 EQ-06-013)
   };
 
   WorldRecorder(core::IRecordSink& sink, const Setup& setup);
@@ -59,8 +59,8 @@ class WorldRecorder {
   // Right after IRadarSensor::finish_look, before the evaluator and the control software see the return.
   void look_returned(const control::StartedLook& look, const core::LookReturn& ret, const world::TruthSidecar& side,
                      Time now);
-  // End of the LOOK_END processing: the binding column of every truth row, the rule-2 rows of CH12 12.4.1, and the
-  // row closes of dwells.csv and detections.csv.
+  // At LOOK_END fill the binding column and add a row for the bound target wherever the sensor left it out
+  // (CH12 12.4.1). Then close the dwells.csv and detections.csv rows.
   void look_closed(const control::StartedLook& look, const world::TruthSidecar& side,
                    const eval::IEvalReadView& eval, const world::ITargetSim& targets);
 

@@ -4,7 +4,7 @@
 #   sim_add_plugin(NAME <name> ALG_ID <ALG ID> SOURCES <files...>)
 #     - creates the OBJECT target sim_plugin_<name> with sim_plugin_object (below), symbol sim_reg_<name>
 #     - appends "<ALG ID>;sim_reg_<name>" to the global property SIM_PLUGIN_LIST
-#     - relative SOURCES paths are resolved against src/plugins/<name>/
+#     - relative SOURCES paths are resolved against ${SIM_PLUGIN_ROOT}/<name>/
 #   sim_plugin_object(<target> ALG_ID <ALG ID> SYMBOL <symbol> SOURCES <files...> [EXCLUDE_FROM_ALL])
 #     the compilation of one plug-in, without an entry in SIM_PLUGIN_LIST (sim_add_plugin uses it; so do the tests of
 #     the registration rules in cmake/units/rrm.cmake): an OBJECT library
@@ -28,7 +28,8 @@
 # every header of src/ for it.
 #
 # A built-in plug-in is declared in the unit file that builds it (cmake/units/rrm.cmake, policies_l2.cmake,
-# policies_l1.cmake). Each extension has one sim_add_plugin line in cmake/ExtensionPolicies.cmake.
+# policies_l1.cmake). An extension has one sim_add_plugin line in cmake/ExtensionPolicies.cmake (root src/plugins)
+# or in a policy folder's policies.cmake (root that folder).
 #
 # At the end of the configure step of the top-level directory, after every sim_add_plugin call, the deferred call
 # below writes generated/plugin_table.cpp with cmake/gen_plugin_table.cmake, compiles it into the table target and
@@ -37,6 +38,8 @@
 # TV-ARC-006 row 6).
 include_guard(GLOBAL)
 include("${CMAKE_CURRENT_LIST_DIR}/gen_plugin_table.cmake")
+set(PHAROS_POLICY_FOLDERS "" CACHE STRING "Policy folders outside the checkout")
+set(SIM_PLUGIN_ROOT "${CMAKE_SOURCE_DIR}/src/plugins")
 
 # Writes <file> only when its text differs, so an unchanged header recompiles nothing.
 function(_sim_write_if_changed file text)
@@ -100,18 +103,31 @@ function(sim_add_plugin)
   if(PLG_UNPARSED_ARGUMENTS)
     message(FATAL_ERROR "sim_add_plugin: unknown arguments ${PLG_UNPARSED_ARGUMENTS}")
   endif()
-  # <name> is a folder name of src/plugins/ and part of the C++ symbol sim_reg_<name> (CH02 2.10.8, ADR-0044).
+  # <name> is a folder name and part of the C++ symbol sim_reg_<name> (CH02 2.10.8, ADR-0044).
   if(NOT PLG_NAME MATCHES "^[a-z][a-z0-9_]*$")
     message(FATAL_ERROR "sim_add_plugin: NAME '${PLG_NAME}' is not a lower-case folder name [a-z][a-z0-9_]*")
   endif()
   # 00 0.6.1a ALG ID form; the registration macro checks the literal of the source with the same rule.
-  if(NOT PLG_ALG_ID MATCHES "^ALG-[A-Z0-9]+(-[A-Z0-9]+)*-v(0|[1-9][0-9]*)$")
-    message(FATAL_ERROR "sim_add_plugin(NAME ${PLG_NAME}): ALG_ID '${PLG_ALG_ID}' is not an ALG ID")
+  if(NOT PLG_ALG_ID MATCHES "^ALG-[A-Z0-9]+(-[A-Z0-9]+)*-v([1-9][0-9]*)$")
+    message(FATAL_ERROR "sim_add_plugin(NAME ${PLG_NAME}): ALG_ID '${PLG_ALG_ID}' must match ALG-[A-Z0-9]+(-[A-Z0-9]+)*-v[1-9][0-9]{0,17}")
+  endif()
+  string(LENGTH "${CMAKE_MATCH_2}" version_length)
+  if(version_length GREATER 18)
+    message(FATAL_ERROR "sim_add_plugin(NAME ${PLG_NAME}): ALG_ID '${PLG_ALG_ID}' exceeds the 18-digit version limit")
   endif()
   if(NOT PLG_SOURCES)
-    message(FATAL_ERROR "sim_add_plugin(NAME ${PLG_NAME}): no SOURCES. List the source files under src/plugins/${PLG_NAME}/.")
+    message(FATAL_ERROR "sim_add_plugin(NAME ${PLG_NAME}): no SOURCES. List the source files under ${SIM_PLUGIN_ROOT}/${PLG_NAME}/.")
   endif()
-  set(dir "${CMAKE_SOURCE_DIR}/src/plugins/${PLG_NAME}")
+  if(_sim_external)
+    get_property(pairs GLOBAL PROPERTY SIM_PLUGIN_LIST)
+    if(TARGET sim_plugin_${PLG_NAME})
+      message(FATAL_ERROR "${SIM_PLUGIN_ROOT}/policies.cmake: duplicate policy name ${PLG_NAME}")
+    elseif(PLG_ALG_ID IN_LIST pairs)
+      message(FATAL_ERROR "${SIM_PLUGIN_ROOT}/policies.cmake: duplicate ALG ID ${PLG_ALG_ID}")
+    endif()
+    set_property(GLOBAL APPEND PROPERTY _SIM_FOLDER_IDS "${PLG_ALG_ID}")
+  endif()
+  set(dir "${SIM_PLUGIN_ROOT}/${PLG_NAME}")
   set(srcs "")
   foreach(s IN LISTS PLG_SOURCES)
     if(IS_ABSOLUTE "${s}")
@@ -122,8 +138,50 @@ function(sim_add_plugin)
   endforeach()
   set(t sim_plugin_${PLG_NAME})
   sim_plugin_object(${t} ALG_ID "${PLG_ALG_ID}" SYMBOL sim_reg_${PLG_NAME} SOURCES ${srcs})
+  if(_sim_external)
+    add_dependencies(${t} pharos_policy_folders)
+  endif()
   set_property(GLOBAL APPEND PROPERTY SIM_PLUGIN_LIST "${PLG_ALG_ID}" "sim_reg_${PLG_NAME}")
   set_property(GLOBAL APPEND PROPERTY SIM_PLUGIN_TARGETS ${t})
+endfunction()
+
+function(sim_policy_folders)
+  set(_sim_external TRUE)
+  set(args "")
+  foreach(folder IN LISTS PHAROS_POLICY_FOLDERS)
+    # CMake 3.31.6-msvc6 can abort in file(REAL_PATH) on a non-ASCII Windows path.
+    execute_process(COMMAND ${_reg_py} -X utf8 -c
+      "import sys, pathlib; print(pathlib.Path(sys.argv[1]).resolve().as_posix())" "${folder}"
+      OUTPUT_VARIABLE SIM_PLUGIN_ROOT OUTPUT_STRIP_TRAILING_WHITESPACE ENCODING UTF-8 COMMAND_ERROR_IS_FATAL ANY)
+    file(RELATIVE_PATH rel "${CMAKE_SOURCE_DIR}" "${SIM_PLUGIN_ROOT}")
+    if(NOT IS_DIRECTORY "${folder}")
+      message(FATAL_ERROR "${folder}: policy folder does not exist (expected policies.cmake and registry.toml)")
+    elseif(NOT IS_ABSOLUTE "${rel}" AND NOT rel MATCHES "^\\.\\.(/|$)")
+      message(FATAL_ERROR "${folder}/policies.cmake: the policy folder must be outside the checkout")
+    endif()
+    foreach(file IN ITEMS policies.cmake registry.toml)
+      if(NOT EXISTS "${folder}/${file}" OR IS_DIRECTORY "${folder}/${file}")
+        message(FATAL_ERROR "${folder}/${file}: required policy file is missing")
+      endif()
+    endforeach()
+    set_property(GLOBAL PROPERTY _SIM_FOLDER_IDS "")
+    include("${SIM_PLUGIN_ROOT}/policies.cmake")
+    get_property(ids GLOBAL PROPERTY _SIM_FOLDER_IDS)
+    list(APPEND args --folder "${SIM_PLUGIN_ROOT}" ${ids})
+  endforeach()
+  add_custom_target(pharos_policy_folders ALL
+    COMMAND ${_reg_py} "${_reg_root}/tools/plugin/policy_folders.py" ${args}
+    BYPRODUCTS generated/policy_folders.inc
+    VERBATIM)
+  add_dependencies(sim_regtool_run pharos_policy_folders)
+  if(TARGET pharos_build_info)
+    add_dependencies(pharos_build_info pharos_policy_folders)
+  endif()
+  if(TARGET pu_manifest)
+    target_include_directories(pu_manifest PRIVATE "${CMAKE_BINARY_DIR}")
+    target_compile_definitions(pu_manifest PRIVATE PHAROS_POLICY_FOLDERS)
+    add_dependencies(pu_manifest pharos_policy_folders)
+  endif()
 endfunction()
 
 function(sim_plugin_table target)
@@ -145,12 +203,6 @@ function(_sim_plugins_generate)
   # The table library belongs to sim_app, which needs the registry unit (sim_regtool, sim_regtool_run). The repository
   # is given relative to the build folder when the build folder lies inside it, so the command line stays ASCII
   # (CH02 2.10.4); generated/ is the folder of sim_regtool_run, whose files are rewritten only when their bytes change.
-  file(RELATIVE_PATH root "${CMAKE_BINARY_DIR}" "${CMAKE_SOURCE_DIR}")
-  if(NOT root MATCHES "^[./]*$")
-    set(root "${CMAKE_SOURCE_DIR}")
-  elseif(root STREQUAL "")
-    set(root ".")
-  endif()
   set(args "")
   list(LENGTH pairs n)
   math(EXPR last "${n} - 1")
@@ -159,7 +211,7 @@ function(_sim_plugins_generate)
     list(APPEND args --plugin "${id}")
   endforeach()
   add_custom_target(sim_plugin_list_check
-    COMMAND sim_regtool --root "${root}" --out generated ${args}
+    COMMAND sim_regtool --root "${_reg_input}" --out generated ${args}
     WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
     COMMENT "sim_regtool: every ALG ID of SIM_PLUGIN_LIST is a registry ALG entry"
     VERBATIM)

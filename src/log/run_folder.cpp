@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "core/serial/number.hpp"
+#include "core/utf8_path.hpp"
 
 namespace sim::log {
 
@@ -58,6 +59,57 @@ std::string single_run_folder(std::string_view scenario_id, std::int64_t master_
 
 fs::path work_folder(const fs::path& run_dir) { return with_suffix(run_dir, L".tmp"); }
 fs::path trash_folder(const fs::path& run_dir) { return with_suffix(run_dir, L".trash"); }
+
+fs::path real_output_folder(const fs::path& dir) {
+  std::error_code ec;
+  fs::path real = fs::weakly_canonical(dir, ec);
+  if (ec) real = fs::absolute(dir, ec).lexically_normal();
+  return folder_name(real);
+}
+
+platform::FileLock lock_output(const fs::path& dir) {
+  const fs::path file = with_suffix(real_output_folder(dir), L".lock");
+  std::error_code ec;
+  if (file.has_parent_path()) fs::create_directories(file.parent_path(), ec);
+  if (ec) return {};
+  return platform::FileLock(file);
+}
+
+std::string lock_refusal(const platform::FileLock& lock, std::string_view what) {
+  const std::string folder(what);
+  if (lock.status() == platform::FileLock::Status::busy)
+    return "Another PHAROS program is writing this " + folder + ". Wait for it to finish or choose another output folder.";
+  return "PHAROS could not lock this " + folder + ". Check the output folder permissions and the .lock file.";
+}
+
+RunLock lock_finished_run(const fs::path& run_dir, std::string_view manifest) {
+  const serial::JsonParseResult parsed = serial::parse_json(manifest);
+  const serial::Value* run = parsed.value.find("run");
+  const serial::Value* id = run != nullptr ? run->find("run_id") : nullptr;
+  const serial::Value* campaign = run != nullptr ? run->find("campaign") : nullptr;
+  std::error_code ec;
+  RunLock lock;
+  lock.dir = fs::canonical(run_dir, ec);
+  if (ec) lock.dir = fs::absolute(run_dir / "manifest.json", ec).lexically_normal().parent_path();
+  const char* what = "run";
+  if (id != nullptr && id->is_string()) {
+    lock.name = id->as_string();
+    // A junction named after the campaign can lead to a folder with a different name.
+    const fs::path recorded = core::path_from_utf8(lock.name);
+    if (campaign != nullptr && campaign->is_object() && recorded.filename() == lock.dir.filename() &&
+        recorded.parent_path().filename() == lock.dir.parent_path().filename()) {
+      lock.file = lock_output(lock.dir.parent_path().parent_path());
+      if (lock.file.status() != platform::FileLock::Status::failed) {
+        lock.name = lock.name.substr(0, lock.name.find('/'));
+        what = "campaign";
+      }
+    }
+  }
+  // A copied cell may have no writable place for a campaign lock. Never bypass a busy writer.
+  if (lock.file.status() == platform::FileLock::Status::failed) lock.file = lock_output(lock.dir);
+  if (lock.file.status() == platform::FileLock::Status::busy) lock.busy = lock_refusal(lock.file, what);
+  return lock;
+}
 
 bool open_work_folder(const fs::path& run_dir) noexcept {
   try {
@@ -135,7 +187,9 @@ std::optional<std::string> done_contradiction(const DoneLines& done, const seria
 platform::IoResult remove_tree(const fs::path& dir) noexcept {
   try {
     std::error_code ec;
-    fs::remove_all(dir, ec);
+    if (fs::is_regular_file(dir / "DONE", ec)) fs::remove(dir / "DONE", ec);
+    else ec.clear();
+    if (!ec) fs::remove_all(dir, ec);
     if (!ec) return platform::IoResult{};
     // The same classes as the platform layer's rename (CH02 2.4.6): a sharing, lock or access failure is busy. The
     // standard library reports the Win32 errors ERROR_SHARING_VIOLATION and ERROR_ACCESS_DENIED as permission_denied
@@ -189,7 +243,7 @@ RenameOutcome publish_run_folder(const fs::path& run_dir, bool overwrite, const 
     const fs::path dir = folder_name(run_dir);
     const fs::path tmp = work_folder(dir);
     const fs::path trash = trash_folder(dir);
-    delete_trash(trash, steps, out);   // left by an earlier failed replacement
+    delete_trash(trash, steps, out);   // leftover from a completed replacement
     bool moved_old = false;
     if (overwrite && fs::exists(dir, ec)) {
       out.last = steps.rename(dir, trash);
@@ -207,9 +261,8 @@ RenameOutcome publish_run_folder(const fs::path& run_dir, bool overwrite, const 
       steps.wait(kRenameRetryMs);
     }
     if (!out.renamed) {
-      // Restore the old results: a failed --overwrite never loses them (CH12 12.1.3). If even that fails, the old
-      // folder stays under the .trash name and is not deleted here.
-      if (moved_old) (void)steps.rename(trash, dir);
+      // A failed restoration leaves both folders for single-run recovery.
+      if (moved_old) out.restore = steps.rename(trash, dir);
       return out;
     }
     delete_trash(trash, steps, out);

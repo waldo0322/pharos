@@ -10,7 +10,7 @@ namespace {
 namespace gt = gantt;
 namespace gv = geoview;
 namespace tt = tables;
-constexpr std::array row_modes{"Job kind", "Shared beam", "Selected track"};
+constexpr std::array row_modes{"Job kind", "Shared antenna", "Selected track"};
 constexpr std::array view_modes{"Beam timeline", "Plan view (PPI)", "Tracks"};
 constexpr std::array statuses{"All", "Acquiring", "Confirming", "Confirmed", "Predicting (no detection)", "Ended"};
 const char* side_name(Side side) { return side == Side::A ? "Baseline A" : "Candidate B"; }
@@ -353,6 +353,7 @@ void LinkedObservations::map(PanelContext& ctx, CompareSession& pair, Side side,
   const auto& vm = ctx.vm;
   const auto& rs = *vm.rs;
   const auto& g = *vm.gui;
+  const auto ranges = gv::map_ranges(rs, g);
   st.sync(vm);
   st.layers = v.layers;
   gv::build_scene(vm, {gv::GeoScreen::PPI, v.axis, v.layers}, st.bw, st.scene);
@@ -367,7 +368,7 @@ void LinkedObservations::map(PanelContext& ctx, CompareSession& pair, Side side,
       const auto& run = pair.view(source);
       const auto& radar = run.rs->radar;
       const auto camera = gv::fit_camera(canvas, radar.alpha_f_rad, radar.b_max_rad,
-                                         std::max(radar.r_max_m, run.gui->ppi_max_range_m));
+                                         gv::map_ranges(*run.rs, *run.gui).fit_m);
       const double dx = canvas.w / (2 * camera.kappa), dy = canvas.h / (2 * camera.kappa);
       return gv::Box{camera.xc_m - dx, camera.yc_m - dy, camera.xc_m + dx, camera.yc_m + dy};
     };
@@ -412,13 +413,11 @@ void LinkedObservations::map(PanelContext& ctx, CompareSession& pair, Side side,
   dl->AddRectFilled(p, {p.x + size.x, p.y + size.y}, display::im_color(display::plot_background(ctx.theme)));
   gv::PpiMap pixels(projector);
   std::vector<gv::LabelItem> labels;
-  if (layer(gv::Layer::FOV)) {
-    const auto radius = std::max(rs.radar.r_max_m, g.ppi_max_range_m);
+  if (layer(gv::Layer::FOV))
     for (double sign : {-1., 1.})
       dl->AddLine(pixels.im({0, 0}),
-                  pixels.im(display::ppi_polar(radius, rs.radar.alpha_f_rad + sign * rs.radar.b_max_rad)),
+                  pixels.im(display::ppi_polar(ranges.fit_m, rs.radar.alpha_f_rad + sign * rs.radar.b_max_rad)),
                   ImGui::GetColorU32(ImGuiCol_TextDisabled));
-  }
   if (layer(gv::Layer::RANGE_RINGS))
     for (const auto r : gv::ring_radii(v.camera, canvas, g.ppi_ring_step_m, 16 * ctx.scale)) {
       display::draw_ppi_ring(dl, projector, r, false, ctx.theme, ctx.scale);
@@ -427,9 +426,9 @@ void LinkedObservations::map(PanelContext& ctx, CompareSession& pair, Side side,
         labels.push_back({pos, display::general_text(r / 1000, 4) + " km", display::muted_text(ctx.theme)});
     }
   if (layer(gv::Layer::RECEIVE_WINDOW))
-    for (double r : {rs.radar.r_min_m, rs.radar.r_max_m})
+    for (double r : {rs.radar.r_min_m, ranges.window_m})
       if (r > 0) display::draw_ppi_ring(dl, projector, r, true, ctx.theme, ctx.scale);
-  if (layer(gv::Layer::WEDGES)) gv::draw_ppi_wedges(dl, st.scene, projector, g.ppi_max_range_m, style);
+  if (layer(gv::Layer::WEDGES)) gv::draw_ppi_wedges(dl, st.scene, projector, ranges.beam_m, style);
   if (layer(gv::Layer::GATE) && st.scene.gate) gv::draw_ppi_gate(dl, *st.scene.gate, projector, style);
   std::vector<gv::Box> occupied;
   st.picks.clear();
@@ -448,7 +447,7 @@ void LinkedObservations::map(PanelContext& ctx, CompareSession& pair, Side side,
     hit = gv::nearest_pick(st.picks, mouse, style.pick_px());
     if (!hit && layer(gv::Layer::WEDGES))
       hit = gv::wedge_pick(gv::GeoScreen::PPI, st.scene, display::from_screen(projector, mouse), mouse,
-                           g.ppi_max_range_m);
+                           ranges.beam_m);
   }
   const bool clicked = hovered && ImGui::IsItemDeactivated() && ImGui::IsMouseReleased(0) &&
                        io.MouseDragMaxDistanceSqr[0] < 16 * ctx.scale * ctx.scale;
@@ -461,7 +460,7 @@ void LinkedObservations::map(PanelContext& ctx, CompareSession& pair, Side side,
                       v.axis == PpiRangeAxis::SLANT ? "Slant range" : "Ground range",
                       grouped_integer(static_cast<std::int64_t>(std::round(size.x / v.camera.kappa / 1000.))).c_str(),
                       vm.truth_shown ? "Analyst view" : "Radar observations");
-  gv::draw_legend(st.scene, v.layers, gv::GeoScreen::PPI, vm.truth_shown, style, ctx.str, bounds, g.ppi_max_range_m, rs.radar);
+  gv::draw_legend(st.scene, v.layers, gv::GeoScreen::PPI, vm.truth_shown, style, ctx.str, bounds, ranges, rs.radar);
 }
 
 void LinkedObservations::timeline(PanelContext& ctx, CompareSession& pair, Side side) {
@@ -581,14 +580,16 @@ void LinkedObservations::draw_detail(PanelContext& ctx) {
         row.inspection.copy_analyst = rec.analyst || field.analyst;
       }
       if (row.inspection.selected_field == field.name) ui::fill_selected_row();
+      if (present && !field.explanation.empty()) field_help(field.explanation.c_str());
       if (!present && !field.missing_hint.empty()) field_help(field.missing_hint.c_str());
       else if (field.name == "Idle" && !present)
-        field_help("Idle requires a fully elapsed interval with non-overlapping recorded beam activity.");
+        field_help("Idle requires a fully elapsed interval with non-overlapping recorded antenna activity.");
       else if (!present) field_help("This field has no recorded value for the selected record.");
       ImGui::PopID();
     }
     ImGui::EndTable();
   }
+  if (!rec.note.empty()) ImGui::TextWrapped("%s", rec.note.c_str());
   if (ui::exact_values() && ImGui::BeginTable("##exact_record", 2)) {
     ui::detail_identity("Inspection time", exact_time(rec.inspected));
     for (const auto& field : rec.fields) if (field.exact) ui::detail_identity(field.name.c_str(), *field.exact);

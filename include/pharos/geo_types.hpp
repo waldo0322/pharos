@@ -56,7 +56,7 @@ struct GeoConfig {  // built once at run start by make_geo_config; checked again
   double b_max_rad;   // EQ-04-036 (60 deg fixed)
   double eb_max_rad;  // EQ-04-036 (60 deg fixed)
   double eps_rad;     // EQ-04-036 (1e-9 rad)
-  double td_s;        // sec(radar.dwell_time_us)
+  double td_s;        // dwell length of the receive window (EQ-04-037), s: the longest one of the run (EQ-06-092)
 };
 
 struct SphereCoords {  // EQ-04-023

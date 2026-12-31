@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
-// CH13 13.3b.8: TV-GUI-007 ring sizes and snapshot capacity (tv_gui_budget.py), relative 1e-6. The ring element sizes
-// come from kRingColumns (one 8-byte cell per column, 13.1.4) and the slot capacity from slot_budget() with the ring
-// sizes of GuiParams. The state-table element sizes of the TV are the spec's estimates (open item U-5); the last test
-// prints the sizeof values of the real structs for the U-5 recomputation.
+// TV-GUI-007 ring sizes and snapshot capacity, relative 1e-6. Ring element sizes come from kRingColumns
+// (one 8-byte cell per column) and slot capacity from slot_budget() with the ring sizes of GuiParams.
+// The vector uses estimated state-table sizes. The last test prints the actual structure sizes.
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -32,7 +31,7 @@ TEST_CASE("TV-GUI-007 element sizes and EQ-13-013", "[gui_shell][TV-GUI-007]") {
   CHECK(element_bytes(Ring::DWELL) == 176);
   CHECK(element_bytes(Ring::DWELL_TRUTH) == 360);
   CHECK(element_bytes(Ring::DET) == 232);
-  CHECK(element_bytes(Ring::LOOK) == 1000);
+  CHECK(element_bytes(Ring::LOOK) == 1008);
   CHECK(element_bytes(Ring::EVENT) == 136);
   CHECK(element_bytes(Ring::EVAL) == 136);
   CHECK(element_bytes(Ring::TRUTH) == 136);
@@ -52,26 +51,26 @@ TEST_CASE("TV-GUI-007 slot capacity", "[gui_shell][TV-GUI-007]") {
   // SCN-OVERLOAD-DEMO: 300 tracks, 300 truth rows, 910 unstarted jobs = 300 + 600 + 10; spec estimates 256/400/160/128.
   const SlotBudget b = slot_budget(p, 300, 300, 910, 256, 400, 160, 128);
   CHECK(b.static_bytes == 284'736);
-  CHECK(b.ring_bytes == 21'405'696);
+  CHECK(b.ring_bytes == 21'471'232);
   CHECK(b.string_bytes == 262'144);
-  CHECK(b.ring_bytes + b.string_bytes == 21'667'840);
-  CHECK(b.slot_bytes == 21'952'576);
-  CHECK(3 * b.slot_bytes == 65'857'728);
-  CHECK(static_cast<double>(3 * b.slot_bytes) / kMiB == Approx(62.81).margin(0.005));  // printed to 2 decimals
-  // Record stores at the gui.history.* caps: 470.0 MiB, with the three slots 532.81 MiB.
+  CHECK(b.ring_bytes + b.string_bytes == 21'733'376);
+  CHECK(b.slot_bytes == 22'018'112);
+  CHECK(3 * b.slot_bytes == 66'054'336);
+  CHECK(static_cast<double>(3 * b.slot_bytes) / kMiB == Approx(62.99).margin(0.005));  // printed to 2 decimals
+  // Record stores at the GuiParams history caps: 472.0 MiB, with the three slots 534.99 MiB.
   std::uint64_t hist = 0;
   for (std::size_t q = 0; q < kRingCount; ++q) {
     hist += static_cast<std::uint64_t>(history_cap(p, static_cast<Ring>(q))) * element_bytes(static_cast<Ring>(q));
   }
-  CHECK(static_cast<double>(hist) / kMiB == Approx(470.0).epsilon(kRel));
-  CHECK(static_cast<double>(hist + 3 * b.slot_bytes) / kMiB == Approx(532.81).margin(0.005));
+  CHECK(static_cast<double>(hist) / kMiB == Approx(472.0).epsilon(kRel));
+  CHECK(static_cast<double>(hist + 3 * b.slot_bytes) / kMiB == Approx(534.99).margin(0.005));
   // The alternative that was not taken (13.3b.8): DWELL 2^20 elements of a full dwells.csv row (the DWELL_TRUTH
-  // width) and LOOK, EVENT, TRUTH, DET 2^19 each: 2^20 x 360 B + 2^19 x (1000 + 136 + 136 + 232) B = 360 + 752 MiB.
+  // width) and LOOK, EVENT, TRUTH, DET 2^19 each: 2^20 x 360 B + 2^19 x (1008 + 136 + 136 + 232) B = 360 + 756 MiB.
   const double alt = (std::pow(2.0, 20) * static_cast<double>(element_bytes(Ring::DWELL_TRUTH)) +
                       std::pow(2.0, 19) * static_cast<double>(element_bytes(Ring::LOOK) + element_bytes(Ring::EVENT) +
                                                           element_bytes(Ring::TRUTH) + element_bytes(Ring::DET))) /
                      kMiB;
-  CHECK(alt == Approx(360.0 + 752.0).epsilon(kRel));
+  CHECK(alt == Approx(360.0 + 756.0).epsilon(kRel));
   CHECK(alt > 1000.0);   // above the 1 GB the history limits were chosen to stay within
 }
 
@@ -89,7 +88,7 @@ TEST_CASE("TV-GUI-007 increments and frames covered (SCN-OVERLOAD-DEMO)", "[gui_
   CHECK(rea.dwell == Approx(1000.000).epsilon(kRel));
   CHECK(rea.look == Approx(750.050).epsilon(kRel));
   CHECK(rea.trk_dwell == Approx(499.900).epsilon(kRel));
-  const auto per_s = [&](const Rates& r) {  // records per second per ring (tv_gui_budget.py per_s_records)
+  const auto per_s = [&](const Rates& r) {  // records per second per ring
     return std::map<Ring, double>{{Ring::DWELL, r.trk_dwell}, {Ring::DWELL_TRUTH, r.trk_dwell}, {Ring::DET, r.trk_look},
                                   {Ring::LOOK, r.look},       {Ring::EVENT, 2 * r.look},      {Ring::TRUTH, n * 1.0}};
   };
@@ -98,8 +97,8 @@ TEST_CASE("TV-GUI-007 increments and frames covered (SCN-OVERLOAD-DEMO)", "[gui_
     for (const auto& [q, v] : per_s(r)) bps += v * static_cast<double>(element_bytes(q));
     return bps / 60.0;
   };
-  CHECK(bytes_per_snapshot(rea) == Approx(22013.3).margin(0.05));  // printed to 0.1 B (exact 22 013.31)
-  CHECK(bytes_per_snapshot(dem) == Approx(26285.1).margin(0.05));
+  CHECK(bytes_per_snapshot(rea) == Approx(22113.3).margin(0.05));  // printed to 0.1 B (exact 22 113.31)
+  CHECK(bytes_per_snapshot(dem) == Approx(26405.1).margin(0.05));
   CHECK((284'736 + bytes_per_snapshot(rea)) * 60 / 1e6 == Approx(18.41).epsilon(1e-3));
   const GuiParams p;
   const std::map<double, std::array<double, 2>> look_cover{{10, {65.53, 54.60}}, {50, {13.11, 10.92}},
@@ -120,11 +119,11 @@ TEST_CASE("TV-GUI-007 increments and frames covered (SCN-OVERLOAD-DEMO)", "[gui_
   }
 }
 
-TEST_CASE("U-5: sizeof of the real snapshot state tables", "[gui_shell][TV-GUI-007][U-5]") {
-  // The spec estimates header 256, track 400, truth 160, job 128 bytes (13.3b.8). Printed for the U-5 recomputation.
+TEST_CASE("Snapshot state table sizes", "[gui_shell][TV-GUI-007]") {
+  // The vector assumes 256 bytes for the header, 400 per track, 160 per target and 128 per job.
   const SlotBudget real = slot_budget(GuiParams{}, 300, 300, 910, sizeof(SnapshotHeader), sizeof(TrackRow),
                                       sizeof(TruthRow), sizeof(JobRow));
-  std::printf("U-5 sizeof: header %zu, track %zu, truth %zu, job %zu; static part %llu B, slot %llu B, three %llu B\n",
+  std::printf("Snapshot sizeof: header %zu, track %zu, truth %zu, job %zu; static part %llu B, slot %llu B, three %llu B\n",
               sizeof(SnapshotHeader), sizeof(TrackRow), sizeof(TruthRow), sizeof(JobRow),
               static_cast<unsigned long long>(real.static_bytes), static_cast<unsigned long long>(real.slot_bytes),
               static_cast<unsigned long long>(3 * real.slot_bytes));

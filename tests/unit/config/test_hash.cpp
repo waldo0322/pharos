@@ -159,8 +159,6 @@ TEST_CASE("TV-SCN-002: JCS and resolved-file spelling of 16 binary64 values", "[
     double x;
     std::string_view jcs, to_chars, toml;
   };
-  // Row 12: the to_chars and TOML cells are CH12 TV-LOG-001's exact-integer spelling; the spec cells
-  // 123456789012345680000 / 123456789012345680000.0 are checked as wrong below.
   const Row rows[] = {
       {0.1, "0.1", "0.1", "0.1"},
       {1e-7, "1e-7", "1e-07", "1e-07"},
@@ -202,20 +200,6 @@ TEST_CASE("TV-SCN-002: JCS and resolved-file spelling of 16 binary64 values", "[
   ints.set("b", TomlValue::integer(-3));
   ints.set("c", TomlValue::integer(9223372036854775807));
   CHECK(cfg::canonical_json(ints, {}) == R"({"a":"0","b":"-3","c":"9223372036854775807"})");
-}
-
-// The two printed cells of row 12 that contradict CH12 EQ-12-001, TV-LOG-001 and CH10 10.1.8 rule 4.
-// Each is an expected failure of its own, so that either one starting to pass shows as a failure.
-TEST_CASE("TV-SCN-002 row 12 to_chars cell as printed", "[config][hash][TV-SCN-002][!shouldfail]") {
-  char buf[64];
-  const auto res = std::to_chars(buf, buf + sizeof buf, from_bits(0x441ac53a7e04bcdaULL));
-  CHECK(std::string_view(buf, static_cast<std::size_t>(res.ptr - buf)) == "123456789012345680000");
-}
-
-TEST_CASE("TV-SCN-002 row 12 TOML cell as printed", "[config][hash][TV-SCN-002][!shouldfail]") {
-  TomlValue tree;
-  tree.set("radar_control", TomlValue()).set("pfa_lin", TomlValue::real(from_bits(0x441ac53a7e04bcdaULL)));
-  CHECK(cfg::write_canonical(tree, kVersion).find("pfa_lin = 123456789012345680000.0\n") != std::string::npos);
 }
 
 namespace {

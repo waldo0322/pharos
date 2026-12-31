@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Column table of tracks.csv (CH12 12.6.1). Normative source of the column table once code exists (CH12 12.2.5);
+# Column table of tracks.csv (CH12 12.6.1). Normative source of the column table (CH12 12.2.5);
 # src/core/records/log_schema_table.cpp and log_columns.hpp are generated from this file by
 # tools/schema/log_schema_tool.py.
 
@@ -100,7 +100,7 @@ frame = "-"
 nullable = false
 since = "1.0"
 glossary = ""
-desc = "executed own looks"
+desc = "Completed looks scheduled for this track (own looks)."
 
 [[column]]
 name = "n_hits"
@@ -110,7 +110,7 @@ frame = "-"
 nullable = false
 since = "1.0"
 glossary = ""
-desc = "detection looks"
+desc = "Own looks with at least one detection assigned to this track."
 
 [[column]]
 name = "n_misses"
@@ -120,7 +120,7 @@ frame = "-"
 nullable = false
 since = "1.0"
 glossary = ""
-desc = "miss looks"
+desc = "Own looks without a detection assigned to this track."
 
 [[column]]
 name = "n_opp"
@@ -130,7 +130,7 @@ frame = "-"
 nullable = false
 since = "1.0"
 glossary = ""
-desc = "opportunistic updates"
+desc = "Looks scheduled for other tracks that updated this track, each counted once."
 
 [[column]]
 name = "n_cancelled"
@@ -160,7 +160,7 @@ frame = "-"
 nullable = false
 since = "1.0"
 glossary = ""
-desc = "largest number of consecutive misses"
+desc = "Largest number of consecutive own looks without a detection assigned to this track. An update from another track's look also restarts the count."
 
 [[column]]
 name = "max_interval_us"

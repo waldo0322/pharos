@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Exercise paper run selection, simulation inputs and full-hash comparison."""
+"""Exercise paper run selection, simulation inputs, stream prefixes and full hashes."""
 import csv
 import io
 import json
@@ -66,6 +66,73 @@ class PaperRehash(unittest.TestCase):
                              ([dict(rows[0], policy="Unknown")] + rows[1:], "unknown paper arm")):
             with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
                 pr.expected_rows(data, "run0")
+
+    def test_stream_prefixes_decide_even_if_full_hash_disagrees(self):
+        rows = list(reference())[:30]
+        names = ("truth", "timeline", "meas", "track")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / "stream_hashes.csv"
+            for i, row in enumerate(rows):
+                row.update({name: f"{i * 4 + j:016x}" for j, name in enumerate(names)})
+                streams = {name: {"digest": row[name] + "f" * 48} for name in names}
+                streams["eval"] = {"digest": "b" * 64}
+                result = row["result_hash"] if i == 0 else "a" * 64
+                manifest(root, row, "EDF", results={"result_hash": result, "streams": streams})
+            write_archive(archive, rows)
+            output = io.StringIO()
+            with patch.object(pr, "ARCHIVE", archive), redirect_stdout(output):
+                rc = pr.main(["--mode", "cell30", "--existing", str(root)])
+            self.assertEqual(rc, 0)
+            self.assertIn("cell30: matched=30 mismatched=0 missing=0 total=30", output.getvalue())
+            self.assertIn("result_hash equal=1 compared=30", output.getvalue())
+            self.assertIn("range-only or angles-only", output.getvalue())
+
+            write_archive(archive, [{k: v for k, v in row.items() if k != "result_hash"} for row in rows])
+            output = io.StringIO()
+            with redirect_stdout(output):
+                rc = pr.main(["--mode", "cell30", "--existing", str(root), "--archive", str(archive)])
+            self.assertEqual(rc, 0)
+            self.assertIn("result_hash equal=0 compared=0", output.getvalue())
+
+            for name in names:
+                with self.subTest(name=name):
+                    bad = dict(rows[0], **{name: rows[0][name][:-1] + "e"})
+                    write_archive(archive, [bad, *rows[1:]])
+                    output = io.StringIO()
+                    with redirect_stdout(output):
+                        rc = pr.main(["--mode", "cell30", "--existing", str(root), "--archive", str(archive)])
+                    self.assertEqual(rc, 1)
+                    self.assertIn("matched=29 mismatched=1 missing=0 total=30", output.getvalue())
+
+            write_archive(archive, rows)
+            for i in (1, 2):
+                path, = pr.result_paths([root], pr.Run(rows[i]["campaign"], 0, i))
+                data = json.loads(path.read_bytes())
+                if i == 1:
+                    data["run"]["status"] = "ABORT_NUMERIC"
+                else:
+                    data["run"]["campaign"]["arm"] = "VKB"
+                path.write_text(json.dumps(data), encoding="utf-8")
+            output = io.StringIO()
+            with redirect_stdout(output):
+                rc = pr.main(["--mode", "cell30", "--existing", str(root), "--archive", str(archive)])
+            self.assertEqual(rc, 1)
+            self.assertIn("matched=28 mismatched=2 missing=0 total=30", output.getvalue())
+
+    def test_malformed_stream_columns_do_not_select_full_hash_comparison(self):
+        row = dict(next(reference()), truth="a"*16, timeline="b"*16, meas="c"*16)
+        for bad in (row, dict(row, track=""), dict(row, track="0"*15), dict(row, track="g"*16)):
+            with self.subTest(row=bad), self.assertRaisesRegex(ValueError, "track"):
+                pr.expected_rows([bad], "cell30")
+
+    def test_threads_reach_campaign(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            child = Mock()
+            child.poll.return_value = 0
+            with patch.object(pr, "start_campaign", return_value=child) as start, redirect_stdout(io.StringIO()):
+                pr.replay("pharos", Path(tmp), "cell30", pr.requested_runs("cell30"), {}, {}, threads=3)
+            self.assertEqual(start.call_args.args[0][-2:], ["--threads", "3"])
 
     def test_campaign_copies_preserve_simulation_inputs(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -147,7 +214,7 @@ class PaperRehash(unittest.TestCase):
             outcomes = {}
             with redirect_stdout(io.StringIO()):
                 pr.collect([root], set(expected), expected, outcomes)
-            self.assertEqual(list(outcomes.values()), ["mismatched"])
+            self.assertEqual(list(outcomes.values()), [pr.Outcome("mismatched", True)])
             data = json.loads(path.read_bytes())
             data["run"]["campaign"]["cell"] += 1
             path.write_text(json.dumps(data), encoding="utf-8")
@@ -176,11 +243,11 @@ class PaperRehash(unittest.TestCase):
             stage = Path(tmp)
 
             def publish_last_run(_):
-                self.assertEqual(list(outcomes.values()), ["matched"] * 29)
+                self.assertEqual(list(outcomes.values()), [pr.Outcome("matched", True)] * 29)
                 manifest(stage, rows[-1], rows[-1]["policy"], results={"result_hash": "f" * 64})
 
             def verify_stop():
-                self.assertEqual(outcomes[pr.Run(rows[-1]["campaign"], 29, 0)], "mismatched")
+                self.assertEqual(outcomes[pr.Run(rows[-1]["campaign"], 29, 0)], pr.Outcome("mismatched", False))
 
             for row in rows[:-1]:
                 manifest(stage, row, row["policy"])

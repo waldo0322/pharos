@@ -36,9 +36,14 @@ pilot_unit(gui_engine
           tests/unit/gui_engine/test_shell_engine.cpp
           tests/unit/gui_engine/run_static_compare.cpp
           tests/unit/gui_engine/test_replay_static.cpp
+          tests/unit/gui_engine/test_dwell_lengths.cpp
   DEPS    runctx gui_editor_core gui_shell scenario)
 target_link_libraries(pu_gui_engine PUBLIC pu_app_occupancy pu_gui_compare)
+add_dependencies(pu_gui_engine pharos_build_info)
+target_include_directories(pu_gui_engine PRIVATE "${PHAROS_BUILD_INFO_INCLUDE_DIR}")
 target_include_directories(pu_gui_engine_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests")
+# test_dwell_lengths.cpp compares the timeline and the Resources page of a run with those of its replay.
+target_link_libraries(pu_gui_engine_tests PRIVATE pu_gui_panel_gantt pu_gui_panel_resources)
 # The tests read the scenario files of the tree and write run folders under the build tree; both paths hold the
 # tree's non-ASCII folder names, so they are passed as UTF-8 literals (CH02 2.10.4). app_test_util.cpp (the run
 # assembler's test fixtures) gives the --run runs the GUI runs are compared with.

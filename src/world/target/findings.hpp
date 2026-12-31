@@ -36,6 +36,9 @@ inline constexpr const char* kRuleCfgRange = "CFG_RANGE";                // E-CF
 inline constexpr const char* kRuleCfgRequired = "CFG_REQUIRED";          // E-CFG, required key missing
 inline constexpr const char* kRuleCfgCrossKey = "CFG_CROSS_KEY";         // E-CFG, CH10 10.5.2a rows X6, X13 - X15
 
+// The end of a message on a time that leaves the range of EQ-03-002.
+inline constexpr std::string_view kOutsideTimeRange = " is outside the time range [0, 2^62) us (CH03 3.1.1)";
+
 struct Finding {
   const char* rule;     // CH10 10.5.2 rule token (string literal)
   Severity severity;

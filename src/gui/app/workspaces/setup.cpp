@@ -3,6 +3,7 @@
 #include "gui/app/navigation_ui.hpp"
 #include "gui/app/shell_ui.hpp"
 #include "gui/app/file_dialogs.hpp"
+#include "core/utf8_path.hpp"
 #include "gui/panels/runctl/run_folder.hpp"
 #include "imgui_internal.h"
 #include "gui/editor/setup_pages.hpp"
@@ -35,7 +36,7 @@ bool pause_checkbox(bool& paused) {
 }
 
 std::string folder_leaf(std::string_view value) {
-  auto path = std::filesystem::u8path(value).lexically_normal();
+  auto path = core::path_from_utf8(value).lexically_normal();
   if (!path.has_filename() && path.has_relative_path()) path = path.parent_path();
   const auto leaf = (path.has_filename() ? path.filename() : path.root_path()).u8string();
   return {leaf.begin(),leaf.end()};
@@ -223,11 +224,17 @@ void ShellUi::start_action() {
     ui::words_wrapped(replay_exit_message_);
     ImGui::SetItemTooltip("%s", replay_exit_path_.c_str());
   }
+#if defined(PHAROS_SETUP_EDITORS)
+  if (auto* e = core_.editor_screens().editor; e && !e->save_error().empty()) {
+    record_text(e->save_error());
+    ui::warning_text(e->save_error().c_str());
+  }
+#endif
   if (gate.enabled) {
     const auto id = core_.identity();
     const auto folder = runctl::run_folder(editor::full_output_path(core_.view().out_root), core_.config_hash(), id.scenario_id, id.master_seed, id.run_index);
     std::error_code ec;
-    if (folder && std::filesystem::is_directory(std::filesystem::u8path(*folder), ec)) {
+    if (folder && std::filesystem::is_directory(core::path_from_utf8(*folder), ec)) {
       const auto& saved = folder_facts(*folder);
       scene_line("Run folder holds " + (saved.status == "OK" ? "a completed run" : std::string("an existing run")) +
           (saved.policy.empty() ? "" : " (" + saved.policy + ")") + ". " +
@@ -272,7 +279,7 @@ void ShellUi::start_action() {
       }
       reason += " changed on a read-only example. Save a copy to start with the changes, or restore the saved settings.";
       label = "Save scenario copy...";
-    } else if (auto* e = core_.editor_screens().editor; e && e->doc() && e->doc()->file().empty()) {
+    } else if (auto* draft = core_.editor_screens().editor; draft && draft->doc() && draft->doc()->file().empty()) {
       reason = "New scenario not saved."; label = "Save scenario as...";
     } else reason = "Unsaved changes.";
 #endif
@@ -379,7 +386,7 @@ void ShellUi::run_preferences() {
     tip(editor::full_output_path(ui.root).c_str());
     ImGui::SameLine();
     if (ImGui::Button("Browse...") && !script_mode_)
-      if (auto p = pick_shell_path(hwnd_, core_, ShellPicker::OutputFolder, std::filesystem::u8path(editor::full_output_path(ui.root)))) ui.root = *p;
+      if (auto p = pick_shell_path(hwnd_, core_, ShellPicker::OutputFolder, core::path_from_utf8(editor::full_output_path(ui.root)))) ui.root = *p;
     pace_choice(ui.speed);
     ImGui::TextWrapped("Starting speed applies to the next successful run. PHAROS saves Output destination and Start paused for future sessions.");
     pause_checkbox(ui.paused);
@@ -446,14 +453,14 @@ void ShellUi::completed_run_picker(bool trigger, bool baseline) {
       list.rows.clear();
       list.problem.clear();
       namespace fs = std::filesystem;
-      const auto root = fs::u8path(editor::full_output_path(core_.view().out_root));
+      const auto root = core::path_from_utf8(editor::full_output_path(core_.view().out_root));
       const fs::directory_iterator end;
       auto add_scenario_runs = [&](const fs::path& scenario) {
         std::error_code entry;
         for (fs::directory_iterator runs(scenario,entry); !entry && runs != end; runs.increment(entry)) {
           const auto& dir = runs->path();
           std::error_code check;
-          if (!fs::is_regular_file(dir/"DONE",check) || (!baseline && fs::equivalent(dir,fs::u8path(a->folder),check))) continue;
+          if (!fs::is_regular_file(dir/"DONE",check) || (!baseline && fs::equivalent(dir,core::path_from_utf8(a->folder),check))) continue;
           const auto bytes = dir.u8string();
           const std::string path(bytes.begin(),bytes.end());
           folder_facts_.erase(path);
@@ -500,7 +507,7 @@ void ShellUi::completed_run_picker(bool trigger, bool baseline) {
           return;
         }
         std::error_code ec;
-        if (std::filesystem::equivalent(std::filesystem::u8path(path), std::filesystem::u8path(a->folder), ec)) {
+        if (std::filesystem::equivalent(core::path_from_utf8(path), core::path_from_utf8(a->folder), ec)) {
           list.problem = "Choose a candidate folder different from Baseline A.";
           return;
         }
@@ -522,8 +529,8 @@ void ShellUi::completed_run_picker(bool trigger, bool baseline) {
       if (!list.problem.empty()) ui::warning_text(list.problem.c_str());
       if (list.rows.empty() && list.problem.empty()) {
         const auto root = editor::full_output_path(core_.view().out_root);
-        const auto directory = std::filesystem::u8path(root);
-        const auto abbreviated = (directory.root_path() / std::filesystem::u8path("…") / directory.filename()).u8string();
+        const auto directory = core::path_from_utf8(root);
+        const auto abbreviated = (directory.root_path() / core::path_from_utf8("…") / directory.filename()).u8string();
         const std::string display(abbreviated.begin(), abbreviated.end());
         ImGui::TextWrapped("%s in the output folder %s.",
             baseline ? "No completed run was found" : "No completed run other than Baseline A was found", display.c_str());
@@ -685,8 +692,8 @@ void ShellUi::setup_scene() {
     if (auto* e = core_.editor_screens().editor; e && e->doc()) {
       const auto& doc = *e->doc();
       if (const auto* title = doc.find("meta.title"); title && title->is_string()) {
-        const char* supplied = supplied_example_title(core_.strings(), id.scenario_id);
-        if (!supplied) supplied = supplied_template_text(id.scenario_id);
+        const char* supplied = doc.from_run() ? nullptr : supplied_example_title(core_.strings(), id.scenario_id);
+        if (!supplied && !doc.from_run()) supplied = supplied_template_text(id.scenario_id);
         row("Scenario", supplied ? supplied : title->as_string());
         if (supplied) {
           tip(title->as_string().c_str());
@@ -702,8 +709,8 @@ void ShellUi::setup_scene() {
       const auto name = file.u8string();
       std::string source(name.begin(),name.end());
       if (doc.file().empty()) source = "Not saved yet · from the template “" + std::string(editor_panels::template_name(file)) + "”";
-      else if (doc.standard_origin()) {
-        source += " · supplied example, read-only";
+      else if (e->save_requires_copy()) {
+        source += doc.from_run() ? " · file of a run, read-only" : " · supplied example, read-only";
         if (e->has_unsaved_edits()) source += " (changes need Save scenario copy...)";
       } else source += e->has_unsaved_edits() ? " · unsaved changes" : " · saved";
       row("Source file",source);
@@ -1173,7 +1180,7 @@ void ShellUi::setup_workspace() {
             args.text = ui.copy_id;
             ui.copy_error = e->copy_scenario(args);
             if (ui.copy_error.empty()) {
-              last_save_directory_ = std::filesystem::u8path(*file).parent_path();
+              last_save_directory_ = core::path_from_utf8(*file).parent_path();
               core_.reveal({I::POLICY,DestinationKind::FIELD,std::exchange(ui.copy_parameter,{})});
               ImGui::CloseCurrentPopup();
             }
@@ -1221,7 +1228,7 @@ void ShellUi::setup_workspace() {
         options->draw(ctx);
         ImGui::SameLine();
         if (ImGui::Button("Browse...") && !script_mode_ && core_.commit_typed())
-          if (auto p = pick_shell_path(hwnd_, core_, ShellPicker::OutputFolder, std::filesystem::u8path(editor::full_output_path(vm.out_root))))
+          if (auto p = pick_shell_path(hwnd_, core_, ShellPicker::OutputFolder, core::path_from_utf8(editor::full_output_path(vm.out_root))))
             core_.set_out_root(*p);
         sim::gui::ui::same_line_if_fits("Copy path");
         if (ImGui::Button("Copy path")) core_.copy_text(editor::full_output_path(vm.out_root));

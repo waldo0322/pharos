@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-// CH08 8.16.2 timeline vectors run through the kernel engine with the 8.16.1 harness: TV-RRM-002 (three release
-// variants), TV-RRM-003 (NP-EDF ties, blocking), TV-RRM-004 (reserved-block fit rule), TV-RRM-006 (SCHEDULED search,
-// one cell task per cell), TV-RRM-015 (same overload, three variants), TV-RRM-017 (block counterexample), TV-RRM-018
+// CH08 8.16.2 timeline vectors run through the kernel engine with the 8.16.1 harness: TV-RRM-002 (periodic
+// releases), TV-RRM-003 (NP-EDF ties, blocking), TV-RRM-004 (reserved-block fit rule), TV-RRM-006 (SCHEDULED search,
+// one cell task per cell), TV-RRM-015 (overload), TV-RRM-017 (block counterexample), TV-RRM-018
 // (first periodic job after confirmation), with the record multiset of REQ-RRM-016 and the accounting identity
 // EQ-08-038 (REQ-RRM-035).
 #include <catch2/catch_approx.hpp>
@@ -51,16 +51,15 @@ std::map<std::string, std::size_t> token_counts(const Harness& h) {   // the tok
   static const char* kTokens[] = {"JOB_REQUEST", "CLAMP_MIN_REVISIT", "JOB_UPDATE", "JOB_RELEASE", "LOOK_START",
                                   "LOOK_END", "DEADLINE_MISS", "JOB_DISCARD", "JOB_CANCEL", "JOB_UNSERVED",
                                   "PLAN_SUBMIT", "PLAN_REJECT", "PLAN_UNFIX", "STOP_START", "STOP_END", "BLOCK_START",
-                                  "BLOCK_END", "TRACK_REJECT", "TRACK_SHED", "RELOOK_ADVANCE", "RELOOK_CREATE"};
+                                  "BLOCK_END", "TRACK_REJECT", "TRACK_SHED"};
   std::map<std::string, std::size_t> m;
   for (const char* t : kTokens)
     if (const std::size_t n = h.count(t)) m[t] = n;
   return m;
 }
 
-RunSpec tv002(Time block_us, rrm::OverloadVariant v) {
+RunSpec tv002(Time block_us) {
   RunSpec s = default_spec(1500000);
-  s.rrm.overload = v;
   s.rrm.search.variant = rrm::SearchVariant::RESERVED;
   s.rrm.search.block_us = block_us;
   s.rrm.search.block_period_us = 10000000;
@@ -69,12 +68,36 @@ RunSpec tv002(Time block_us, rrm::OverloadVariant v) {
   return s;
 }
 
+// The test policy sets its own grid and optional last start. A discarded job is the basis
+// of the next PERIODIC request.
+void grid_requests(RunSpec& s, Time period, std::int8_t k, bool limit) {
+  const auto request = [=](pl::L1Context& ctx, TrackId track, Time r, bool discarded) {
+    pl::LookRequest q;
+    q.track = track;
+    q.k = k;
+    if (discarded) {
+      q.mode = pl::ReleaseMode::PERIODIC;
+      q.period_us = period;
+    } else {
+      q.mode = pl::ReleaseMode::EXPLICIT;
+      q.release_us = r;
+      q.deadline_us = r + period;
+    }
+    if (limit) q.latest_start_us = r + period - 1;
+    REQUIRE(ctx.request_look(q).status == pl::ApiStatus::OK);
+  };
+  s.script.l1_confirmed = [=](pl::L1Context& ctx, const sim::TrackView& v) { request(ctx, v.id, 0, false); };
+  s.script.l1_complete = [=](pl::L1Context& ctx, const sim::LookOutcome& o, const pl::JobView& j) {
+    if (!o.deleted) request(ctx, j.track, j.deadline_us, false);
+  };
+  s.script.l1_discarded = [=](pl::L1Context& ctx, const pl::JobView& j) { request(ctx, j.track, j.deadline_us, true); };
+}
+
 }  // namespace
 
-TEST_CASE("TV-RRM-002 case A: release and overload variants, block 0.2 s", "[rrm][tv][TST-RRM-009]") {
-  using V = rrm::OverloadVariant;
+TEST_CASE("TV-RRM-002 case A: release and minimum revisit, block 0.2 s", "[rrm][tv][TST-RRM-009]") {
   {
-    Harness h(tv002(200000, V::DEFER_MINREV));
+    Harness h(tv002(200000));
     h.run();
     check_jobs(h,
                {{1, 0, 0, 250000, 200000, 201000, JS::DONE},
@@ -97,8 +120,10 @@ TEST_CASE("TV-RRM-002 case A: release and overload variants, block 0.2 s", "[rrm
     CHECK(h.count("DEADLINE_MISS") == 0);   // L_J <= 0 everywhere
     CHECK(occ_sum(h.rrm().occupancy(1500000)) == 1500000);   // EQ-08-038 at T_end
   }
-  for (V v : {V::SKIP, V::CATCHUP}) {
-    Harness h(tv002(200000, v));
+  for (bool limit : {false, true}) {
+    RunSpec s = tv002(200000);
+    grid_requests(s, 250000, 1, limit);
+    Harness h(s);
     h.run();
     check_jobs(h,
                {{1, 0, 0, 250000, 200000, 201000, JS::DONE},
@@ -127,9 +152,8 @@ TEST_CASE("TV-RRM-002 case A: release and overload variants, block 0.2 s", "[rrm
 }
 
 TEST_CASE("TV-RRM-002 case B: block 0.6 s, the first job starts after its deadline", "[rrm][tv][TST-RRM-009]") {
-  using V = rrm::OverloadVariant;
   {
-    Harness h(tv002(600000, V::DEFER_MINREV));
+    Harness h(tv002(600000));
     h.run();
     check_jobs(h,
                {{1, 0, 0, 250000, 600000, 601000, JS::DONE},
@@ -146,7 +170,9 @@ TEST_CASE("TV-RRM-002 case B: block 0.6 s, the first job starts after its deadli
     CHECK(m[0].i1 == 351000);
   }
   {
-    Harness h(tv002(600000, V::SKIP));
+    RunSpec s = tv002(600000);
+    grid_requests(s, 250000, 1, true);
+    Harness h(s);
     h.run();
     check_jobs(h,
                {{1, 0, 0, 250000, kNoTime, kNoTime, JS::DISCARDED},
@@ -170,7 +196,9 @@ TEST_CASE("TV-RRM-002 case B: block 0.6 s, the first job starts after its deadli
     CHECK(h.count("CLAMP_MIN_REVISIT") == 0);
   }
   {
-    Harness h(tv002(600000, V::CATCHUP));
+    RunSpec s = tv002(600000);
+    grid_requests(s, 250000, 1, false);
+    Harness h(s);
     h.run();
     check_jobs(h,
                {{1, 0, 0, 250000, 600000, 601000, JS::DONE},
@@ -266,7 +294,7 @@ TEST_CASE("TV-RRM-004 reserved-block fit rule and the sufficient conditions", "[
       const std::vector<Time> first{1000, 2000, 3000, 4000, 5000, 101000};
       for (std::size_t i = 0; i < first.size(); ++i) CHECK(starts[i] == first[i]);
     }
-    // left sides (relative 1e-6 of the printed 6 decimals)
+    // Relative tolerances: 1e-12 for utilization and 1e-9 for the bounds.
     std::vector<rrm::TaskCT> tracks(static_cast<std::size_t>(c.n), rrm::TaskCT{1000 * c.k, 100000});
     std::vector<rrm::TaskCT> with_block = tracks;
     with_block.push_back({1000, 10000});
@@ -280,15 +308,14 @@ TEST_CASE("TV-RRM-004 reserved-block fit rule and the sufficient conditions", "[
   }
 }
 
-TEST_CASE("TV-RRM-015 the same overload under the three release variants", "[rrm][tv][TST-RRM-009]") {
-  using V = rrm::OverloadVariant;
-  // Tolerance "exact": every revisit interval is 170 000 us in the three variants; lateness in us.
-  struct Case { V v; std::size_t looks, misses, discards; Time max_late_us; };
-  for (const Case& c : {Case{V::DEFER_MINREV, 200, 7, 0, 66000}, Case{V::SKIP, 200, 0, 140, 0},
-                        Case{V::CATCHUP, 200, 187, 0, 796000}}) {
-    INFO("variant " << static_cast<int>(c.v));
+TEST_CASE("TV-RRM-015 periodic and policy-timed jobs under overload", "[rrm][tv][TST-RRM-009]") {
+  // Every revisit interval is 170 000 us. Lateness is in us.
+  struct Case { bool grid, limit; std::size_t looks, misses, discards; Time max_late_us; };
+  for (const Case& c : {Case{false, false, 200, 7, 0, 66000}, Case{true, true, 200, 0, 140, 0},
+                        Case{true, false, 200, 187, 0, 796000}}) {
+    CAPTURE(c.grid, c.limit);
     RunSpec s = default_spec(2000000);
-    s.rrm.overload = c.v;
+    if (c.grid) grid_requests(s, 100000, 5, c.limit);
     s.rrm.search = {.variant = rrm::SearchVariant::RESERVED, .phase_us = 0, .block_us = 1000, .block_period_us = 10000};
     for (TrackId i = 1; i <= 17; ++i) s.tracks.push_back({.id = i, .t_conf = 0, .period_us = 100000, .k = 5});
     Harness h(s);
@@ -369,7 +396,7 @@ TEST_CASE("TV-RRM-017 counterexample to the block-as-task condition", "[rrm][tv]
 }
 
 namespace {
-// Independent NP-EDF timeline (REQ-RRM-011 / TST-RRM-008, the vf_rrm.py way): no event queue, one track-job loop per
+// Independent NP-EDF timeline (REQ-RRM-011 / TST-RRM-008): no event queue, one track-job loop per
 // task; PERIODIC DEFER-MINREV requests at confirmation and completion, clamp EQ-08-002, WORK-CONSERVING.
 struct IndJob { JobId id; TrackId track; Time r, d, s = -1; Time c; };
 std::vector<IndJob> independent_npedf(const std::vector<TrackSpec>& tracks, Time t_end) {
@@ -467,6 +494,36 @@ TEST_CASE("TV-RRM-018 first periodic job right after confirmation (EQ-08-014)", 
               {3, 1750000, 1750000, 2000000, 1750000, 1751000, JS::DONE}},
              4);
   CHECK(h.count("CLAMP_MIN_REVISIT") == 0);
+}
+
+TEST_CASE("SCHEDULED search after a busy antenna delays a cell", "[rrm][tv][REQ-RRM-026]") {
+  for (Time phase : {100, 600}) {
+    CAPTURE(phase);
+    RunSpec s = default_spec(8500);
+    s.rrm.search = {.variant = rrm::SearchVariant::SCHEDULED, .frame_us = 4500, .dwells_per_frame = 1,
+                    .phase_us = phase};
+    s.tracks = {{.id = 1, .t_conf = 0, .period_us = 100000, .k = 5}};
+    Harness h(s);
+    h.run();
+    REQUIRE(h.job(1).end_us == 5000);
+    std::vector<const JobRecord*> searches;
+    for (JobId id = 1; id <= h.rrm().jobs().size(); ++id)
+      if (h.job(id).kind == pl::JobKind::SEARCH) searches.push_back(&h.job(id));
+    REQUIRE(searches.size() >= 2);
+    const auto& first = *searches[0];
+    const auto& next = *searches[1];
+    CHECK(first.release_us == phase);
+    CHECK(first.deadline_us == phase + 4500);
+    CHECK(first.expiry_us == kNoTime);
+    CHECK(first.state == JS::DONE);
+    CHECK(first.start_us == 5000);
+    CHECK(first.end_us == 6000);
+    CHECK(next.release_us == 6000);
+    CHECK(next.deadline_us == 10500);
+    CHECK(next.start_us == 6000);
+    CHECK(next.expiry_us == kNoTime);
+    CHECK(h.count("JOB_DISCARD") == 0);
+  }
 }
 
 TEST_CASE("TV-RRM-006 SCHEDULED search, one cell task per cell with the frame as deadline (EQ-08-024)", "[rrm][tv]") {

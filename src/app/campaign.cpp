@@ -20,6 +20,7 @@
 #include "core/config/values.hpp"
 #include "core/hash/sha256.hpp"
 #include "core/serial/jcs.hpp"
+#include "core/utf8_path.hpp"
 #include "log/level.hpp"
 #include "log/manifest.hpp"
 #include "log/manifest_models.hpp"
@@ -71,6 +72,11 @@ cfg::Source file_source(const CampaignFile& f) {
 
 // CFG_FAIRNESS: the policy keys of 10.5.2.
 bool policy_key(std::string_view path) noexcept {
+  if (path.starts_with("track_class.")) {
+    const std::string_view rest = path.substr(12);
+    const auto dot = rest.find('.');
+    return dot != std::string_view::npos && dot > 0 && rest.substr(dot) == ".dwells";
+  }
   return path.substr(0, 7) == "policy." || path.substr(0, 4) == "alg." || path.substr(0, 11) == "models.ALG-" ||
          path == "models.MDL-RRM-DECOVH-v1";
 }
@@ -125,6 +131,13 @@ class Preparer {
       return res;
     }
     resolve_cells(pc, *n_cells);
+    // A faulty --set keeps its own message, so the check of a possible conflict needs resolved cells.
+    if (std::all_of(pc.cells.begin(), pc.cells.end(), [](const PreparedCell& c) { return c.resolved.config.has_value(); }))
+      check_command_line(pc.file, set_list_, shared_.schema(), pc.campaign_log);
+    if (pc.campaign_log.has_error()) {
+      finish(res, pc);
+      return res;
+    }
     resolve_base(pc);
     campaign_rules(pc);
     finish(res, pc);
@@ -203,14 +216,13 @@ class Preparer {
         bool numeric = true;
         for (const auto& row : f.axes[ref->axis].values) {
           const TomlValue& v = row[ref->key];
-          // SPEC-GAP: the capacity grid n is an integer target count (CH11 EQ-11-027, CH12 batch_capacity.csv n is
-          // int64); a real axis value counts as numeric only when it is integral.
+          // The capacity axis accepts integers and integral reals of magnitude below 9e15 (CH10 10.5.2, CH11 EQ-11-027).
           numeric = numeric && (v.is_int() || (v.is_float() && std::trunc(v.as_float()) == v.as_float() &&
                                                std::fabs(v.as_float()) < 9.0e15));
         }
         if (!numeric) {
           log.error(cfg::Stage::kS2, "CFG_CAMPAIGN", src, "evaluation.cap.axis", cfg::value_text(*cap),
-                    "the capacity axis has values that are not numbers");
+                    "the capacity axis needs integers, or reals without a fraction and of magnitude below 9e15");
         } else {
           pc.capacity_key = ref;
         }
@@ -243,7 +255,7 @@ class Preparer {
                   "cell " + decimal(c.cell) + " has the same configuration hash " + h.substr(0, 16));
       pc.warnings.push_back(log::warn_campdup(c.cell, h, it->second));
     }
-    // CFG_FAIRNESS (POLICY campaigns): cells with the same axis values differ only in policy keys.
+    // CFG_FAIRNESS (POLICY campaigns): cells with the same position on every axis differ only in policy keys.
     if (pc.file.arm_role != ArmRole::kPolicy || pc.file.arms.size() < 2) return;
     std::map<std::vector<std::size_t>, std::vector<const PreparedCell*>> by_axes;
     for (const PreparedCell& c : pc.cells) {
@@ -292,8 +304,10 @@ class Preparer {
     pc.campaign_log.sort();
     bool error = res.file_log.has_error() || pc.campaign_log.has_error();
     for (const PreparedCell& c : pc.cells) {
+      if (c.resolved.config && !c.resolved.log.has_error()) continue;   // its warnings are no reason for the refusal
+      error = true;
+      res.lines.push_back("cell=" + decimal(c.cell));
       for (const cfg::Message& m : c.resolved.log.messages()) res.lines.push_back(m.line());
-      error = error || c.resolved.log.has_error() || !c.resolved.config;
     }
     for (const cfg::Message& m : pc.campaign_log.messages()) res.lines.push_back(m.line());
     res.error = error;
@@ -354,11 +368,13 @@ bool sha256_text(std::string_view s) noexcept {
 }
 
 // --verify-done (Algorithm 12.2): manifest against DONE (its SHA-256, and DONE status and result hash against
-// run.status and results.result_hash), every log.files entry and every run-local config.files entry against the
-// bytes of its file, which must exist. Both lists are required arrays whose every entry has a string path and a
-// sha256 of 64 lower-case hexadecimal digits (12.7.6); a missing or malformed list or entry fails the check before the
-// files outside the run folder are left out. An OK run writes both resolved files at every log level (12.1.2), so its
-// config.files must list them (12.7.1).
+// run.status and results.result_hash), every log.files entry and the two resolved files in config.files against the
+// bytes of their files, which must exist. Of two config.files entries with the name of a resolved file the last one
+// counts, because an input of this name comes first. A run whose config.hash_scenario is the hash of {} wrote no
+// scenario.resolved.toml, so an entry of this name is an input. Both lists are required arrays whose every entry has a
+// string path and a sha256 of 64 lower-case hexadecimal digits (12.7.6); a missing or malformed list or entry fails
+// the check before the files outside the run folder are left out. An OK run writes both resolved files at every log
+// level (12.1.2), so its config.files must list them (12.7.1).
 bool verify_folder(const fs::path& d, const DoneFile& s) {
   const std::optional<std::string> bytes = read_bytes(d / "manifest.json");
   if (!bytes || sha256_hex(*bytes) != s.manifest_sha256) return false;
@@ -370,18 +386,25 @@ bool verify_folder(const fs::path& d, const DoneFile& s) {
   bool listed_scenario = false;
   auto check_list = [&](const serial::Value* list, bool run_local_only) {
     if (list == nullptr || !list->is_array()) return false;
-    for (const serial::Value& f : list->as_array()) {
+    const auto& files = list->as_array();
+    // config.files is read from its end, so the first entry met with a name is the file that the run wrote.
+    for (std::size_t i = 0; i < files.size(); ++i) {
+      const serial::Value& f = files[run_local_only ? files.size() - 1 - i : i];
       const serial::Value* p = f.find("path");
       const serial::Value* h = f.find("sha256");
       if (p == nullptr || !p->is_string() || h == nullptr || !h->is_string() || !sha256_text(h->as_string()))
         return false;
       if (run_local_only && !run_local(p->as_string())) continue;
       if (run_local_only) {
-        listed_config = listed_config || p->as_string() == "config.resolved.toml";
-        listed_scenario = listed_scenario || p->as_string() == "scenario.resolved.toml";
+        if (p->as_string() == "config.resolved.toml") {
+          if (listed_config) continue;
+          listed_config = true;
+        } else {
+          if (listed_scenario || member_text(m.value, {"config", "hash_scenario"}) == log::kEmptyObjectHash) continue;
+          listed_scenario = true;
+        }
       }
-      const fs::path file = d / fs::path(std::u8string(reinterpret_cast<const char8_t*>(p->as_string().data()),
-                                                       p->as_string().size()));
+      const fs::path file = d / core::path_from_utf8(p->as_string());
       const std::optional<std::string> b = read_bytes(file);
       if (!b || sha256_hex(*b) != h->as_string()) return false;
     }
@@ -416,8 +439,12 @@ class Driver {
       return finish();
     }
     pc_ = std::move(*pr.campaign);
-    out_.campaign_dir = req_.out_root / fs::path(std::u8string(reinterpret_cast<const char8_t*>(pc_.file.id.data()),
-                                                                pc_.file.id.size()));
+    out_.campaign_dir = req_.out_root / core::path_from_utf8(pc_.file.id);
+    const auto lock = log::lock_output(out_.campaign_dir);
+    if (lock.status() != platform::FileLock::Status::held) {
+      err_("E-IO OUTPUT_CREATE " + pc_.file.id + ": " + log::lock_refusal(lock, "campaign"));
+      return internal_error();
+    }
     {
       std::error_code ec;
       fs::create_directories(out_.campaign_dir, ec);
@@ -448,12 +475,12 @@ class Driver {
       out_.stage2_cells = static_cast<std::int64_t>(extend.size());
       const std::vector<PlannedRun> plan2 = stage2_plan(pc_, extend);
       if (!plan2.empty()) {
+        plan_.insert(plan_.end(), plan2.begin(), plan2.end());
         if (interrupted()) {
           err_(decimal(static_cast<std::int64_t>(plan2.size())) + " planned stage-2 runs were not started (interrupt)");
           out_.facts.interrupted_with_unstarted_runs = true;
           return finish();
         }
-        plan_.insert(plan_.end(), plan2.begin(), plan2.end());
         if (!execute(plan2)) return finish();
         const AggregatePass a2 = aggregate_pass();
         if (a2.kind != AggregatePass::Kind::kWritten) return finish();
@@ -479,6 +506,7 @@ class Driver {
       if (s == log::RunStatus::REJECTED) out_.facts.any_rejected = true;
       else if (s != log::RunStatus::OK) out_.facts.any_abort = true;
     }
+    out_.all_read = out_.planned.size() == plan_.size();
     out_.exit_code = core::exit_code(out_.facts);
     return std::move(out_);
   }
@@ -528,7 +556,7 @@ class Driver {
           std::optional<std::string> arm;
           if (cell.pos.arm) arm = pc_.file.arms[*cell.pos.arm].name;
           spec.cell = CampaignCellRef{pc_.file.id, static_cast<std::uint64_t>(p.cell), p.stage, arm,
-                                      static_cast<std::uint32_t>(pc_.file.run_index_base)};
+                                      static_cast<std::uint32_t>(pc_.file.run_index_base), !cell.values.empty()};
           spec.set_list = req_.set_list;
           spec.master_seed = pc_.file.master_seed;
           spec.run_index = p.run;
@@ -599,6 +627,7 @@ class Driver {
     std::vector<log::CampaignRunRef> finalize_failures;
     std::vector<std::string> env_lines;
     out_.planned.clear();
+    out_.first_failure.clear();
     std::map<std::int64_t, std::vector<PlannedRun>> by_cell;
     // First pass over every planned run: DONE and the manifest only (status, stop, environment cause).
     for (const PlannedRun& p : plan_) {
@@ -626,6 +655,14 @@ class Driver {
         return pass;
       }
       out_.planned.push_back(rr.data.status);
+      if (rr.data.status != log::RunStatus::OK && out_.first_failure.empty()) {
+        const PreparedCell& cell = pc_.cells[static_cast<std::size_t>(p.cell)];
+        const std::u8string folder = fs::path(d).make_preferred().u8string();
+        out_.first_failure = std::string(status_token(rr.data.status)) +
+                             (cell.pos.arm ? " arm=" + pc_.file.arms[*cell.pos.arm].name : std::string()) +
+                             " run_index=" + decimal(p.run) + (rr.reason.empty() ? "" : " " + rr.reason) + " " +
+                             std::string(folder.begin(), folder.end());
+      }
       if (environment_stop(rr.stop.status, rr.stop.rule)) {
         const auto it = prev_.find({p.cell, p.run});
         const bool repeated = it != prev_.end() && it->second == rr.stop;
@@ -721,8 +758,7 @@ class Driver {
                                                                            : stats::CostSampleSet::kMaintained;
     s.rt_quantiles = reals_at(rc, "evaluation.rt.quantiles", s.rt_quantiles);
     const std::vector<double> tau = reals_at(rc, "evaluation.survival.report_times_s", {60.0, 120.0, 180.0});
-    // SPEC-GAP: tau_j is given in seconds (float64); the survival functions take integer microseconds, so tau_j is
-    // rounded to the nearest microsecond.
+    // Round report times in seconds to the nearest microsecond with llround.
     for (const double t : tau) s.report_times_us.push_back(std::llround(t * 1.0e6));
     s.survival_metrics = survival_metric_list(tau.size());
     for (const core::records::SummaryRowDef& d : log::summary_row_set()) {
@@ -733,11 +769,25 @@ class Driver {
       r.form = std::string(core::records::token(d.form));
       s.fixed_rows.push_back(std::move(r));
     }
-    s.rho_s = world::scenario::search_occupancy(world::scenario::make_scenario_env(rc));
+    // Search occupancy uses only the timing keys, even in a cell rejected during antenna setup.
+    world::scenario::ScenarioEnv timing;
+    const auto search = rc.variant_of("MDL-RRM-SEARCH-v1");
+    if (search == "SCHEDULED") {
+      timing.search = world::scenario::SearchVariant::SCHEDULED;
+      timing.ref.dwell_time_us = int_at(rc, "radar.dwell_time_us", timing.ref.dwell_time_us);
+      timing.beam_switch_us = int_at(rc, "radar.beam_switch_us", 0);
+      timing.frame_us = int_at(rc, "search.frame_us", 0);
+      timing.dwells_per_frame = int_at(rc, "search.dwells_per_frame", 0);
+    } else if (search == "RESERVED") {
+      timing.search = world::scenario::SearchVariant::RESERVED;
+      timing.block_us = int_at(rc, "search.block_us", 0);
+      timing.block_period_us = int_at(rc, "search.block_period_us", 0);
+    }
+    s.rho_s = world::scenario::search_occupancy(timing);
     return s;
   }
 
-  // The five batch files and campaign_manifest.json, each written as <file>.part and renamed (12.10.1).
+  // The five batch files, README.txt and campaign_manifest.json, each written as <file>.part and renamed (12.10.4).
   bool write_outputs(const AggregateResult& r, const std::vector<log::CampaignRunRef>& finalize_failures) {
     struct Out {
       std::string_view name;
@@ -767,7 +817,17 @@ class Driver {
     }
     std::vector<std::string_view> names{"campaign_manifest.json"};
     for (const Out& f : files) names.push_back(f.name);
-    return write_file("README.txt", log::output_guide(names)) && write_file("campaign_manifest.json", mr.bytes);
+    std::string guide = log::output_guide(names);
+    bool first = true;
+    for (const auto& pair : r.pairs) {
+      if (pair.comparable) continue;
+      if (first) guide += "\nPairs that cannot be ranked (batch_pairs.csv)\n";
+      first = false;
+      const auto& row = pair.row;
+      guide += row.hypothesis + " cells " + std::to_string(row.cell_a) + " and " + std::to_string(row.cell_b) +
+               " " + row.metric + "  " + pair.reason + "\n";
+    }
+    return write_file("README.txt", guide) && write_file("campaign_manifest.json", mr.bytes);
   }
 
   bool write_file(std::string_view name, std::string_view bytes) {
@@ -954,8 +1014,7 @@ ResumeResult resume_plan(const PreparedCampaign& c, const fs::path& out_root, st
     const fs::path d = run_dir(out_root, c.file, p.cell, p.run);
     if (!read_done(d)) continue;
     const std::optional<std::string> bytes = read_bytes(d / "manifest.json");
-    // SPEC-GAP: a valid DONE beside an unreadable manifest gives no identity to compare; pass 2 treats such a folder
-    // as invalid (deleted and run again) instead of stopping the command.
+    // Skip the identity comparison for an unreadable manifest. Pass 2 schedules the run again (CH12 12.1.4).
     if (!bytes) continue;
     const serial::JsonParseResult m = serial::parse_json(*bytes);
     if (!m.ok) continue;

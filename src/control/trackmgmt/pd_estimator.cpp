@@ -46,11 +46,8 @@ Shape shape_of(double rbar, int k, PdFluct fl) noexcept {
   return {k - 1, 1, 1.0 + kd * rbar};
 }
 
-// SPEC-GAP: EQ-07-050 states the formulas and the branch rule, but not the order of the partial-fraction sums or of
-// the log-domain mixture sum. Chosen: A terms in ascending i = 1..n, B terms in ascending j = 1..m (f: B sum first,
-// then the A sum, as printed; F: A sum first, then B); the mixture keeps all log terms and adds exp(l - max) in
-// ascending j. The mixture stop rule is applied to the sum being computed (ln f and F are separate calls), so a
-// detection sample never evaluates P(n, z) at a large z.
+// EQ-07-050: accumulate the B terms before the A terms for the log density, in ascending index order.
+// The distribution function uses the opposite group order.
 StatValue pf_ln_pdf(double z, const Shape& s) noexcept {
   const double zeta = 1.0 - 1.0 / s.beta;
   const double lnz = std::log(z);
@@ -162,8 +159,7 @@ void SampleWindow::push_back(const PdEstSample& s) noexcept {
   }
 }
 
-// SPEC-GAP: EQ-07-049 is a formula, not an operation list. SW3: ln f = -a y + ln(a*a + ((a - a*a) * a) * y),
-// F = P(2, a eta) + ((a*a) * eta) * exp(-a eta). SW1: ln f = -y/beta - ln beta, F = -expm1(-eta/beta).
+// EQ-07-049 gives the single-dwell densities. For multiple dwells use EQ-07-050.
 StatValue stat_ln_pdf(double z, double rbar, int k_stat, PdFluct fluct, std::vector<double>& work) noexcept {
   if (!(z > 0.0) || k_stat < 1) return {false, kNaN};
   if (k_stat == 1) {
@@ -210,7 +206,7 @@ PdEstimator::PdEstimator(const TrackerConfig& cfg, const PlanPd& plan) : cfg_(cf
 }
 
 double PdEstimator::log_lik(const SampleWindow& w, double u_db) const {
-  // SPEC-GAP: EQ-07-051 gives 10^(u/10) g; computed as std::pow(10.0, u / 10.0) * g, then clamped (EQ-07-048).
+  // EQ-07-051: convert the reference mean once, then scale and clamp it for each sample (EQ-07-048).
   const double base = std::pow(10.0, u_db / 10.0);
   double s = 0.0;
   for (std::size_t i = 0; i < w.size(); ++i) {

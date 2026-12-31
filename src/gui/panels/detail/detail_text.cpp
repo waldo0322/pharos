@@ -146,27 +146,27 @@ std::string window_header(const WindowKey& key, const ViewModel& vm, const Strin
   } else {
     const auto e = std::find_if(vm.ended.begin(), vm.ended.end(), [id](const EndedTrackRow& r) { return r.id == id; });
     if (e != vm.ended.end() && vm.stores != nullptr) {
-      const auto reason = readable_token(vm.stores->strings.text(e->reason));
+      const auto reason = vm.stores->strings.text(e->reason);
       status = reason.empty() ? str.tr(track_status_key(display::TrackGlyph::ENDED)) :
-          str.fmt("detail.status.ended", {{"reason", reason}});
+          str.fmt("detail.status.ended", {{"reason", track_end_reason(reason)}});
     } else {
       status = str.tr("detail.status.not_live");
     }
   }
-  // looks.csv rows of the track up to the display time (replay holds the whole run)
-  std::size_t looks = 0;
+  // looks.csv rows of the track up to the display time (replay holds the whole run): one for each job, also for one
+  // that never ran
+  std::int64_t rows = 0;
   if (const TrackHistory* h = index.track(id)) {
-    looks = static_cast<std::size_t>(
-        std::upper_bound(h->looks.begin(), h->looks.end(), vm.t_disp_us,
-                         [](Time t, const RowRef& r) { return t < r.t_us; }) -
-        h->looks.begin());
+    rows = std::upper_bound(h->looks.begin(), h->looks.end(), vm.t_disp_us,
+                            [](Time t, const RowRef& r) { return t < r.t_us; }) -
+           h->looks.begin();
   }
+  const auto jobs = count_text(rows, "job ended", "jobs ended");
   if (cls.empty()) {
-    return str.fmt("detail.header.track_noclass",
-                   {{"id", std::to_string(key.id)}, {"status", status}, {"looks", std::to_string(looks)}});
+    return str.fmt("detail.header.track_noclass", {{"id", std::to_string(key.id)}, {"status", status}, {"jobs", jobs}});
   }
   return str.fmt("detail.header.track",
-                 {{"id", std::to_string(key.id)}, {"status", status}, {"class", variant_cell(cls)}, {"looks", std::to_string(looks)}});
+                 {{"id", std::to_string(key.id)}, {"status", status}, {"class", variant_cell(cls)}, {"jobs", jobs}});
 }
 
 std::string history_notice(const RecordStores& stores, bool truth_shown, const Strings& str) {

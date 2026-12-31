@@ -6,11 +6,23 @@
 
 #include <array>
 #include <limits>
+#include <memory>
 #include <new>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 
 #include <catch2/catch_test_macros.hpp>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
 
 using namespace sim;
 using namespace sim::core;
@@ -92,7 +104,7 @@ TEST_CASE("require_finite: E-NUM NONFINITE with the site name and the index of t
   }
 }
 
-TEST_CASE("Catch table of CH02 Algorithm 2.3: one row per exception type", "[kernel][failure][TST-GEO-003]") {
+TEST_CASE("Catch table of CH02 Algorithm 2.3: one row per exception type", "[kernel][failure]") {
   SECTION("RunAbort keeps its class, time, rule, message and source") {
     const StopRecord r = stop_of_throw(
         [] { abort_run_from(Source::PLUGIN, ErrorClass::PLG, 1500000, "PLUGIN_ERROR", "plugin {}", 2); }, 1500000);
@@ -103,19 +115,42 @@ TEST_CASE("Catch table of CH02 Algorithm 2.3: one row per exception type", "[ker
     CHECK(r.message.view() == "PLUGIN_ERROR: plugin 2");
     CHECK(r.src == Source::PLUGIN);
   }
-  SECTION("sim::geo::DomainError is E-NUM with its rule at the engine time") {
-    const StopRecord r = stop_of_throw([] { throw geo::DomainError(geo::kRuleRMin); }, 42);
-    CHECK(r.status == "ABORT_NUMERIC");
-    CHECK(r.t_us == 42);
-    CHECK(r.code == "E-NUM");
-    CHECK(r.rule == "GEO_R_MIN");
-    CHECK(r.message.view() == "GEO_R_MIN: ");
+  SECTION("sim::geo::DomainError is E-NUM with its rule and the condition of the rule at the engine time") {
+    struct Row {
+      const char* thrown;
+      std::string_view rule;
+      std::string_view message;
+    };
+    const Row rows[] = {   // the conditions of CH04 4.4.5
+        {geo::kRuleRMin, "GEO_R_MIN", "GEO_R_MIN: range must be at least 1 m and cannot be NaN"},
+        {geo::kRuleZenith, "GEO_ZENITH",
+         "GEO_ZENITH: horizontal distance must be at least one millionth of the range"},
+        {geo::kRuleUvEdge, "GEO_UV_EDGE", "GEO_UV_EDGE: 1 - u^2 - v^2 must be at least 1e-12 and cannot be NaN"},
+        {geo::kRuleEcefCore, "GEO_ECEF_CORE",
+         "GEO_ECEF_CORE: position must be more than about 43 km from the Earth's center and cannot be NaN"},
+        {geo::kRuleLlaHeight, "GEO_LLA_HEIGHT",
+         "GEO_LLA_HEIGHT: height must be from -100000 m to 100000000 m and cannot be NaN"},
+        {geo::kRuleBasisPole, "GEO_BASIS_POLE",
+         "GEO_BASIS_POLE: sine of the angle between local vertical and Earth's axis must be at least 0.001 and cannot "
+         "be NaN"},
+        {geo::kRuleHorizonH, "GEO_HORIZON_H", "GEO_HORIZON_H: height must be at least 0 m and cannot be NaN"},
+    };
+    for (const Row& row : rows) {
+      INFO(row.rule);
+      const StopRecord r = stop_of_throw([&row] { throw geo::DomainError(row.thrown); }, 42);
+      CHECK(r.status == "ABORT_NUMERIC");
+      CHECK(r.t_us == 42);
+      CHECK(r.code == "E-NUM");
+      CHECK(r.rule == row.rule);
+      CHECK(r.message.view() == row.message);
+    }
   }
   SECTION("sim::rng::DomainError is E-NUM RNG_DOMAIN") {
     const StopRecord r = stop_of_throw([] { throw rng::DomainError("RNG_DOMAIN"); }, 7);
     CHECK(r.status == "ABORT_NUMERIC");
     CHECK(r.t_us == 7);
     CHECK(r.rule == "RNG_DOMAIN");
+    CHECK(r.message.view() == "RNG_DOMAIN: arguments of a random draw must be inside its domain and cannot be NaN");
   }
   SECTION("a record encoder failure is E-NUM NONFINITE with the record name and value index") {
     const StopRecord r = stop_of_throw([] { throw records::EncodeError("track/UPDATE", 3); }, 1101000);
@@ -177,6 +212,72 @@ TEST_CASE("run.stop.t_us is the engine time of the catch, not the time inside th
     REQUIRE(e.has_value());
     CHECK(e->t_us == 123);
   }
+}
+
+TEST_CASE("current_exception_text gives what() in printable ASCII with at most 120 characters", "[kernel][failure]") {
+  const auto text = [](auto&& f) {
+    try {
+      f();
+    } catch (...) {
+      return std::string(current_exception_text().view());
+    }
+    return std::string("not thrown");
+  };
+  CHECK(text([] { throw std::runtime_error("k = 7 is above 5"); }) == "k = 7 is above 5");
+  // One '?' per byte outside 0x20 to 0x7E: tab, new line, DEL and the two bytes of U+00E9.
+  CHECK(text([] { throw std::runtime_error("a\tb\nc\x7F" "d\xC3\xA9 ~"); }) == "a?b?c?d?? ~");
+  CHECK(text([] { throw std::runtime_error(std::string(120, 'x')); }) == std::string(120, 'x'));
+  // A longer text ends with "..." within the 120 characters.
+  CHECK(text([] { throw std::runtime_error(std::string(121, 'x')); }) == std::string(117, 'x') + "...");
+  CHECK(text([] { throw std::runtime_error(std::string(116, 'x') + "\ty" + std::string(300, 'z')); }) ==
+        std::string(116, 'x') + "?...");
+  CHECK(text([] { throw std::runtime_error(""); }).empty());
+  CHECK(text([] { throw 5; }).empty());   // a type without a text
+}
+
+#ifdef _WIN32
+TEST_CASE("current_exception_text reads at most one byte past the 120 that it can keep", "[kernel][failure]") {
+  struct AtBoundary final : std::exception {
+    explicit AtBoundary(const char* text) : text_(text) {}
+    const char* what() const noexcept override { return text_; }
+    const char* text_;
+  };
+  SYSTEM_INFO info{};
+  GetSystemInfo(&info);
+  const std::size_t page = info.dwPageSize;
+  const auto release = [](char* p) { VirtualFree(p, 0, MEM_RELEASE); };
+  const std::unique_ptr<char, decltype(release)> pages(
+      static_cast<char*>(VirtualAlloc(nullptr, 2 * page, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)), release);
+  REQUIRE(pages);
+  DWORD old = 0;
+  REQUIRE(VirtualProtect(pages.get() + page, page, PAGE_NOACCESS, &old) != 0);
+  const std::string given(121, 'x');  // the last byte shows that the text is longer than 120 characters
+  char* text = pages.get() + page - given.size();
+  given.copy(text, given.size());  // no terminator before the inaccessible page
+  try {
+    throw AtBoundary(text);
+  } catch (...) {
+    CHECK(current_exception_text().view() == std::string(117, 'x') + "...");
+  }
+}
+#endif
+
+TEST_CASE("A text or name in a message is cut at a character boundary and marked", "[kernel][failure]") {
+  using sim::core::plugin_id;
+  using sim::core::plugin_text;
+  using sim::core::shortened;
+  CHECK(shortened("abcdef", 6).view() == "abcdef");
+  CHECK(shortened("abcdefg", 6).view() == "abc...");
+  // U+00E9 takes bytes 2 and 3: a cut after byte 2 would leave half of it.
+  CHECK(shortened("ab\xC3\xA9" "def", 6).view() == "ab...");
+  CHECK(shortened("ab\xC3\xA9" "def", 7).view() == "ab\xC3\xA9" "def");
+  CHECK(plugin_id(std::string(80, 'A')).view() == std::string(80, 'A'));
+  CHECK(plugin_id(std::string(81, 'A')).view() == std::string(77, 'A') + "...");
+  // The parts of a text count together: 60 + 1 + 59 bytes are the most that stay whole.
+  CHECK(plugin_text({std::string(60, 'a'), ".", std::string(59, 'b')}).view() ==
+        std::string(60, 'a') + "." + std::string(59, 'b'));
+  CHECK(plugin_text({std::string(60, 'a'), ".", std::string(60, 'b')}).view() ==
+        std::string(60, 'a') + "." + std::string(56, 'b') + "...");
 }
 
 TEST_CASE("run_error_of_current_exception leaves bad_alloc and unknown types to the caller", "[kernel][failure]") {

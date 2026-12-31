@@ -214,6 +214,7 @@ TEST_CASE("CFG_COMBINATION rule 11: the 'add that item' fix adds the missing tok
   const fs::path dir = scratch("rule11");
   std::string text = read_text(scenario_file("scn_arc_single"));
   replace(text, "k = [2]", "k = [1]");  // band k differs from dwells = 2: ALG-EDF-v1 requires K (CH09 9.1.3)
+  text += "\n[radar_control]\npolicy_may_change = []\n";
   const fs::path in = dir / "rule11.toml";
   write_text(in, text);
   std::int64_t w = 0;

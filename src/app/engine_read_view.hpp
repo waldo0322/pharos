@@ -28,8 +28,7 @@ namespace sim::app {
 // the item handled last, the look finished last and the counts known during the run.
 struct LiveState {
   // Count rows known during the run, in the summary.csv order of CH12 12.6.4 (run totals over the task kinds), then
-  // DEADLINE_MISS. SPEC-GAP: CounterValue carries a name only, so the per-kind rows of summary.csv are summed here;
-  // the per-kind values of a finished run are the summary.csv rows.
+  // DEADLINE_MISS. CounterValue holds a name and one value, so LiveState adds the per-kind rows.
   enum Counter : std::size_t {
     N_TRACKS = 0, N_LOOKS, N_JOBS_DISCARDED, N_JOBS_CANCELLED, N_JOBS_UNSERVED, N_CLAMP, N_STOPS, N_DECISIONS,
     DEADLINE_MISS, kCounterCount };

@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: MIT
 // CH08 8.16.2 plugin API vectors: TV-RRM-014 (hook order), TV-RRM-025 (pending updates in one hook), TV-RRM-027
-// (drop and reject), TV-RRM-029 (pending views, k update, RadarView getters), TV-RRM-030 (validate_of at S2),
+// (drop and reject), pending views, k update, RadarView getters, TV-RRM-030 (validate_of at S2),
 // TV-RRM-031 (ParamDecl strings), and the action rules of REQ-RRM-002/003/019/020/021/036 and the policy name.
 // TV-RRM-030 runs through the S2 plug-in checks of the configuration resolver (core::config::check_plugins, CH02
 // Algorithm 2.6), the one S2_CALL implementation of the tree.
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <memory>
+#include <span>
+#include <stdexcept>
 #include <string>
+#include <string_view>
+#include <tuple>
 #include <vector>
 
 #include "core/config/layers.hpp"
 #include "core/config/messages.hpp"
+#include "core/config/plugin_views.hpp"
 #include "core/config/schema.hpp"
 #include "core/errors.hpp"
 #include "core/hash/sha256.hpp"
@@ -93,7 +99,7 @@ const reg::Registry& vcheck_registry() {
   return r;
 }
 
-// The parameter schema of the test plug-in: alg.ext_vcheck.a_us and b_us (short name ext_vcheck, CH10 10.2.4).
+// The parameter schema of the test plug-in: alg.ext_vcheck.a_us and b_us (configuration prefix ext_vcheck, CH10 10.2.4).
 const cfg::Schema& vcheck_schema() {
   static const cfg::Schema s = [] {
     std::string text = "[meta]\nformat_version = \"1.0\"\n";
@@ -166,10 +172,9 @@ TEST_CASE("TV-RRM-014 case 1: hook order at one microsecond", "[rrm][tv]") {
   }
 }
 
-TEST_CASE("TV-RRM-014 case 2: look complete before track deleted, no relook for a deleted track", "[rrm][tv]") {
+TEST_CASE("TV-RRM-014 case 2: look complete before track deleted", "[rrm][tv]") {
   RunSpec s = default_spec(3100000);
   s.plugins = {"ALG-EXT-TL1-v1", "ALG-EXT-TL2-v1", "ALG-EXT-TL3-v1"};
-  s.rrm.relook = rrm::RelookVariant::FAST;
   s.tracks = {{.id = 5, .t_conf = 2999000, .period_us = 250000}};
   s.miss_jobs = {1};
   s.delete_at_look_end = {{1, EndReason::EXISTENCE}};
@@ -186,7 +191,7 @@ TEST_CASE("TV-RRM-014 case 2: look complete before track deleted, no relook for 
                                                          "L3 on_look_complete 5", "L1 on_track_deleted 5",
                                                          "L2 on_track_deleted 5", "L3 on_track_deleted 5",
                                                          "L2 on_beam_idle 0"});
-  CHECK(h.count("RELOOK_ADVANCE") + h.count("RELOOK_CREATE") == 0);
+  CHECK(h.rrm().host_jobs().empty());
 }
 
 TEST_CASE("TV-RRM-025 pending updates of two tracks in one hook", "[rrm][tv][TST-RRM-025]") {
@@ -266,11 +271,10 @@ TEST_CASE("TV-RRM-027 drop and reject: allowed paths and effect times", "[rrm][t
     CHECK(h.rows("TRACK_SHED").at(0).i1 == 2);   // plugin index of the L3 plugin
     CHECK(h.job(3).release_us == 2000000);
   }
-  SECTION("(b) drop(5) in on_look_complete after a miss (FAST relook not applied)") {
+  SECTION("(b) drop(5) in on_look_complete after a miss") {
     RunSpec s = default_spec(3100000);
     s.plugins = plugins;
     s.host.may_change = mask({pl::MayChange::K, pl::MayChange::SHED});
-    s.rrm.relook = rrm::RelookVariant::FAST;
     s.tracks = {{.id = 5, .t_conf = 3000000, .period_us = 250000}};
     s.miss_jobs = {1};
     pl::ApiStatus st = pl::ApiStatus::ERR_NO_TRACK;
@@ -280,7 +284,7 @@ TEST_CASE("TV-RRM-027 drop and reject: allowed paths and effect times", "[rrm][t
     CHECK(st == pl::ApiStatus::OK);
     CHECK(h.job(2).state == JS::CANCELLED);
     CHECK(h.job(2).end_reason == rrm::EndCause::TRACK_END);
-    CHECK(h.count("RELOOK_ADVANCE") + h.count("RELOOK_CREATE") == 0);
+    CHECK(h.rrm().host_jobs().empty());
     CHECK(calls_at(h, 3001000) == std::vector<std::string>{"L1 on_look_complete 5", "L3 on_look_complete 5",
                                                            "EVAL policy_action SHED 5", "EVAL check_at_termination 5",
                                                            "L1 on_track_deleted 5", "L2 on_track_deleted 5",
@@ -320,9 +324,41 @@ TEST_CASE("TV-RRM-027 drop and reject: allowed paths and effect times", "[rrm][t
   }
 }
 
-TEST_CASE("TV-RRM-029 (a) pending views, k update and relook advance", "[rrm][tv][TST-RRM-025]") {
+TEST_CASE("deleted_tracks: a span stays unchanged when the same hook drops tracks", "[rrm]") {
+  RunSpec s = default_spec(300000);
+  s.plugins = {"ALG-EXT-TL1-v1", "ALG-EXT-TL3-v1"};
+  s.host.may_change = mask({pl::MayChange::K, pl::MayChange::SHED});
+  for (TrackId id = 1; id <= 40; ++id) s.tracks.push_back({.id = id, .t_conf = 0});
+  s.tracks.push_back({.id = 41, .t_conf = 200000});
+  s.tm_ticks[100000] = {{2, EndReason::COVARIANCE}, {1, EndReason::COVARIANCE}};
+  s.script.l1_confirmed = [](pl::L1Context&, const sim::TrackView&) {};
+  using Ended = std::tuple<TrackId, Time, EndReason>;
+  const auto entries = [](std::span<const pl::DeletedTrack> list) {
+    std::vector<Ended> out;
+    for (const pl::DeletedTrack& d : list) out.emplace_back(d.id, d.t_us, d.reason);
+    return out;
+  };
+  const std::vector<Ended> before = {{2, 100000, EndReason::COVARIANCE}, {1, 100000, EndReason::COVARIANCE}};
+  std::vector<Ended> after = before;
+  s.script.l3_confirmed = [&](pl::L3Context& ctx, const sim::TrackView& v) {
+    if (v.id != 41) return;
+    const std::span<const pl::DeletedTrack> first = ctx.timeline().deleted_tracks();
+    CHECK(entries(first) == before);
+    CHECK(ctx.timeline().deleted_tracks().data() != first.data());   // each read has its own buffer
+    for (TrackId id = 40; id >= 3; --id) {   // the host's list grows from 2 to 40 entries
+      REQUIRE(ctx.drop(id) == pl::ApiStatus::OK);
+      after.emplace_back(id, 200000, EndReason::SHED);
+    }
+    CHECK(entries(first) == before);
+    CHECK(entries(ctx.timeline().deleted_tracks()) == after);
+  };
+  Harness h(s);
+  h.run();
+  CHECK(after.size() == 40);
+}
+
+TEST_CASE("REQ-RRM-030: pending views after a miss and dwell count update", "[rrm][tv][TST-RRM-025]") {
   RunSpec s = default_spec(200000);
-  s.rrm.relook = rrm::RelookVariant::FAST;
   s.tracks = {{.id = 1, .t_conf = 0}};
   s.miss_jobs = {1};
   struct View { Time t; Time r, d; int k; bool equal; };
@@ -357,15 +393,12 @@ TEST_CASE("TV-RRM-029 (a) pending views, k update and relook advance", "[rrm][tv
   REQUIRE(seen.size() == 3);
   CHECK((seen[0].t == 0 && seen[0].r == 0 && seen[0].d == 100000 && seen[0].k == 1 && seen[0].equal));
   CHECK((seen[1].t == 1000 && seen[1].r == 500000 && seen[1].d == 900000 && seen[1].k == 3 && seen[1].equal));
-  CHECK((seen[2].t == 1001 && seen[2].r == 100000 && seen[2].d == 500000 && seen[2].k == 3 && seen[2].equal));
-  const auto adv = h.rows("RELOOK_ADVANCE");
-  REQUIRE(adv.size() == 1);
-  CHECK((adv[0].t == 1000 && adv[0].job == 2 && adv[0].i1 == 500000 && adv[0].i2 == 100000));
-  CHECK(h.job(2).start_us == 100000);
-  CHECK(h.job(2).end_us == 103000);
+  CHECK((seen[2].t == 1001 && seen[2].r == 500000 && seen[2].d == 900000 && seen[2].k == 3 && seen[2].equal));
+  CHECK(h.rrm().jobs().size() == 2);
+  CHECK(h.job(2).state == pl::JobState::PENDING);
 }
 
-TEST_CASE("TV-RRM-029 (b) update_pending of k with and without K", "[rrm][tv][TST-RRM-025]") {
+TEST_CASE("update_pending of k with and without K", "[rrm][tv][TST-RRM-025]") {
   for (const bool allowed : {true, false}) {
     RunSpec s = default_spec(400000);
     s.host.may_change = allowed ? mask({pl::MayChange::K}) : pl::MayChangeMask{0};
@@ -398,25 +431,21 @@ TEST_CASE("TV-RRM-029 (b) update_pending of k with and without K", "[rrm][tv][TS
   }
 }
 
-TEST_CASE("TV-RRM-029 (c) RadarView getters", "[rrm][tv][TST-RRM-025]") {
+TEST_CASE("RadarView getters", "[rrm][tv][TST-RRM-025]") {
   using DVar = rrm::DecisionOverheadVariant;
-  struct Case { DVar dv; rrm::RelookVariant rl; rrm::TimelineVariant tl; rrm::OverloadVariant ov; pl::MayChangeMask mc;
-                Time tsw; int kinit; int e_dv, e_rl, e_tl, e_ov, e_mc; Time e_host; };
+  struct Case { DVar dv; rrm::TimelineVariant tl; pl::MayChangeMask mc;
+                Time tsw; int kinit; int e_dv, e_tl, e_mc; Time e_host; };
   const std::vector<Case> cases = {
-      {DVar::ZERO, rrm::RelookVariant::NOMINAL, rrm::TimelineVariant::WORK_CONSERVING, rrm::OverloadVariant::DEFER_MINREV,
-       mask({pl::MayChange::K}), 0, 1, 0, 0, 0, 0, 4, 1000},
-      {DVar::HOLD_DECLARED, rrm::RelookVariant::FAST, rrm::TimelineVariant::WORK_CONSERVING, rrm::OverloadVariant::SKIP,
-       mask({pl::MayChange::K, pl::MayChange::SHED}), 500, 2, 1, 1, 0, 1, 20, 2500},
-      {DVar::RESERVE_ONLY, rrm::RelookVariant::NOMINAL, rrm::TimelineVariant::WORK_CONSERVING,
-       rrm::OverloadVariant::CATCHUP, mask({pl::MayChange::K, pl::MayChange::SHED, pl::MayChange::REJECT}), 10000, 3, 2,
-       0, 0, 2, 52, 13000},
+      {DVar::ZERO, rrm::TimelineVariant::WORK_CONSERVING, mask({pl::MayChange::K}), 0, 1, 0, 0, 4, 1000},
+      {DVar::HOLD_DECLARED, rrm::TimelineVariant::WORK_CONSERVING,
+       mask({pl::MayChange::K, pl::MayChange::SHED}), 500, 2, 1, 0, 20, 2500},
+      {DVar::RESERVE_ONLY, rrm::TimelineVariant::WORK_CONSERVING,
+       mask({pl::MayChange::K, pl::MayChange::SHED, pl::MayChange::REJECT}), 10000, 3, 2, 0, 52, 13000},
   };
   for (const Case& c : cases) {
     RunSpec s = default_spec(1000000);
     s.rrm.decision_overhead = c.dv;
-    s.rrm.relook = c.rl;
     s.rrm.timeline = c.tl;
-    s.rrm.overload = c.ov;
     s.rrm.beam_switch_us = c.tsw;
     s.rrm.init_dwells = c.kinit;
     s.host.may_change = c.mc;
@@ -424,9 +453,9 @@ TEST_CASE("TV-RRM-029 (c) RadarView getters", "[rrm][tv][TST-RRM-025]") {
     Harness h(s);
     const pl::RadarView& r = h.host().radar();
     CHECK(r.decision_overhead_variant() == c.e_dv);
-    CHECK(r.relook_variant() == c.e_rl);
+    CHECK(r.relook_variant() == 0);
     CHECK(r.timeline_variant() == c.e_tl);
-    CHECK(r.overload_variant() == c.e_ov);
+    CHECK(r.overload_variant() == 0);
     CHECK(r.may_change() == c.e_mc);
     CHECK(r.host_look_us() == c.e_host);
     CHECK(r.waveform_id() == 8);
@@ -440,8 +469,9 @@ TEST_CASE("TV-RRM-030 validate_of at stage S2 (ALG-EXT-VCHECK-v1)", "[rrm][tv][T
       {1000, 2000, {}},
       {2000, 2000, {{"W-PLGRULE", id + ": a_us = b_us"}}},
       {3000, 2000, {{"CFG_PLUGIN_RULE", id + ": a_us > b_us"}}},
-      {0, 2000, {{"CFG_PLUGIN", id + ": validate_of threw"}}},
-      {1000, 0, {{"CFG_PLUGIN", id + ": validate_of message"}}},   // 201-byte warning; no W-PLGRULE
+      {0, 2000, {{"CFG_PLUGIN", id + ": validate_of threw: a_us = 0"}}},
+      // 201-byte warning; no W-PLGRULE
+      {1000, 0, {{"CFG_PLUGIN", id + ": validate_of message is longer than 200 bytes"}}},
   };
   for (const Case& c : cases) {
     INFO("a = " << c.a << ", b = " << c.b);
@@ -451,11 +481,43 @@ TEST_CASE("TV-RRM-030 validate_of at stage S2 (ALG-EXT-VCHECK-v1)", "[rrm][tv][T
   }
   // A read of an undeclared key is the access contract of S2_CALL (CH02 2.7.2): b_us missing from C.
   CHECK(s2_messages("[\"" + id + "\"]", "[alg.ext_vcheck]\na_us = 1000\n") ==
-        std::vector<std::pair<std::string, std::string>>{{"CFG_PLUGIN", id + ": validate_of access"}});
+        std::vector<std::pair<std::string, std::string>>{
+            {"CFG_PLUGIN", id + ": validate_of access: b_us is absent, not readable or has another type"}});
   // List-level text of CH10 10.5.3 for an ALG ID without a registration.
   const auto nope = s2_messages("[\"" + id + "\", \"ALG-EXT-NOPE-v1\"]", "[alg.ext_vcheck]\na_us = 1\nb_us = 2\n");
   REQUIRE_FALSE(nope.empty());
   CHECK(nope.front() == std::pair<std::string, std::string>{"CFG_PLUGIN", "ALG-EXT-NOPE-v1: not registered. Check --list plugins. If this is a local policy, register it and rebuild."});
+}
+
+TEST_CASE("A factory that gives no object stops the run at its construction with PLUGIN_META", "[rrm]") {
+  struct Case {
+    std::unique_ptr<pl::IPlugin> (*factory)();
+    std::string_view message;
+  };
+  const Case cases[] = {
+      {+[]() -> std::unique_ptr<pl::IPlugin> { return nullptr; }, "ALG-EXT-NULL-v1: the factory returned no object"},
+      {+[]() -> std::unique_ptr<pl::IPlugin> { throw std::runtime_error("no table"); },
+       "ALG-EXT-NULL-v1: the factory threw: no table"},
+      {+[]() -> std::unique_ptr<pl::IPlugin> { throw 7; }, "ALG-EXT-NULL-v1: the factory threw"},
+  };
+  for (const Case& c : cases) {
+    INFO(c.message);
+    const pl::detail::Registration reg{"ALG-EXT-NULL-v1", {1, 0}, c.factory,
+                                       +[](const pl::ParamSet&) -> pl::MayChangeMask { return 0; },
+                                       &pl::detail::validate_none};
+    const pl::detail::Registration* const table[] = {&reg};
+    RunSpec s = default_spec(300000);
+    s.plugins = {"ALG-EXT-NULL-v1"};
+    try {
+      Harness h(s, table);
+      FAIL("the plug-in host was created");
+    } catch (const sim::core::RunAbort& e) {
+      CHECK(e.error().cls == sim::core::ErrorClass::RES);
+      CHECK(e.error().rule == "PLUGIN_META");
+      CHECK(e.error().t_us == 0);
+      CHECK(e.error().message.view() == c.message);
+    }
+  }
 }
 
 TEST_CASE("TV-RRM-031 ParamDecl strings of ALG-EDF-v1", "[rrm][tv]") {
@@ -504,10 +566,24 @@ TEST_CASE("Action rules: J1, J2, layer and phase, STRICT and LENIENT, select con
                                              pl::ApiStatus::ERR_OUT_OF_RANGE});
     }
   }
-  SECTION("REQ-RRM-036: K, SHED, REJECT not in policy_may_change") {
+  SECTION("REQ-RRM-036: the default permissions and an explicit empty list") {
     RunSpec s = default_spec(300000);
     s.plugins = {"ALG-EXT-TL1-v1", "ALG-EXT-TL3-v1"};
-    s.host.may_change = 0;
+    const auto schema = cfg::Schema::load_embedded();
+    REQUIRE(schema);
+    const auto* permissions = schema->find("radar_control.policy_may_change");
+    REQUIRE(permissions);
+    REQUIRE(permissions->default_value);
+    auto list = *permissions->default_value;
+    bool allowed = true;
+    SECTION("default") {}
+    SECTION("empty") {
+      list = sim::serial::TomlValue::array();
+      allowed = false;
+    }
+    sim::serial::TomlValue config;
+    config.set("radar_control", sim::serial::TomlValue::table()).set("policy_may_change", list);
+    s.host.may_change = cfg::may_change_mask(config);
     s.host.error_mode = ph::ErrorMode::LENIENT;
     s.tracks = {{.id = 1, .t_conf = 0}, {.id = 2, .t_conf = 1000}};
     std::vector<pl::ApiStatus> st;
@@ -523,9 +599,14 @@ TEST_CASE("Action rules: J1, J2, layer and phase, STRICT and LENIENT, select con
     };
     Harness h(s);
     h.run();
-    CHECK(st == std::vector<pl::ApiStatus>{pl::ApiStatus::ERR_NOT_PERMITTED, pl::ApiStatus::ERR_NOT_PERMITTED,
-                                           pl::ApiStatus::ERR_NOT_PERMITTED, pl::ApiStatus::ERR_NOT_PERMITTED});
-    CHECK(h.count("W-PLG") == 4);
+    if (allowed) {
+      // Rejection prevents the L1 callback for track 2.
+      CHECK(st == std::vector<pl::ApiStatus>{pl::ApiStatus::OK, pl::ApiStatus::OK, pl::ApiStatus::OK});
+      CHECK(h.count("W-PLG") == 0);
+    } else {
+      CHECK(st == std::vector<pl::ApiStatus>(4, pl::ApiStatus::ERR_NOT_PERMITTED));
+      CHECK(h.count("W-PLG") == 4);
+    }
   }
   SECTION("REQ-RRM-019: reject outside its confirm hook, submit_plan in WORK-CONSERVING") {
     RunSpec s = default_spec(300000);
@@ -567,6 +648,8 @@ TEST_CASE("Action rules: J1, J2, layer and phase, STRICT and LENIENT, select con
         } catch (const sim::core::RunAbort& e) {
           CHECK(e.error().cls == sim::core::ErrorClass::PLG);
           CHECK(e.error().t_us == 1500000);
+          CHECK(e.error().rule == "PLUGIN_ERROR");
+          CHECK(e.error().message.view() == "ALG-EXT-TL1-v1 on_timer: request_look returned ERR_PENDING_EXISTS");
         }
         CHECK(h.count("PLUGIN_ERROR") == 1);
         CHECK(h.rows("PLUGIN_ERROR")[0].reason == "ERR_PENDING_EXISTS");
@@ -578,6 +661,24 @@ TEST_CASE("Action rules: J1, J2, layer and phase, STRICT and LENIENT, select con
         CHECK(h.job(1).state == JS::DONE);
       }
     }
+  }
+  SECTION("REQ-RRM-020: the message of the STRICT stop names the first refused action of the hook") {
+    RunSpec s = default_spec(300000);
+    s.tracks = {{.id = 1, .t_conf = 1000}};
+    s.script.l1_confirmed = [](pl::L1Context& ctx, const sim::TrackView&) {
+      CHECK(ctx.cancel_pending(1) == pl::ApiStatus::ERR_NO_PENDING);
+      CHECK(ctx.request_look(explicit_req(1, 9000, 5000)).status == pl::ApiStatus::ERR_OUT_OF_RANGE);
+    };
+    Harness h(s);
+    try {
+      h.run();
+      FAIL("STRICT run did not stop");
+    } catch (const sim::core::RunAbort& e) {
+      CHECK(e.error().rule == "PLUGIN_ERROR");
+      CHECK(e.error().message.view() == "ALG-EXT-TL1-v1 on_track_confirmed: cancel_pending returned ERR_NO_PENDING");
+    }
+    REQUIRE(h.count("PLUGIN_ERROR") == 1);
+    CHECK(h.rows("PLUGIN_ERROR")[0].reason == "ERR_NO_PENDING");
   }
   SECTION("REQ-RRM-021: select_next nullopt or a JobId outside the list is E-PLG in WORK-CONSERVING") {
     for (const bool outside : {false, true}) {
@@ -663,17 +764,28 @@ TEST_CASE("REQ-RRM-012: the L2 key applies to host jobs too", "[rrm]") {
   RunSpec s = default_spec(1100000);
   s.plugins = {"ALG-EXT-TL1-v1", "ALG-EXT-TL2-v1"};
   s.rrm.search = {.variant = rrm::SearchVariant::SCHEDULED, .frame_us = 1000000, .dwells_per_frame = 4, .phase_us = 0};
-  s.tracks = {{.id = 1, .t_conf = 0, .period_us = 100000}, {.id = 2, .t_conf = 0, .init_track = true}};
+  s.tracks = {{.id = 1, .t_conf = 0, .period_us = 100000}, {.id = 2, .t_conf = 0, .init_track = true, .host_looks = 2}};
   std::set<pl::JobKind> keyed;
-  s.script.l2_key = [&keyed](const pl::ReadContext&, const pl::JobView& j, Time) {
+  Time last_dispatch = kNoTime;
+  JobId previous = 0;
+  int comparisons = 0;
+  s.script.l2_key = [&](const pl::ReadContext&, const pl::JobView& j, Time t) {
+    if (t == last_dispatch) {
+      CHECK(j.id > previous);
+      ++comparisons;
+    }
+    previous = j.id;
+    last_dispatch = t;
     keyed.insert(j.kind);
-    if (j.kind == pl::JobKind::INIT || j.kind == pl::JobKind::CONFIRM) CHECK(j.track == 0);   // masked (8.6a.1)
+    if (j.kind == pl::JobKind::INIT || j.kind == pl::JobKind::CONFIRM) CHECK(j.track == 0);   // masked (8.6.4)
     return pl::DispatchKey{j.kind == pl::JobKind::SEARCH ? 1.0e9 : 0.0, 0.0};
   };
   Harness h(s);
   h.run();
+  CHECK(comparisons > 0);
   CHECK(keyed.count(pl::JobKind::SEARCH) == 1);
   CHECK(keyed.count(pl::JobKind::INIT) == 1);
+  CHECK(keyed.count(pl::JobKind::CONFIRM) == 1);
   CHECK(keyed.count(pl::JobKind::TRACK) == 1);
   // At every microsecond where a track or host job and a search job were both eligible, the search job waited.
   for (JobId a = 1; a <= h.rrm().jobs().size(); ++a) {
