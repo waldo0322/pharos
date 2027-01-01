@@ -43,7 +43,7 @@ Numbers of sections, equations, requirements and test vectors never change. A nu
 |---|---|
 | [CH00](#00-document-guide) | Identifiers, table columns, units, constants, evidence and citations |
 | CH01 | Use cases, requirements and acceptance criteria |
-| CH02 | Components, information boundaries, plug-in host, registry and errors |
+| [CH02](02_system_architecture.md) | Components, information boundaries, plug-in host, registry and errors |
 | [CH03](03_execution_semantics.md) | Event order, time, random draws, numerical methods and determinism |
 | [CH04](04_coordinates_earth.md) | Coordinate frames, Earth model, line of sight and field of view |
 | [CH05](05_target_models.md) | Target motion, radar cross section, fluctuations and cues |
@@ -54,7 +54,7 @@ Numbers of sections, equations, requirements and test vectors never change. A nu
 | [CH10](10_scenarios.md) | Scenarios, presets, campaigns and configuration checks |
 | [CH11](11_evaluation_metrics.md) | Tracking failures, accuracy, deadline misses and statistics |
 | [CH12](12_logs_manifest.md) | Recorded data, manifests, model cards and result hashes |
-| CH13 | GUI workspaces, controls and displays |
+| [CH13](13_gui.md) | GUI workspaces, controls and displays |
 | CH14 | Verification, validation, test vectors and decision rules |
 | CH15 | Experiment design, common settings and policy comparisons |
 | APPA | Symbols, units and definitions |
@@ -94,8 +94,8 @@ In [CH08 8.3](08_resource_management.md#83-beam-timeline-semantics-mdl-rrm-timel
 | `ADR-<nnnn>` | Design decision | APPD | ADR-0081 |
 | `PRM-<nnn>` | Deviation from a source or a choice it leaves open | APPE or the [registry entry](#063-model-items-versions-and-variants) | PRM-604 |
 | `EXT:<label>` | Decision local to an extension | Plug-in README | `EXT:rule` |
-| `E-<category>`, `W-<category>` | Error or warning class | CH02 and [messages](../user_guide.md#messages-and-troubleshooting) | `E-CFG`, `W-CFGUNKNOWN` |
-| Record token | Event, status or rule in a record | CH02 or [CH12](12_logs_manifest.md). The run's `README.txt` explains the events. | `CFG_WARNING` |
+| `E-<category>`, `W-<category>` | Error or warning class | [CH02](02_system_architecture.md#24b-error-handling) and [messages](../user_guide.md#messages-and-troubleshooting) | `E-CFG`, `W-CFGUNKNOWN` |
+| Record token | Event, status or rule in a record | [CH02](02_system_architecture.md#24b-error-handling) or [CH12](12_logs_manifest.md). The run's `README.txt` explains the events. | `CFG_WARNING` |
 
 ### 0.6.1 Common rules
 
@@ -177,7 +177,7 @@ Use the following fields to determine whether and how a run uses an item.
 | Is the variant available? | `implemented` | `true` means this build includes the variant's code. |
 | Which variant applies if I omit the choice? | `default_variant` | PHAROS uses the named variant. |
 | When does the item apply? | `used_if` | Only active items have this condition. For example, `always` applies to every run and `plugin ALG-DM-v1` requires that plug-in. |
-| Can the variant mark a run [exploratory](../user_guide.md#what-a-change-does-to-the-standing-of-a-run)? | `class` | An omitted class means `STANDARD`, which adds no reason. `VALIDATION` and `EXPERIMENTAL` follow [0.7](#07-parameter-tables). A default variant can be experimental, as in `ALG-MWMR-v1:DOC`. |
+| Can the variant mark a run [exploratory](../user_guide.md#what-a-change-does-to-the-standing-of-a-run)? | `class` | `STANDARD` adds no reason. `VALIDATION` and `EXPERIMENTAL` follow [0.7](#07-parameter-tables). A default variant can be experimental, as in `ALG-MWMR-v1:DOC`. |
 
 **Selecting a variant.** In `[models]`, give the item ID and variant name, as in `MDL-RRM-SEARCH-v1 = "NONE"`. The item must be active. Naming its only variant is valid and adds no entry to the resolved `[models]` table. PHAROS rejects a variant without code, such as `MDL-RRM-TIMELINE-v1:PLANNED`, with `CFG_MODEL_ID`.
 

@@ -576,7 +576,7 @@ s_n=s_{n-1}+\gamma,\qquad x_n=\mathrm{mix64}(s_n),\qquad n=1,2,\ldots
 
 Initialize $`s_0=K`$ except for plug-ins. Each `next()` advances the state first and returns $`x_n`$. For example, from state zero it returns `0xe220a8397b1dcdaf` first [D]. The odd increment visits every state once per $`2^{64}`$ draws, so all streams traverse the same cycle [D].
 
-For a plug-in, `ctx.rng(index)` returns a fresh `RngStream` by value. To obtain its initial state, append the eight bytes of $`K`$ in little-endian order to the ASCII bytes of `PHAROS-PLUGIN-RNG` without a terminator. Compute SHA-256 of that sequence and read digest bytes 0 through 7 as a little-endian unsigned integer (CH02 EQ-02-011).
+For a plug-in, `ctx.rng(index)` returns a fresh `RngStream` by value. To obtain its initial state, append the eight bytes of $`K`$ in little-endian order to the ASCII bytes of `PHAROS-PLUGIN-RNG` without a terminator. Compute SHA-256 of that sequence and read digest bytes 0 through 7 as a little-endian unsigned integer ([CH02 EQ-02-011](02_system_architecture.md#eq-02-011)).
 
 The `draws()` count of a [`Stream`](../../include/pharos/rng.hpp) includes every raw word taken from it, even a word rejected by a transform.
 
@@ -686,7 +686,7 @@ How the other entries are stored does not affect the result.
 
 ### 3.5.5 TV-EXE-002 Purpose keys
 
-[TV-EXE-002](#tv-exe-002) fixes sample purpose tuples and their first two outputs, including examples for global scenario and within-run evaluation keys. Its plug-in row starts at $`K`$, before the CH02 transformation.
+[TV-EXE-002](#tv-exe-002) fixes sample purpose tuples and their first two outputs, including examples for global scenario and within-run evaluation keys. Its plug-in row starts at $`K`$, before the transformation of [CH02 EQ-02-011](02_system_architecture.md#eq-02-011).
 
 ### 3.5.6 TV-EXE-003 Distribution transforms
 
@@ -880,7 +880,7 @@ Apply these source rules to result-affecting code to keep the calculation indepe
 
 Use binary64 for the real arithmetic specified here. $`\mathrm{fl}(x)`$ rounds to nearest with ties to even. Round each operation before the next, preserving parentheses and evaluating operations of equal precedence from left to right. In particular, a product followed by an addition has two roundings. Use a correctly rounded square root. For library functions such as `log` and `exp`, keep the named function and argument order. [TV-EXE-015](#tv-exe-015) checks six square roots.
 
-**Build.** The [Windows presets](../../CMakePresets.json) use Ninja and `cl.exe` with `x64` and `v143,host=x64,version=14.44` marked for external selection. The [build command](../../tools/build/build.ps1) finds the latest Visual Studio installation with the x86/x64 C++ tools and starts its amd64 developer shell. The [flag definitions](../../cmake/SimCompileOptions.cmake) and static C runtime (CRT) selection give the following options.
+**Build.** The [Windows presets](../../CMakePresets.json) use Ninja and `cl.exe` with `x64` and `v143,host=x64,version=14.44` marked for external selection. The [build command](../../tools/build/build.ps1) prefers Visual Studio 2022, otherwise takes the newest installation with the x86/x64 C++ tools, and starts its amd64 developer shell. The [flag definitions](../../cmake/SimCompileOptions.cmake) and static C runtime (CRT) selection give the following options.
 
 | Applies to | Options |
 |---|---|
@@ -1084,7 +1084,7 @@ The [observer](../../src/gui/model/observer_core.cpp) processes commands in orde
 | Next observation for selected track | Match `INIT`, `CONFIRM` or `TRACK` with that track ID. |
 | Stop run | Stop on observing the request, including during a wait. Before an instant use the engine's previous time and step −1. At a step use its time and step number. Return `ABORT_USER` with `STOP_USER`, notify `on_run_ending` and skip the normal run-end stage. |
 
-**Pacing.** At a chosen multiple of real time, the observer waits before each instant until the scaled wall time reaches that instant's simulation time (CH13 EQ-13-008 and EQ-13-009). If the wall-clock lag exceeds 250 ms, the GUI discards the accumulated display lag and continues with the same instant. At maximum speed or while stepping, the observer skips the pacing wait.
+**Pacing.** At a chosen multiple of real time, the observer waits before each instant until the scaled wall time reaches that instant's simulation time ([EQ-13-008](13_gui.md#eq-13-008) and [EQ-13-009](13_gui.md#eq-13-009)). If the wall-clock lag exceeds 250 ms, the GUI discards the accumulated display lag and continues with the same instant. At maximum speed or while stepping, the observer skips the pacing wait.
 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|

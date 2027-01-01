@@ -99,7 +99,7 @@ The benchmark withholds target type and identity (p. 6-1 [P]). A PHAROS policy c
 
 ### 12.1.1 Paths
 
-The manifest's `run.run_id` is the run folder's path relative to the output directory. The command line selects that directory with `--out`. The graphical interface adds a directory named `h` followed by the first 12 hexadecimal digits of the [cell hash](10_scenarios.md#eq-10-003) (`config.hash_cell`) under the selected root (CH13 EQ-13-006).
+The manifest's `run.run_id` is the run folder's path relative to the output directory. The command line selects that directory with `--out`. The graphical interface adds a directory named `h` followed by the first 12 hexadecimal digits of the [cell hash](10_scenarios.md#eq-10-003) (`config.hash_cell`) under the selected root ([CH13 EQ-13-006](13_gui.md#eq-13-006)).
 
 Cell and run indices are decimal numbers padded on the left with zeros to at least five digits. The master seed has no padding.
 
@@ -439,7 +439,7 @@ Each of the 13 run CSV files has a machine-readable [schema](../../schemas/) nam
 | Run manifest | `urn:x-pharos:manifest:1.0` | The `$schema` field in `manifest.json`, fixed by the [run schema](../../schemas/manifest.schema.json) |
 | Campaign manifest | `urn:x-pharos:campaign-manifest:1.0` | The `$schema` field in `campaign_manifest.json`, fixed by the [campaign schema](../../schemas/campaign_manifest.schema.json). The five [campaign CSV tables](#12103-batch_runscsv-batch_cellscsv-batch_pairscsv-batch_capacitycsv-batch_timeseriescsv) have no separate schema files. |
 
-**Reading another version.** [Replay](#12114-replay) and comparison check both version entries for each recognized CSV file. The major number must be `1`. Minor versions may differ. The reader requires a recognized header and matching row widths. For the 125-column `looks.csv` from v1.0.1 it uses that run's `radar.dwell_time_us` for the missing final column and for missing dwell lengths in its events. Under the current `looks.csv` header, an empty or malformed `dwell_us` cell is an error. [Aggregation](#alg-12-5) ignores CSV versions, requires the exact `summary.csv` header and finds fields by name in the other tables it reads. [Resume](#1214-resume) checks neither CSV versions nor headers.
+**Reading another version.** [Replay](#12114-replay) and comparison check both version entries for each recognized CSV file. The major number must be `1`. Minor versions may differ. The reader requires a recognized header and matching row widths. If both version entries of `looks.csv` read `1.0` (125 columns, written by v1.0.1), it uses that run's `radar.dwell_time_us` for the missing final column and for missing dwell lengths in its events. Under the current `looks.csv` header, an empty or malformed `dwell_us` cell is an error. [Aggregation](#alg-12-5) ignores CSV versions, requires the exact `summary.csv` header and finds fields by name in the other tables it reads. [Resume](#1214-resume) checks neither CSV versions nor headers.
 
 ### 12.2.7 File writing and failures
 
@@ -1566,7 +1566,7 @@ The `scenario` settings belong to `INF-CONFIG-v1`, which has no parameters in `m
 
 | Field | Meaning |
 |---|---|
-| `registry.hash` | SHA-256 of the [canonical JSON](10_scenarios.md#eq-10-003) of one object mapping each path `registry/<name>.toml` to the [JSON form](10_scenarios.md#eq-10-002) of that embedded file (CH02 EQ-02-001). |
+| `registry.hash` | SHA-256 of the [canonical JSON](10_scenarios.md#eq-10-003) of one object mapping each path `registry/<name>.toml` to the [JSON form](10_scenarios.md#eq-10-002) of that embedded file ([CH02 EQ-02-001](02_system_architecture.md#eq-02-001)). |
 | `registry.n_entries` | Total embedded entry count, including items unused by the run. |
 | `registry.deviations_doc` | Document-level deviation IDs. The supplied registry gives `[]`. |
 
@@ -2904,7 +2904,7 @@ A [`RowView`](../../src/core/records/row_view.hpp) names the CSV file and presen
 | 5. Resolved inputs | Read `config.resolved.toml` then `scenario.resolved.toml`. For each, compare the byte SHA-256 with `sha256` in the matching `config.files` entry. An unreadable file, missing entry or mismatch gives `CONFIG_FILE`. Other configuration inputs are unnecessary. |
 
 **Building the time axis.** Replay reads both resolved files and every recognized CSV. Even after the folder checks, an unexpected [header](#1221-csv), a row of the wrong width, a missing final LF or an unreadable number can prevent replay.
-Replay also needs saved settings that pass the [validation](10_scenarios.md#1051-validation-stages-and-ordering) of the program in use. If a run of another version has a setting that this validation refuses, the message names the setting, its value and the reason, and the CSV files of the run stay readable.
+Replay also needs saved settings that pass the [validation](10_scenarios.md#1051-validation-stages-and-ordering) of the program in use. If a run of another version fails this validation, the message explains the first error, and the CSV files of the run stay readable.
 The [version rules](#1225-schema-files-and-versions) allow the fixed-duration layout of v1.0.1. The [resolved-file rule](10_scenarios.md#1016-variant-selection-exploratory-flags-and-purpose) supplies `BLAIR` when the archived inputs omit the dwell selector.
 
 Replay takes completed looks from [`looks.csv`](#1251-row-rules), target positions from [`truth.csv`](#1263-truthcsv) and decision holds and reserved search blocks from [`events.csv`](#1232-event-table). `STOP_START` gives the end of a hold in `i1` and `BLOCK_START` the end of a block in `i2`. At `logging.level` = `L3`, replay also shows individual dwells, detections and update positions. For a waiting job, replay shows the final dwell count even before a count revision, and the details of the job mark it as final where a later revision can have set it. At `L2`, the release time, the deadline and the dwell length of the job are the final ones too, with the same mark in the details. The track table shows the deadline and the resulting slack without a mark. Jobs still waiting when a run stopped have no row in `looks.csv`, and the last look before the stop can lack one. At `L3`, replay rebuilds both from their events and leaves the dwell count of a waiting job empty where no event gives it. At `L2`, no file records them, and replay says so. For a selected time interval that extends past the last recorded look, the timeline then gives no idle time, while the Resources page counts the time of a missing last look as idle and says so in a note. The axis ends at the recorded stop time if nonnegative, otherwise at $`T_{end}`$.

@@ -972,7 +972,7 @@ The [model guide](../model_guide.md#39-what-the-evaluator-records) lists the sco
 
 The function `coverage_reason_token` returns `NONE` for code 0 and an empty string for an unknown coverage code.
 
-An in-gate contributor has an empty reason cell. If the look's track is still live after look processing and its bound target is missing from the dwell's contributors, check lifetime first. If the target is alive, apply the dwell recorder rule above and populate range, angles and range rate only when the squared ENU range is at least 1 m².
+An in-gate contributor has an empty reason cell. If the target bound to the look's track is missing from the dwell's contributors, check its lifetime first. The binding still counts when this look ends the track. If the target is alive, apply the dwell recorder rule above and populate range, angles and range rate only when the squared ENU range is at least 1 m².
 
 ### 4.5.5 Relation to elevation ranges in the source
 

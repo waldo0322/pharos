@@ -769,7 +769,7 @@ my policies/
     test_registration.cpp
 ```
 
-Keep run results and other changing files elsewhere. The manifest identifies the folder by a checksum over all its files, except those whose names begin with a dot.
+Keep run results and other changing files elsewhere. The manifest identifies the folder by a checksum over its files, except files and folders whose names begin with a dot.
 
 Use `-Remove outside -Policies $folder` with `new_policy.ps1` to remove the generated policy. For `try_policy.ps1` and `build.ps1`, list all folders on each invocation, for example `-Policies "C:\research\one;D:\two"`. Omitting the option drops all folders, even with `-Incremental`. The build regenerates the joined schema in the build directory.
 

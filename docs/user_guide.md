@@ -132,10 +132,10 @@ To see deadline misses, open `scenarios/scn_overload_demo.toml` via **File** →
 | Workspace | View or tab | What it shows |
 |---|---|---|
 | **Run**, **Results**, **Compare** | **Viewpoint** | **Radar observations** shows what the radar and tracker know. **Analyst view** adds truth and evaluation data. |
-| **Run**, **Track map** | **Plan view (PPI)**, **Range-bearing (B-scope)**, **Bearing-elevation (C-scope)** | The scene around the radar, range against bearing, or elevation against bearing. A track symbol marks an estimate and its ellipse shows estimated uncertainty. |
-| **Run**, **Observations** | **Tracks** | Current estimates. **Predicting (no detection)** means the track continues by prediction. |
-| **Run**, **Observations** | **Events** | Recorded engine actions in order. |
-| **Run**, **Observations** | **Resources** | How the beam time is used. |
+| **Run**, map | **Plan view (PPI)**, **Range-bearing (B-scope)**, **Bearing-elevation (C-scope)** | The scene around the radar, range against bearing, or elevation against bearing. A track symbol marks an estimate and its ellipse shows estimated uncertainty. |
+| **Run**, lists | **Tracks** | Current estimates. **Predicting (no detection)** means the track continues by prediction. |
+| **Run**, lists | **Events** | Recorded engine actions in order. |
+| **Run**, lists | **Resources** | How the beam time is used. |
 | **Results** | **Run summary** | Failures, timing and warnings for the whole run. |
 | **Results** | **Target outcomes** | Which targets failed, when and why. |
 | **Results** | **Recorded tracks** | Which tracks existed and how many observations each received. |
@@ -224,7 +224,7 @@ In a campaign, the first Ctrl+C stops new runs from starting and lets active run
 | Launch method | Run folder below the output root |
 |---|---|
 | `--run` | `<scenario_id>/s<master_seed>-r<run_index>/` |
-| GUI | `h<first 12 configuration-hash digits>/<scenario_id>/s<master_seed>-r<run_index>/` |
+| GUI | `h<first 12 digits of config.hash_cell>/<scenario_id>/s<master_seed>-r<run_index>/` |
 | `--campaign` | `<campaign_id>/c<cell>/r<run_index>/` |
 
 Folder names use at least five digits for the cell and run index. PHAROS writes to a sibling `.tmp` folder, then renames it. Open the final folder.
@@ -701,7 +701,7 @@ For a stopped run, `--run` prints the status, the simulated time in microseconds
 | `CLI_NOT_APPLICABLE`, `CLI_REQUIRED`, `OUTPUT_EXISTS` | Check options and `--out`. To keep a prior single run, choose another output root. |
 | `E-IO OUTPUT_CREATE` | If another PHAROS program is writing this run or campaign, wait for it to finish or choose another output folder. For other lock failures, check write permissions. PHAROS reuses an empty `.lock` file left after a power failure and leaves a file with contents untouched. |
 | `RESUME_MISMATCH` | Check the cell configuration, seed, run index, executable and registry. Use the original combination to resume or a fresh output root for a changed experiment. |
-| Partial report, replay refused or pair unavailable | Open the individual run folder. Check `DONE`, manifest checksum, status, recording level and files. If this version refuses a saved setting, the replay message gives the setting, its value and the reason. Pair two `OK` runs with the same scenario ID, seed and run index. |
+| Partial report, replay refused or pair unavailable | Open the individual run folder. Check `DONE`, manifest checksum, status, recording level and files. If the saved settings or targets fail the checks of this version, the replay message explains the first error. Pair two `OK` runs with the same scenario ID, seed and run index. |
 | Empty metric, gaps or disappearing track | Check viewpoint, filters, recording level, sample count and scoring cutoff. Inspect `tracks.csv`, target outcome and live-history notice. |
 | Requested speed exceeds actual speed | Even at **Maximum**, simulation and recording take wall-clock time. Compare runs in simulated time. |
 

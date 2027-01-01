@@ -75,7 +75,7 @@ The ECEF fields are `p_ecef_m`, `v_ecef_mps` and `a_ecef_mps2`. In ENU replace `
 
 ### 5.1.3 Query API
 
-The sensor and evaluator read truth through [`ITargetSim`](../../src/world/target/target_api.hpp) (CH02 2.4.2).
+The sensor and evaluator read truth through [`ITargetSim`](../../src/world/target/target_api.hpp) ([CH02 2.4.2](02_system_architecture.md#242-world-interfaces)).
 
 - `target_count()` counts all targets. The simulator owns the fixed `target_ids()` span, which lists them in strictly increasing order, including those yet to spawn and those already stopped. IDs can have gaps.
 - `lifetime(id)` returns `t_spawn_us` and `t_stop_us`. Both `query_enu(id,t)` and `query(id,t)` set `alive` exactly on $`[t_{\rm sp},t_f)`$. Before spawn they return the motion at spawn. At and after stop they return the motion at stop.

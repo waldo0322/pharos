@@ -249,7 +249,7 @@ The [sensor test](../tests/unit/radar/test_mc.cpp) places a target 100 km away a
 | 3 | `BLAIR-OR` | 1 | 2 | 15 | 0.713827 | 0.714053 |
 | 4 | `NCI` | 0 | 5 | 6 | 0.560335 | 0.559831 |
 
-A [joint test](../tests/unit/radar/radar_test_util.hpp) of the five counts gave p = 0.484969, above the cutoff of 0.01. The differences are consistent with sampling variation.
+A [joint test](../tests/vvstat/vvstat_tests.cpp) of the five counts gave p = 0.484969, above the cutoff of 0.01. The differences are consistent with sampling variation.
 
 A [larger test](../tests/unit/app/test_harness_vv.cpp) compared sensor rates with PHAROS probabilities in 102 cases of 200,000 looks each. It covered Swerling 3 and 4, 50 to 130 km and one to five dwells. Two cases used offsets of half and one full one-way beamwidth. The lowest of four joint p-values was 0.6344.
 
@@ -302,7 +302,7 @@ From confirmation onward, both filters are scored against truth at the same time
 | T5 | 3,759 | 0.863 [0.842, 0.883] | 0.823 [0.799, 0.856] |
 | T6 | 3,760 | 0.658 [0.634, 0.683] | 0.549 [0.505, 0.600] |
 
-**The overall advantage of PHAROS came mainly from startup.** The stock filter starts with the first detection (`initekfimm`) and updates with each later detection, even before confirmation. PHAROS [fits position and velocity](model_guide.md#how-a-track-starts-and-ends) using the initial cue and eight position measurements. The first 10 s accounted for 50% to 86% of the stock filter's summed squared velocity error. Excluding them gave velocity ratios of 1.02 to 1.40 and position ratios of 0.95 to 1.07.
+**The overall advantage of PHAROS came mainly from startup.** The stock filter starts with the first detection without an [angle warning](spec/06_radar_sensor_model.md#eq-06-052) (`initekfimm`) and updates with each later detection, even before confirmation. If a later detection has this warning, it uses the range alone. PHAROS [fits position and velocity](model_guide.md#how-a-track-starts-and-ends) using the initial cue and eight position measurements. The first 10 s accounted for 50% to 86% of the stock filter's summed squared velocity error. Excluding them gave velocity ratios of 1.02 to 1.40 and position ratios of 0.95 to 1.07.
 
 **During maneuvers the stock filter had lower velocity RMSE on all six trajectories and lower position RMSE on all except T6.** On T1 during maneuvers, velocity RMSE was 21.9 m/s for the stock filter and 36.5 m/s for PHAROS. In [accuracy.csv](../results/VALIDATION/accuracy.csv), `sim` denotes PHAROS and `B` the stock filter. The `manoeuvre` rows cover looks with true acceleration above 5 m/s². None occurred in the first 10 s.
 

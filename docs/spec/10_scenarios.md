@@ -1822,7 +1822,7 @@ The [rule list](#1052-rule-list) gives the possible classes and texts for each r
 | File | `<path>:<line>:<column>` where a position is available. Use forward slashes and a path relative to the package folder if inside it, otherwise relative to the scenario folder if inside that folder, otherwise the file name. A campaign file uses its own folder as the second base. An unsaved scenario uses `<unsaved>`. |
 | File position | Line and UTF-8 byte column both start at 1. A key uses the first byte of its last component, including inside an inline table. Array items with their own findings can instead use the item position. |
 | S0 | Syntax errors use the parser position. Forbidden values use the key or array element with its indexed path when available. The value field is `-`. A malformed option value uses its option source and path, with `--set value: ` before the explanation. |
-| Command argument | Command-line errors (CH02 2.5.3) use `argv#<n>` for the argument position and `-` for path and value. |
+| Command argument | Command-line errors ([CH02 2.5.3](02_system_architecture.md#253-grammar-and-validation)) use `argv#<n>` for the argument position and `-` for path and value. |
 | Assignment | `--set#<q>` for the option occurrence or `campaign:c<cell>` for a cell assignment, with no zero padding. |
 | Missing field | For a target or group use its element. For a class or plug-in class use its table, otherwise `registry`. For a conditional metadata field use the metadata table. Missing campaign fields use the enclosing table, or the campaign file without a position if the table is absent. Other missing global keys use `registry`. |
 | S3 scenario or group | The whole scenario uses the scenario file at `1:1` with path `-`. A group uses the position of its `[[target_group]]` header and path `target_group[<name>]`. Both use `-` as the value. |
@@ -2390,7 +2390,7 @@ The [campaign manifest](12_logs_manifest.md#12102-campaign_manifestjson) links e
 
 ### 10.9.1 Test vectors
 
-The [vector tests](../../tests/unit/tv/test_tv_vectors.cpp) read the linked TOML files. `--verify vectors` runs the `engine` cases. [TV-SCN-009](#tv-scn-009) uses [test hooks](../../tests/unit/tv/test_tv_hooks.cpp) and [TV-SCN-017](#tv-scn-017) uses test plug-ins. [TV-SCN-007](#tv-scn-007) is a unit test with its inputs in the test file. The TV-ARC rows cover related checks from CH02.
+The [vector tests](../../tests/unit/tv/test_tv_vectors.cpp) read the linked TOML files. `--verify vectors` runs the `engine` cases. [TV-SCN-009](#tv-scn-009) uses [test hooks](../../tests/unit/tv/test_tv_hooks.cpp) and [TV-SCN-017](#tv-scn-017) uses test plug-ins. [TV-SCN-007](#tv-scn-007) is a unit test with its inputs in the test file. The TV-ARC rows cover related checks from [CH02 2.12](02_system_architecture.md#212-test-vectors-and-test-index).
 
 | ID | What it checks | Tolerance | File and tag |
 |---|---|---|---|
