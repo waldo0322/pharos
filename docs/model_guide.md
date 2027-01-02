@@ -269,14 +269,14 @@ $$
 
 Here $\hat P_D$ is the estimated detection probability for this look and $P_G=0.99$ is the assumed probability of assigning a target detection to the track. The more likely a detection seemed, the more a missed detection reduces $p$.
 
-After a hit with false alarms off, suppose the first miss comes 1 s later. How many consecutive misses bring $p$ below 0.1 if $\hat P_D$ stays fixed and no other updates or deletion rules intervene?
+After a hit with false alarms off, suppose the first missed detection comes 1 s later. How many consecutive missed detections bring $p$ below 0.1 if $\hat P_D$ stays fixed and no other updates or deletion rules intervene?
 
 | Assumed $\hat P_D$ | 0.99 | 0.90 | 0.70 | 0.50 |
 |---|---:|---:|---:|---:|
-| Misses to deletion, repeats every 1 s | 3 | 5 | 8 | 14 |
-| Misses to deletion, repeats every 0.1 s | 3 | 5 | 9 | 15 |
+| Missed detections to deletion, repeats every 1 s | 3 | 5 | 8 | 14 |
+| Missed detections to deletion, repeats every 0.1 s | 3 | 5 | 9 | 15 |
 
-Shortening the repeat interval tenfold barely changes the count because each miss reduces $p$ even when little time has passed. At $\hat P_D=0.99$, misses at 1.0, 1.1 and 1.2 s after the hit end the track just 0.2 s after the first miss. If the first miss comes 0.1 s after the hit and all looks stay 0.1 s apart, the fourth miss ends the track 0.3 s after the first.
+Shortening the repeat interval tenfold barely changes the count because each missed detection reduces $p$ even when little time has passed. At $\hat P_D=0.99$, missed detections at 1.0, 1.1 and 1.2 s after the hit end the track just 0.2 s after the first of them. If the first one comes 0.1 s after the hit and all looks stay 0.1 s apart, the fourth ends the track 0.3 s after the first.
 
 ### Detection probability estimate
 
@@ -353,7 +353,7 @@ The table relates each change to the policy's choices and the [run records](user
 |---|---|---|
 | Revisit timing | L1 sets the window and L2 orders jobs. Compare [predicted uncertainty](#state-estimate-and-covariance) at possible starts. | In `looks.csv`, compare `dwell_us`, release, start and pointing error. In `dwells.csv`, check whether the target was inside the gate. |
 | Dwells per look | Compare `plan_pd` for two counts. Another dwell can improve detection and angular precision but occupies the antenna longer. | Check [measurement](#36-the-measurement) uncertainty and other tracks' revisit intervals. Extra dwells cannot recover an echo from a target outside the gate throughout the look. |
-| Consecutive missed detections | L1 decides whether to retry when the completion hook reports a miss. L1 can shorten the next interval down to $T_{\min}$ as [existence probability](#existence-probability) falls. | Follow `detected`, `pd_hat_used` and `p_exist` in `looks.csv`. Compare the deletion time with the target's first failure. |
+| Consecutive missed detections | L1 decides whether to retry when the completion hook reports a missed detection. L1 can shorten the next interval down to $T_{\min}$ as [existence probability](#existence-probability) falls. | Follow `detected`, `pd_hat_used` and `p_exist` in `looks.csv`. Compare the deletion time with the target's first failure. |
 | Maneuver | Compare the [mode probabilities](#imm-mode-probabilities), estimated acceleration and [innovation](#normalized-innovation) with the track's recent history. | Around an update that raises the CT weight, compare the preceding and following revisit intervals. Check the turn against truth. |
 | Coverage and competing work | [Coverage](#radar-constants-and-planning-services) limits when a target can be observed. Serving search sooner cannot advance its cue. L2 can change the wait after the cue and L3 can change the number of tracks in service. | Compare cue and confirmation times in `targets.csv` and search occupancy in [Deadlines, revisit timing and beam demand](user_guide.md#deadlines-revisit-timing-and-beam-demand). |
 
@@ -398,7 +398,7 @@ The [registry](../registry/) describes the variants and their assumptions. [`--l
 
 **A target supplies at most one cue.** Neither failed initiation nor deletion leads to reacquisition.
 
-**A merged return can update only one track.** The default sensor cannot separate echoes in the same bin. With closely spaced parallel targets, the upper confidence bounds on added failures and track swaps (a track changing from one target to another) exceeded their [limits](../registry/trk.toml) in some paired tests of the default association gate. [`OWN-ECHO`](#own-echo) removes this source of interference. The [swap counter](spec/11_evaluation_metrics.md#eq-11-005) can still change when estimated positions cross.
+**A merged return can update only one track.** The default sensor cannot separate echoes in the same bin. With one target initially 200 to 760 m behind the other, the upper confidence bounds on added failures and track swaps (a track changing from one target to another) exceeded their [limits](spec/14_verification_validation.md#14512-gate-confirmation-runs) in some paired tests of the default association gate. [`OWN-ECHO`](#own-echo) removes this source of interference. The [swap counter](spec/11_evaluation_metrics.md#eq-11-005) can still change when estimated positions cross.
 
 The effect of these simplifications and those below on policy comparisons is **not measured** in the published experiments. [What is not validated](validation.md#what-is-not-validated)
 

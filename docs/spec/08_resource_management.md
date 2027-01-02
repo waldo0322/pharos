@@ -422,7 +422,7 @@ The **idle flag** allows one notification per uninterrupted idle interval. It st
 2. Set `FREE`, set the busy end to $`t`$, clear the running ID and set `DONE`. Emit `LOOK_END`, write the [job record](#852-late-jobs-and-records), then emit `DEADLINE_MISS` only for positive lateness.
 3. For `SEARCH`, create the cell's successor by [Algorithm 8.7](#alg-8-7).
 
-[CH03 3.4](03_execution_semantics.md#34-one-closed-loop-cycle) gives the order of the sensor return, tracking and [completion hooks](#86a2-hooks-and-timing). The policy decides [whether to request another look after a miss](#mdl-rrm-relook-v1).
+[CH03 3.4](03_execution_semantics.md#34-one-closed-loop-cycle) gives the order of the sensor return, tracking and [completion hooks](#86a2-hooks-and-timing). The policy decides [whether to request another look after a missed detection on a `TRACK` job](#mdl-rrm-relook-v1).
 
 <a id="alg-8-8"></a>
 **Algorithm 8.8 START_STOP**
@@ -1547,7 +1547,7 @@ For example, these are the entries at $`P_{fa}=10^{-6}`$ and $`k_{max}=5`$ (both
 <a id="mdl-rrm-relook-v1"></a>
 ### MDL-RRM-RELOOK-v1 Policy response to a missed detection
 
-The tracker reports `LookOutcome.detected = false` to the [completion hook](#86a2-hooks-and-timing) when it assigns no detection to the observed track. For a track still in service, L1 decides whether to look again. The host creates, moves or removes no job in response to the miss.
+The tracker reports `LookOutcome.detected = false` to the [completion hook](#86a2-hooks-and-timing) when it assigns no detection to the observed track. For a track still in service, L1 decides whether to look again. The host creates, moves or removes no job in response to the missed detection.
 
 For example, suppose a look starts at $`s_q=2{,}000{,}000`$ µs and finishes at 2,001,000 µs with no detection. With $`T_{min}=100{,}000`$ µs and no pending job, L1 can request one dwell in `EXPLICIT` mode with release $`s_q+T_{min}=2{,}100{,}000`$ µs and a deadline of its choice, say 2,200,000 µs. This is the earliest release allowed by the [spacing rule](#eq-08-002). [Dispatch](#eq-08-004) determines the actual start.
 
@@ -1556,14 +1556,14 @@ For example, suppose a look starts at $`s_q=2{,}000{,}000`$ µs and finishes at 
 | Field | Specification |
 |---|---|
 | Variants | `NOMINAL` leaves the next request to the policy [A]. |
-| Domain and errors | A missed `TRACK` look. Any new request is subject to the [usual checks](#822-creation-constraints). |
+| Domain and errors | A missed detection on a `TRACK` look. Any new request is subject to the [usual checks](#822-creation-constraints). |
 | Code | [host.cpp](../../src/control/plugin_host/host.cpp) |
 | Tests | [TST-RRM-025](#tst-rrm-025) |
 | Sources | [Kirubarajan et al. (1998)](C_references.md#kirubarajan1998immpdaf), sec. II-E, p. 1122, give a 0.1 s revisit after a scan without a measurement [P]. This matches the default $`T_{min}`$. |
 
 | ID | Requirement | Acceptance | Test |
 |---|---|---|---|
-| <a id="req-rrm-030"></a>REQ-RRM-030 | After a missed tracking look, the queue shall contain exactly the jobs left by the policy. | With no request the queue is empty. With one pending request its ID, release, deadline, dwell count and optional expiry agree with the policy actions. | [test_manager.cpp](../../tests/unit/rrm/test_manager.cpp) and [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[TST-RRM-025]` |
+| <a id="req-rrm-030"></a>REQ-RRM-030 | If the track stays in service after a missed detection on a `TRACK` look, the queue shall contain exactly the jobs left by the policy. | With no request the queue is empty. With one pending request its ID, release, deadline, dwell count and optional expiry agree with the policy actions. | [test_manager.cpp](../../tests/unit/rrm/test_manager.cpp) and [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[TST-RRM-025]` |
 
 ## 8.12 Host jobs and track management (MDL-RRM-HOSTJOB-v1)
 
@@ -1851,7 +1851,7 @@ In configuration stage S2 ([8.6.3](#863-prohibited-actions-and-policy_may_change
 | <a id="req-rrm-041"></a>REQ-RRM-041 | S2 shall call `validate_of` for each registered entry whose permission call succeeds and reject the configuration on a call failure, invalid message or returned error. | Exact diagnostics in [TV-RRM-030](#tv-rrm-030), including `CFG_PLUGIN` for a 201-byte warning. Valid warnings precede the returned error. | [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[TST-RRM-026]`, [test_plugins.cpp](../../tests/unit/config/test_plugins.cpp) `[config][plugins]` |
 | <a id="req-rrm-042"></a>REQ-RRM-042 | The host shall select the dwell length of a tracking job from the predicted range when it creates the job, and select it again only when an accepted update changes the effective release ([8.1.1](#eq-08-001)). | Durations and costs equal to the rule for the predicted range at $`\max(r_J,t)`$ on both sides of a transition. No change after a new count, deadline or latest start, a clamped release, a wait or a new estimate. | [test_dwell_length.cpp](../../tests/unit/rrm/test_dwell_length.cpp) `[dwell_length]` |
 
-### 8.16.4 Required tests (defined in CH14)
+### 8.16.4 Required tests
 
 | ID | What it checks | Tolerance | File and tag |
 |---|---|---|---|
@@ -1875,5 +1875,5 @@ In configuration stage S2 ([8.6.3](#863-prohibited-actions-and-policy_may_change
 | <a id="tst-rrm-019"></a>TST-RRM-019 | [Variant costs](#tv-rrm-005), [split holds](#tv-rrm-016), [merged reports](#tv-rrm-026) and invariance under wall-clock delays | Exact | [test_overhead.cpp](../../tests/unit/rrm/test_overhead.cpp) `[rrm][tv]`, [test_rows.cpp](../../tests/unit/rrm/test_rows.cpp) `[TST-RRM-019]`, [test_integration.cpp](../../tests/unit/app/test_integration.cpp) `[TST-RRM-019]` |
 | <a id="tst-rrm-021"></a>TST-RRM-021 | Elapsed sums at selected horizons, partial holds and blocks, pending time, cancellation in live utilization and deletion history | Exact | [test_manager.cpp](../../tests/unit/rrm/test_manager.cpp) `[rrm]`, [test_timeline.cpp](../../tests/unit/rrm/test_timeline.cpp) `[rrm][tv]`, [test_overhead.cpp](../../tests/unit/rrm/test_overhead.cpp) `[rrm][tv]` |
 | <a id="tst-rrm-022"></a>TST-RRM-022 | Resource-manager preconditions, resolver grid, layer and permission diagnostics and a separate host check of invalid `policy.order` | Exact | [test_job_rules.cpp](../../tests/unit/rrm/test_job_rules.cpp) `[rrm]`, [test_model_rules.cpp](../../tests/unit/config/test_model_rules.cpp) `[config][rules]`, [test_plugins.cpp](../../tests/unit/config/test_plugins.cpp) `[config][plugins]`, [test_policy_api.cpp](../../tests/unit/rrm/test_policy_api.cpp) `[rrm][policy]` |
-| <a id="tst-rrm-025"></a>TST-RRM-025 | Scripted layer actions, reports, counters and views in [TV-RRM-025](#tv-rrm-025) through [TV-RRM-028](#tv-rrm-028), pending views, dwell changes, `RadarView` values and the queue after a miss | Exact | [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[TST-RRM-025]`, [test_manager.cpp](../../tests/unit/rrm/test_manager.cpp) `[TST-RRM-025]` and [test_overhead.cpp](../../tests/unit/rrm/test_overhead.cpp) `[TST-RRM-025]` |
+| <a id="tst-rrm-025"></a>TST-RRM-025 | Scripted layer actions, reports, counters and views in [TV-RRM-025](#tv-rrm-025) through [TV-RRM-028](#tv-rrm-028), pending views, dwell changes, `RadarView` values and the queue after a missed detection | Exact | [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[TST-RRM-025]`, [test_manager.cpp](../../tests/unit/rrm/test_manager.cpp) `[TST-RRM-025]` and [test_overhead.cpp](../../tests/unit/rrm/test_overhead.cpp) `[TST-RRM-025]` |
 | <a id="tst-rrm-026"></a>TST-RRM-026 | [Static validation](#tv-rrm-030) and independent checks of access, floating-point controls and message order | Exact | [test_plugin_api.cpp](../../tests/unit/rrm/test_plugin_api.cpp) `[TST-RRM-026]`, [test_plugins.cpp](../../tests/unit/config/test_plugins.cpp) `[config][plugins]` |

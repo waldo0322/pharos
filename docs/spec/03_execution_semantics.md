@@ -1043,7 +1043,7 @@ For `REJECTED` the manifest has `results: null` and `DONE` has an empty `result_
 
 ### 3.8.5 Reproducibility grades
 
-For both grades fix the resolved inputs, $`M`$ and $`r`$. A *golden* is a saved reference for a run. The [binary package](../user_guide.md) omits golden fixtures. Use both grades as acceptance criteria [A] to distinguish machine changes from rebuilds (ADR-0037). [Repeatability on the same platform and build](../user_guide.md#determinism-and-reproducibility) does not establish either grade.
+For both grades fix the resolved inputs, $`M`$ and $`r`$. A *golden* is a saved reference for a run. The [binary package](../user_guide.md) omits golden fixtures. Use both grades as acceptance criteria [A] to distinguish machine changes from rebuilds (ADR-0037). [Repeatability on the same platform and build](../user_guide.md#determinism-and-reproducibility) does not establish either grade. [Section 14.6.4](14_verification_validation.md#1464-determinism-crn-and-cross-build-reproducibility) lists the tests of repeatability.
 
 | Grade | What stays the same | What must match | Public check |
 |---|---|---|---|
@@ -1582,7 +1582,7 @@ Each vector links to the inputs, expected outputs and generator metadata. The [t
 | <a id="tv-exe-015"></a>[TV-EXE-015](../../tests/vectors/TV-EXE-015.toml) | Square roots evaluated at run time | Exact | [bind_exe.cpp](../../tests/harness/bindings/bind_exe.cpp) `[TV][EXE][engine]` |
 | <a id="tv-exe-016"></a>[TV-EXE-016](../../tests/vectors/TV-EXE-016.toml) | Standardized mean and variance errors, scaled Kolmogorov–Smirnov distance where requested, and pass flags | Absolute `1e-6` for statistics, exact flags | [bind_exe.cpp](../../tests/harness/bindings/bind_exe.cpp) `[TV][EXE][engine]` |
 
-### 3.11.2 Required tests (defined in CH14)
+### 3.11.2 Required tests
 
 The table pairs each objective with the part that the public tests check. Select cases by the tags in the last column.
 

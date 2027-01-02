@@ -356,7 +356,7 @@ At an exact transition the shorter dwell suffices. Use [EQ-06-092](#eq-06-092) w
 
 - The 500 µs step adds about 75 km of reach. Above the minimum, rounding up costs less than one step per dwell. A target moving radially at 600 m/s crosses that distance in about 125 s [D], although prediction errors near a boundary can change the length on successive looks.
 - At long range [received power](#eq-06-007) falls with the inverse fourth power of true range. The 2 ms maximum ends reception at about 285.8 km to bound the cost of distant looks. Detection near this limit depends on the target and dwell count. At 281 km, a 10 m² target gives detection probabilities of 0.232 with one dwell and 0.771 with five. At 5 m², five give 0.485 [D]. These [detection probabilities](#eq-06-064) assume one occupied bin, mean cross sections as stated, `SW3`, `NCI`, the `PUBLISHED` link constant, unit pattern gain, no other loss and false-alarm probability $`10^{-6}`$.
-- The 5 km margin adds 33.36 µs before rounding [D]. At 132 km it moves the dwell from 1 to 1.5 ms. Allowing 775 m for the far half of the default range gate leaves about 4.2 km for outward motion and prediction error, or about 7 s at 600 m/s with no other error. These 7 s run from the time for which the range is predicted to the start of the last dwell, so they include waiting, switching and the earlier dwells of the look. Above 280.762 km the cap cuts into the margin. The gate is tested separately, so a delayed look can still miss.
+- The 5 km margin adds 33.36 µs before rounding [D]. At 132 km it moves the dwell from 1 to 1.5 ms. Allowing 775 m for the far half of the default range gate leaves about 4.2 km for outward motion and prediction error, or about 7 s at 600 m/s with no other error. These 7 s run from the time for which the range is predicted to the start of the last dwell, so they include waiting, switching and the earlier dwells of the look. Above 280.762 km the cap cuts into the margin. The sensor checks the gate separately, so a delayed look can still yield no detection.
 
 `SEARCH` uses the shortest dwell and reserved blocks use its time grid. Neither generates echoes. For potential coverage outside a look, use the longest dwell ([CH04 4.5.3](04_coordinates_earth.md#eq-04-038)).
 
@@ -2224,7 +2224,7 @@ The registry and tests refer to the sensor's approximations and their effects by
 
 [Finding a test](../validation.md#finding-a-test) explains the selectors. The [radar tests](../../cmake/units/radar.cmake) include a separate Monte Carlo (MC) suite selected with `[mc]`. Tolerances are absolute unless marked relative.
 
-For MC tests the final $`p`$-value must exceed 0.01. A band is the allowed deviation before the test measures the excess in standard errors. The joint rate test uses EQ-14-008. When a case combines several $`p`$-values it takes the minimum times their count, capped at one.
+For MC tests the final $`p`$-value must exceed 0.01. A band is the allowed deviation before the test measures the excess in standard errors. The joint rate test uses [EQ-14-008](14_verification_validation.md#eq-14-008). When a case combines several $`p`$-values it takes the minimum times their count, capped at one.
 
 | ID | What it checks | Tolerance | File and tag |
 |---|---|---|---|
@@ -2240,7 +2240,7 @@ For MC tests the final $`p`$-value must exceed 0.01. A band is the allowed devia
 | <a id="tv-rad-010"></a>TV-RAD-010 | Steering gain at 60° | 0.0001 dB one way and 0.001 dB two ways. Zero pointing loss at beam center. | [test_pattern.cpp](../../tests/unit/radar/test_pattern.cpp) `[TV-RAD-010]` |
 | <a id="tv-rad-011"></a>TV-RAD-011 | Monopulse secants over the one-way beamwidth and broadside center derivative | 0.001 rad⁻¹, also 0.002 relative for secants against $`48\cos x_p`$. | [test_pattern.cpp](../../tests/unit/radar/test_pattern.cpp) `[TV-RAD-011]` |
 | <a id="tv-rad-012"></a>TV-RAD-012 | First sidelobe position, levels, SNR and SW3 $`P_d`$ | 0.00005°, 0.001 dB and $`10^{-6}`$ in probability. | [test_pattern.cpp](../../tests/unit/radar/test_pattern.cpp) `[TV-RAD-012]` |
-| <a id="tv-rad-013"></a>TV-RAD-013 | Projected cosine, one-way gain and comparison with `phased.URA` directivity changes | $`10^{-6}`$ for cosine, 0.0001 dB for rounded gains and changes, 0.1 dB across models. | [test_pattern.cpp](../../tests/unit/radar/test_pattern.cpp) `[TV-RAD-013]`, [test_matlab_oracle.cpp](../../tests/unit/radar/test_matlab_oracle.cpp) `[TV-RAD-013]` |
+| <a id="tv-rad-013"></a>TV-RAD-013 | Projected cosine and one-way gain. A separate test compares $`10\log_{10}(\cos\theta_0)`$ with `phased.URA` directivity changes in dB. | $`10^{-6}`$ for cosine, 0.0001 dB for rounded gains and changes, 0.1 dB across models. | [test_pattern.cpp](../../tests/unit/radar/test_pattern.cpp) `[TV-RAD-013]`, [test_matlab_oracle.cpp](../../tests/unit/radar/test_matlab_oracle.cpp) `[TV-RAD-013]` |
 | <a id="tv-rad-014"></a>TV-RAD-014 | Doppler response, sign of loss, residual speed and zero-delay cut | 0.0001 dB, exact unity at match, $`10^{-6}`$ for rounded magnitude and 0.000331 against `ambgfun`. | [test_range_doppler.cpp](../../tests/unit/radar/test_range_doppler.cpp) `[TV-RAD-014]`, [test_matlab_oracle.cpp](../../tests/unit/radar/test_matlab_oracle.cpp) `[TV-RAD-014]` |
 | <a id="tv-rad-015"></a>TV-RAD-015 | 25 thresholds and reconstructed upper tails | $`10^{-12}`$ relative, $`5\times10^{-7}`$ for rounded thresholds, exact negative log at $`k=1`$ and 0.00005 dB for the single dB example. | [test_detect_pd.cpp](../../tests/unit/radar/test_detect_pd.cpp) `[TV-RAD-015]` |
 | <a id="tv-rad-016"></a>TV-RAD-016 | Single-dwell SW1 and SW3 closed forms and series | $`10^{-8}`$. | [test_detect_pd.cpp](../../tests/unit/radar/test_detect_pd.cpp) `[TV-RAD-016]` |
@@ -2273,7 +2273,7 @@ For MC tests the final $`p`$-value must exceed 0.01. A band is the allowed devia
 | <a id="tv-rrm-019"></a>TV-RRM-019 | Waveform and timing in jobs, radar view and dwell commands | Waveform 8 exactly and exact times in µs. | [test_job_rules.cpp](../../tests/unit/rrm/test_job_rules.cpp) `[rrm][tv]` |
 | <a id="tv-scn-016"></a>TV-SCN-016 | Default look rule, benchmark preset and waveform selection | Exact variants, waveform 8 and rejection of ID 7 with `CFG_RANGE`. | [test_validate.cpp](../../tests/unit/config/test_validate.cpp) `[TV-SCN-016]` |
 
-### 6.15.2 Test index (definitions belong to CH14)
+### 6.15.2 Test index
 
 The Tolerance column links to the requirements that give each group's acceptance criteria. Only bracketed tags are test selectors.
 

@@ -381,7 +381,7 @@ A confirmed track acts like a recurring task with a band-dependent period and an
 
 For later jobs the static rule gives the period and dwell count to the simulator, called the host. Under `DEFER-MINREV`, the next release is the latest of the preceding job's effective deadline, its finish and its start plus the minimum revisit interval. A late finish or a start less than one minimum revisit interval before the deadline delays the next release. Dispatchers using the same table can therefore produce different revisit intervals.
 
-Calibration sets the band periods without a simulation. The design period $T_0$ (`target_period_us`) is the intended mean time between detections. If a look at the design point detects the design target with probability $P_j$, looks spaced by $T_0 P_j$ give one detection per $T_0$ on average.
+[Calibration](spec/15_experiment_protocol.md#inf-edfcal-v1) sets the band periods without a simulation. The design period $T_0$ (`target_period_us`) is the intended mean time between detections. If a look at the design point detects the design target with probability $P_j$, looks spaced by $T_0 P_j$ give one detection per $T_0$ on average.
 
 The design point is each band's far edge, up to the shortest dwell's receive limit of 135,865.94 m in the supplied calibrations. Calibration computes the per-dwell signal-to-noise ratio (SNR) there for a 1 m² design radar cross section at broadside (perpendicular to the radar face). The look rule combines dwell returns or accepts a detection from any dwell. It determines $P_j$ together with the SNR, dwell count, fluctuation model and false-alarm probability. Let $T_{\min}$ be the larger of the table minimum (100 ms) and the minimum revisit interval (`radar.min_set_interval_us`, default 100 ms). The design period must be at least $T_{\min}$. The band period is
 
@@ -619,7 +619,7 @@ The `PER_CLASS_MAX` row has no interval. Unless the cell is `INVALID`, this row 
 
 ### Reproduce the paper tables
 
-The PHAROS paper reports two campaigns. `EXP-ALG-LADDER-PAPER` disables search and `EXP-ALG-SCHED-PAPER` schedules it. Each crosses six policies with 100, 200, 300, 400 and 500 targets. With seed `20270601` and run index values 0–29, each campaign has 900 runs, 1,800 in total. Four policies share the static revisit table. **VKB+EDF** and **WB+EDF** set their own periods. The arm `Static-EDF` appears as **Static+EDF** in the paper. [Paper citation](../README.md#citation)
+The PHAROS paper reports [two campaigns](spec/15_experiment_protocol.md#1537a-reduced-paper-campaigns). `EXP-ALG-LADDER-PAPER` disables search and `EXP-ALG-SCHED-PAPER` schedules it. Each crosses six policies with 100, 200, 300, 400 and 500 targets. With seed `20270601` and run index values 0–29, each campaign has 900 runs, 1,800 in total. Four policies share the static revisit table. **VKB+EDF** and **WB+EDF** set their own periods. The arm `Static-EDF` appears as **Static+EDF** in the paper. [Paper citation](../README.md#citation)
 
 The [v1.0.0 paper archive](../results/EXP-PAPER) holds the derived tables, `exclusions.csv` (eligibility), `files.csv` (inventory) and `provenance.txt` (source, executable and checksums). Follow the [reproduction instructions](../README.md#reproduce-the-paper-results) to run and audit both campaigns. Choose the reference table for your release.
 
@@ -629,6 +629,12 @@ The [v1.0.0 paper archive](../results/EXP-PAPER) holds the derived tables, `excl
 ## Determinism and reproducibility
 
 Repeating a completed run with the same platform, build, resolved inputs, seed and run index reproduces its result hash. Pacing, recording level and campaign worker count do not affect it. The GUI and command line share the run function, integer-microsecond clock and random draws keyed by purpose, entity and sample index.
+
+To repeat a run, pass its `config.resolved.toml` to `--run` with a new output root. The file holds the settings, seed and run index. For example, this command repeats the single run shown under [The command line](#the-command-line). Then compare `result_hash` in the two `DONE` files.
+
+```powershell
+& $exe --run out/first/SCN-BLAIR-T1/s1996-r00000/config.resolved.toml --out out/repeat
+```
 
 **Reusing v1.0.1 inputs.** When you run `config.resolved.toml` (`CONFIG`) or `scenario.resolved.toml` (`FULL`) without a dwell selector in any input or override, PHAROS uses `BLAIR` and the file's own `radar.dwell_time_us`. Both resolved outputs record the chosen rule. The setup page leaves the files of a run as they are and saves your changes as a copy, which also names `BLAIR`. This copy is an ordinary scenario. It names no presets, because the resolved file already holds their values, and its targets are checked like targets written by hand, so each of them must enter the coverage. Replay uses the same fixed length for a v1.0.1 `looks.csv` without `dwell_us`.
 
@@ -674,7 +680,7 @@ Get-Content "$run/DONE"
 - *Checkout.* Table calibration needs the source tree and Python. A spot check of the paper runs also needs a PHAROS executable.
 - *Build.* Compile the source to run the unit tests.
 - *MATLAB.* `tools/exp/tracker_replay.m` replays extracted measurements through a stock tracking filter in MATLAB R2026b with the Sensor Fusion and Tracking Toolbox.
-- *Recorded.* `tests/unit/radar/tv_rad_matlab_data.hpp` contains MATLAB detection probabilities for direct comparison and names the external scripts that generated them.
+- *Recorded.* `tests/unit/radar/tv_rad_matlab_data.hpp` contains MATLAB detection probabilities for direct comparison.
 
 In `results/VALIDATION`, measured results are archived v1.0.0 records. `unit_tests.txt`, `verify_vectors.txt`, `ctest_summary.txt` and `paper_rehash.txt` contain v1.1.0 output. [Validation records](../results/VALIDATION) · [Validation and verification report](validation.md#summary-of-the-checks)
 

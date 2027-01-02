@@ -837,7 +837,7 @@ Otherwise repeat [EQ-07-032](#eq-07-032) in increasing mode order with each mode
 
 For both mode-based forms also accumulate the mixture density $`\bar N`$ of [EQ-07-044](#eq-07-044), even for pairs that fail.
 
-A wide mode gate can admit a neighbor's detection even when $`d_c^2>\gamma_3`$. In [tests with closely spaced parallel targets](../validation.md#what-is-not-validated), the default gate was compared with `COMBINED` at $`\gamma_3\approx11.34`$. Some upper confidence bounds on the increases in failure probability and track swaps per run exceeded their limits.
+A wide mode gate can admit a neighbor's detection even when $`d_c^2>\gamma_3`$. In [tests with one target initially 200 to 760 m behind the other](../validation.md#what-is-not-validated), the default gate was compared with `COMBINED` at $`\gamma_3\approx11.34`$. Some upper confidence bounds on the increases in failure probability and track swaps per run exceeded their limits.
 
 **Coarse gate.** Before the exact test, a range test drops only tracks that cannot pass with any detection of the group. It saves time and leaves the assignment unchanged ([REQ-TRK-013](#req-trk-013)).
 
@@ -1098,7 +1098,7 @@ Use [CH03 N4](03_execution_semantics.md#eq-03-033) at $`(k^{st},\eta^{st})`$. It
 
 Use the commanded angles $`(\hat B,\hat E)`$, face tilt $`e_b`$ and [broadside slope](06_radar_sensor_model.md#eq-06-050) $`k_{m0}`$. Wrap only bearing by [EQ-07-003](#eq-07-003). For each axis $`a`$ the density uses the linear slope even with a nonlinear sensor conversion. Divide the tail probability by the waveform bin width $`\Delta r`$, multiply by the bearing density and then by the elevation density.
 
-**Test-only gate bypass.** `gate_bypass` exists only in the test build (CH14 14.5.1).
+**Test-only gate bypass.** `TrackerHooks::gate_bypass` exists only in the [hook build](14_verification_validation.md#1412-test-levels). [CH14 14.5.1](14_verification_validation.md#1451-truth-guided-harness) gives its rule.
 
 #### 7.6.8 Parameters
 
@@ -1725,7 +1725,7 @@ The following internal constants have no configuration keys.
 | <a id="req-trk-018"></a>REQ-TRK-018 | The fitting window shall retain the last $`N_w`$ own samples before the current consecutive missed detections, or all such samples if fewer. | For $`N_w=20`$, exact sample order in both lists at each checkpoint and bit-identical bounds across the two checked intervals without a hit. | [test_pdest.cpp](../../tests/unit/tracker/test_pdest.cpp) `[TST-TRK-020]` |
 | <a id="req-trk-019"></a>REQ-TRK-019 | `CMLE-LB` shall reproduce the fit and probability in [TV-TRK-015](#tv-trk-015). | All five cases within `2e-4` dB for both estimates and absolute `1e-5` for $`\hat P_D`$. | [test_pdest.cpp](../../tests/unit/tracker/test_pdest.cpp) `[TST-TRK-021]` |
 | <a id="req-trk-020"></a>REQ-TRK-020 | The [TST-TRK-018](#tst-trk-018) comparison shall bound, for each of its 64 settings of range, revisit period and dwell count, the probability that the target has a [failure of type `F2A`](11_evaluation_metrics.md#mdl-evl-fail-v1) due to `EXISTENCE` deletion (`FAILED/F2A/EXISTENCE`). | One-sided 95% Clopper–Pearson upper bound at most 1% in every setting, from 3,000 runs of 180 s each. Runs without confirmation count in the denominator. | [test_gate_confirm.py](../../tools/exp/test_gate_confirm.py) `test_cp_upper_tst_trk_018_threshold` and `test_item4_partial_cells` check the boundary and outcome selection with fixtures. |
-| <a id="req-trk-021"></a>REQ-TRK-021 | The forced-loss comparison (CH14 14.5.8) shall bound, for each of its settings with one dwell per look, the median number of consecutive missed detections from the end of the signal to the deletion by `EXISTENCE`. | At most twice the count from [TV-TRK-009](#tv-trk-009) at the single-dwell `SW3` [detection probability](06_radar_sensor_model.md#eq-06-066) for the [mean link SNR](06_radar_sensor_model.md#eq-06-007) with unit pattern gain. | Not tested in the public suite. |
+| <a id="req-trk-021"></a>REQ-TRK-021 | The forced-loss comparison ([CH14 14.5.8](14_verification_validation.md#1458-quantitative-criterion-tests-false-deletion-and-deletion-delay)) shall bound, for each of its settings with one dwell per look, the median number of consecutive missed detections from the end of the signal to the deletion by `EXISTENCE`. | At most twice the count from [TV-TRK-009](#tv-trk-009) at the single-dwell `SW3` [detection probability](06_radar_sensor_model.md#eq-06-066) for the [mean link SNR](06_radar_sensor_model.md#eq-06-007) with unit pattern gain. | Not tested in the public suite. |
 
 ## 7.10 Operational deletion
 
@@ -1914,7 +1914,7 @@ The [look still counts](#713-event-processing-order). The table shows what chang
 | `pd_hat` | The default estimator keeps its fit until the next own hit or opportunistic update ([7.9.2](#792-look-samples)). The value can still change with the predicted position. |
 | Score drop | On a confirmed track, increases by the term in [EQ-07-056](#eq-07-056). |
 | Status | Decided as after any own look, by the rules for [acquisition](#774-acquisition-look-outcome), [confirmation](#mdl-trk-confirm-v1) or [deletion](#7101-primary-rules). |
-| Next job | The host requests it if the track remains tentative. For a track still in service the policy chooses the next job, including [after a miss](08_resource_management.md#mdl-rrm-relook-v1). |
+| Next job | The host requests it if the track remains tentative. For a track still in service the policy chooses the next job, including [after a missed detection](08_resource_management.md#mdl-rrm-relook-v1). |
 
 ### 7.12.2 Predicting a past time
 
@@ -2178,7 +2178,7 @@ The open-loop Monte Carlo comparison of false deletions and deletion delays has 
 
 ### 7.14.5 NEES/NIS consistency test (TST-TRK-024)
 
-CH14 14.5.10 covers the filter consistency criterion for [TST-TRK-024](#tst-trk-024).
+No public test checks filter consistency for motion that follows the filter's model ([CH14 14.5.10](14_verification_validation.md#14510-neesnis-consistency)).
 
 ## 7.15 Open items
 

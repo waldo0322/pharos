@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # tests/vectors: test-vector files
 
-One file per test vector, `tests/vectors/<TV ID>.toml`, in the format of spec CH14 14.1.6. Bulky arrays and other
-data a TV reads go to `tests/vectors/data/` and are listed in the TV's `[[data]]` table. This file fixes the
-conventions the spec leaves open. The Python tools in `tools/vv/tvlib.py` write and validate the files and compute
+One file per test vector, `tests/vectors/<TV ID>.toml`. [CH14 14.1.6](../../docs/spec/14_verification_validation.md#1416-test-vector-file-format)
+gives the format and the comparison rules. Bulky arrays and other data a TV reads go to `tests/vectors/data/` and are
+listed in the TV's `[[data]]` table. This file covers the handling of the files and the conventions that the
+specification leaves open. The Python tools in `tools/vv/tvlib.py` write and validate the files and compute
 their freeze hashes. The C++ loader, comparison and binding type are in `tests/harness/tv/`.
 
 ## Current coverage
@@ -20,7 +21,7 @@ For the calculation behind CH06’s pattern, angular-error and detected-sample c
 
 ## Standard scenario regressions
 
-`tests/unit/app/test_run_assembly.cpp` checks run index 0 for `scn_blair_t1`, `scn_arc_single` and `scn_load_base` with both the calibrated default and explicit `BLAIR-SIGNAL`. The test pins the first 16 hexadecimal digits of all six result hashes. Explicit `BLAIR-SIGNAL` pins the result hashes of the signal-model conversion. CH14 §14.7.1 defines the release golden set and its five per-stream hashes. The scenario regression runs and the 67 vector files have separate coverage counts.
+`tests/unit/app/test_run_assembly.cpp` checks run index 0 for `scn_blair_t1`, `scn_arc_single` and `scn_load_base` with both the calibrated default and explicit `BLAIR-SIGNAL`. The test pins the first 16 hexadecimal digits of all six result hashes. Explicit `BLAIR-SIGNAL` pins the result hashes of the signal-model conversion. [CH14 14.7.1](../../docs/spec/14_verification_validation.md#1471-golden-set) describes golden folders, which hold five stream digests and the full result hash. This tree holds none. The scenario regression runs and the 67 vector files have separate coverage counts.
 
 ## Who writes the files
 
@@ -61,7 +62,7 @@ expectations the chapter defines by rule (TV-SCN-016, 017, 018) name the chapter
 
 | Kind | TOML form |
 |---|---|
-| real | TOML float with 17 significant digits (`format(x, ".17g")`, `.0` added to integral values) |
+| real | TOML float with 17 significant digits (`format(x, ".17g")`, `.0` added if the text has neither a decimal point nor an exponent) |
 | real that must match bit for bit | the real under `<key>` plus `<key>_hex`: Python `float.hex()` text (`0x1.47d55057a87b8p-2`, `-0x0.0p+0`, `0x0.0000000000001p-1022`). Present exactly when the key's tolerance mode is `EXACT` or `ULP` and the value holds reals; an array of reals gets an array of texts. The loader checks that both give the same bits |
 | uint64 field (keys, hashes, bit patterns) | always the string `"0x"` + 16 lower-case hex digits, whatever the value |
 | other integers | TOML integer (int64) |
@@ -96,7 +97,8 @@ expectations the chapter defines by rule (TV-SCN-016, 017, 018) name the chapter
   tables keyed by expected key; every expected key is covered. `basis` is required (Algorithm 14.1 line 2).
 - `EXACT`: integers, strings, booleans equal; reals d_ulp = 0 (EQ-14-002, so +0 equals -0). `ULP`: d_ulp <= `ulp`.
   `TOL`: EQ-14-001 element by element (integers compared as reals). A real never equals an integer.
-- `STAT` cases are not judged by this harness (INF-VVSTAT-v1, `tests/vvstat`): they are reported as not run.
+- `STAT` outputs are not judged by this comparison. `--verify vectors` counts them in the detail of a `PASS` row, and
+  the test program warns.
 
 ## Files and names
 
@@ -111,7 +113,7 @@ expectations the chapter defines by rule (TV-SCN-016, 017, 018) name the chapter
 - `pu_tv_pipeline_tests` has one test case per engine or ordinary test binding, named by the TV ID and tagged
   `[TV][<family>][engine|tests]`; each `[[case]]` is a section named by `case.name`; each expected key is one check.
   `--verify vectors` runs the `engine` bindings. Bindings marked `tests` require the test executable.
-- A binding whose runner is the test-hooks build (`Runner::kTestHooks`) reads a seam that only the
+- A binding whose runner is the [hook build](../../docs/spec/14_verification_validation.md#1412-test-levels) (`Runner::kTestHooks`) reads a seam that only the
   `PHAROS_TEST_HOOKS` libraries have: `TV-SCN-009` observes the candidates of the scenario generator through
   `pu_scenario_th`. `pu_tv_pipeline_th_tests` runs these bindings (tag `[TV][<family>][hooks]`); in
   `pu_tv_pipeline_tests` and `pharos.exe` the entry has no evaluation function, and `--verify vectors` reports the

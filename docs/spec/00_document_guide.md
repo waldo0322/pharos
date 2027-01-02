@@ -42,7 +42,7 @@ Numbers of sections, equations, requirements and test vectors never change. A nu
 | ID | What to look up |
 |---|---|
 | [CH00](#00-document-guide) | Identifiers, table columns, units, constants, evidence and citations |
-| CH01 | Use cases, requirements and acceptance criteria |
+| [CH01](01_requirements.md) | Use cases, requirements and acceptance criteria |
 | [CH02](02_system_architecture.md) | Components, information boundaries, plug-in host, registry and errors |
 | [CH03](03_execution_semantics.md) | Event order, time, random draws, numerical methods and determinism |
 | [CH04](04_coordinates_earth.md) | Coordinate frames, Earth model, line of sight and field of view |
@@ -55,8 +55,8 @@ Numbers of sections, equations, requirements and test vectors never change. A nu
 | [CH11](11_evaluation_metrics.md) | Tracking failures, accuracy, deadline misses and statistics |
 | [CH12](12_logs_manifest.md) | Recorded data, manifests, model cards and result hashes |
 | [CH13](13_gui.md) | GUI workspaces, controls and displays |
-| CH14 | Verification, validation, test vectors and decision rules |
-| CH15 | Experiment design, common settings and policy comparisons |
+| [CH14](14_verification_validation.md) | Verification, validation, test vectors and decision rules |
+| [CH15](15_experiment_protocol.md) | Experiment design, common settings and policy comparisons |
 | APPA | Symbols, units and definitions |
 | APPB | Glossary |
 | [APPC](C_references.md) | Sources by citation key |
@@ -78,8 +78,8 @@ In [CH08 8.3](08_resource_management.md#83-beam-timeline-semantics-mdl-rrm-timel
 | Form | What it names | Where to look | Example |
 |---|---|---|---|
 | `CH<nn>`, `APP<letter>` | Chapter or appendix | [Chapter list](#04-reference-document-catalogue) | CH08 8.3, APPC |
-| `REQ-<area>-<nnn>` | Requirement | CH01, the chapter for the [area](#061-common-rules) or a [test](#062-requirement-format) | REQ-RAD-003 |
-| `TST-<area>-<nnn>` | Test identifier | CH14 or [test tags](../validation.md#finding-a-test) on one or more tests | TST-RAD-004 |
+| `REQ-<area>-<nnn>` | Requirement | [CH01](01_requirements.md), the chapter for the [area](#061-common-rules) or a [test](#062-requirement-format) | REQ-RAD-003 |
+| `TST-<area>-<nnn>` | Test identifier | The test index of the chapter for the [area](#061-common-rules) ([list](14_verification_validation.md#1410-test-definitions)) or [test tags](../validation.md#finding-a-test) on one or more tests | TST-RAD-004 |
 | `TV-<area>-<nnn>` | Test vector with inputs and expected results | Look for a file in [tests/vectors](../../tests/vectors/README.md) or search the tests for the ID in a name or [tag](../validation.md#finding-a-test). | TV-EXE-007 (file), TV-RAD-006 (tag) |
 | `MDL-<area>-<name>-v<k>` | Model | [Registry entry](#063-model-items-versions-and-variants) | MDL-RAD-DWELL-v1 |
 | `ALG-<name>-v<k>` | Scheduling algorithm | [Algorithm registry](../../registry/alg.toml), [CH09](09_scheduling_algorithms.md) or the extension's README | ALG-EDF-v1 |
@@ -88,9 +88,9 @@ In [CH08 8.3](08_resource_management.md#83-beam-timeline-semantics-mdl-rrm-timel
 | `EQ-<chapter>-<nnn>` | Equation | [Chapter or appendix in the ID](#064-equation-numbers) | EQ-06-012 |
 | `<section>.<key>` | Parameter, possibly nested | [Parameter tables](#07-parameter-tables) and configuration schema | `radar.dwell_time_us` |
 | `SCN-<name>` | Scenario | [CH10](10_scenarios.md) or `meta.id` in the [scenario file](../../scenarios/scn_blair_t1.toml) | SCN-BLAIR-T1 |
-| `EXP-<name>` | Experiment or associated campaign | CH15 or `campaign.id` in the [campaign file](../../campaigns/exp_alg_ladder_paper.toml) | EXP-ALG-LADDER-PAPER |
-| `H-<exp>-<n>` | Comparison within an experiment | CH15 or the comparison label `pair.hypothesis` in a [campaign](../../campaigns/exp_alg_ladder_paper.toml) | H-ALG-102 |
-| `UC-<nn>` | Use case | CH01 | UC-01 |
+| `EXP-<name>` | Experiment or associated campaign | [CH15](15_experiment_protocol.md) or `campaign.id` in the [campaign file](../../campaigns/exp_alg_ladder_paper.toml) | EXP-ALG-LADDER-PAPER |
+| `H-<exp>-<n>` | Comparison within an experiment | [CH15](15_experiment_protocol.md#1537a-reduced-paper-campaigns) or the comparison label `pair.hypothesis` in a [campaign](../../campaigns/exp_alg_ladder_paper.toml) | H-ALG-102 |
+| `UC-<nn>` | Use case | [CH01](01_requirements.md#12-use-cases-ucs) | UC-01 |
 | `ADR-<nnnn>` | Design decision | APPD | ADR-0081 |
 | `PRM-<nnn>` | Deviation from a source or a choice it leaves open | APPE or the [registry entry](#063-model-items-versions-and-variants) | PRM-604 |
 | `EXT:<label>` | Decision local to an extension | Plug-in README | `EXT:rule` |

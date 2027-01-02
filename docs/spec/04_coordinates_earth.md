@@ -1034,7 +1034,7 @@ Use the [function domains](#445-domains-and-singularities) to distinguish a nume
 
 Each ID links to the vector's inputs and expected outputs. For omitted settings, the [geometry binding](../../tests/harness/bindings/bind_geo.cpp) uses site latitude and longitude 0°, height 0 m, face azimuth 0°, tilt 15°, a 1,000 µs dwell, `CURVED-SPHERE`, `SPHERICAL` line of sight and a refractive-index gradient of $`-3.9\times10^{-8}`$ m⁻¹. [TV-GEO-011](#tv-geo-011) and [TV-GEO-012](#tv-geo-012) compare both line-of-sight models for the sphere.
 
-The last column identifies the [test runner](../../tests/unit/tv/test_tv_vectors.cpp), [acceptance tags](../../tests/unit/tv/tv_test_util.hpp) and separate unit checks. Tolerances are absolute unless marked relative. The [comparator](../../tests/harness/tv/compare.cpp) rejects nonfinite values and accepts errors up to and including the limit. For a relative tolerance, multiply the tolerance by the absolute expected value. Exact comparison accepts either sign of zero.
+The last column identifies the [test runner](../../tests/unit/tv/test_tv_vectors.cpp), [acceptance tags](../../tests/unit/tv/tv_test_util.hpp) and separate unit checks. Tolerances are absolute unless marked relative. [CH14 14.1.6](14_verification_validation.md#1416-test-vector-file-format) gives the comparison rules.
 
 For the central differences in [TV-GEO-006](#tv-geo-006) and [TV-GEO-009](#tv-geo-009), the *difference ratio* is the largest absolute entry error divided by the largest absolute analytic entry. The unit checks compare entries individually.
 

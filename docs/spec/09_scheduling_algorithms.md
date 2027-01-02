@@ -933,7 +933,7 @@ For example, let six jobs have release 0 and deadlines $`100{,}000`$ µs times t
 An extension is a plug-in whose ID starts with `ALG-EXT-`. The [policy guide](../policy_guide.md#registering-and-configuring-a-policy) covers its name, parameter prefix and registration.
 
 <a id="alg-ext-classfp-v1"></a>
-The [example L2 policy](../policy_guide.md#a-complete-l2-policy) is [`ALG-EXT-CLASSFP-v1`](../../src/plugins/ext_classfp/ext_classfp.cpp) (`CLASSFP`, variant `STANDARD`). It has no parameters and returns $`(-w_J,0)`$ using [EQ-09-009](#eq-09-009), so larger weights run first and [EQ-09-003](#eq-09-003) gives EDF order within each weight. See [TST-SYS-011](#tst-sys-011).
+The [example L2 policy](../policy_guide.md#a-complete-l2-policy) is [`ALG-EXT-CLASSFP-v1`](../../src/plugins/ext_classfp/ext_classfp.cpp) (`CLASSFP`, variant `STANDARD`). It has no parameters and returns $`(-w_J,0)`$ using [EQ-09-009](#eq-09-009), so larger weights run first and [EQ-09-003](#eq-09-003) gives EDF order within each weight. See [TST-SYS-011](01_requirements.md#tst-sys-011).
 
 ## 9.12 Tests
 
@@ -969,7 +969,6 @@ The [example L2 policy](../policy_guide.md#a-complete-l2-policy) is [`ALG-EXT-CL
 | <a id="tst-alg-016"></a>TST-ALG-016 | [TV-ALG-017](#tv-alg-017), track priority before and after deletion, `NON-CV`, changes of interval through a maneuver, two competing starts and deferred admission. | Exact priorities, IDs and µs. | [test_mwmr.cpp](../../tests/unit/plugins_l1/test_mwmr.cpp) `[mwmr][tv]` and `[mwmr]`, [test_harness_runs.cpp](../../tests/unit/plugins_l1/test_harness_runs.cpp) `[mwmr][harness]`, [test_l1_deferred.cpp](../../tests/unit/rrm/test_l1_deferred.cpp) `[mwmr][admission]` |
 | <a id="tst-alg-019"></a>TST-ALG-019 | [TV-ALG-019](#tv-alg-019) includes all 5,460 type sequences of lengths one to six. At default weight 116 choices differ from EDF, all at length six. Other cases check deletion and choices with host jobs and missed detections. | Exact counts and selections. | [test_hpedf.cpp](../../tests/unit/plugins_l2/test_hpedf.cpp) `[TST-ALG-019]` and `[policies_l2][hpedf]`, [test_closed_loop.cpp](../../tests/unit/plugins_l2/test_closed_loop.cpp) `[policies_l2][loop][hpedf]` |
 | <a id="tst-alg-020"></a>TST-ALG-020 | DM rows of [TV-ALG-020](#tv-alg-020), equal relative deadlines and dispatch with clamped requests. | Exact keys and orders. | [test_keys.cpp](../../tests/unit/plugins_l2/test_keys.cpp) `[TST-ALG-020]` and `[policies_l2][wmdd][wedd][dm]`, [test_closed_loop.cpp](../../tests/unit/plugins_l2/test_closed_loop.cpp) `[policies_l2][loop][dm]` |
-| <a id="tst-sys-011"></a>TST-SYS-011 | CLASSFP and EDF start orders for three jobs and result-hash equivalence in `scn_load_base`. | Exact IDs, start times in µs and hash equality for that scenario. | [test_dispatch.cpp](../../tests/plugin/test_dispatch.cpp) `[extension-order][TST-SYS-011]`, [test_workflow.py](../../tests/plugin/test_workflow.py) `equivalence` |
 
 TST-ALG-012 and TST-ALG-018 have no public test.
 

@@ -1630,7 +1630,7 @@ The `scenario` settings belong to `INF-CONFIG-v1`, which has no parameters in `m
 | `scenario.truth_envelope.bearing_rad` | Bearing pair in radians from `b_rad`, using ordinary numeric order. |
 | `scenario.truth_envelope.outside` | Axis tokens in the order below. Include a token once if either extreme lies strictly outside the closed interval. |
 
-The bounds of CH01 REQ-SYS-090 have no configuration keys. Convert the degree bounds to radians by [EQ-04-012](04_coordinates_earth.md#eq-04-012) and compare without tolerance [A] so that each boundary itself counts as inside (ADR-0124).
+The bounds of [REQ-SYS-090](01_requirements.md#req-sys-090) have no configuration keys. Convert the degree bounds to radians by [EQ-04-012](04_coordinates_earth.md#eq-04-012) and compare without tolerance [A] so that each boundary itself counts as inside (ADR-0124).
 
 | Quantity | Value | Purpose |
 |---|---|---|
@@ -2405,7 +2405,7 @@ The two [cell numbers](10_scenarios.md#inf-campaign-v1) in a comparison lead to 
 
 The campaign folder is `<out>/<campaign.id>/`. It contains a `README.txt` explaining the files and columns, the manifest, [five CSV tables](#12103-batch_runscsv-batch_cellscsv-batch_pairscsv-batch_capacitycsv-batch_timeseriescsv) and one [folder per run](#1211-paths).
 
-The folder names identify both sides of a comparison. For example, the [load ladder](../../campaigns/exp_alg_ladder_paper.toml) lists five target counts per arm, starting at 100 and increasing by 100. The first two arms are `Static-EDF` and `Static-WMDD`. At 300 targets the zero-based axis index is 2, so the [cell numbers](10_scenarios.md#eq-10-020) are 2 and 7 (5 + 2) [D].
+The folder names identify both sides of a comparison. For example, the [paper campaign without search](../../campaigns/exp_alg_ladder_paper.toml) lists five target counts per arm, starting at 100 and increasing by 100. The first two arms are `Static-EDF` and `Static-WMDD`. At 300 targets the zero-based axis index is 2, so the [cell numbers](10_scenarios.md#eq-10-020) are 2 and 7 (5 + 2) [D].
 
 For run index 0 the corresponding folders below the campaign folder are `c00002/r00000/` and `c00007/r00000/`. The pair has `cell_a` = 7 and `cell_b` = 2.
 
@@ -2952,7 +2952,7 @@ The sample shows how to follow a job across files. In run 7, `job_id` 2 and `tra
 
 [TV-LOG-007](../../tests/vectors/TV-LOG-007.toml) gives examples of [run paths](#1211-paths), including `SAMPLE-CAMP-1/c123456/r01000` for cell 123,456 and run 1,000. It also gives all three lines of [`DONE`](#1213-completion-and-done). The third line holds the SHA-256 of the [TV-LOG-006 manifest](../../tests/vectors/data/tv-log-006_manifest.json).
 
-### 12.12.4 Required tests, defined in CH14
+### 12.12.4 Required tests
 
 Each entry names the public test and the part of the requirement it checks.
 

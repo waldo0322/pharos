@@ -506,7 +506,7 @@ PHAROS accepts only the string `"1.0"` and writes it to both resolved files. A f
 | Variants | `TOML-1-0` (default and only variant) [B]. |
 | Domain and errors | [Schema](../../schemas/config.schema.toml) and [validation rules](#1052-rule-list), with `E-CFG` and the token for the failed rule. |
 | Code | [Configuration](../../src/core/config/), [TOML conversion](../../src/core/serial/toml_tree.cpp), [run startup](../../src/app/run.cpp). |
-| Tests | [TV-SCN-001 to TV-SCN-003, TV-SCN-012 and TV-SCN-016 to TV-SCN-018](#1091-test-vectors). [TST-SCN-002, TST-SCN-005, TST-SCN-006 and TST-SCN-008](#1092-required-tests-defined-in-ch14). |
+| Tests | [TV-SCN-001 to TV-SCN-003, TV-SCN-012 and TV-SCN-016 to TV-SCN-018](#1091-test-vectors). [TST-SCN-002, TST-SCN-005, TST-SCN-006 and TST-SCN-008](#1092-required-tests). |
 
 ### 10.1.11 Requirements
 
@@ -1940,7 +1940,7 @@ The [scenario directory](../../scenarios/) contains eleven starting configuratio
 
 ### 10.6.2 Standard presets
 
-The [presets](../../presets/) supply geometry, radar rules or a static tracking table. Each tracking preset sets only `alg.edf.aircraft`, with bands starting at 0, 20, 40, 60, 80, 100 and 120 km. The [calibration](09_scheduling_algorithms.md#921-class-and-range-band-tables) ends at the shortest dwell's upper receive limit (about 135.9 km). The last band applies beyond that limit too. The [validation report](../validation.md#static-revisit-tables) identifies the calibration inputs and checks.
+The [presets](../../presets/) supply geometry, radar rules or a static tracking table. Each tracking preset sets only `alg.edf.aircraft`, with bands starting at 0, 20, 40, 60, 80, 100 and 120 km. The [calibration](15_experiment_protocol.md#eq-15-038) ends at the shortest dwell's upper receive limit (about 135.9 km). The last band applies beyond that limit too. The [validation report](../validation.md#static-revisit-tables) identifies the calibration inputs and checks.
 
 | Preset | Values supplied | Use |
 |---|---|---|
@@ -2415,7 +2415,7 @@ The [vector tests](../../tests/unit/tv/test_tv_vectors.cpp) read the linked TOML
 | <a id="tv-arc-006"></a>TV-ARC-006 | Unregistered, duplicate or malformed algorithm IDs and incompatible API major versions | Required diagnostic text or build failure | [test_regtool_fields.cpp](../../tests/unit/registry/test_regtool_fields.cpp) `[registry][regtool][TV-ARC-006]`, [gen_table_check.cmake](../../tests/unit/plugin_route/gen_table_check.cmake) `pu_plugin_table_duplicate`, [bad_alg_id.cpp](../../tests/unit/plugin_route/bad_alg_id.cpp) `pu_plugin_table_bad_alg_id` and [bad_api_major.cpp](../../tests/unit/plugin_route/bad_api_major.cpp) `pu_plugin_table_bad_api_major` |
 | <a id="tv-arc-011"></a>TV-ARC-011 | Eight `used_if` conditions on four merged configurations | Exact | [test_cond.cpp](../../tests/unit/config/test_cond.cpp) `[config][cond][TV-ARC-011]` |
 
-### 10.9.2 Required tests, defined in CH14
+### 10.9.2 Required tests
 
 The tags identify the public tests that check each property. [TST-SCN-007](#tst-scn-007) and [TST-SCN-013](#tst-scn-013) stop at re-reading the files, and [TST-SCN-022](#tst-scn-022) stops at target generation. They do not compare result hashes across replays or truth digests across policies. Tests of whole runs do so for [two arcs](../../tests/unit/app/test_dwell_runs.cpp) and [three policies](../../tests/unit/app/test_integration.cpp).
 

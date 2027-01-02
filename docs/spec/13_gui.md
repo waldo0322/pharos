@@ -18,7 +18,7 @@ A *track* is the radar's estimate of a target's position and motion. *Truth* is 
 | How does the display follow a run that outpaces it? | [13.3b Pacing and snapshots](#133b-pacing-and-snapshots) |
 | How are positions, symbols, numbers and units displayed? | [13.4 Display rules](#134-display-rules) |
 | What controls display detail, text and preferences? | [13.5 Performance](#135-performance-and-languages) and [13.6 Parameters](#136-parameters) |
-| What does each check cover? | [13.7 Requirements](#137-requirements-and-traceability), [13.8 Test vectors](#138-test-vectors) and [13.9 Tests](#139-required-tests-definitions-in-ch14) |
+| What does each check cover? | [13.7 Requirements](#137-requirements-and-traceability), [13.8 Test vectors](#138-test-vectors) and [13.9 Tests](#139-required-tests) |
 
 ## 13.0 Overview
 
@@ -815,7 +815,7 @@ The **Metric differences** table pairs rows of the two `summary.csv` files by `m
 
 A displayed or copied difference also requires matching percentiles for `LATENESS_Q0_US` through `LATENESS_Q2_US` and matching acceleration thresholds for the maneuver root mean square errors (RMSE). This check is independent of ranking.
 
-**Example.** Two deadline metrics can give different verdicts for the same pair. Both runs declare `NONE` for search. Their layer L1 identities match, but the policy folder checksums differ. Neither run discards tracking jobs. Metric 84 (postponed deadlines) is zero in A and 0.01 in B. Metrics 6 (first target failures due to policy rejection or drop), 85 (policy cancellations by the deadline) and 86 ([explicit requests with a relative deadline other than one revisit interval](11_evaluation_metrics.md#eq-11-057)) are zero in both runs. Metric 27, the effective deadline-miss fraction, is **Not comparable** because 84 must be zero. Metric 83, the requested deadline-miss fraction, allows a nonzero 84, so the changed folder leaves its verdict **Unknown**. In **All metrics**, effective deadline-miss fractions of 0.25 in A and 0.50 in B still give +25 percentage points [D].
+**Example.** Two deadline metrics can give different verdicts for the same pair. Both runs declare `NONE` for search. Their layer L1 identities match, but the policy folder checksums differ. Neither run discards tracking jobs. Metric 84 (postponed deadlines) is zero in A and 0.01 in B. Metrics 6 (first target failures due to policy rejection or drop), 85 (policy cancellations by the deadline) and 86 ([explicit requests whose relative deadline differs from the requested revisit interval](11_evaluation_metrics.md#eq-11-057)) are zero in both runs. Metric 27, the effective deadline-miss fraction, is **Not comparable** because 84 must be zero. Metric 83, the requested deadline-miss fraction, allows a nonzero 84, so the changed folder leaves its verdict **Unknown**. In **All metrics**, effective deadline-miss fractions of 0.25 in A and 0.50 in B still give +25 percentage points [D].
 
 The **Target pairs** table joins readable `targets.csv` tables for matching worlds by increasing `target_id`. Each side gives state, cause, detail, decision time and primary track. The four joint counts include only targets marked `FAILED` or `CENSORED` on both sides. Excluded and one-sided rows appear under **Not counted**. **Outcome differs** selects unequal states and one-sided rows.
 
@@ -1911,7 +1911,7 @@ The GUI saves preferences and recent paths as they change and shows a notice if 
 
 ### 13.7.1 Requirement index
 
-Each section gives its own requirements, with acceptance criteria and public tests where available. The [test index](#139-required-tests-definitions-in-ch14) describes what the tests check.
+Each section gives its own requirements, with acceptance criteria and public tests where available. The [test index](#139-required-tests) describes what the tests check.
 
 ### 13.7.2 Scope map
 
@@ -1947,7 +1947,7 @@ The [GUI registry entry](../../registry/gui.toml) lists all 13 vectors. A printe
 | <a id="tv-gui-012"></a>TV-GUI-012 | Track propagation, plan and scope ellipses, the slant Jacobian and contour vertices | Exact propagation, relative $`10^{-9}`$ for full references, printed values $`b(n)`$, central differences $`10^{-10}`$ | [test_predict.cpp](../../tests/unit/gui_display/test_predict.cpp) `[TV-GUI-012]`, [test_scene.cpp](../../tests/unit/gui_geo/test_scene.cpp) `[TV-GUI-012]` |
 | <a id="tv-gui-013"></a>TV-GUI-013 | Truth extrapolation from a sample, missing velocity and the displacement bound at two ages | Exact formula and availability, $`10^{-9}`$ m for the east coordinate, $`b(5)`$ m/s² for acceleration, $`10^{-6}`$ m and $`5\times10^{-8}`$ px for bounds | [test_predict.cpp](../../tests/unit/gui_display/test_predict.cpp) `[TV-GUI-013]` |
 
-## 13.9 Required tests: definitions in CH14
+## 13.9 Required tests
 
 The [test record](../../results/VALIDATION/unit_tests.txt) shows identical GUI and batch results for the three scenarios in [TST-GUI-001](#tst-gui-001).
 

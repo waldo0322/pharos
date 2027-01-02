@@ -54,7 +54,7 @@ $bin = ".\out\build\_units\x_pub\win-release\bin"
 $exe = "$bin\pharos.exe"
 ```
 
-Expect `100% tests passed, 0 tests failed out of 104` on a clean default build. With NumPy, SciPy and mpmath in the Python that CMake finds, two more tests run. A suite can pass with a skipped test. For example, `pu_runctx_tests` skips the [statistical part of `TV-VV-013`](../tests/unit/app/test_harness_vv.cpp) because the test cannot inject a confirmed track. For Catch2 commands, look for `All tests passed` and the requested cases.
+Expect `100% tests passed, 0 tests failed out of 104` on a clean default build. With NumPy, SciPy and mpmath in the Python that CMake finds, two more tests run. A suite can pass with a skipped test. For example, `pu_runctx_tests` skips the [statistical part of `TV-VV-013`](spec/14_verification_validation.md#1457-deletion-statistics-versus-analytical-tables) because the [test](../tests/unit/app/test_harness_vv.cpp) cannot inject a confirmed track. For Catch2 commands, look for `All tests passed` and the requested cases.
 
 ## Repeatability and paper results
 
@@ -103,7 +103,7 @@ Expect `cell30: matched=30 mismatched=0 missing=0 total=30`. The [full procedure
 
 Dispatch determines how long each track waits for the antenna. Under [earliest deadline first (EDF)](model_guide.md#real-time-terms-in-radar-words), the eligible job with the earliest deadline runs next. Execution is non-preemptive. Once a job starts, no other job can interrupt it.
 
-The [timeline test](../tests/unit/rrm/test_timeline.cpp) gives PHAROS and a second scheduler in the project the same confirmation times, periods and execution times. The second scheduler derives its own releases and deadlines without using the PHAROS event queue.
+The [timeline test](../tests/unit/rrm/test_timeline.cpp) gives PHAROS and a second scheduler in the project the same confirmation times, periods and execution times. The second scheduler [derives its own releases and deadlines](spec/14_verification_validation.md#alg-14-5) without using the PHAROS event queue.
 
 The [test passed](../results/VALIDATION/unit_tests.txt) on 500 random task sets of 1 to 30 tracks, each simulated for 2 s. Periods range from 100 to 500 ms in 10 ms steps. Each observation job (look) takes 1 to 5 transmit-and-receive intervals (dwells). For each job the second scheduler starts, the test finds the same job ID in PHAROS and compares track, release, deadline and start time exactly.
 
@@ -210,7 +210,7 @@ The archive contains no comparison with the benchmark's antenna pattern curves.
 
 Adding dwells to a look uses more antenna time and can raise the [probability of detection](model_guide.md#35-detection). A *look rule* combines the dwells into one decision. Noncoherent integration (`NCI`) sums their observed powers. With `BLAIR-OR`, a detection in any dwell counts.
 
-The check has two steps. First, [tests](../tests/unit/radar/test_matlab_oracle.cpp) compare a [reference calculation](../tests/unit/radar/pdcalc_oracle.cpp) in the test code with MATLAB. Other tests then compare the sensor and the probability functions used in planning with that reference.
+The check has two steps. First, [tests](../tests/unit/radar/test_matlab_oracle.cpp) compare a [reference calculation](../tests/unit/radar/pdcalc_oracle.cpp) in the test code with MATLAB ([cases and tolerances](spec/14_verification_validation.md#1432-matlab-r2026b-oracle-inventory)). Other tests then compare the sensor and the probability functions used in planning with that reference.
 
 ### Reference calculation against MATLAB
 
@@ -251,7 +251,7 @@ The [sensor test](../tests/unit/radar/test_mc.cpp) places a target 100 km away a
 
 A [joint test](../tests/vvstat/vvstat_tests.cpp) of the five counts gave p = 0.484969, above the cutoff of 0.01. The differences are consistent with sampling variation.
 
-A [larger test](../tests/unit/app/test_harness_vv.cpp) compared sensor rates with PHAROS probabilities in 102 cases of 200,000 looks each. It covered Swerling 3 and 4, 50 to 130 km and one to five dwells. Two cases used offsets of half and one full one-way beamwidth. The lowest of four joint p-values was 0.6344.
+A [larger test](../tests/unit/app/test_harness_vv.cpp) ([design and decision](spec/14_verification_validation.md#1452-look-detection-probability-versus-analytical-values)) compared sensor rates with PHAROS probabilities in 102 cases of 200,000 looks each. It covered Swerling 3 and 4, 50 to 130 km and one to five dwells. Two cases used offsets of half and one full one-way beamwidth. The lowest of four joint p-values was 0.6344.
 
 The [probability functions](../tests/unit/radar/test_detect_pd.cpp) used in [planning](model_guide.md#detection-probability-estimate) passed on the same grid as the MATLAB comparison. The absolute error limits against the reference calculation are 1e-12 for `NCI` and 1e-10 for `BLAIR-OR`.
 
@@ -272,7 +272,7 @@ A [static revisit table](model_guide.md#real-time-terms-in-radar-words) sets how
 
 The [calibration test](../tools/exp/test_edf_calibrate.py) regenerates the paper's ladder table and three others from [edfcal.toml](../experiments/exp_cal/edfcal.toml). Every preset and CSV file [matched](../results/VALIDATION/ctest_summary.txt) its archived copy byte for byte.
 
-A [second calculation](../tools/python/ch15/ch15_edfcal_check.py) in the project uses 40-digit arithmetic and Swerling 3 formulas. All four tables matched exactly on periods and dwell counts. SNR agreed within 0.0001 dB and probability within 1e-6. Calibration assumes a 1 m² target at broadside. The final design point is the 1 ms dwell's receive limit, about 135.9 km. The [last band](spec/09_scheduling_algorithms.md#921-class-and-range-band-tables) also applies beyond the calibrated range.
+A [second calculation](../tools/python/ch15/ch15_edfcal_check.py) in the project uses 40-digit arithmetic and Swerling 3 formulas. All four tables matched exactly on periods and dwell counts. SNR agreed within 0.0001 dB and probability within 1e-6. [Calibration](spec/15_experiment_protocol.md#inf-edfcal-v1) assumes a 1 m² target at broadside. The final design point is the 1 ms dwell's receive limit, about 135.9 km. The [last band](spec/09_scheduling_algorithms.md#921-class-and-range-band-tables) also applies beyond the calibrated range.
 
 *Checkout.* Use a full Git clone with Git on PATH to check the recorded revisions. The second command needs NumPy and mpmath available to Python in isolated mode.
 
@@ -287,7 +287,7 @@ Expect `OK` from the first command and `agrees` for each table from the second. 
 
 The [tracking filter](model_guide.md#imm-mode-probabilities) estimates position and velocity. Replaying the same measurements through two filters holds observation times fixed.
 
-The [replay](../results/VALIDATION/README.txt) uses seed 1996 and run indices 0 through 19 for each trajectory. Static+EDF requests one dwell per tracking look under `BLAIR-OR`. The [extraction script](../tools/exp/tracker_replay_extract.ps1) selects completed looks on the primary track.
+[Section 14.3.7](spec/14_verification_validation.md#1437-system-level-matlab-replay) gives the method. The [replay](../results/VALIDATION/README.txt) uses seed 1996 and run indices 0 through 19 for each trajectory. Static+EDF requests one dwell per tracking look under `BLAIR-OR`. The [extraction script](../tools/exp/tracker_replay_extract.ps1) selects completed looks on the primary track.
 
 The [script](../tools/exp/tracker_replay.m) gives MATLAB's stock interacting multiple model (IMM) filter the measurement times and uncertainties from PHAROS. Without an assigned detection the stock filter predicts without updating.
 
@@ -306,7 +306,7 @@ From confirmation onward, both filters are scored against truth at the same time
 
 **During maneuvers the stock filter had lower velocity RMSE on all six trajectories and lower position RMSE on all except T6.** On T1 during maneuvers, velocity RMSE was 21.9 m/s for the stock filter and 36.5 m/s for PHAROS. In [accuracy.csv](../results/VALIDATION/accuracy.csv), `sim` denotes PHAROS and `B` the stock filter. The `manoeuvre` rows cover looks with true acceleration above 5 m/s². None occurred in the first 10 s.
 
-Normalized estimation error squared (NEES) scales error by the filter's uncertainty. For six position and velocity components, correct calibration gives a mean of 6. A higher mean indicates that the filter understates its error.
+Normalized estimation error squared (NEES) scales error by the filter's uncertainty. For six position and velocity components, correct calibration gives a mean of 6. A higher mean indicates that the filter understates its error. In `accuracy.csv`, `iid_lower` and `iid_upper` bound the middle 95% of sample means for independent, zero-mean Gaussian errors with the reported covariances.
 
 - PHAROS means ranged from 4.77 to 6.51 overall and 6.11 to 12.86 during maneuvers. The [evaluator](../src/eval/evaluator.cpp) records NEES only after an update. The means omit 5 looks on T3 and 35 on T5 with no finite NEES (`n_nees` versus `n_accuracy`). All were missed detections.
 - Stock filter means ranged from 9.90 to 31.30 overall and from 4.65 to 8.06 without the first 10 s.
@@ -385,22 +385,22 @@ On T1 and the arc, [pointing tests](../tests/unit/app/test_l2_checks.cpp) requir
 The [model guide](model_guide.md#what-is-modeled-simplified-and-not-modeled) describes the assumptions behind these limits.
 
 - **Tracking outcomes.** The PHAROS records do not measure how [false alarms, search detections, reacquisition or separating merged returns](model_guide.md#four-simplifications-a-radar-reader-asks-about-first) would change tracking outcomes.
-- **Close targets.** For closely spaced parallel targets, [paired tests](../tools/exp/gate_confirm.py) compared the default [association gate](model_guide.md#37-association-and-update) with a narrower one. In some cases the upper confidence bounds exceeded the [limits](../registry/trk.toml) on increases in failure probability and track swaps per run. A track swap occurs when a track switches targets. The [experiment](../tests/campaigns/gate_confirm_gc3_par.toml) has no public result files.
+- **Close targets.** [Paired tests](../tools/exp/gate_confirm.py) with one target initially 200 to 760 m behind the other compared the default [association gate](model_guide.md#37-association-and-update) with one that uses only the combined prediction and a lower threshold. In some cases the upper confidence bounds exceeded the [limits](spec/14_verification_validation.md#14512-gate-confirmation-runs) on increases in failure probability and track swaps per run. A track swap occurs when a track switches targets. The [experiment](../tests/campaigns/gate_confirm_gc3_par.toml) has no public result files.
 - **Angle conversion.** No archived result shows how choosing [`BLAIR-CAL` or `BLAIR-SIGNAL`](../tests/campaigns/mono_cmp_e2.toml) changes tracking outcomes.
 - **Deletion.** A target scores F2A if its first failure is deletion of its primary track while the target is still within the [beam and range gate centered on the estimate](model_guide.md#39-what-the-evaluator-records). In the 180 s [paper runs](../results/EXP-PAPER/causes.csv), the share of evaluated targets with this failure (`FAIL_F2A_FRAC`) ranged from 0.1% to 0.8% with Static revisits, 0.6% to 1.6% with VKB and 5.6% to 21% with WB.
 
-  After a miss, WB can request another look just 0.1 s after the previous start if predicted uncertainty already exceeds its limit. Each miss lowers the [existence probability](model_guide.md#existence-probability), so three misses can end the track in 0.2 s even when the radar detects the target but assigns the detection to another track.
+  After a missed detection, WB can request another look just 0.1 s after the previous start if predicted uncertainty already exceeds its limit. Each missed detection lowers the [existence probability](model_guide.md#existence-probability), so three missed detections can end the track in 0.2 s even when the radar detects the target but assigns the detection to another track.
 
   In the [overload scenario](../scenarios/scn_overload_demo.toml) with 300 targets, each combination of policy and deletion rule had 1,199 evaluated targets across four 60 s runs (indexes 0 to 3). With `EXISTENCE`, WB+EDF had 105 failures, including 70 F2A, and Static+EDF had 31, including 2 F2A. With [`NO-UPDATE`](policy_guide.md#comparing-policies-with-different-revisit-intervals), the totals were 34 and 32 respectively, with no F2A failures in either arm.
 
   In overload run 0, `EXISTENCE` ended 31 WB tracks. For 23 of them the last accepted detection came from merged echoes. Ten of the 31 targets had flown straight for the full 5 s before the deletion.
 
-  The paper runs do not isolate the effects of range, revisit period and dwell count. The [campaigns](../tests/campaigns/gate_confirm_gc6_w2_c00.toml) for that comparison have no public result files. A [separate test](../tests/unit/tracker/test_exist.cpp) checks the rate calculated from the existence rule.
+  The paper runs do not isolate the effects of range, revisit period and dwell count. The [campaigns](../tests/campaigns/gate_confirm_gc6_w2_c00.toml) for that comparison have no public result files. [Section 14.5.8](spec/14_verification_validation.md#1458-quantitative-criterion-tests-false-deletion-and-deletion-delay) gives their design and limit. A [separate test](../tests/unit/tracker/test_exist.cpp) checks the rate calculated from the existence rule.
 - **Echo fluctuations.** No comparison with real targets tests the fit of the Swerling models.
 
 ## Finding a test
 
-A [model card](../src/log/model_card.cpp) lists test vectors (`validation.tv`) and test identifiers (`validation.tst`) from the registry. For example, `TV-RAD-011` in the [radar registry](../registry/rad.toml) tags the [monopulse slope test](../tests/unit/radar/test_pattern.cpp). `TST-RAD-011` also tags [other angle tests](../tests/unit/radar/test_monopulse.cpp).
+A [model card](../src/log/model_card.cpp) lists test vectors (`validation.tv`) and test identifiers (`validation.tst`) from the registry. For example, `TV-RAD-011` in the [radar registry](../registry/rad.toml) tags the [monopulse slope test](../tests/unit/radar/test_pattern.cpp). `TST-RAD-011` also tags [other angle tests](../tests/unit/radar/test_monopulse.cpp). To run the tests with one tag, pass it to every [test program](../cmake/units) that contains a matching case, for example `& "$bin\pu_radar_tests.exe" "[TV-RAD-011]"`.
 
 Read the assertions for expected values. [unit_tests.txt](../results/VALIDATION/unit_tests.txt) records selected cases by name. For the others, [ctest_summary.txt](../results/VALIDATION/ctest_summary.txt) shows whether the suite passed.
 

@@ -817,9 +817,9 @@ The resolved configuration, master seed $`M`$ and run index $`r`$ fix the result
 | `golden` | Check both smoke scenarios, `SCN-VV-OVERLOAD`, `SCN-VV-VARIANTS` and every additional scenario folder directly under `tests/golden/`. Compare the major version and digest of all five streams and the result hash. |
 | `all` | Run `smoke`, `vectors` and `golden` in that order. Each golden runs at most once. The report keeps one row per ID and kind with the last verdict. |
 
-**Vector verdict.** A vector gives `NOT-RUN` if `pharos.exe` has no runner for it, it requires the test executable or its file is missing. A load failure or the first failing case gives `FAIL`. A `PASS` row reports how many statistical checks (`STAT`), if any, were left to the test executable.
+**Vector verdict.** A vector gives `NOT-RUN` if `pharos.exe` has no runner for it, it requires the test executable or its file is missing. A load failure or the first failing case gives `FAIL`. A `PASS` row reports how many statistical checks (`STAT`), if any, it did not judge.
 
-**Golden verdict.** A named golden without a folder gives `SKIP`. The [release package](../user_guide.md#the-command-line) and the public source tree contain no golden folders. To add a reference run, put two files in `tests/golden/<id>/`. Both are required even for `smoke`.
+**Golden verdict.** A named golden without a folder gives `SKIP`. [Section 14.7.1](14_verification_validation.md#1471-golden-set) lists the scenarios and what is compared. The [release package](../user_guide.md#the-command-line) and the public source tree contain no golden folders. To add a reference run, put two files in `tests/golden/<id>/`. Both are required even for `smoke`.
 
 - `golden.toml` gives `scn_id` equal to the folder name, and integers `master_seed` and `run_index` in the [command-line ranges](#252-options). The four named scenarios require index 0.
 - `hashes.csv` starts with `stream,major,sha256` and has one row each for `truth`, `timeline`, `meas`, `track`, `eval` and `result` in any order. Copy the decimal major versions and digests from `results.streams` in the [reference manifest](12_logs_manifest.md#1271-fields). For `result` leave `major` empty and use `results.result_hash`.
@@ -1204,7 +1204,7 @@ The supplied registry contains only area files. A `MODEL-DATA` file, as in [TV-A
 
 **Item `[[entry]]`**
 
-A model belongs to the area in its ID and an algorithm to `ALG`. For infrastructure, the defining chapter determines the area. The pairs are [CH00](00_document_guide.md)–`DOC`, [CH02](#20-overview)–`ARC`, [CH03](03_execution_semantics.md)–`EXE`, [CH08](08_resource_management.md)–`RRM`, [CH10](10_scenarios.md)–`SCN`, [CH12](12_logs_manifest.md)–`LOG`, [CH13](13_gui.md)–`GUI`, CH14–`VV` and CH15–`EXP`.
+A model belongs to the area in its ID and an algorithm to `ALG`. For infrastructure, the defining chapter determines the area. The pairs are [CH00](00_document_guide.md)–`DOC`, [CH02](#20-overview)–`ARC`, [CH03](03_execution_semantics.md)–`EXE`, [CH08](08_resource_management.md)–`RRM`, [CH10](10_scenarios.md)–`SCN`, [CH12](12_logs_manifest.md)–`LOG`, [CH13](13_gui.md)–`GUI`, [CH14](14_verification_validation.md)–`VV` and [CH15](15_experiment_protocol.md)–`EXP`.
 
 | Field | Type | Required | Meaning |
 |---|---|---|---|
@@ -1482,7 +1482,7 @@ A **unit** groups sources, dependencies and tests. The build script selects the 
 
 Each [unit](../../cmake/PilotUnit.cmake) provides a library `pu_<name>`, subject to the [dependency rules](#213-library-targets-and-dependencies) for engine libraries. A `TESTS` declaration also creates an executable and a CTest entry named `pu_<name>_tests`.
 
-The [radar](../../cmake/units/radar.cmake), [tracker](../../cmake/units/tracker.cmake), [`eval_core`, `scenario` and `runctx`](../../cmake/units/runctx.cmake) units also build separate libraries with `PHAROS_TEST_HOOKS` for tests.
+The [radar](../../cmake/units/radar.cmake), [tracker](../../cmake/units/tracker.cmake), [`eval_core`, `scenario` and `runctx`](../../cmake/units/runctx.cmake) units also build separate libraries with `PHAROS_TEST_HOOKS` for tests ([hook builds](14_verification_validation.md#1412-test-levels)).
 
 **Compiled data.** The executable includes the [registry and schemas](#alg-2-7), the [registration table](#27a1-static-registration) and the [build identity](#2104-non-ascii-path-workaround). The project version sets `kProgramVersion` (`1.1.0`). Independently, `PHAROS_SPEC_VERSION` sets `tool.spec_version` (default `1.0.0`).
 
@@ -1670,7 +1670,7 @@ The [vector generator](../../tools/python/ch02/tv_emit.py) writes the four TOML 
 <a id="tv-arc-009"></a>
 TV-ARC-009 is a [scripted estimate](../../tools/python/ch02/tv_arc_set2.py) of the memory of one run. No public test checks the estimate.
 
-### 2.12.2 Required tests, defined in CH14
+### 2.12.2 Required tests
 
 | ID | What it checks | Tolerance | File and tag |
 |---|---|---|---|
